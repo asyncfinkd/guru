@@ -13,6 +13,7 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 5. **Thin slices, always shippable.** Every phase ends with something a user can log into and use for real work on real projects.
 6. **Delete on purpose.** Everything in [legacy/problems.md](legacy/problems.md) «drop» lists is not ported.
 7. **Clean start, no data migration.** Existing legacy projects and their data are not imported (decision 2026-12-05, ADR 0002). Projects start fresh in the new app; legacy is only a reference for behaviour.
+8. **Live site first.** The porting checklist is [domain/04-live-inventory.md](domain/04-live-inventory.md): every block the live legacy site shows (build 2.3.526) with its status. Before porting a block, open it on the live site and port what it shows (the last-loaded override), not an older `app.js` definition. A block on the live site that is not in the inventory is added there first.
 
 ## Day 0 — security (independent of the rewrite)
 
@@ -47,7 +48,9 @@ Done (2026-12-05): slice 1 — project passport page («Компания» facts
 - Web: Gate 0 company and product sections, shared product selector, confirmation UI, version history for offers/CTA, keyword foundation with CSV import (server-side parse via `calamine`/`csv`).
 - Media: presigned upload to S3.
 
-## Phase 3 — Analytics & Traffic readiness (weeks 6–9)
+## Phase 3 — Analytics & Traffic readiness (weeks 6–9) · status: in progress
+
+In progress (2026-12-05): Gate 1 «Спрос · Компания» — domain, API and tests written (not committed yet); web page next. Checklist: [domain/04-live-inventory.md](domain/04-live-inventory.md).
 
 **Deliverable:** Gates 1 and 2 usable; Yandex Webmaster connected; site-check live.
 
