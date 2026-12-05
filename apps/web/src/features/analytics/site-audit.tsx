@@ -10,7 +10,7 @@ import {
   unwrap,
 } from "@guru/api-client";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Skeleton } from "../../components/ui";
@@ -18,6 +18,7 @@ import { api, errorMessage } from "../../lib/api";
 import { useSerial } from "../../lib/autosave";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { BlogCard } from "./site-audit-blog";
+import { DeliveryCard } from "./site-audit-delivery";
 import { GenericPageCard } from "./site-audit-generic";
 import { CategoriesCard } from "./site-audit-categories";
 import { HubCard } from "./site-audit-hub";
@@ -111,15 +112,26 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
       )}
       {data.pages.map((page) => {
         const card = data.cards.find((c) => c.card === page.card);
+        const delivery = data.cards.find((c) => c.card === "delivery");
         return (
-          <GenericPageCard
-            key={page.card}
-            projectId={projectId}
-            status={card?.status ?? page.page_status}
-            decision={card?.decision ?? null}
-            page={page}
-            save={save}
-          />
+          <Fragment key={page.card}>
+            {page.card === "contacts" && delivery && (
+              <DeliveryCard
+                projectId={projectId}
+                status={delivery.status}
+                decision={delivery.decision ?? null}
+                delivery={data.delivery}
+                save={save}
+              />
+            )}
+            <GenericPageCard
+              projectId={projectId}
+              status={card?.status ?? page.page_status}
+              decision={card?.decision ?? null}
+              page={page}
+              save={save}
+            />
+          </Fragment>
         );
       })}
     </div>

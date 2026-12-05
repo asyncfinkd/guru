@@ -58,7 +58,7 @@ Details of every block: [01-gates-0-2.md «Gate 1»](01-gates-0-2.md#gate-1--а�
 | Company | Спрос · Компания | ✅ | 01 «Спрос · Компания» |
 | Company | Сравнение проектов · Компания (SERP marking per query, competitors, relevance) | ✅ (own column's snippet title/description wait for the Gate 1 «Главная» card) | 01 «Сравнение проектов · Компания» |
 | Company | Целевая аудитория · Компания | ✅ (campaign links to a portrait come with Gate 3 launch campaigns) | 01 «Целевая аудитория · Компания» |
-| Company | Структура сайта — аудит · Компания (17 page cards) | 🟡 header, decisions, «Главная», «Каталог (хаб)», «Категории», «Страница блога», «О нас», «Контакты» done; other cards, Семантика страницы, CTA picker, Tilda code editing, image upload next | 01 «Структура сайта — аудит» |
+| Company | Структура сайта — аудит · Компания (17 page cards) | 🟡 header, decisions, «Главная», «Каталог (хаб)», «Категории», «Страница блога», «О нас», «Доставка / гарантии», «Контакты» done; other cards, Семантика страницы, CTA picker, Tilda code editing, image upload next | 01 «Структура сайта — аудит» |
 | Product | Стратегическая основа · Продукт/Услуга | ⬜ | gap — read-only summary of the product's Gate 0 strategy |
 | Product | Карточка товара · Продукт/Услуга (goods) / Страница услуги · Продукт/Услуга (services) | ⬜ | 01 «Page cards (product)» |
 | Product | Спрос, ценность, позиционирование · Продукт/Услуга («0 из 3 блоков готово»; «Семантика и спрос» workspace) | ⬜ | 01 «Product demand workspace» — gap: the other two sub-blocks, verify with data |

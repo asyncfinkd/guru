@@ -4424,6 +4424,26 @@ async fn site_audit_generic_pages(pool: PgPool) {
     assert_eq!(page["sections"][0]["key"], "about_hero");
     assert_eq!(page["sections"][0]["fields"][0], "h1");
     assert_eq!(page["sections"][4]["key"], "seo");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/cards/about/page-needed"),
+        c,
+        Some(json!({"page_needed": "not_needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["pages"][0]["page_needed"], "not_needed");
+    call(
+        &app,
+        "PUT",
+        &format!("{base}/cards/about/page-needed"),
+        c,
+        Some(json!({"page_needed": "needed"})),
+        None,
+    )
+    .await;
 
     let r = call(
         &app,
@@ -4569,4 +4589,66 @@ async fn site_audit_legal_pages(pool: PgPool) {
         .await;
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
     }
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_delivery_page(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let fields = format!("{base}/cards/delivery/fields");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let d = &r.body["delivery"];
+    assert_eq!(d["sections"][0]["key"], "hero");
+    assert_eq!(d["sections"][7]["key"], "seo");
+    assert_eq!(d["legal"]["rules"][0]["page"], "delivery");
+    assert_eq!(d["legal"]["rules"][1]["page"], "payment");
+    // Without Gate 0 answers the rules are unknown.
+    assert_eq!(d["assessment"]["message"]["kind"], "clarify");
+    assert_eq!(d["assessment"]["target"], "terms");
+    assert_eq!(d["assessment"]["total"], 6);
+    let card = r.body["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["card"] == "delivery")
+        .unwrap()["status"]
+        .clone();
+    assert_eq!(card, "in_progress");
+
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "delivery_geography", "value": "Москва"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["delivery"]["sections"][1]["status"], "in_progress");
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "about_team", "value": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/cards/delivery/decision"),
+        c,
+        Some(json!({"decision": "excluded"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }

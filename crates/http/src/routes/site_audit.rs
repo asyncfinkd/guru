@@ -82,6 +82,7 @@ pub struct SiteAudit {
     pub hub: HubAudit,
     pub categories: CategoriesAudit,
     pub blog: BlogAudit,
+    pub delivery: DeliveryAudit,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -109,6 +110,42 @@ pub struct GenericSectionState {
     pub status: BlockStatus,
     /// «Не нужна» / «Не нужен» on a legal page.
     pub off: bool,
+}
+
+/// «Доставка / гарантии · Компания» (docs «Доставка / гарантии · Компания»).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeliveryAudit {
+    /// URL from «Платформа» (`delivery`).
+    pub url: String,
+    pub fields: BTreeMap<String, String>,
+    /// The six page sections (`off` = not applicable), then «page_heading» and «seo».
+    pub sections: Vec<GenericSectionState>,
+    pub assessment: DeliveryAssessment,
+    pub legal: LegalNotice,
+    /// Seller contacts from «Контакты» (phone, messengers, email, address, legal entity), shown in «Контакты и обращения».
+    pub contacts: Vec<String>,
+    /// «Контакты продавца ↗» when the «Платформа» contacts URL is a site link.
+    pub contacts_url: Option<String>,
+    /// «Сведения о продавце», «Публичная оферта», «Условия возврата», «Конфиденциальность» with a site link.
+    pub documents: Vec<DeliveryDocument>,
+}
+
+/// «Как считается статус».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeliveryAssessment {
+    pub message: guru_domain::site_audit_delivery::Message,
+    /// «Заполнено разделов: done из total.»
+    pub done: u32,
+    pub total: u32,
+    pub target: Option<guru_domain::site_audit_delivery::Target>,
+    /// «Подтвердить результат проверки сайта» (in progress without a Gate 0 link).
+    pub confirm: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeliveryDocument {
+    pub page: platform::LegalPage,
+    pub url: String,
 }
 
 /// «<Название> · <метка>» with the help text, and the link to Gate 0.
@@ -142,6 +179,7 @@ fn platform_key(card: AuditCard) -> &'static str {
 fn legal_pages(card: AuditCard) -> &'static [platform::LegalPage] {
     match card {
         AuditCard::Contacts => &[platform::LegalPage::CompanyDetails],
+        AuditCard::Delivery => &[platform::LegalPage::Delivery, platform::LegalPage::Payment],
         _ => &[],
     }
 }
@@ -577,6 +615,8 @@ impl Loaded {
             fields: blog_fields,
         };
 
+        let (delivery, delivery_status) = self.delivery_view();
+
         // Cards on the shared page model.
         let mut generic_status = HashMap::new();
         let pages: Vec<GenericPageAudit> = AuditCard::ALL
@@ -619,25 +659,14 @@ impl Loaded {
                         off: fields.get(generic::CTA_MODE).map(String::as_str)
                             == Some("not_needed"),
                     });
-                    let (rows, question_open) = self.legal_rules(card);
+                    let (rows, _) = self.legal_rules(card);
                     let rules: Vec<generic::Rule> = rows.iter().map(|r| rule(r.decision)).collect();
                     let decision = self.decisions.get(card.key()).copied();
                     generic_status.insert(
                         card,
                         (generic::legal_card_status(status, decision, &rules), true),
                     );
-                    LegalNotice {
-                        rules: rows
-                            .iter()
-                            .map(|r| LegalNoticeRule {
-                                page: r.page,
-                                label: r.label,
-                            })
-                            .collect(),
-                        question_open,
-                        exclusion_locked: generic::exclusion_locked(&rules),
-                        needs_review: rules.contains(&generic::Rule::Unknown),
-                    }
+                    self.notice(card)
                 });
                 generic_status.entry(card).or_insert((status, false));
                 Some(GenericPageAudit {
@@ -661,6 +690,8 @@ impl Loaded {
                     AuditCard::CatalogHub => hub_status,
                     AuditCard::Categories => categories_status,
                     AuditCard::Blog => blog_status,
+                    // The delivery status already weighs its decision and rules.
+                    AuditCard::Delivery => return (card, delivery_status),
                     _ => match generic_status.get(&card) {
                         // A legal card's status already weighs its decision and rules.
                         Some((status, true)) => return (card, *status),
@@ -700,8 +731,100 @@ impl Loaded {
             hub,
             categories: category_audit,
             blog,
+            delivery,
             pages,
         }
+    }
+
+    fn notice(&self, card: AuditCard) -> LegalNotice {
+        let (rows, question_open) = self.legal_rules(card);
+        let rules: Vec<_> = rows.iter().map(|r| rule(r.decision)).collect();
+        LegalNotice {
+            rules: rows
+                .iter()
+                .map(|r| LegalNoticeRule {
+                    page: r.page,
+                    label: r.label,
+                })
+                .collect(),
+            question_open,
+            exclusion_locked: guru_domain::site_audit_generic::exclusion_locked(&rules),
+            needs_review: rules.contains(&guru_domain::site_audit_generic::Rule::Unknown),
+        }
+    }
+
+    /// «Доставка / гарантии · Компания».
+    fn delivery_view(&self) -> (DeliveryAudit, guru_domain::gate0::BlockStatus) {
+        use guru_domain::site_audit_delivery as d;
+        use guru_domain::site_audit_generic as generic;
+        let fields = page_fields(self.page(AuditCard::Delivery));
+        let p = &self.platform;
+        let rows = platform::legal_rows(&p.legal, &p.fixed);
+        let applicability = d::Applicability {
+            rows: &rows,
+            services_sale: p.legal.sale_type == Some(platform::SaleType::Services),
+        };
+        let decision = self.decisions.get(AuditCard::Delivery.key()).copied();
+        let a = d::assess(&fields, &applicability, decision);
+        let link = |key: &str| p.fixed.get(key).filter(|u| d::valid_url(u)).cloned();
+        let contacts = page_fields(self.page(AuditCard::Contacts));
+        let mut sections: Vec<GenericSectionState> = d::SECTIONS
+            .iter()
+            .map(|s| {
+                let active = applicability.active(s);
+                GenericSectionState {
+                    key: s.key.to_owned(),
+                    fields: s.fields.iter().map(|f| (*f).to_owned()).collect(),
+                    status: d::section_status(s, &fields, active).into(),
+                    off: !active,
+                }
+            })
+            .collect();
+        sections.extend(
+            generic::SETTINGS_SECTIONS
+                .iter()
+                .map(|s| GenericSectionState {
+                    key: s.key.to_owned(),
+                    fields: s.fields.iter().map(|f| (*f).to_owned()).collect(),
+                    status: generic::section_status(s, &fields).into(),
+                    off: false,
+                }),
+        );
+        let view = DeliveryAudit {
+            url: p.fixed.get("delivery").cloned().unwrap_or_default(),
+            sections,
+            assessment: DeliveryAssessment {
+                confirm: a.status == guru_domain::gate0::BlockStatus::InProgress
+                    && a.target.is_none(),
+                message: a.message,
+                done: a.done as u32,
+                total: a.total as u32,
+                target: a.target,
+            },
+            legal: self.notice(AuditCard::Delivery),
+            contacts: [
+                "contacts_phone",
+                "contacts_messengers",
+                "contacts_email",
+                "contacts_address",
+                "contacts_legal",
+            ]
+            .iter()
+            .filter_map(|k| contacts.get(*k).filter(|v| !v.trim().is_empty()).cloned())
+            .collect(),
+            contacts_url: link("contacts"),
+            documents: [
+                platform::LegalPage::CompanyDetails,
+                platform::LegalPage::Offer,
+                platform::LegalPage::Returns,
+                platform::LegalPage::Privacy,
+            ]
+            .into_iter()
+            .filter_map(|page| link(page.key()).map(|url| DeliveryDocument { page, url }))
+            .collect(),
+            fields,
+        };
+        (view, a.status)
     }
 }
 
@@ -746,7 +869,8 @@ fn with_page(card: AuditCard) -> ApiResult<()> {
     if matches!(
         card,
         AuditCard::Home | AuditCard::CatalogHub | AuditCard::Blog
-    ) {
+    ) || guru_domain::site_audit_generic::template(card).is_some()
+    {
         Ok(())
     } else {
         Err(ApiError::validation(

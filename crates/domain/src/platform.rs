@@ -470,6 +470,8 @@ pub struct LegalRow {
     pub label: LegalLabel,
     /// «Нужно уточнить» counts against readiness (not for the user agreement).
     pub blocking: bool,
+    /// Returns for services only (legacy `mode: "services"`): no URL, and the delivery page drops its returns section.
+    pub services_only: bool,
 }
 
 fn checks(a: &LegalAnswers) -> impl Fn(LegalPage) -> Option<bool> + '_ {
@@ -570,6 +572,7 @@ pub fn legal_rows(a: &LegalAnswers, fixed: &BTreeMap<String, String>) -> Vec<Leg
                     needed: uses_rules,
                     label,
                     blocking: false,
+                    services_only: false,
                 };
             }
             let decision = match check(page) {
@@ -607,6 +610,7 @@ pub fn legal_rows(a: &LegalAnswers, fixed: &BTreeMap<String, String>) -> Vec<Leg
                     _ => LegalLabel::Unknown,
                 },
                 blocking: true,
+                services_only: services_only_returns,
             }
         })
         .collect()

@@ -50,7 +50,7 @@ Done (2026-12-05): slice 1 — project passport page («Компания» facts
 
 ## Phase 3 — Analytics & Traffic readiness (weeks 6–9) · status: in progress
 
-In progress (2026-12-05): Gate 1 page with «Стратегическая основа · Компания» (links open Gate 0) «Спрос · Компания», «Сравнение проектов · Компания» and «Целевая аудитория · Компания» done; «Структура сайта — аудит · Компания» in parts: header, decisions, «Главная», «Каталог (хаб)», «Категории», «Страница блога», «О нас» and «Контакты» done, next «Доставка / гарантии». Checklist: [domain/04-live-inventory.md](domain/04-live-inventory.md).
+In progress (2026-12-05): Gate 1 page with «Стратегическая основа · Компания» (links open Gate 0) «Спрос · Компания», «Сравнение проектов · Компания» and «Целевая аудитория · Компания» done; «Структура сайта — аудит · Компания» in parts: header, decisions, «Главная», «Каталог (хаб)», «Категории», «Страница блога», «О нас», «Доставка / гарантии» and «Контакты» done, next the legal cards (оферта, соглашение, возврат, ПД, согласие, cookie). Checklist: [domain/04-live-inventory.md](domain/04-live-inventory.md).
 
 **Deliverable:** Gates 1 and 2 usable; Yandex Webmaster connected; site-check live.
 

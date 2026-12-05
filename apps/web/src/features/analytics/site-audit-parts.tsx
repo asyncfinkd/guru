@@ -34,25 +34,27 @@ export function AuditPill({ status }: { status: BlockStatus }) {
   );
 }
 
-/** «Использование страницы» and the URL from «Платформа». */
-export function PageTop({ value, url, onChange }: { value: PageNeeded; url: string; onChange: (value: PageNeeded) => void }) {
+/** «Использование страницы» (when the card has it) and the URL from «Платформа». */
+export function PageTop({ value, url, onChange }: { value?: PageNeeded; url: string; onChange?: (value: PageNeeded) => void }) {
   const { t } = useTranslation();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink-muted">{t(`${k}.usage`)}</span>
-        <select
-          className="rounded-lg border border-line bg-surface px-2 py-1.5"
-          value={value}
-          onChange={(e) => onChange(e.target.value as PageNeeded)}
-        >
-          {(["needed", "not_needed", "undecided"] as const).map((v) => (
-            <option key={v} value={v}>
-              {t(`${k}.needed.${v}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {value && (
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-ink-muted">{t(`${k}.usage`)}</span>
+          <select
+            className="rounded-lg border border-line bg-surface px-2 py-1.5"
+            value={value}
+            onChange={(e) => onChange?.(e.target.value as PageNeeded)}
+          >
+            {(["needed", "not_needed", "undecided"] as const).map((v) => (
+              <option key={v} value={v}>
+                {t(`${k}.needed.${v}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="flex flex-col gap-1">
         <span className="text-xs text-ink-muted">{t(`${k}.url`)}</span>
         <span className="flex flex-wrap items-baseline gap-2 py-1.5">

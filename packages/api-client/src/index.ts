@@ -69,6 +69,7 @@ export type CategoryProduct = Schemas["CategoryProduct"];
 export type BlogAudit = Schemas["BlogAudit"];
 export type BlogSection = Schemas["BlogSection"];
 export type GenericPageAudit = Schemas["GenericPageAudit"];
+export type DeliveryAudit = Schemas["DeliveryAudit"];
 export type Intent = Schemas["Intent"];
 export type ManualIntent = Schemas["ManualIntent"];
 export type PageIntent = Schemas["PageIntent"];

@@ -2183,6 +2183,42 @@ export interface components {
          * @enum {string}
          */
         Decision: "implemented" | "excluded";
+        /** @description «Как считается статус». */
+        DeliveryAssessment: {
+            /** @description «Подтвердить результат проверки сайта» (in progress without a Gate 0 link). */
+            confirm: boolean;
+            /**
+             * Format: int32
+             * @description «Заполнено разделов: done из total.»
+             */
+            done: number;
+            message: components["schemas"]["Message"];
+            target?: null | components["schemas"]["Target"];
+            /** Format: int32 */
+            total: number;
+        };
+        /** @description «Доставка / гарантии · Компания» (docs «Доставка / гарантии · Компания»). */
+        DeliveryAudit: {
+            assessment: components["schemas"]["DeliveryAssessment"];
+            /** @description Seller contacts from «Контакты» (phone, messengers, email, address, legal entity), shown in «Контакты и обращения». */
+            contacts: string[];
+            /** @description «Контакты продавца ↗» when the «Платформа» contacts URL is a site link. */
+            contacts_url?: string | null;
+            /** @description «Сведения о продавце», «Публичная оферта», «Условия возврата», «Конфиденциальность» with a site link. */
+            documents: components["schemas"]["DeliveryDocument"][];
+            fields: {
+                [key: string]: string;
+            };
+            legal: components["schemas"]["LegalNotice"];
+            /** @description The six page sections (`off` = not applicable), then «page_heading» and «seo». */
+            sections: components["schemas"]["GenericSectionState"][];
+            /** @description URL from «Платформа» (`delivery`). */
+            url: string;
+        };
+        DeliveryDocument: {
+            page: components["schemas"]["LegalPage"];
+            url: string;
+        };
         DemandImport: {
             /**
              * Format: int32
@@ -2732,6 +2768,31 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @description The sentence of «Как считается статус». */
+        Message: {
+            /** @enum {string} */
+            kind: "not_required";
+        } | {
+            /** @enum {string} */
+            kind: "clarify";
+        } | {
+            /** @enum {string} */
+            kind: "excluded";
+        } | {
+            /** @enum {string} */
+            kind: "implemented";
+        } | {
+            /** @enum {string} */
+            kind: "url";
+            page: components["schemas"]["LegalPage"];
+        } | {
+            field: string;
+            /** @enum {string} */
+            kind: "fill";
+        } | {
+            /** @enum {string} */
+            kind: "ready";
+        };
         /**
          * @description The six metrics, in table order.
          * @enum {string}
@@ -3219,6 +3280,7 @@ export interface components {
             /** @description Every page card in live order. */
             cards: components["schemas"]["SiteAuditCard"][];
             categories: components["schemas"]["CategoriesAudit"];
+            delivery: components["schemas"]["DeliveryAudit"];
             /** Format: int32 */
             excluded: number;
             home: components["schemas"]["HomeAudit"];
@@ -3278,6 +3340,11 @@ export interface components {
              */
             progress: number;
         };
+        /**
+         * @description Where «Как считается статус» links to.
+         * @enum {string}
+         */
+        Target: "terms" | "url";
         TargetAudience: {
             /** Format: int32 */
             filled: number;

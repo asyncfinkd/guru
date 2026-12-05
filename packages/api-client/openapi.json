@@ -9727,6 +9727,123 @@
           "excluded"
         ]
       },
+      "DeliveryAssessment": {
+        "type": "object",
+        "description": "«Как считается статус».",
+        "required": [
+          "message",
+          "done",
+          "total",
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "description": "«Подтвердить результат проверки сайта» (in progress without a Gate 0 link)."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Заполнено разделов: done из total.»",
+            "minimum": 0
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Target"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "DeliveryAudit": {
+        "type": "object",
+        "description": "«Доставка / гарантии · Компания» (docs «Доставка / гарантии · Компания»).",
+        "required": [
+          "url",
+          "fields",
+          "sections",
+          "assessment",
+          "legal",
+          "contacts",
+          "documents"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/DeliveryAssessment"
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Seller contacts from «Контакты» (phone, messengers, email, address, legal entity), shown in «Контакты и обращения»."
+          },
+          "contacts_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Контакты продавца ↗» when the «Платформа» contacts URL is a site link."
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryDocument"
+            },
+            "description": "«Сведения о продавце», «Публичная оферта», «Условия возврата», «Конфиденциальность» with a site link."
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "legal": {
+            "$ref": "#/components/schemas/LegalNotice"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenericSectionState"
+            },
+            "description": "The six page sections (`off` = not applicable), then «page_heading» and «seo»."
+          },
+          "url": {
+            "type": "string",
+            "description": "URL from «Платформа» (`delivery`)."
+          }
+        }
+      },
+      "DeliveryDocument": {
+        "type": "object",
+        "required": [
+          "page",
+          "url"
+        ],
+        "properties": {
+          "page": {
+            "$ref": "#/components/schemas/LegalPage"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "DemandImport": {
         "type": "object",
         "required": [
@@ -11587,6 +11704,124 @@
           }
         }
       },
+      "Message": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«По условиям проекта доставка и сведения об оплате в этом блоке не требуются.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Уточните условия проекта, чтобы определить применимость доставки и оплаты.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "clarify"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Блок исключён вручную по результатам аудита.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "excluded"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Готово по отметке «Реализовано».»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "implemented"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Укажите в Платформе адрес для «<page>».»",
+            "required": [
+              "page",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "url"
+                ]
+              },
+              "page": {
+                "$ref": "#/components/schemas/LegalPage"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Заполните «<field>».» (`seo_title` / `seo_description` read «SEO · Title» / «SEO · Description»).",
+            "required": [
+              "field",
+              "kind"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fill"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Адреса и применимые поля модели заполнены. …»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ready"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The sentence of «Как считается статус»."
+      },
       "Metric": {
         "type": "string",
         "description": "The six metrics, in table order.",
@@ -13194,6 +13429,7 @@
           "hub",
           "categories",
           "blog",
+          "delivery",
           "pages"
         ],
         "properties": {
@@ -13209,6 +13445,9 @@
           },
           "categories": {
             "$ref": "#/components/schemas/CategoriesAudit"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/DeliveryAudit"
           },
           "excluded": {
             "type": "integer",
@@ -13414,6 +13653,14 @@
             "minimum": 0
           }
         }
+      },
+      "Target": {
+        "type": "string",
+        "description": "Where «Как считается статус» links to.",
+        "enum": [
+          "terms",
+          "url"
+        ]
       },
       "TargetAudience": {
         "type": "object",
