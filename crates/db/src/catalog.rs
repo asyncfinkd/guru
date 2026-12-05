@@ -369,3 +369,67 @@ pub async fn delete_product(
     .rows_affected()
         == 1)
 }
+
+/// Positions of every category in their order (`rank`, then creation): (category, product).
+pub async fn category_products(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<(Uuid, Uuid)>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select pc.category_id, pc.product_id from product_categories pc join products p on p.id = pc.product_id
+          where p.project_id = $1 and {} order by pc.category_id, pc.rank, p.created_at, p.id",
+        project_access("p.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Moves a position one step inside its category (↑ / ↓). False when not found or at the edge.
+pub async fn move_category_product(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    category_id: Uuid,
+    product_id: Uuid,
+    up: bool,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let ids: Vec<(Uuid,)> = sqlx::query_as(&format!(
+        "select pc.product_id from product_categories pc join products p on p.id = pc.product_id
+          where pc.category_id = $3 and p.project_id = $1 and {}
+          order by pc.rank, p.created_at, p.id for update of pc",
+        project_access("p.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(category_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut ids: Vec<Uuid> = ids.into_iter().map(|(id,)| id).collect();
+    let Some(at) = ids.iter().position(|p| *p == product_id) else {
+        return Ok(false);
+    };
+    let other = if up {
+        at.checked_sub(1)
+    } else {
+        Some(at + 1).filter(|i| *i < ids.len())
+    };
+    let Some(other) = other else {
+        return Ok(false);
+    };
+    ids.swap(at, other);
+    sqlx::query(
+        "update product_categories pc set rank = o.ord::int
+           from unnest($2::uuid[]) with ordinality as o(id, ord)
+          where pc.product_id = o.id and pc.category_id = $1",
+    )
+    .bind(category_id)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}

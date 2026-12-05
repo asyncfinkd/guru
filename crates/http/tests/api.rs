@@ -4098,3 +4098,246 @@ async fn company_demand_import_drops_nul_characters(pool: PgPool) {
     assert_eq!(r.body["rows"][0]["values"][0], "120");
     assert_eq!(r.body["last_import"]["unmatched"][0]["phrase"], "нет такой");
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_categories(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/site-audit");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["categories"]["pages"], json!([]));
+    assert_eq!(r.body["cards"][2]["status"], "not_started");
+
+    let mut ids = Vec::new();
+    for name in ["Пицца", "Роллы"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{p}/categories"),
+            c,
+            Some(json!({"name": name})),
+            None,
+        )
+        .await;
+        ids.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let mut products = Vec::new();
+    for name in ["Маргарита", "Пепперони"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{p}/products"),
+            c,
+            Some(json!({"name": name, "primary_category_id": ids[0], "additional_category_ids": [ids[1]]})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+        products.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let platform = json!({"categories": {ids[0].clone(): "/pizza", ids[1].clone(): "/rolls"},
+        "products": {products[0].clone(): "/margarita"}});
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": platform, "infra": [], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    // One page per category; a needed page is «В работе» («Позвонить» counts, as on live).
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let page = &r.body["categories"]["pages"][0];
+    assert_eq!(page["id"], ids[0].as_str());
+    assert_eq!(page["name"], "Пицца");
+    assert_eq!(page["url"], "/pizza");
+    assert_eq!(page["lead_call"], "Позвонить");
+    assert_eq!(page["page_status"], "in_progress");
+    assert_eq!(page["products"][0]["name"], "Маргарита");
+    assert_eq!(page["products"][1]["url_issue"], "missing");
+    assert_eq!(page["sections"][1]["status"], "in_progress");
+    // The other category is linked automatically; it links back.
+    assert_eq!(page["links"][0]["key"], format!("categories:{}", ids[1]));
+    assert_eq!(page["incoming"], json!(["Роллы"]));
+    assert_eq!(page["sections"][4]["status"], "ready");
+
+    // Product order ↑ / ↓.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories/{}/products/{}/move", ids[0], products[1]),
+        c,
+        Some(json!({"direction": "up"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["categories"]["pages"][0]["products"][0]["name"],
+        "Пепперони"
+    );
+
+    // Card fields: the description fills the card; unknown keys are refused.
+    let fields = format!("{base}/category-pages/{}/fields", ids[0]);
+    let key = format!("product:{}:description", products[1]);
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": key, "value": "Острая"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["categories"]["pages"][0]["products"][0]["description"],
+        "Острая"
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "nope", "value": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Taking the related page out leaves no links: «Не нужна».
+    let links = format!("{base}/category-pages/{}/links", ids[0]);
+    let rolls = format!("categories:{}", ids[1]);
+    let r = call(
+        &app,
+        "POST",
+        &links,
+        c,
+        Some(json!({"key": rolls, "remove": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let page = &r.body["categories"]["pages"][0];
+    assert_eq!(page["links"], json!([]));
+    assert_eq!(page["sections"][4]["status"], "not_required");
+    assert_eq!(page["choices"][0], rolls.as_str());
+    let r = call(
+        &app,
+        "POST",
+        &links,
+        c,
+        Some(json!({"key": "fixed:about", "remove": false})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "POST",
+        &links,
+        c,
+        Some(json!({"key": rolls, "remove": false})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["categories"]["pages"][0]["links"][0]["key"],
+        rolls.as_str()
+    );
+
+    // Pages added by hand: rename, remove; a category page keeps its name.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/category-pages"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let added = r.body["categories"]["pages"][2]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        r.body["categories"]["pages"][2]["sections"][4]["status"],
+        "in_progress"
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/category-pages/{added}/name"),
+        c,
+        Some(json!({"name": "Акции"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["categories"]["pages"][2]["name"], "Акции");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/category-pages/{}/name", ids[0]),
+        c,
+        Some(json!({"name": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/category-pages/{}/remove", ids[0]),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/category-pages/{added}/remove",),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["categories"]["pages"].as_array().unwrap().len(), 2);
+
+    // Every page not needed → the card is not required («Не учитывается»).
+    for id in &ids {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{base}/category-pages/{id}/page-needed"),
+            c,
+            Some(json!({"page_needed": "not_needed"})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["categories"]["status"], "not_required");
+    assert_eq!(r.body["cards"][2]["status"], "not_required");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/category-pages/00000000-0000-0000-0000-000000000000/page-needed"),
+        c,
+        Some(json!({"page_needed": "needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

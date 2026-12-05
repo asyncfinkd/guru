@@ -1,6 +1,9 @@
 import {
   type BlockStatus,
   type HomeCategory,
+  type HubLink,
+  type LinkGroup,
+  type LinkSource,
   type PageNeeded,
   type SiteAudit,
   type SiteDecision,
@@ -12,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { jump } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
-import { charCount } from "./site-audit-view";
+import { charCount, pagination } from "./site-audit-view";
 
 /** Shared parts of the «Структура сайта — аудит» page cards (docs/domain/01-gates-0-2.md). */
 export const k = "analytics.siteAudit";
@@ -373,5 +376,141 @@ export function CategoryCard({
         }
       />
     </article>
+  );
+}
+
+const links = `${k}.hub.links`;
+
+/** A linked page of «Пагинация + перелинковка»: name ↗, URL path (or «нет URL в Платформе · Указать»), «ссылаются», ×. */
+export function LinkItem({ link, onRemove }: { link: HubLink; onRemove: () => void }) {
+  const { t } = useTranslation();
+  const label = link.available ? link.name : t(`${links}.unavailable`);
+  return (
+    <div className="flex flex-col gap-0.5 rounded-lg border border-line p-2">
+      <div className="flex items-start justify-between gap-2">
+        <span className={link.path ? "font-medium" : "font-medium text-ink-faint"}>
+          {link.available ? label : `${label} ?`}
+          {link.path && <span aria-hidden="true"> ↗</span>}
+        </span>
+        <button
+          type="button"
+          className="text-ink-muted hover:text-ink"
+          aria-label={t(`${links}.remove`, { name: label })}
+          title={t(`${links}.removeTitle`)}
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      </div>
+      <small className="text-xs text-ink-muted">
+        {link.path || (
+          <>
+            {t(`${links}.noUrl`)}{" "}
+            {link.available && (
+              <button type="button" className="underline" onClick={() => jump("marketing-system")}>
+                {t(`${links}.set`)}
+              </button>
+            )}
+          </>
+        )}
+      </small>
+      <small className="text-xs text-ink-faint">
+        {t(`${links}.incoming`, { names: link.incoming.join(", ") || t(`${links}.nobody`) })}
+      </small>
+    </div>
+  );
+}
+
+const GROUPS: LinkGroup[] = ["categories", "hub", "products", "company", "other"];
+
+/** «Страницы проекта»: pages grouped as in legacy; a pick is applied by «Подтвердить». */
+export function PagePicker({
+  choices,
+  pending,
+  onPending,
+  onConfirm,
+}: {
+  choices: LinkSource[];
+  pending: string | null;
+  onPending: (key: string) => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="menu"
+      aria-label={t(`${links}.pages`)}
+      className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-2"
+    >
+      {GROUPS.map((g) => {
+        const items = choices.filter((s) => s.group === g);
+        if (items.length === 0) return null;
+        return (
+          <div key={g} role="group" aria-label={t(`${links}.groups.${g}`)} className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-ink-muted">{t(`${links}.groups.${g}`)}</span>
+            {items.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                role="menuitemradio"
+                aria-checked={pending === s.key}
+                className={`flex justify-between gap-2 rounded px-2 py-1 text-left ${pending === s.key ? "bg-brand-soft" : "hover:bg-canvas"}`}
+                onClick={() => onPending(s.key)}
+              >
+                <span>{s.name}</span>
+                <small className="text-xs text-ink-muted">{s.path || t(`${links}.noUrl`)}</small>
+              </button>
+            ))}
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        className="self-end rounded border border-line px-2 py-1 text-xs disabled:opacity-40"
+        disabled={!pending}
+        onClick={onConfirm}
+      >
+        {t(`${links}.confirm`)}
+      </button>
+    </div>
+  );
+}
+
+/** «Товары A-B из N» with page numbers and «Показать ещё». */
+export function PaginationPreview({ total }: { total: number }) {
+  const { t } = useTranslation();
+  const [view, setView] = useState({ page: 1, shown: 0, more: false });
+  const p = pagination(total, view);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+      <span>
+        {t(`${links}.products`, { start: p.start, end: p.end, total })}
+        {p.pages === 1 && t(`${links}.noPagination`)}
+      </span>
+      {p.pages > 1 && (
+        <nav aria-label={t(`${links}.pagesNav`)} className="flex gap-1">
+          {Array.from({ length: p.pages }, (_, i) => (
+            <button
+              key={i}
+              type="button"
+              className="rounded border border-line px-1.5"
+              aria-current={!view.more && i + 1 === p.page ? "page" : undefined}
+              onClick={() => setView({ page: i + 1, shown: 0, more: false })}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </nav>
+      )}
+      {p.pages > 1 && p.shown < total && (
+        <button
+          type="button"
+          className="rounded border border-line px-1.5"
+          onClick={() => setView({ page: 1, shown: (view.more ? p.shown : 0) + p.size, more: true })}
+        >
+          {t(`${links}.more`)}
+        </button>
+      )}
+    </div>
   );
 }

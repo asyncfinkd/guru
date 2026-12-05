@@ -21,6 +21,7 @@ pub mod projects;
 pub mod segments;
 pub mod sessions;
 pub mod site_audit;
+pub mod site_audit_categories;
 pub mod users;
 pub mod usp;
 

@@ -1,17 +1,8 @@
-import {
-  type BlockStatus,
-  type HubAudit,
-  type HubSection,
-  type LinkGroup,
-  type LinkSource,
-  type SiteDecision,
-  unwrap,
-} from "@guru/api-client";
+import { type BlockStatus, type HubAudit, type HubSection, type SiteDecision, unwrap } from "@guru/api-client";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
-import { jump } from "../starting-point/company-foundation";
 import { LazyDetails } from "../starting-point/lazy-details";
 import {
   AuditPill,
@@ -19,13 +10,15 @@ import {
   Decisions,
   Group,
   k,
+  LinkItem,
   LocField,
+  PagePicker,
   PageTop,
+  PaginationPreview,
   type Save,
   SectionFrame,
   type SetField,
 } from "./site-audit-parts";
-import { pagination } from "./site-audit-view";
 
 const hb = `${k}.hub`;
 
@@ -194,15 +187,12 @@ export function HubCard({
   );
 }
 
-const GROUPS: LinkGroup[] = ["categories", "hub", "products", "company", "other"];
-
 /** «Пагинация + перелинковка»: chosen project pages, the picker, «Подтвердить готовность», the pagination preview. */
 function Links({ projectId, hub, save }: { projectId: string; hub: HubAudit; save: Save }) {
   const { t } = useTranslation();
   const l = `${hb}.links`;
   const [picker, setPicker] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [view, setView] = useState({ page: 1, shown: 0, more: false });
   const params = { params: { path: { id: projectId, card: "catalog-hub" as const } } };
   const keys = hub.links.map((x) => x.key);
   const put = (links: string[]) =>
@@ -221,7 +211,6 @@ function Links({ projectId, hub, save }: { projectId: string; hub: HubAudit; sav
     setPending(null);
   };
   const name = (key: string) => hub.sources.find((s) => s.key === key)?.name ?? "";
-  const p = pagination(hub.products_total, view);
 
   const add = choices.length > 0 && (
     <button
@@ -261,75 +250,12 @@ function Links({ projectId, hub, save }: { projectId: string; hub: HubAudit; sav
         <>
           <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{t(`${l}.seeAlso`)}</span>
           <div className="grid gap-2 sm:grid-cols-2">
-            {hub.links.map((link, i) => {
-              const label = link.available ? link.name : t(`${l}.unavailable`);
-              return (
-                <div key={link.key} className="flex flex-col gap-0.5 rounded-lg border border-line p-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className={link.path ? "font-medium" : "font-medium text-ink-faint"}>
-                      {link.available ? label : `${label} ?`}
-                      {link.path && <span aria-hidden="true"> ↗</span>}
-                    </span>
-                    <button
-                      type="button"
-                      className="text-ink-muted hover:text-ink"
-                      aria-label={t(`${l}.remove`, { name: label })}
-                      title={t(`${l}.removeTitle`)}
-                      onClick={() => put(keys.filter((_, j) => j !== i))}
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <small className="text-xs text-ink-muted">
-                    {link.path || (
-                      <>
-                        {t(`${l}.noUrl`)}{" "}
-                        {link.available && (
-                          <button type="button" className="underline" onClick={() => jump("marketing-system")}>
-                            {t(`${l}.set`)}
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </small>
-                  <small className="text-xs text-ink-faint">
-                    {t(`${l}.incoming`, { names: link.incoming.join(", ") || t(`${l}.nobody`) })}
-                  </small>
-                </div>
-              );
-            })}
+            {hub.links.map((link, i) => (
+              <LinkItem key={link.key} link={link} onRemove={() => put(keys.filter((_, j) => j !== i))} />
+            ))}
           </div>
           {add}
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-            <span>
-              {t(`${l}.products`, { start: p.start, end: p.end, total: hub.products_total })}
-              {p.pages === 1 && t(`${l}.noPagination`)}
-            </span>
-            {p.pages > 1 && (
-              <nav aria-label={t(`${l}.pagesNav`)} className="flex gap-1">
-                {Array.from({ length: p.pages }, (_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className="rounded border border-line px-1.5"
-                    aria-current={!view.more && i + 1 === p.page ? "page" : undefined}
-                    onClick={() => setView({ page: i + 1, shown: 0, more: false })}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-              </nav>
-            )}
-            {p.pages > 1 && p.shown < hub.products_total && (
-              <button
-                type="button"
-                className="rounded border border-line px-1.5"
-                onClick={() => setView({ page: 1, shown: (view.more ? p.shown : 0) + p.size, more: true })}
-              >
-                {t(`${l}.more`)}
-              </button>
-            )}
-          </div>
+          <PaginationPreview total={hub.products_total} />
           <p className="text-xs text-ink-muted">
             {t(`${l}.toHub`, { name: hub.name, names: hub.incoming.join(", ") || t(`${l}.nobodyYet`) })}
           </p>
@@ -355,44 +281,7 @@ function Links({ projectId, hub, save }: { projectId: string; hub: HubAudit; sav
           )}
         </>
       )}
-      {picker && (
-        <div
-          role="menu"
-          aria-label={t(`${l}.pages`)}
-          className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-2"
-        >
-          {GROUPS.map((g) => {
-            const items: LinkSource[] = choices.filter((s) => s.group === g);
-            if (items.length === 0) return null;
-            return (
-              <div key={g} role="group" aria-label={t(`${l}.groups.${g}`)} className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-ink-muted">{t(`${l}.groups.${g}`)}</span>
-                {items.map((s) => (
-                  <button
-                    key={s.key}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={pending === s.key}
-                    className={`flex justify-between gap-2 rounded px-2 py-1 text-left ${pending === s.key ? "bg-brand-soft" : "hover:bg-canvas"}`}
-                    onClick={() => setPending(s.key)}
-                  >
-                    <span>{s.name}</span>
-                    <small className="text-xs text-ink-muted">{s.path || t(`${l}.noUrl`)}</small>
-                  </button>
-                ))}
-              </div>
-            );
-          })}
-          <button
-            type="button"
-            className="self-end rounded border border-line px-2 py-1 text-xs disabled:opacity-40"
-            disabled={!pending}
-            onClick={confirm}
-          >
-            {t(`${l}.confirm`)}
-          </button>
-        </div>
-      )}
+      {picker && <PagePicker choices={choices} pending={pending} onPending={setPending} onConfirm={confirm} />}
     </div>
   );
 }

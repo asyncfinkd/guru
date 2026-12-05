@@ -21,8 +21,11 @@ use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::starting_point::{BlockStatus, require_project};
 
+mod categories;
+pub use categories::*;
+
 pub fn router() -> Router<AppState> {
-    Router::new()
+    categories::router()
         .route("/projects/{id}/site-audit", get(get_site_audit))
         .route(
             "/projects/{id}/site-audit/cards/{card}/decision",
@@ -77,6 +80,7 @@ pub struct SiteAudit {
     pub cards: Vec<SiteAuditCard>,
     pub home: HomeAudit,
     pub hub: HubAudit,
+    pub categories: CategoriesAudit,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -196,6 +200,11 @@ struct Loaded {
     website: String,
     categories: Vec<guru_db::catalog::CategoryRow>,
     products: Vec<guru_db::catalog::ProductRow>,
+    category_pages: Vec<guru_db::site_audit_categories::CategoryPageRow>,
+    /// (category, product) in the category's order.
+    category_products: Vec<(Uuid, Uuid)>,
+    /// Approved product descriptions.
+    approved: HashMap<Uuid, String>,
 }
 
 impl Loaded {
@@ -218,6 +227,13 @@ impl Loaded {
                 .unwrap_or_default(),
             categories: guru_db::catalog::list_categories(pool, user.id, pid).await?,
             products: guru_db::catalog::list_products(pool, user.id, pid).await?,
+            category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
+            category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,
+            approved: guru_db::product_description::list_for_project(pool, user.id, pid)
+                .await?
+                .into_iter()
+                .filter_map(|d| Some((d.product_id, d.approved?)))
+                .collect(),
         })
     }
 
@@ -392,6 +408,14 @@ impl Loaded {
             })
             .collect();
         let hub_name = self.hub_name();
+        // «Категории» and the links between pages («ссылаются: …»).
+        let hub_origin = Origin {
+            key: domain::HUB_KEY.to_owned(),
+            name: hub_name.clone(),
+            refs: refs.clone(),
+        };
+        let (category_audit, categories_status, origins) =
+            self.categories_view(&sources, vec![hub_origin]);
         let links = refs
             .iter()
             .map(|key| {
@@ -401,7 +425,7 @@ impl Loaded {
                     name: source.map(|s| s.name.clone()).unwrap_or_default(),
                     path: source.map(|s| s.path.clone()).unwrap_or_default(),
                     available: source.is_some(),
-                    incoming: vec![hub_name.clone()],
+                    incoming: incoming(&origins, key),
                 }
             })
             .collect();
@@ -417,8 +441,7 @@ impl Loaded {
                 .into_iter()
                 .map(|s| s.key.clone())
                 .collect(),
-            // Only the hub links yet; it never links to itself.
-            incoming: Vec::new(),
+            incoming: incoming(&origins, domain::HUB_KEY),
             products_total: self.products.len() as u32,
             fields: hub_fields.clone(),
             categories: hub_categories.clone(),
@@ -432,6 +455,7 @@ impl Loaded {
                 let page = match card {
                     AuditCard::Home => home_status,
                     AuditCard::CatalogHub => hub_status,
+                    AuditCard::Categories => categories_status,
                     _ => guru_domain::gate0::BlockStatus::NotStarted,
                 };
                 (
@@ -464,6 +488,7 @@ impl Loaded {
                 cases,
             },
             hub,
+            categories: category_audit,
         }
     }
 }

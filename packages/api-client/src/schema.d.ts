@@ -1278,6 +1278,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/categories/{category_id}/products/{product_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["move_category_product"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/category-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_category_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/category-pages/{page}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["set_category_page_field"];
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/category-pages/{page}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["edit_category_page_links"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/category-pages/{page}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["rename_category_page"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/category-pages/{page}/page-needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_category_page_needed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/category-pages/{page}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remove_category_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/starting-point/status": {
         parameters: {
             query?: never;
@@ -1629,6 +1741,12 @@ export interface components {
             categories: components["schemas"]["Category"][];
             products: components["schemas"]["Product"][];
         };
+        CategoriesAudit: {
+            /** @description One page per registry category (registry order), then pages added by hand. */
+            pages: components["schemas"]["CategoryPageAudit"][];
+            /** @description The card's status from its pages (before the decision). */
+            status: components["schemas"]["BlockStatus"];
+        };
         Category: {
             /** Format: date-time */
             created_at: string;
@@ -1643,11 +1761,79 @@ export interface components {
         CategoryDescriptionInput: {
             value: string;
         };
+        CategoryLinkInput: {
+            /** @description `LinkSource.key`. */
+            key: string;
+            /** @description True takes the page out of the links; false adds it. */
+            remove: boolean;
+        };
         CategoryMoveInput: {
             direction: components["schemas"]["MoveDirection"];
         };
+        CategoryPageAudit: {
+            /**
+             * Format: uuid
+             * @description `None` for a page added by hand.
+             */
+            category_id?: string | null;
+            /** @description Keys the picker offers. */
+            choices: string[];
+            /** @description The registry description (the «Intro» of a category page). */
+            description: string;
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Format: uuid
+             * @description The category id for a category page, else the page's own id.
+             */
+            id: string;
+            /** @description Pages linking to this page. */
+            incoming: string[];
+            /** @description «Вторая кнопка» of «Лид-магнит врезка». */
+            lead_call: string;
+            /** @description «Пагинация + перелинковка»: the linked pages. */
+            links: components["schemas"]["HubLink"][];
+            name: string;
+            page_needed: components["schemas"]["PageNeeded"];
+            page_status: components["schemas"]["BlockStatus"];
+            products: components["schemas"]["CategoryProduct"][];
+            sections: components["schemas"]["CategorySectionState"][];
+            /** @description URL from «Платформа» (empty for a page added by hand). */
+            url: string;
+        };
+        CategoryPageNameInput: {
+            name: string;
+        };
+        CategoryProduct: {
+            /** @description The card description: the card's own, else the approved product description, else the product's. */
+            description: string;
+            /** @description The «Описание» input: the card's own, else the approved description. */
+            description_input: string;
+            details: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Photo link of the card. */
+            image: string;
+            name: string;
+            /** @description «Кнопка заказа» / «Кнопка подробностей». */
+            order: string;
+            /** @description URL path from «Платформа». */
+            path: string;
+            price: string;
+            url_issue: components["schemas"]["UrlIssue"];
+        };
         CategoryRequest: {
             name: string;
+        };
+        /**
+         * @description Sections of a category page, in page order, then the two settings sections.
+         * @enum {string}
+         */
+        CategorySection: "hero" | "products" | "lead_magnet" | "trust" | "links" | "final_cta" | "page_heading" | "seo";
+        CategorySectionState: {
+            section: components["schemas"]["CategorySection"];
+            status: components["schemas"]["BlockStatus"];
         };
         ChannelInput: {
             channel?: string | null;
@@ -2780,6 +2966,9 @@ export interface components {
              */
             version: number;
         };
+        ProductMoveInput: {
+            direction: components["schemas"]["MoveDirection"];
+        };
         ProductOffer: {
             /** @description «Альтернативный CTA». */
             cta_alternative?: string | null;
@@ -2945,6 +3134,7 @@ export interface components {
         SiteAudit: {
             /** @description Every page card in live order. */
             cards: components["schemas"]["SiteAuditCard"][];
+            categories: components["schemas"]["CategoriesAudit"];
             /** Format: int32 */
             excluded: number;
             home: components["schemas"]["HomeAudit"];
@@ -3021,6 +3211,11 @@ export interface components {
             lifecycle_status?: null | components["schemas"]["ProjectLifecycle"];
             name?: string | null;
         };
+        /**
+         * @description What keeps a position from «Готово» («Что мешает готовности списка товаров»).
+         * @enum {string}
+         */
+        UrlIssue: "none" | "missing" | "invalid";
         UspRequest: {
             client_change?: string | null;
             client_gets?: string | null;
@@ -7324,6 +7519,324 @@ export interface operations {
                 "application/json": components["schemas"]["CategoryMoveInput"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_category_product: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                category_id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductMoveInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_category_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_category_page_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_category_page_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryLinkInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rename_category_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryPageNameInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_category_page_needed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditNeededInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_category_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

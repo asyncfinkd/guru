@@ -6576,6 +6576,516 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/categories/{category_id}/products/{product_id}/move": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "move_category_product",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductMoveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/category-pages": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_category_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/category-pages/{page}/fields": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_category_page_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/category-pages/{page}/links": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "edit_category_page_links",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/category-pages/{page}/name": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "rename_category_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryPageNameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/category-pages/{page}/page-needed": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_category_page_needed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditNeededInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/category-pages/{page}/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "remove_category_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/starting-point/status": {
       "get": {
         "tags": [
@@ -7796,6 +8306,26 @@
           }
         }
       },
+      "CategoriesAudit": {
+        "type": "object",
+        "required": [
+          "status",
+          "pages"
+        ],
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPageAudit"
+            },
+            "description": "One page per registry category (registry order), then pages added by hand."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The card's status from its pages (before the decision)."
+          }
+        }
+      },
       "Category": {
         "type": "object",
         "required": [
@@ -7838,6 +8368,23 @@
           }
         }
       },
+      "CategoryLinkInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "remove"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "`LinkSource.key`."
+          },
+          "remove": {
+            "type": "boolean",
+            "description": "True takes the page out of the links; false adds it."
+          }
+        }
+      },
       "CategoryMoveInput": {
         "type": "object",
         "required": [
@@ -7849,6 +8396,166 @@
           }
         }
       },
+      "CategoryPageAudit": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "page_needed",
+          "page_status",
+          "url",
+          "fields",
+          "description",
+          "lead_call",
+          "sections",
+          "products",
+          "links",
+          "choices",
+          "incoming"
+        ],
+        "properties": {
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`None` for a page added by hand."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys the picker offers."
+          },
+          "description": {
+            "type": "string",
+            "description": "The registry description (the «Intro» of a category page)."
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The category id for a category page, else the page's own id."
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pages linking to this page."
+          },
+          "lead_call": {
+            "type": "string",
+            "description": "«Вторая кнопка» of «Лид-магнит врезка»."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HubLink"
+            },
+            "description": "«Пагинация + перелинковка»: the linked pages."
+          },
+          "name": {
+            "type": "string"
+          },
+          "page_needed": {
+            "$ref": "#/components/schemas/PageNeeded"
+          },
+          "page_status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryProduct"
+            }
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategorySectionState"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "URL from «Платформа» (empty for a page added by hand)."
+          }
+        }
+      },
+      "CategoryPageNameInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "url_issue",
+          "image",
+          "description",
+          "description_input",
+          "price",
+          "order",
+          "details"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "The card description: the card's own, else the approved product description, else the product's."
+          },
+          "description_input": {
+            "type": "string",
+            "description": "The «Описание» input: the card's own, else the approved description."
+          },
+          "details": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "image": {
+            "type": "string",
+            "description": "Photo link of the card."
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "type": "string",
+            "description": "«Кнопка заказа» / «Кнопка подробностей»."
+          },
+          "path": {
+            "type": "string",
+            "description": "URL path from «Платформа»."
+          },
+          "price": {
+            "type": "string"
+          },
+          "url_issue": {
+            "$ref": "#/components/schemas/UrlIssue"
+          }
+        }
+      },
       "CategoryRequest": {
         "type": "object",
         "required": [
@@ -7857,6 +8564,35 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "CategorySection": {
+        "type": "string",
+        "description": "Sections of a category page, in page order, then the two settings sections.",
+        "enum": [
+          "hero",
+          "products",
+          "lead_magnet",
+          "trust",
+          "links",
+          "final_cta",
+          "page_heading",
+          "seo"
+        ]
+      },
+      "CategorySectionState": {
+        "type": "object",
+        "required": [
+          "section",
+          "status"
+        ],
+        "properties": {
+          "section": {
+            "$ref": "#/components/schemas/CategorySection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
           }
         }
       },
@@ -11631,6 +12367,17 @@
           }
         }
       },
+      "ProductMoveInput": {
+        "type": "object",
+        "required": [
+          "direction"
+        ],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/MoveDirection"
+          }
+        }
+      },
       "ProductOffer": {
         "type": "object",
         "required": [
@@ -12188,7 +12935,8 @@
           "excluded",
           "cards",
           "home",
-          "hub"
+          "hub",
+          "categories"
         ],
         "properties": {
           "cards": {
@@ -12197,6 +12945,9 @@
               "$ref": "#/components/schemas/SiteAuditCard"
             },
             "description": "Every page card in live order."
+          },
+          "categories": {
+            "$ref": "#/components/schemas/CategoriesAudit"
           },
           "excluded": {
             "type": "integer",
@@ -12465,6 +13216,15 @@
             ]
           }
         }
+      },
+      "UrlIssue": {
+        "type": "string",
+        "description": "What keeps a position from «Готово» («Что мешает готовности списка товаров»).",
+        "enum": [
+          "none",
+          "missing",
+          "invalid"
+        ]
       },
       "UspRequest": {
         "type": "object",
