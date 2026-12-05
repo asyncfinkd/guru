@@ -252,6 +252,7 @@ export function GenericPageCard({
           )}
         </div>
       )}
+      {page.card === "data-consent" && <FormsCheck fields={page.fields} setField={setField} />}
       <Decisions
         title={title}
         decision={decision}
@@ -278,5 +279,94 @@ function CopyAll({ texts }: { texts: string[] }) {
     >
       {done ? t(`${lg}.copied`) : t(`${lg}.copyAll`)}
     </button>
+  );
+}
+
+const PLACES = ["home", "service", "landing", "product", "cart", "contacts", "footer", "popup", "auth", "other"];
+const fm = `${g}.forms`;
+
+/** «Проверка согласия в формах» of «Согласие» (docs «Legal page cards»): data only, no status. */
+function FormsCheck({ fields, setField }: { fields: Record<string, string>; setField: SetField }) {
+  const { t } = useTranslation();
+  const select = (key: string, options: string, label: string) => (
+    <select
+      aria-label={label}
+      className="rounded border border-line bg-surface px-1 py-0.5"
+      value={fields[key] ?? ""}
+      onChange={(e) => setField(key, e.target.value)}
+    >
+      {Object.entries(t(options, { returnObjects: true }) as Record<string, string>).map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <details className="rounded-lg border border-line">
+      <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${fm}.title`)}</summary>
+      <div className="flex flex-col gap-3 border-t border-line p-3 text-xs">
+        <label className="flex items-center gap-2">
+          {t(`${fm}.zone`)}
+          {select("forms_zone", `${fm}.zones`, t(`${fm}.zone`))}
+        </label>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr>
+                {(["place", "form", "pdn", "policy", "ad", "status", "evidence"] as const).map((c) => (
+                  <th key={c} className="px-1 py-1 font-medium text-ink-muted">
+                    {t(`${fm}.columns.${c}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {PLACES.map((p) => {
+                const [place, form] = t(`${fm}.places.${p}`, { returnObjects: true }) as [string, string];
+                const key = (c: string) => `forms_${p}_${c}`;
+                return (
+                  <tr key={p} className="border-t border-line">
+                    <td className="px-1 py-1 font-medium whitespace-nowrap">{place}</td>
+                    <td className="px-1 py-1 text-ink-muted">{form}</td>
+                    {(["pdn", "policy", "ad"] as const).map((c) => (
+                      <td key={c} className="px-1 py-1">
+                        {select(key(c), `${fm}.${c}`, `${place} · ${t(`${fm}.columns.${c}`)}`)}
+                      </td>
+                    ))}
+                    <td className="px-1 py-1">
+                      <select
+                        aria-label={`${place} · ${t(`${fm}.columns.status`)}`}
+                        className="rounded border border-line bg-surface px-1 py-0.5"
+                        value={fields[key("status")] ?? ""}
+                        onChange={(e) => setField(key("status"), e.target.value)}
+                      >
+                        {FLAGS.map((f) => (
+                          <option key={f} value={f}>
+                            {t(`${g}.flags.${f || "none"}`)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
+                        key={fields[key("evidence")] ?? ""}
+                        aria-label={`${place} · ${t(`${fm}.columns.evidence`)}`}
+                        className="w-full rounded border border-line bg-surface px-1 py-0.5"
+                        placeholder={t(`${fm}.evidencePlaceholder`)}
+                        defaultValue={fields[key("evidence")] ?? ""}
+                        onBlur={(e) => {
+                          if (e.target.value !== (fields[key("evidence")] ?? "")) setField(key("evidence"), e.target.value);
+                        }}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
   );
 }

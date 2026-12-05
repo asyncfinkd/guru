@@ -266,6 +266,9 @@ pub fn valid_key(card: AuditCard, key: &str) -> bool {
     if !legal(card) {
         return false;
     }
+    if card == AuditCard::DataConsent && (key == FORMS_ZONE || form_cell(key).is_some()) {
+        return true;
+    }
     let section_of = |suffix: &str, k: &str| {
         k.strip_suffix(suffix)
             .is_some_and(|s| sections.iter().any(|x| x.key == s))
@@ -276,9 +279,38 @@ pub fn valid_key(card: AuditCard, key: &str) -> bool {
         || section_of(PROOF, base)
 }
 
+/// «Проверка согласия в формах» of «Согласие» (`CONSENT_V130_PLACES`): the places a form may collect data.
+pub const FORM_PLACES: [&str; 10] = [
+    "home", "service", "landing", "product", "cart", "contacts", "footer", "popup", "auth", "other",
+];
+/// Its columns: ПДн, Политика, Реклама, Статус, Источник.
+pub const FORM_COLUMNS: [&str; 5] = ["pdn", "policy", "ad", "status", "evidence"];
+/// «Правовая зона» of the table.
+pub const FORMS_ZONE: &str = "forms_zone";
+
+/// The (place, column) of a table key `forms_<place>_<column>`.
+fn form_cell(key: &str) -> Option<(&str, &str)> {
+    let rest = key.strip_prefix("forms_")?;
+    let (place, col) = rest.rsplit_once('_')?;
+    (FORM_PLACES.contains(&place) && FORM_COLUMNS.contains(&col)).then_some((place, col))
+}
+
 /// `Err` when a flag or a mode gets an unknown value ("" clears a flag).
 pub fn check_value(key: &str, value: &str) -> Result<(), &'static str> {
-    if key.ends_with(FLAG) && !value.is_empty() && FieldFlag::from_key(value).is_none() {
+    let allowed: Option<&[&str]> = if key == FORMS_ZONE {
+        Some(&["", "ru", "eu", "ru_eu"])
+    } else {
+        match form_cell(key).map(|(_, c)| c) {
+            Some("pdn" | "policy" | "ad") => Some(&["", "yes", "no", "not_required"]),
+            _ => None,
+        }
+    };
+    if allowed.is_some_and(|a| !a.contains(&value)) {
+        return Err("Выберите значение из списка.");
+    }
+    let status = form_cell(key).is_some_and(|(_, c)| c == "status");
+    if (key.ends_with(FLAG) || status) && !value.is_empty() && FieldFlag::from_key(value).is_none()
+    {
         Err("Выберите статус из списка.")
     } else if (key.ends_with(MODE) || key == CTA_MODE) && !["needed", "not_needed"].contains(&value)
     {
@@ -547,6 +579,15 @@ mod tests {
         assert!(valid_key(AuditCard::Privacy, "policy_who"));
         assert!(final_cta(AuditCard::Privacy) && !final_cta(AuditCard::DataConsent));
         assert!(!valid_key(AuditCard::LegalReturns, "cta_mode"));
+        assert!(valid_key(AuditCard::DataConsent, "forms_cart_pdn"));
+        assert!(valid_key(AuditCard::DataConsent, "forms_zone"));
+        assert!(!valid_key(AuditCard::Privacy, "forms_cart_pdn"));
+        assert!(!valid_key(AuditCard::DataConsent, "forms_nowhere_pdn"));
+        assert!(check_value("forms_cart_pdn", "maybe").is_err());
+        assert!(check_value("forms_cart_status", "works").is_ok());
+        assert!(check_value("forms_cart_status", "x").is_err());
+        assert!(check_value("forms_zone", "eu").is_ok());
+        assert!(check_value("forms_cart_evidence", "скрин").is_ok());
     }
 
     #[test]

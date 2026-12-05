@@ -4639,6 +4639,27 @@ async fn site_audit_legal_pages(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let consent = format!("{base}/cards/data-consent/fields");
+    let r = call(
+        &app,
+        "PATCH",
+        &consent,
+        c,
+        Some(json!({"key": "forms_cart_pdn", "value": "yes"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PATCH",
+        &consent,
+        c,
+        Some(json!({"key": "forms_cart_pdn", "value": "maybe"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
