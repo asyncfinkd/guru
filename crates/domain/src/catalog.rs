@@ -8,6 +8,46 @@ use uuid::Uuid;
 use crate::text::{self, TextError};
 
 pub const NAME_MAX_CHARS: usize = 200;
+pub const DESCRIPTION_MAX_CHARS: usize = 2000;
+
+/// «Тип продукта или услуги»: where the offer sits between a pure product and a pure service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Continuum {
+    PureProduct,
+    ProductWithService,
+    Hybrid,
+    ServiceWithProduct,
+    PureService,
+}
+
+impl Continuum {
+    pub const ALL: [Continuum; 5] = [
+        Continuum::PureProduct,
+        Continuum::ProductWithService,
+        Continuum::Hybrid,
+        Continuum::ServiceWithProduct,
+        Continuum::PureService,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Continuum::PureProduct => "pure_product",
+            Continuum::ProductWithService => "product_with_service",
+            Continuum::Hybrid => "hybrid",
+            Continuum::ServiceWithProduct => "service_with_product",
+            Continuum::PureService => "pure_service",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Continuum> {
+        Continuum::ALL.into_iter().find(|c| c.key() == key)
+    }
+}
+
+/// Factual product description: optional, ≤ 2000 chars.
+pub fn product_description(raw: Option<&str>) -> Result<Option<String>, TextError> {
+    text::optional_text(raw, DESCRIPTION_MAX_CHARS)
+}
 
 pub fn normalize_name(raw: &str) -> Result<String, TextError> {
     text::name(raw, NAME_MAX_CHARS)
@@ -96,6 +136,17 @@ mod tests {
             category_links(None, &[c[0], foreign], &project),
             Err(CategoryLinkError::UnknownCategory(foreign))
         );
+    }
+
+    /// «Project passport»: product type keys.
+    #[test]
+    fn passport_product_continuum_keys_round_trip() {
+        for c in Continuum::ALL {
+            assert_eq!(Continuum::from_key(c.key()), Some(c));
+        }
+        assert_eq!(Continuum::from_key("service"), None);
+        assert_eq!(product_description(Some("   ")), Ok(None));
+        assert!(product_description(Some(&"я".repeat(2001))).is_err());
     }
 
     /// «Passport and catalog rules»: names unique per project ignoring case.

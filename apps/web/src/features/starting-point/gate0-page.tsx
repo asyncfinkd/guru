@@ -1,0 +1,267 @@
+import type { BlockStatus, GateDefinition, Product, StartingPointStatus } from "@guru/api-client";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Alert, Card, SelectField } from "../../components/ui";
+import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointStatusQuery } from "../../lib/api";
+import { productsInCategory } from "../passport/catalog-groups";
+
+const pillStyles: Record<BlockStatus, string> = {
+  not_started: "border-line text-ink-muted",
+  in_progress: "border-status-work/40 text-status-work",
+  ready: "border-status-ready/40 text-status-ready",
+  problem: "border-status-problem/40 text-status-problem",
+  not_required: "border-line text-ink-faint",
+};
+
+export function StatusPill({ status }: { status: BlockStatus }) {
+  const { t } = useTranslation();
+  return (
+    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${pillStyles[status]}`}>
+      {t(`startingPoint.status.${status}`)}
+    </span>
+  );
+}
+
+function Block({ title, status, children }: { title: string; status: BlockStatus; children: ReactNode }) {
+  return (
+    <details className="rounded-xl border border-line bg-surface">
+      <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+        <span className="text-sm font-medium">{title}</span>
+        <StatusPill status={status} />
+      </summary>
+      <div className="border-t border-line px-5 py-4">{children}</div>
+    </details>
+  );
+}
+
+export function Gate0Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
+  const { t } = useTranslation();
+  const status = useQuery(startingPointStatusQuery(projectId));
+  if (status.isError) return <Alert>{errorMessage(status.error, t("errors.generic"))}</Alert>;
+  return (
+    <div className="flex max-w-3xl flex-col gap-10">
+      <header>
+        <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
+        <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+        {status.data && (
+          <p className="mt-2 text-sm text-ink-muted">
+            {t("startingPoint.gate.progress", {
+              blocks: status.data.blocks.filter((b) => b.counted).length,
+              progress: status.data.progress,
+            })}
+          </p>
+        )}
+      </header>
+      {status.data && (
+        <>
+          <CompanySection projectId={projectId} status={status.data} />
+          <ProductSection projectId={projectId} status={status.data} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function SectionHeader({ title, lead }: { title: string; lead: string }) {
+  return (
+    <div className="mb-4">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-ink-muted">{lead}</p>
+    </div>
+  );
+}
+
+function CompanySection({ projectId, status }: { projectId: string; status: StartingPointStatus }) {
+  const { t } = useTranslation();
+  return (
+    <section>
+      <SectionHeader title={t("startingPoint.gate.company")} lead={t("startingPoint.gate.companyLead")} />
+      <div className="flex flex-col gap-2">
+        {status.blocks
+          .filter((b) => b.scope === "company")
+          .map((b) => (
+            <Block key={b.key} title={t(`startingPoint.blocks.${b.key}`)} status={b.status}>
+              {b.key === "basic-info" ? (
+                <BasicInfo projectId={projectId} />
+              ) : (
+                <p className="text-sm text-ink-muted">{t("startingPoint.gate.notBuilt")}</p>
+              )}
+            </Block>
+          ))}
+      </div>
+    </section>
+  );
+}
+
+function BasicInfo({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const project = useQuery(projectQuery(projectId));
+  const profile = useQuery(profileQuery(projectId));
+  const rows: [string, string | null | undefined][] = [
+    [t("startingPoint.passport.name"), project.data?.name],
+    [t("startingPoint.passport.niche"), profile.data?.niche],
+    [t("startingPoint.passport.website"), profile.data?.website],
+    [t("startingPoint.passport.geography"), profile.data?.geography],
+    [t("startingPoint.passport.description"), profile.data?.description],
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-muted">{label}</dt>
+            <dd className={value ? "text-ink" : "text-ink-faint"}>{value || t("startingPoint.gate.notSpecified")}</dd>
+          </div>
+        ))}
+      </dl>
+      <div>
+        <Link
+          to="/projects/$projectId/passport"
+          params={{ projectId }}
+          className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm font-medium hover:bg-canvas"
+        >
+          {t("startingPoint.gate.openPassport")}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+type Filter = "all" | "filled" | "not_filled";
+
+function ProductSection({ projectId, status }: { projectId: string; status: StartingPointStatus }) {
+  const { t } = useTranslation();
+  const catalog = useQuery(catalogQuery(projectId));
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [productId, setProductId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const productBlock = status.blocks.find((b) => b.key === "product");
+  const statusOf = (p: Product): BlockStatus => status.products.find((s) => s.product_id === p.id)?.status ?? "not_started";
+  const readyCount = (ps: Product[]) => ps.filter((p) => statusOf(p) === "ready").length;
+
+  if (!catalog.data || !productBlock) return null;
+  const { categories, products } = catalog.data;
+  const uncategorised = productsInCategory(products, "");
+  const options = [
+    ...categories.map((c) => ({ id: c.id, name: c.name })),
+    ...(uncategorised.length ? [{ id: "", name: t("startingPoint.catalog.noCategory") }] : []),
+  ];
+  const inCategory = categoryId === null ? [] : productsInCategory(products, categoryId);
+  const filtered = inCategory.filter((p) =>
+    filter === "all" ? true : filter === "filled" ? statusOf(p) === "ready" : statusOf(p) !== "ready",
+  );
+  const selected = inCategory.find((p) => p.id === productId) ?? null;
+
+  const chooseCategory = (id: string | null) => {
+    setCategoryId(id);
+    setFilter("all");
+    setProductId(id === null ? null : (productsInCategory(products, id)[0]?.id ?? null));
+  };
+  const productSuffix = (p: Product) => {
+    const s = statusOf(p);
+    return s === "ready"
+      ? t("startingPoint.gate.productReady")
+      : t(`startingPoint.status.${s === "in_progress" ? "in_progress" : "not_started"}`);
+  };
+  const ready = readyCount(inCategory);
+
+  return (
+    <section>
+      <SectionHeader title={t("startingPoint.gate.product")} lead={t("startingPoint.gate.productLead")} />
+      {products.length === 0 ? (
+        <Card className="flex flex-col items-start gap-3 p-5">
+          <p className="text-sm text-ink-muted">{t("startingPoint.gate.noProducts")}</p>
+          <Link
+            to="/projects/$projectId/passport"
+            params={{ projectId }}
+            className="text-sm font-medium text-brand hover:underline"
+          >
+            {t("startingPoint.gate.openPassport")}
+          </Link>
+        </Card>
+      ) : (
+        <Card className="flex flex-col gap-4 p-5">
+          <div>
+            <SelectField
+              label={t("startingPoint.gate.pickCategory")}
+              value={categoryId ?? "__none"}
+              onChange={(e) => chooseCategory(e.target.value === "__none" ? null : e.target.value)}
+            >
+              <option value="__none">{t("startingPoint.gate.choose")}</option>
+              {options.map((o) => {
+                const ps = productsInCategory(products, o.id);
+                return (
+                  <option key={o.id} value={o.id}>
+                    {t("startingPoint.gate.categoryOption", {
+                      name: o.name,
+                      ready: readyCount(ps),
+                      total: ps.length,
+                    })}
+                  </option>
+                );
+              })}
+            </SelectField>
+            {categoryId !== null && (
+              <p className="mt-2 text-xs text-ink-muted">
+                {t("startingPoint.gate.categorySummary", {
+                  total: inCategory.length,
+                  ready,
+                  left: inCategory.length - ready,
+                })}
+              </p>
+            )}
+          </div>
+          <SelectField
+            label={t("startingPoint.gate.pickProduct")}
+            value={productId ?? ""}
+            disabled={categoryId === null}
+            onChange={(e) => setProductId(e.target.value || null)}
+          >
+            <option value="">{t("startingPoint.gate.choose")}</option>
+            {filtered.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {productSuffix(p)}
+              </option>
+            ))}
+          </SelectField>
+          {categoryId !== null && (
+            <div className="flex gap-2" role="group">
+              {(
+                [
+                  ["all", t("startingPoint.gate.all", { count: inCategory.length })],
+                  ["filled", t("startingPoint.gate.filled", { count: ready })],
+                  [
+                    "not_filled",
+                    t("startingPoint.gate.notFilled", {
+                      count: inCategory.length - ready,
+                    }),
+                  ],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                  className="rounded-full border border-line px-3 py-1 text-xs text-ink-muted aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+      <div className="mt-2">
+        <Block title={t("startingPoint.blocks.product")} status={selected ? statusOf(selected) : "not_started"}>
+          <p className="text-sm text-ink-muted">
+            {selected ? t("startingPoint.gate.notBuilt") : t("startingPoint.gate.pickProductFirst")}
+          </p>
+        </Block>
+      </div>
+    </section>
+  );
+}

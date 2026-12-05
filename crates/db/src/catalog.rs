@@ -24,7 +24,8 @@ pub struct ProductRow {
     pub id: Uuid,
     pub project_id: Uuid,
     pub name: String,
-    pub url: Option<String>,
+    pub continuum: Option<String>,
+    pub description: Option<String>,
     pub primary_category_id: Option<Uuid>,
     pub additional_category_ids: Vec<Uuid>,
     pub version: i64,
@@ -40,7 +41,7 @@ pub enum UpdateOutcome<T> {
 
 const CATEGORY_COLUMNS: &str = "c.id, c.project_id, c.name, c.version, c.created_at, c.updated_at";
 
-const PRODUCT_SELECT: &str = "select p.id, p.project_id, p.name, p.url,
+const PRODUCT_SELECT: &str = "select p.id, p.project_id, p.name, p.continuum, p.description,
         (select pc.category_id from product_categories pc where pc.product_id = p.id and pc.is_primary) as primary_category_id,
         array(select pc.category_id from product_categories pc where pc.product_id = p.id and not pc.is_primary
               order by pc.position, pc.category_id) as additional_category_ids,
@@ -183,7 +184,9 @@ async fn get_product(
 /// Categories of a product, already validated by `guru_domain::catalog::category_links`.
 pub struct ProductValues<'a> {
     pub name: &'a str,
-    pub url: Option<&'a str>,
+    /// A `guru_domain::catalog::Continuum` key.
+    pub continuum: Option<&'a str>,
+    pub description: Option<&'a str>,
     pub primary_category_id: Option<Uuid>,
     pub additional_category_ids: &'a [Uuid],
 }
@@ -223,14 +226,15 @@ pub async fn create_product(
 ) -> Result<Option<ProductRow>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let id: Option<Uuid> = sqlx::query_scalar(&format!(
-        "insert into products (id, project_id, name, url) select $3, $1, $4, $5 where {} returning id",
+        "insert into products (id, project_id, name, continuum, description) select $3, $1, $4, $5, $6 where {} returning id",
         project_access("$1", "$2")
     ))
     .bind(project_id)
     .bind(user_id)
     .bind(new_id())
     .bind(v.name)
-    .bind(v.url)
+    .bind(v.continuum)
+    .bind(v.description)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(id) = id else { return Ok(None) };
@@ -250,7 +254,7 @@ pub async fn update_product(
 ) -> Result<UpdateOutcome<ProductRow>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let updated: Option<Uuid> = sqlx::query_scalar(&format!(
-        "update products p set name = $5, url = $6, version = p.version + 1, updated_at = now()
+        "update products p set name = $5, continuum = $6, description = $7, version = p.version + 1, updated_at = now()
           where p.id = $3 and p.project_id = $1 and p.version = $4 and {} returning p.id",
         project_access("p.project_id", "$2")
     ))
@@ -259,7 +263,8 @@ pub async fn update_product(
     .bind(id)
     .bind(expected_version)
     .bind(v.name)
-    .bind(v.url)
+    .bind(v.continuum)
+    .bind(v.description)
     .fetch_optional(&mut *tx)
     .await?;
     if updated.is_none() {

@@ -14,6 +14,9 @@ export type ProjectProfile = Schemas["ProjectProfile"];
 export type Catalog = Schemas["Catalog"];
 export type Category = Schemas["Category"];
 export type Product = Schemas["Product"];
+export type Continuum = Schemas["Continuum"];
+export type BlockStatus = Schemas["BlockStatus"];
+export type StartingPointStatus = Schemas["StartingPointStatus"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

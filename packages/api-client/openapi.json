@@ -776,7 +776,7 @@
         "tags": [
           "starting-point"
         ],
-        "summary": "Replace a product's name, URL and categories.",
+        "summary": "Replace a product's name, type, description and categories.",
         "operationId": "update_product",
         "parameters": [
           {
@@ -1011,6 +1011,58 @@
         }
       }
     },
+    "/api/projects/{id}/starting-point/status": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Gate 0 block statuses and progress, computed on the server.",
+        "operationId": "get_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartingPointStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -1045,6 +1097,16 @@
   },
   "components": {
     "schemas": {
+      "BlockStatus": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ready",
+          "problem",
+          "not_required"
+        ]
+      },
       "Catalog": {
         "type": "object",
         "required": [
@@ -1108,6 +1170,17 @@
           }
         }
       },
+      "Continuum": {
+        "type": "string",
+        "description": "«Тип продукта или услуги».",
+        "enum": [
+          "pure_product",
+          "product_with_service",
+          "hybrid",
+          "service_with_product",
+          "pure_service"
+        ]
+      },
       "CreateProjectRequest": {
         "type": "object",
         "required": [
@@ -1150,6 +1223,32 @@
           "message": {
             "type": "string",
             "description": "Human-readable message in Russian, safe to show to users."
+          }
+        }
+      },
+      "GateBlock": {
+        "type": "object",
+        "required": [
+          "key",
+          "scope",
+          "status",
+          "counted"
+        ],
+        "properties": {
+          "counted": {
+            "type": "boolean",
+            "description": "Counts towards the gate progress (the USP block does not)."
+          },
+          "key": {
+            "type": "string",
+            "description": "Block key, e.g. `basic-info`, `project-goal`, `product`."
+          },
+          "scope": {
+            "type": "string",
+            "description": "`company` or `product`."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
           }
         }
       },
@@ -1250,9 +1349,27 @@
             },
             "description": "Never contains the primary category."
           },
+          "continuum": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Continuum",
+                "description": "`null`: «Не указан»."
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Фактическое описание»."
           },
           "id": {
             "type": "string",
@@ -1272,15 +1389,26 @@
             "type": "string",
             "format": "date-time"
           },
-          "url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ProductBlockStatus": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "status"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "Status of the «Продукт, сегмент и задача клиента» block for this product."
           }
         }
       },
@@ -1297,6 +1425,22 @@
               "format": "uuid"
             }
           },
+          "continuum": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Continuum"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -1306,12 +1450,6 @@
               "null"
             ],
             "format": "uuid"
-          },
-          "url": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -1365,23 +1503,18 @@
       },
       "ProjectProfile": {
         "type": "object",
+        "description": "«Компания» facts of the passport. The project name lives on the project itself.",
         "required": [
           "timezone",
           "version"
         ],
         "properties": {
-          "average_check": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Rubles, decimal string with up to 2 decimals."
-          },
           "description": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "«Краткое описание деятельности»."
           },
           "geography": {
             "type": [
@@ -1393,24 +1526,12 @@
             "type": [
               "string",
               "null"
-            ]
-          },
-          "owner": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "start_date": {
-            "type": [
-              "string",
-              "null"
             ],
-            "format": "date"
+            "description": "«Сфера деятельности»."
           },
           "timezone": {
             "type": "string",
-            "description": "IANA time zone."
+            "description": "IANA time zone; not shown in the passport, used by the calendar."
           },
           "updated_at": {
             "type": [
@@ -1425,12 +1546,6 @@
             "description": "0 when the passport was never saved. Send it back in `If-Match`."
           },
           "website": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "what_we_sell": {
             "type": [
               "string",
               "null"
@@ -1460,13 +1575,6 @@
       "SaveProfileRequest": {
         "type": "object",
         "properties": {
-          "average_check": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Rubles as a decimal string, e.g. \"1500.50\"."
-          },
           "description": {
             "type": [
               "string",
@@ -1485,36 +1593,47 @@
               "null"
             ]
           },
-          "owner": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "start_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
           "timezone": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Omitted: Europe/Moscow."
           },
           "website": {
             "type": [
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "StartingPointStatus": {
+        "type": "object",
+        "required": [
+          "blocks",
+          "products",
+          "progress"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GateBlock"
+            },
+            "description": "Blocks in display order. The `product` block is for the selected product (none selected: not started)."
           },
-          "what_we_sell": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductBlockStatus"
+            }
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0–100.",
+            "minimum": 0
           }
         }
       },

@@ -4,7 +4,7 @@ import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "../components/ui";
-import { errorMessage, gatesQuery, projectQuery } from "../lib/api";
+import { errorMessage, gatesQuery, projectQuery, startingPointStatusQuery } from "../lib/api";
 import { AppHeader } from "./app-header";
 
 export function ProjectLayout() {
@@ -22,7 +22,18 @@ export function ProjectLayout() {
           <Link to="/" className="mb-4 block px-2 text-xs text-ink-muted hover:text-ink">
             ← {t("projects.back")}
           </Link>
-          <p className="mb-6 truncate px-2 text-lg font-semibold">{project.data?.name ?? " "}</p>
+          <p className="mb-4 truncate px-2 text-lg font-semibold">{project.data?.name ?? " "}</p>
+          <Link
+            to="/projects/$projectId/passport"
+            params={{ projectId }}
+            className="mb-6 block rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
+            activeProps={{
+              className: "bg-brand-soft !text-brand font-medium",
+              "aria-current": "page",
+            }}
+          >
+            {t("startingPoint.passport.nav")}
+          </Link>
           <p className="mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase">{t("gates.navTitle")}</p>
           <nav aria-label={t("gates.navTitle")}>
             <ul className="flex flex-col gap-0.5">
@@ -41,18 +52,38 @@ export function ProjectLayout() {
 }
 
 function GateLink({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
+  const { t } = useTranslation();
+  // Only Gate 0 has blocks so far; other gates get theirs with their slices.
+  const status = useQuery({
+    ...startingPointStatusQuery(projectId),
+    enabled: gate.slug === "starting-point",
+  });
+  const counted = status.data?.blocks.filter((b) => b.counted).length;
   return (
     <li>
       <Link
         to="/projects/$projectId/gates/$gateSlug"
         params={{ projectId, gateSlug: gate.slug }}
         className="flex items-center gap-3 rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
-        activeProps={{ className: "bg-brand-soft !text-brand font-medium", "aria-current": "page" }}
+        activeProps={{
+          className: "bg-brand-soft !text-brand font-medium",
+          "aria-current": "page",
+        }}
       >
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-xs font-semibold tabular-nums">
           {gate.display_number}
         </span>
-        <span className="leading-snug">{gate.title}</span>
+        <span className="flex flex-col leading-snug">
+          <span>{gate.title}</span>
+          {gate.slug === "starting-point" && status.data && (
+            <span className="text-xs font-normal text-ink-faint">
+              {t("startingPoint.gate.progress", {
+                blocks: counted,
+                progress: status.data.progress,
+              })}
+            </span>
+          )}
+        </span>
       </Link>
     </li>
   );

@@ -8,6 +8,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 
+import { PassportPage } from "./features/passport/passport-page";
 import { isUnauthenticated, meQuery } from "./lib/api";
 import { LoginPage, RegisterPage } from "./routes/auth-pages";
 import { GatePage } from "./routes/gate-page";
@@ -87,14 +88,25 @@ const gateRoute = createRoute({
   component: GatePage,
 });
 
+const passportRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: "/passport",
+  component: PassportPage,
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   registerRoute,
-  authedRoute.addChildren([projectsRoute, projectRoute.addChildren([projectIndexRoute, gateRoute])]),
+  authedRoute.addChildren([projectsRoute, projectRoute.addChildren([projectIndexRoute, passportRoute, gateRoute])]),
 ]);
 
 export function makeRouter(queryClient: QueryClient, history?: RouterHistory) {
-  return createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", ...(history ? { history } : {}) });
+  return createRouter({
+    routeTree,
+    context: { queryClient },
+    defaultPreload: "intent",
+    ...(history ? { history } : {}),
+  });
 }
 
 declare module "@tanstack/react-router" {

@@ -1,5 +1,5 @@
-//! Gate 0 (Starting point): project passport and product catalog.
-//! Rules: docs/domain/01-gates-0-2.md «Passport and catalog rules».
+//! Project passport, product catalog and Gate 0 (Starting point) block statuses.
+//! Rules: docs/domain/01-gates-0-2.md «Project passport», «Block statuses and gate progress», «Passport and catalog rules».
 
 use std::collections::BTreeSet;
 
@@ -7,13 +7,13 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, patch};
 use axum::{Json, Router};
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use guru_db::catalog::{CategoryRow, ProductRow, ProductValues, UpdateOutcome};
 use guru_db::profiles::{ProfileRow, ProfileValues, SaveOutcome};
 use guru_domain::catalog;
+use guru_domain::gate0;
 use guru_domain::profile::{self, ProfileErrorKind, ProfileInput};
 use guru_domain::text::TextError;
-use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/projects/{id}/profile", get(get_profile).put(save_profile))
         .route("/projects/{id}/catalog", get(get_catalog))
+        .route("/projects/{id}/starting-point/status", get(get_status))
         .route(
             "/projects/{id}/categories",
             axum::routing::post(create_category),
@@ -58,10 +59,6 @@ fn text_error(field: &'static str, e: TextError) -> ApiError {
 fn profile_error(e: profile::ProfileError) -> ApiError {
     match e.kind {
         ProfileErrorKind::Text(t) => text_error(e.field, t),
-        ProfileErrorKind::InvalidMoney => ApiError::validation(
-            e.field,
-            "Сумма в рублях: не меньше 0, не больше двух знаков после запятой.",
-        ),
         ProfileErrorKind::UnknownTimezone => {
             ApiError::validation(e.field, "Неизвестный часовой пояс.")
         }
@@ -84,18 +81,16 @@ async fn require_project(state: &AppState, user: &CurrentUser, project_id: Uuid)
 
 // ---------- passport ----------
 
+/// «Компания» facts of the passport. The project name lives on the project itself.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ProjectProfile {
-    pub description: Option<String>,
+    /// «Сфера деятельности».
     pub niche: Option<String>,
     pub website: Option<String>,
-    pub what_we_sell: Option<String>,
     pub geography: Option<String>,
-    pub owner: Option<String>,
-    /// Rubles, decimal string with up to 2 decimals.
-    pub average_check: Option<Decimal>,
-    pub start_date: Option<NaiveDate>,
-    /// IANA time zone.
+    /// «Краткое описание деятельности».
+    pub description: Option<String>,
+    /// IANA time zone; not shown in the passport, used by the calendar.
     pub timezone: String,
     /// 0 when the passport was never saved. Send it back in `If-Match`.
     pub version: i64,
@@ -105,14 +100,10 @@ pub struct ProjectProfile {
 impl From<ProfileRow> for ProjectProfile {
     fn from(r: ProfileRow) -> Self {
         ProjectProfile {
-            description: r.description,
             niche: r.niche,
             website: r.website,
-            what_we_sell: r.what_we_sell,
             geography: r.geography,
-            owner: r.owner,
-            average_check: r.average_check,
-            start_date: r.start_date,
+            description: r.description,
             timezone: r.timezone,
             version: r.version,
             updated_at: Some(r.updated_at),
@@ -121,17 +112,12 @@ impl From<ProfileRow> for ProjectProfile {
 }
 
 fn empty_profile() -> ProjectProfile {
-    let d = profile::Profile::default();
     ProjectProfile {
-        description: None,
         niche: None,
         website: None,
-        what_we_sell: None,
         geography: None,
-        owner: None,
-        average_check: None,
-        start_date: None,
-        timezone: d.timezone,
+        description: None,
+        timezone: profile::Profile::default().timezone,
         version: 0,
         updated_at: None,
     }
@@ -139,15 +125,11 @@ fn empty_profile() -> ProjectProfile {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SaveProfileRequest {
-    pub description: Option<String>,
     pub niche: Option<String>,
     pub website: Option<String>,
-    pub what_we_sell: Option<String>,
     pub geography: Option<String>,
-    pub owner: Option<String>,
-    /// Rubles as a decimal string, e.g. "1500.50".
-    pub average_check: Option<Decimal>,
-    pub start_date: Option<NaiveDate>,
+    pub description: Option<String>,
+    /// Omitted: Europe/Moscow.
     pub timezone: Option<String>,
 }
 
@@ -178,26 +160,18 @@ pub async fn save_profile(
     let expected = if_match_version(&headers)?;
     require_project(&state, &user, project_id).await?;
     let p = profile::validate(ProfileInput {
-        description: req.description,
         niche: req.niche,
         website: req.website,
-        what_we_sell: req.what_we_sell,
         geography: req.geography,
-        owner: req.owner,
-        average_check: req.average_check,
-        start_date: req.start_date,
+        description: req.description,
         timezone: req.timezone,
     })
     .map_err(profile_error)?;
     let values = ProfileValues {
-        description: p.description.as_deref(),
         niche: p.niche.as_deref(),
         website: p.website.as_deref(),
-        what_we_sell: p.what_we_sell.as_deref(),
         geography: p.geography.as_deref(),
-        owner: p.owner.as_deref(),
-        average_check: p.average_check,
-        start_date: p.start_date,
+        description: p.description.as_deref(),
         timezone: &p.timezone,
     };
     match guru_db::profiles::save(&state.pool, user.id, project_id, expected, values).await? {
@@ -231,11 +205,49 @@ impl From<CategoryRow> for Category {
     }
 }
 
+/// «Тип продукта или услуги».
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Continuum {
+    PureProduct,
+    ProductWithService,
+    Hybrid,
+    ServiceWithProduct,
+    PureService,
+}
+
+impl From<catalog::Continuum> for Continuum {
+    fn from(c: catalog::Continuum) -> Self {
+        match c {
+            catalog::Continuum::PureProduct => Continuum::PureProduct,
+            catalog::Continuum::ProductWithService => Continuum::ProductWithService,
+            catalog::Continuum::Hybrid => Continuum::Hybrid,
+            catalog::Continuum::ServiceWithProduct => Continuum::ServiceWithProduct,
+            catalog::Continuum::PureService => Continuum::PureService,
+        }
+    }
+}
+
+impl From<Continuum> for catalog::Continuum {
+    fn from(c: Continuum) -> Self {
+        match c {
+            Continuum::PureProduct => catalog::Continuum::PureProduct,
+            Continuum::ProductWithService => catalog::Continuum::ProductWithService,
+            Continuum::Hybrid => catalog::Continuum::Hybrid,
+            Continuum::ServiceWithProduct => catalog::Continuum::ServiceWithProduct,
+            Continuum::PureService => catalog::Continuum::PureService,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Product {
     pub id: Uuid,
     pub name: String,
-    pub url: Option<String>,
+    /// `null`: «Не указан».
+    pub continuum: Option<Continuum>,
+    /// «Фактическое описание».
+    pub description: Option<String>,
     pub primary_category_id: Option<Uuid>,
     /// Never contains the primary category.
     pub additional_category_ids: Vec<Uuid>,
@@ -249,7 +261,12 @@ impl From<ProductRow> for Product {
         Product {
             id: r.id,
             name: r.name,
-            url: r.url,
+            continuum: r
+                .continuum
+                .as_deref()
+                .and_then(catalog::Continuum::from_key)
+                .map(Continuum::from),
+            description: r.description,
             primary_category_id: r.primary_category_id,
             additional_category_ids: r.additional_category_ids,
             version: r.version,
@@ -273,7 +290,8 @@ pub struct CategoryRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ProductRequest {
     pub name: String,
-    pub url: Option<String>,
+    pub continuum: Option<Continuum>,
+    pub description: Option<String>,
     pub primary_category_id: Option<Uuid>,
     #[serde(default)]
     pub additional_category_ids: Vec<Uuid>,
@@ -382,7 +400,8 @@ pub async fn delete_category(
 
 struct ValidProduct {
     name: String,
-    url: Option<String>,
+    continuum: Option<&'static str>,
+    description: Option<String>,
     links: catalog::CategoryLinks,
 }
 
@@ -393,8 +412,9 @@ async fn validate_product(
     req: ProductRequest,
 ) -> ApiResult<ValidProduct> {
     let name = catalog::normalize_name(&req.name).map_err(|e| text_error("name", e))?;
-    let url =
-        guru_domain::text::optional_url(req.url.as_deref()).map_err(|e| text_error("url", e))?;
+    let description = catalog::product_description(req.description.as_deref())
+        .map_err(|e| text_error("description", e))?;
+    let continuum = req.continuum.map(|c| catalog::Continuum::from(c).key());
     let project_categories: BTreeSet<Uuid> =
         guru_db::catalog::list_categories(&state.pool, user.id, project_id)
             .await?
@@ -407,7 +427,12 @@ async fn validate_product(
         &project_categories,
     )
     .map_err(|_| ApiError::validation("categories", "Категория не найдена в этом проекте."))?;
-    Ok(ValidProduct { name, url, links })
+    Ok(ValidProduct {
+        name,
+        continuum,
+        description,
+        links,
+    })
 }
 
 #[utoipa::path(post, path = "/api/projects/{id}/products", tag = "starting-point", params(("id" = Uuid, Path)),
@@ -427,7 +452,8 @@ pub async fn create_product(
         project_id,
         ProductValues {
             name: &v.name,
-            url: v.url.as_deref(),
+            continuum: v.continuum,
+            description: v.description.as_deref(),
             primary_category_id: v.links.primary,
             additional_category_ids: &v.links.additional,
         },
@@ -444,7 +470,7 @@ pub async fn create_product(
     Ok((StatusCode::CREATED, Json(row.into())))
 }
 
-/// Replace a product's name, URL and categories.
+/// Replace a product's name, type, description and categories.
 #[utoipa::path(patch, path = "/api/projects/{id}/products/{product_id}", tag = "starting-point",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("If-Match" = String, Header, description = "Current product version")),
     request_body = ProductRequest,
@@ -468,7 +494,8 @@ pub async fn update_product(
         expected,
         ProductValues {
             name: &v.name,
-            url: v.url.as_deref(),
+            continuum: v.continuum,
+            description: v.description.as_deref(),
             primary_category_id: v.links.primary,
             additional_category_ids: &v.links.additional,
         },
@@ -501,4 +528,101 @@ pub async fn delete_product(
     } else {
         Err(ApiError::NotFound)
     }
+}
+
+// ---------- Gate 0 status ----------
+
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockStatus {
+    NotStarted,
+    InProgress,
+    Ready,
+    Problem,
+    NotRequired,
+}
+
+impl From<gate0::BlockStatus> for BlockStatus {
+    fn from(s: gate0::BlockStatus) -> Self {
+        match s {
+            gate0::BlockStatus::NotStarted => BlockStatus::NotStarted,
+            gate0::BlockStatus::InProgress => BlockStatus::InProgress,
+            gate0::BlockStatus::Ready => BlockStatus::Ready,
+            gate0::BlockStatus::Problem => BlockStatus::Problem,
+            gate0::BlockStatus::NotRequired => BlockStatus::NotRequired,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GateBlock {
+    /// Block key, e.g. `basic-info`, `project-goal`, `product`.
+    pub key: String,
+    /// `company` or `product`.
+    pub scope: String,
+    pub status: BlockStatus,
+    /// Counts towards the gate progress (the USP block does not).
+    pub counted: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductBlockStatus {
+    pub product_id: Uuid,
+    /// Status of the «Продукт, сегмент и задача клиента» block for this product.
+    pub status: BlockStatus,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct StartingPointStatus {
+    /// Blocks in display order. The `product` block is for the selected product (none selected: not started).
+    pub blocks: Vec<GateBlock>,
+    pub products: Vec<ProductBlockStatus>,
+    /// 0–100.
+    pub progress: u8,
+}
+
+/// Gate 0 block statuses and progress, computed on the server.
+#[utoipa::path(get, path = "/api/projects/{id}/starting-point/status", tag = "starting-point", params(("id" = Uuid, Path)),
+    responses((status = 200, body = StartingPointStatus), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_status(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+) -> ApiResult<Json<StartingPointStatus>> {
+    let project = guru_db::projects::get_for_user(&state.pool, user.id, project_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let profile = guru_db::profiles::get(&state.pool, user.id, project_id).await?;
+    let products = guru_db::catalog::list_products(&state.pool, user.id, project_id).await?;
+    let has = |v: Option<&String>| v.is_some_and(|s| !s.trim().is_empty());
+    let facts = gate0::BasicFacts {
+        name: !project.name.trim().is_empty(),
+        niche: has(profile.as_ref().and_then(|p| p.niche.as_ref())),
+        website: has(profile.as_ref().and_then(|p| p.website.as_ref())),
+        geography: has(profile.as_ref().and_then(|p| p.geography.as_ref())),
+    };
+    let statuses = gate0::block_statuses(facts);
+    Ok(Json(StartingPointStatus {
+        progress: gate0::progress(&statuses),
+        blocks: statuses
+            .iter()
+            .map(|(b, s)| GateBlock {
+                key: b.key().to_owned(),
+                scope: match b.scope() {
+                    gate0::Scope::Company => "company",
+                    gate0::Scope::Product => "product",
+                }
+                .to_owned(),
+                status: (*s).into(),
+                counted: b.counted(),
+            })
+            .collect(),
+        products: products
+            .iter()
+            .map(|p| ProductBlockStatus {
+                product_id: p.id,
+                status: gate0::BlockStatus::NotStarted.into(),
+            })
+            .collect(),
+    }))
 }

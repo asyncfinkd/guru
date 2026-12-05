@@ -8,48 +8,54 @@ Storage ids `gate-0`, `gate-1`, `gate-2`; displayed numbers match. See [00-gates
 
 **Question answered:** what do we sell, to whom, why, with what message, and what does the marketing system look like *today* — so later changes can be compared before/after.
 
-### Blocks (company scope, fixed order)
+Source of truth for this section: the live legacy render (`renderGateTable` override `legacy/app.js:22634`, card order `app.js:61197`, statuses `guruGate0BlockReadiness` `app.js:61314`, sidebar `now-guide.js:1115`). Earlier docs listed results, diagnostics and the fixation date as Gate 0 blocks; in the current product they live in the **Passport** (see below), not in the gate.
 
-1. **Паспорт проекта** (project passport): name, site, niche, product/service, geography, average check, owners, start date, timezone.
-2. **Цель проекта и ограничения** (goal & constraints): result definition, metric (`leads | sales | revenue | profit | roi`), target value, deadline, max budget ₽, allowed cost per result ₽. Several goals allowed, one primary (`companyGoalsV360`). Consumed by Forecasting as hard gates.
-3. **Company strategy chain** in fixed order: Цель бренда (brand purpose) → Сегментация (≤5 segments) → Позиционирование → УТП → Оффер и CTA (≤5 offers, each linked to a segment; CTA primary/secondary/alternative with version history) → Фундамент ключевых слов (keyword foundation).
-4. **Текущее состояние маркетинговой системы / «Платформа»** (card-7, `megaMarketing.platformV2`):
-   - Fundamental site pages: главная, product/catalog, form/cart, contacts, trust blocks, privacy policy, mobile.
-   - Legal pages: реквизиты, policy, consent, offer, returns.
-   - Infrastructure: Метрика, GA4, CRM, UTM, calltracking, notifications, Вебмастер, GSC; ad accounts Директ / Google Ads / VK Ads / Meta / Telegram.
-   - Channels.
-   - **Product catalog:** categories (`productRegistryV185`, ids confusingly prefixed `product-`) and products/positions (`catalogItemsV189`) with URLs; relations product↔category (primary + additional) owned by `platform-relations.js`.
-   - Each row has an item status (`works | needs_improvement | broken | missing | not_needed`). `gate0-marketing-source-links.js` maps every infrastructure row to its owning Gate 2 block so statuses don't drift.
-5. **Текущие результаты** (baseline results): traffic, impressions, clicks, CTR, leads, calls, total leads, conversion, cost, CPL, CPA; sources Метрика / Директ / GA4 / Google Ads / CRM; per company and per product.
-6. **Диагностика точки отсчёта** (read-only diagnostics): company grouped Каналы / Инфраструктура / Базовые элементы сайта; product: positioning, offers, landing, results. Built on 5A.
-7. **Контрольная дата фиксации** (control fixation date): date → object → state → proof → status.
+### Project passport («Паспорт проекта») — a page of its own, outside the gates
+Opened from the sidebar («Паспорт проекта»); ends with «Открыть стратегию в Gate 0 →».
+1. **Компания** (fields save automatically): «Название проекта» (= project name), «Сфера деятельности» (niche), «Сайт», «География», «Краткое описание деятельности» (optional).
+2. **Ассортимент**: «Добавить категорию» («Название категории»), «Добавить продукт/услугу» («Название продукта или услуги», «Тип продукта или услуги», «Категория»). Shown grouped by category (collapsible), «Без категории» last when non-empty; a product appears in full under its primary category and as a link «Name ↗» under additional ones. «Редактировать», «Удалить» per entry.
+   - Product type (continuum): «Не указан», «Чистый товар», «Товар с сопровождающей услугой», «Гибрид», «Услуга с сопровождающим товаром», «Чистая услуга».
+3. Data sources (Вебмастер, Метрика, Вордстат, Директ) — Phase 3.
+4. Metrics: «Текущие результаты», «Диагностика точки отсчёта» (company, product), «Контрольная дата фиксации» — later slice.
 
-### Passport and catalog rules (rewrite, Phase 2 slice 1)
+### Gate page: two sections
+**Компания** — «Проект целиком: сведения, цель, платформа, инфраструктура, каналы — без привязки к конкретному продукту.» Collapsible blocks (closed by default), each with a status pill, in this order:
 
-**Passport** (`project_profiles`, 1:1 with a project, created on first save). Fields: description, niche, website, what we sell (product/service), geography, owner, average check ₽, start date, timezone. All optional except timezone (default `Europe/Moscow`).
-- Text fields: trimmed, inner whitespace kept, empty → not set; description ≤ 2000 chars, others ≤ 200.
-- Website and product URLs: trimmed; scheme added (`https://`) when missing; only `http`/`https` with a host; ≤ 2000 chars.
-- Average check: money, `numeric(14,2)`, ≥ 0, at most 2 decimals; sent as a decimal string.
-- Timezone: an IANA name (`Europe/Moscow`, `Asia/Tbilisi`, …).
-- Saved with `If-Match: <version>` like projects (version 0 = never saved).
+| # | Block (as shown) | Key | Counted |
+|---|---|---|---|
+| 1 | Базовые сведения · Компания | `basic-info` | yes |
+| 2 | Цель проекта и ограничения | `project-goal` | yes |
+| 3 | Цель бренда | `brand-purpose` | yes |
+| 4 | Сегментация · Компания | `segmentation` | yes |
+| 5 | Позиционирование · Компания | `positioning` | yes |
+| 6 | УТП · Компания (optional, «Не требуется» when untouched) | `usp` | **no** |
+| 7 | Оффер и CTA · Компания | `offer` | yes |
+| 8 | Фундамент ключевых слов · Компания | `keyword-foundation` | yes |
+| 9 | Текущее состояние маркетинговой системы · Компания (platform, infrastructure, channels) | `marketing-system` | yes |
 
-**Catalog.** Categories and products belong to a project. Legacy names: categories were `productRegistryV185`, products `catalogItemsV189`.
-- Names: trimmed, inner whitespace collapsed, 1–200 chars, unique per project ignoring case (separately for categories and for products).
-- A product has at most one **primary** category and any number of **additional** ones; the primary is never also listed as additional; all must belong to the same project. A product without categories is allowed («без категории»).
-- Deleting a category removes it from products; a product whose primary category is deleted keeps its additional categories and has no primary.
-- Order: creation order (manual reordering later).
-- Edits use `If-Match: <version>` per category / product.
+Above the blocks: a read-only summary «Стратегическая основа · Компания» (built with the strategy slice).
 
-### Product hub (card-2 «Продукт, сегмент и задача клиента»), per selected product
-- JTBD ≤4 («Когда…, я хочу…, чтобы…»), segments ≤5, positioning 1, USP 1, offers ≤3 (each: rational / irrational / social part + CTA), product description, product keyword foundation.
-- All values are scoped records (`gate0ScopedValuesV194`) with `draft | needs_confirmation | confirmed`, inherited project → category → product.
-- Keyword entries `{value, source: manual|generated|imported, status: draft|confirmed|rejected}`; CSV import. Only confirmed keywords flow to Gate 1.
+**Продукт/Услуга** — «Один селектор «категория → позиция» ниже управляет всеми блоками этого раздела.»
+- «Для какой категории фиксируем данные?» — categories as «Name · X/Y готово», plus «Без категории · X/Y готово» when uncategorised products exist; under it «Продуктов/услуг: N · Заполнено: R · Требуют заполнения: N−R».
+- «Для какого продукта фиксируем данные?» — disabled until a category is chosen; options suffixed « · ✓ Заполнен» / « · В работе» / « · Не начато». Changing the category selects its first product.
+- Filter chips «Все N» / «Заполнены N» / «Не заполнены N» over the chosen category's products («Заполнены» = product block ready).
+- Gate 0 only **selects** products; the catalog is edited in the Passport (and later in the platform tree).
+- One counted block: **Продукт, сегмент и задача клиента · Продукт/Услуга** (`product`) for the selected product — JTBD ≤4, segments (picked from company segments), positioning 1, USP 1, offers ≤3 (rational / irrational / social + unified offer + CTA primary/secondary/alternative), keyword foundation, product description. Values inherit project → category → product with `draft | needs_confirmation | confirmed`.
 
-### Readiness
-Per-block rule (`guruGate0BlockReadiness`): product block needs every JTBD part and every offer part filled.
+### Block statuses and gate progress
+- Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
+- **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
+- Other blocks: rules land with their slices; until then «Не начато».
+- **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
+- The product block counts for the selected product; with no product it is «Не начато».
 
-### Outputs
-Strategy records, catalog, URLs, goal, baseline, confirmed keywords → every later gate.
+### Passport and catalog rules (rewrite)
+- Text fields trimmed, empty → not set; description ≤ 2000 chars, other facts ≤ 200. Website: scheme `https://` added when missing, only `http`/`https` with a host, stored as typed (Cyrillic domains stay readable).
+- Passport is saved with `If-Match: <version>` (version 0 = never saved). Project name is saved through the project itself.
+- Category and product names: trimmed, inner whitespace collapsed, 1–200 chars, unique per project ignoring case.
+- A product has at most one primary category and any number of additional ones; the primary is never also additional; all in the same project; no category is allowed. Deleting a category unlinks it; a product whose primary is deleted keeps the additional ones and has no primary.
+- Order: creation order. Edits use `If-Match: <version>`.
+- The project time zone (IANA, default `Europe/Moscow`) is stored with the passport but not shown; the calendar uses it.
 
 ---
 

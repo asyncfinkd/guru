@@ -203,7 +203,7 @@ export interface paths {
         delete: operations["delete_product"];
         options?: never;
         head?: never;
-        /** Replace a product's name, URL and categories. */
+        /** Replace a product's name, type, description and categories. */
         patch: operations["update_product"];
         trace?: never;
     };
@@ -217,6 +217,23 @@ export interface paths {
         get: operations["get_profile"];
         /** Replace the passport. Requires `If-Match: <version>` (0 for the first save); 409 returns the current one. */
         put: operations["save_profile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/starting-point/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gate 0 block statuses and progress, computed on the server. */
+        get: operations["get_status"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -262,6 +279,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
         Catalog: {
             categories: components["schemas"]["Category"][];
             products: components["schemas"]["Product"][];
@@ -280,6 +299,11 @@ export interface components {
         CategoryRequest: {
             name: string;
         };
+        /**
+         * @description «Тип продукта или услуги».
+         * @enum {string}
+         */
+        Continuum: "pure_product" | "product_with_service" | "hybrid" | "service_with_product" | "pure_service";
         CreateProjectRequest: {
             name: string;
         };
@@ -292,6 +316,15 @@ export interface components {
             details?: Record<string, never> | null;
             /** @description Human-readable message in Russian, safe to show to users. */
             message: string;
+        };
+        GateBlock: {
+            /** @description Counts towards the gate progress (the USP block does not). */
+            counted: boolean;
+            /** @description Block key, e.g. `basic-info`, `project-goal`, `product`. */
+            key: string;
+            /** @description `company` or `product`. */
+            scope: string;
+            status: components["schemas"]["BlockStatus"];
         };
         /** @description Static description of a gate. */
         GateDefinition: {
@@ -324,8 +357,11 @@ export interface components {
         Product: {
             /** @description Never contains the primary category. */
             additional_category_ids: string[];
+            continuum?: null | components["schemas"]["Continuum"];
             /** Format: date-time */
             created_at: string;
+            /** @description «Фактическое описание». */
+            description?: string | null;
             /** Format: uuid */
             id: string;
             name: string;
@@ -333,16 +369,22 @@ export interface components {
             primary_category_id?: string | null;
             /** Format: date-time */
             updated_at: string;
-            url?: string | null;
             /** Format: int64 */
             version: number;
         };
+        ProductBlockStatus: {
+            /** Format: uuid */
+            product_id: string;
+            /** @description Status of the «Продукт, сегмент и задача клиента» block for this product. */
+            status: components["schemas"]["BlockStatus"];
+        };
         ProductRequest: {
             additional_category_ids?: string[];
+            continuum?: null | components["schemas"]["Continuum"];
+            description?: string | null;
             name: string;
             /** Format: uuid */
             primary_category_id?: string | null;
-            url?: string | null;
         };
         Project: {
             /** Format: date-time */
@@ -363,16 +405,14 @@ export interface components {
         };
         /** @enum {string} */
         ProjectLifecycle: "active" | "archived";
+        /** @description «Компания» facts of the passport. The project name lives on the project itself. */
         ProjectProfile: {
-            /** @description Rubles, decimal string with up to 2 decimals. */
-            average_check?: string | null;
+            /** @description «Краткое описание деятельности». */
             description?: string | null;
             geography?: string | null;
+            /** @description «Сфера деятельности». */
             niche?: string | null;
-            owner?: string | null;
-            /** Format: date */
-            start_date?: string | null;
-            /** @description IANA time zone. */
+            /** @description IANA time zone; not shown in the passport, used by the calendar. */
             timezone: string;
             /** Format: date-time */
             updated_at?: string | null;
@@ -382,7 +422,6 @@ export interface components {
              */
             version: number;
             website?: string | null;
-            what_we_sell?: string | null;
         };
         RegisterRequest: {
             email: string;
@@ -390,17 +429,22 @@ export interface components {
             password: string;
         };
         SaveProfileRequest: {
-            /** @description Rubles as a decimal string, e.g. "1500.50". */
-            average_check?: string | null;
             description?: string | null;
             geography?: string | null;
             niche?: string | null;
-            owner?: string | null;
-            /** Format: date */
-            start_date?: string | null;
+            /** @description Omitted: Europe/Moscow. */
             timezone?: string | null;
             website?: string | null;
-            what_we_sell?: string | null;
+        };
+        StartingPointStatus: {
+            /** @description Blocks in display order. The `product` block is for the selected product (none selected: not started). */
+            blocks: components["schemas"]["GateBlock"][];
+            products: components["schemas"]["ProductBlockStatus"][];
+            /**
+             * Format: int32
+             * @description 0–100.
+             */
+            progress: number;
         };
         UpdateProjectRequest: {
             lifecycle_status?: null | components["schemas"]["ProjectLifecycle"];
@@ -1107,6 +1151,43 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartingPointStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

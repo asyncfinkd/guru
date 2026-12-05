@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 
 import { Card } from "../components/ui";
 import { GATE_PHASE } from "../features/gates/phases";
-import { CatalogSection } from "../features/starting-point/catalog-section";
-import { PassportCard } from "../features/starting-point/passport-form";
+import { Gate0Page } from "../features/starting-point/gate0-page";
 import { gatesQuery } from "../lib/api";
 
 export function GatePage() {
   const { t } = useTranslation();
-  const { projectId, gateSlug } = useParams({ from: "/authed/projects/$projectId/gates/$gateSlug" });
+  const { projectId, gateSlug } = useParams({
+    from: "/authed/projects/$projectId/gates/$gateSlug",
+  });
   const gates = useQuery(gatesQuery);
   const gate = gates.data?.find((g) => g.slug === gateSlug);
 
@@ -19,18 +20,7 @@ export function GatePage() {
   }
   if (!gate) return null;
 
-  if (gate.slug === "starting-point") {
-    return (
-      <div className="flex max-w-3xl flex-col gap-8">
-        <header>
-          <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
-          <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
-        </header>
-        <PassportCard projectId={projectId} />
-        <CatalogSection projectId={projectId} />
-      </div>
-    );
-  }
+  if (gate.slug === "starting-point") return <Gate0Page gate={gate} projectId={projectId} />;
 
   return (
     <div className="max-w-3xl">

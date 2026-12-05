@@ -4,6 +4,7 @@
 
 pub mod catalog;
 pub mod gate;
+pub mod gate0;
 pub mod profile;
 pub mod project;
 pub mod text;

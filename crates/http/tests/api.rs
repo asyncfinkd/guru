@@ -473,7 +473,7 @@ async fn passport_save_with_versions(pool: PgPool) {
     assert_eq!(empty.body["version"], 0);
     assert_eq!(empty.body["timezone"], "Europe/Moscow");
 
-    let body = json!({"niche": " кофейни ", "website": "кофе.рф", "average_check": "1500.5", "start_date": "2026-12-01", "timezone": "Asia/Tbilisi"});
+    let body = json!({"niche": " кофейни ", "website": "кофе.рф", "geography": "Москва", "timezone": "Asia/Tbilisi"});
     let r = call(&app, "PUT", &uri, Some(&cookie), Some(body.clone()), None).await;
     assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED);
     let r = call(
@@ -489,8 +489,8 @@ async fn passport_save_with_versions(pool: PgPool) {
     assert_eq!(r.body["version"], 1);
     assert_eq!(r.body["niche"], "кофейни");
     assert_eq!(r.body["website"], "https://кофе.рф");
-    assert_eq!(r.body["average_check"], "1500.50");
-    assert_eq!(r.body["start_date"], "2026-12-01");
+    assert_eq!(r.body["geography"], "Москва");
+    assert_eq!(r.body["timezone"], "Asia/Tbilisi");
 
     // A second «first save» conflicts and returns the current passport.
     let r = call(
@@ -525,7 +525,7 @@ async fn passport_save_with_versions(pool: PgPool) {
 
     for (field, value) in [
         ("website", json!("ftp://x.ru")),
-        ("average_check", json!("-1")),
+        ("niche", json!("я".repeat(201))),
         ("timezone", json!("Moscow")),
     ] {
         let r = call(
@@ -609,14 +609,15 @@ async fn catalog_categories_and_products(pool: PgPool) {
         &format!("{base}/products"),
         c,
         Some(
-            json!({"name": "Эфиопия", "url": "shop.ru/ethiopia", "primary_category_id": coffee_id,
+            json!({"name": "Эфиопия", "continuum": "pure_product", "description": " Зерно ", "primary_category_id": coffee_id,
                     "additional_category_ids": [tea_id, coffee_id, tea_id]}),
         ),
         None,
     )
     .await;
     assert_eq!(product.status, StatusCode::CREATED, "{:?}", product.body);
-    assert_eq!(product.body["url"], "https://shop.ru/ethiopia");
+    assert_eq!(product.body["continuum"], "pure_product");
+    assert_eq!(product.body["description"], "Зерно");
     assert_eq!(product.body["primary_category_id"], coffee_id.as_str());
     assert_eq!(product.body["additional_category_ids"], json!([tea_id]));
     let product_id = product.body["id"].as_str().unwrap().to_owned();
@@ -656,7 +657,11 @@ async fn catalog_categories_and_products(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["version"], 2);
-    assert_eq!(r.body["url"], Value::Null);
+    assert_eq!(
+        r.body["continuum"],
+        Value::Null,
+        "PATCH replaces the product"
+    );
     assert_eq!(r.body["additional_category_ids"], json!([]));
     let r = call(
         &app,
@@ -733,4 +738,54 @@ async fn catalog_categories_and_products(pool: PgPool) {
         call(&app, "DELETE", &uri, c, None, None).await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+/// docs/domain/01-gates-0-2.md «Block statuses and gate progress».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn starting_point_status_follows_basic_facts(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+
+    let r = call(&app, "GET", &status_uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["blocks"][0]["key"], "basic-info");
+    assert_eq!(
+        r.body["blocks"][0]["status"], "in_progress",
+        "the project name is filled"
+    );
+    assert_eq!(r.body["blocks"].as_array().unwrap().len(), 10);
+    assert_eq!(r.body["progress"], 6);
+
+    let body = json!({"niche": "кофейни", "website": "кофе.рф", "geography": "Москва"});
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(body),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эфиопия"})),
+        None,
+    )
+    .await;
+    let r = call(&app, "GET", &status_uri, c, None, None).await;
+    assert_eq!(r.body["blocks"][0]["status"], "ready");
+    assert_eq!(r.body["progress"], 11);
+    assert_eq!(r.body["products"][0]["product_id"], product.body["id"]);
+    assert_eq!(r.body["products"][0]["status"], "not_started");
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let r = call(&app, "GET", &status_uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 }

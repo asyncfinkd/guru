@@ -39,7 +39,7 @@ Deployment (2026-12-05): single VPS, see [DEPLOY.md](DEPLOY.md). Invitations are
 
 **Deliverable:** Starting point gate fully usable; catalog, strategy values, goals, baseline; readiness computed server-side.
 
-Done (2026-12-05): slice 1 — project passport and catalog (categories, products, primary/additional categories). Next: goals, strategy, keywords, platform, baseline + readiness.
+Done (2026-12-05): slice 1 — project passport page («Компания» facts, «Ассортимент» with product type) and the Gate 0 shell as in legacy (Company blocks with statuses, «категория → позиция» product selector, server-side progress). Next: «Цель проекта и ограничения», brand purpose, segmentation, positioning, USP, offer/CTA, keywords, marketing system, product block.
 
 - Migrations: `categories, products, product_categories, site_pages, strategy_values (+versions), company_goals, baseline_results, control_fixations, evidence_values, cards (generic card with data jsonb for blocks not yet modelled), ui_preferences, media_assets`.
 - `crates/domain::gate0`: scoped value resolution (project → category → product), limits (`GATE0_STRATEGY_LIMITS`), confirmation state machine, block readiness rules, 5A diagnostics.

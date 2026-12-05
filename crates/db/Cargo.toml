@@ -8,7 +8,6 @@ description = "PostgreSQL access: pool, migrations, repositories."
 
 [dependencies]
 chrono.workspace = true
-rust_decimal.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true

@@ -22,7 +22,11 @@ export const projectsQuery = (includeArchived: boolean) =>
   queryOptions({
     queryKey: ["projects", { includeArchived }],
     queryFn: () =>
-      unwrap(api.GET("/api/projects", { params: { query: { include_archived: includeArchived } } })),
+      unwrap(
+        api.GET("/api/projects", {
+          params: { query: { include_archived: includeArchived } },
+        }),
+      ),
   });
 
 export const projectQuery = (id: string) =>
@@ -34,13 +38,34 @@ export const projectQuery = (id: string) =>
 export const profileQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "profile"],
-    queryFn: () => unwrap(api.GET("/api/projects/{id}/profile", { params: { path: { id: projectId } } })),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/profile", {
+          params: { path: { id: projectId } },
+        }),
+      ),
   });
 
 export const catalogQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "catalog"],
-    queryFn: () => unwrap(api.GET("/api/projects/{id}/catalog", { params: { path: { id: projectId } } })),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/catalog", {
+          params: { path: { id: projectId } },
+        }),
+      ),
+  });
+
+export const startingPointStatusQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "starting-point-status"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/starting-point/status", {
+          params: { path: { id: projectId } },
+        }),
+      ),
   });
 
 export function isUnauthenticated(err: unknown): boolean {
