@@ -13,7 +13,7 @@ Legend for **Rewrite**: ✅ done · 🟡 in progress · ⬜ not started.
 
 | Live element | Rewrite | Doc | Notes |
 |---|---|---|---|
-| Sidebar gate list «N. Название · K блоков, прогресс X%» with a disclosure per gate listing its blocks (deep links) | ⬜ (we show gates without block lists) | gap | Block list per gate = the navigator's steps of that gate. |
+| Sidebar gate list «N. Название · K блоков, прогресс X%» with a disclosure per gate listing its blocks (deep links) | ⬜ (we show gates without block lists) | 00 «Gate progress in the sidebar» (counted units per gate) | Block list per gate = the navigator's steps of that gate. |
 | **«Навигатор»** panel: scope Компания / Продукт-Услуга; route «Запуск поисковой кампании в Яндекс Директе»; «Шаг N из 61»; status; «Выполнено N из 61 · X%» bar; «Что мешает готовности · Не хватает:» (deep links to the field); «Как считается готовность» («Выполнено: «Готово» и «Не требуется». Порядковый номер шага не участвует в проценте…»); «Следующее действие»; ◀ Назад / Далее ▶ / К текущему; «Вне расчёта: N» (blocks with mixed ownership, listed) | ⬜ | 00 «Readiness and the Сейчас guide», 03 «Сейчас guide» — gap: UI texts, the 61-step route, «Вне расчёта» | Server-computed readiness endpoint + panel. |
 | «+ Новая задача» (quick task from any page → journal) | ⬜ | 03 Task journal — gap: global entry point | |
 | Gate header: «Экспорт структуры и контента», «Экспорт всего проекта» | ⬜ | 03 Export | |

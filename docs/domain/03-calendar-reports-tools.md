@@ -19,6 +19,8 @@ Hidden from nav; rendered at the bottom of the Implementation page.
 ### Task journal
 Sections: Новые / Регулярные задачи / В работе / Готово. Task: `task, where, date, result, status (not_started | regular | in_progress | ready), order, completedAt, campaign_id, directControlV1 (link to an Evaluation cycle), reportResultLink`. A recurring task, once completed, writes a record into Готово and moves to the next day; shown only on/after its date. Overdue = date < today and not ready. Tasks created from Forecasting recommendations and Evaluation decisions. Exports CSV / PDF (print).
 
+**Sidebar count:** the gate's «N блоков» is the number of journal tasks (not the six report sections). Tasks in «Готово» count as ready, others by status (`regular` counts as not started). A new project has no tasks → «0 блоков, прогресс 0%». Formula: 00 «Gate progress in the sidebar».
+
 ### Report panel (company and product scope), six sections
 1. **Точка отсчёта** — versioned checkpoint snapshot («fix baseline» button; also from Passport).
 2. **История развития** — dated events from Evaluation, Calendar, Journal with jump links.

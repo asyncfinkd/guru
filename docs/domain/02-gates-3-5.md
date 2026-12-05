@@ -47,9 +47,19 @@ In: Gate 0 strategy, Gate 1 phrases + economics, Gate 2 Metrika/goal statuses. O
 
 ### Live structure (2.3.526)
 - Company («Общие результаты компании. Расходы без привязки к продукту учитываются только здесь.»): tool groups Google · Компания, Яндекс, Meta · Компания, ВКонтакте · Компания, Telegram · Компания, Email-рассылка · Компания, Сайт и контент · Компания, PR · Компания, Удержание и рекомендации · Компания; Яндекс Метрика («Сравнить страницы, визиты и выбранную цель; это измерение сайта, не отчёт рекламного кабинета.»); Яндекс Бизнес / Карты / Отзывы («Яндекс Бизнес: карточка организации»); Сбор отзывов («Отзывы: проверяемые результаты организации»).
-- Navigator blocks (company and product): Настройка отчётности, Импорт данных и снимки периодов, Рекламная оценка, Связка с бизнесом, Финансовая оценка, Журнал изменений. **Verify** where Реестр кампаний, Сравнение до/после and Финальное решение (table below) live on the page before porting.
+- Navigator blocks (company and product): Настройка отчётности, Импорт данных и снимки периодов, Рекламная оценка, Связка с бизнесом, Финансовая оценка, Журнал изменений. These six are the units the sidebar counts (statuses below). Реестр кампаний, Сравнение до/после and Финальное решение have statuses but are not counted; **verify** where they appear on the live page before porting.
 - Product: product-only selector «Для какого продукта / услуги оцениваем трафик?» («Направление → Товар из единого каталога Gate 0. Хранение и фильтрация — только по product_id.»), «Фактические данные, привязанные к выбранному продукту.»
 - Inventory: [04-live-inventory.md](04-live-inventory.md).
+
+### Navigator block statuses (counted in the sidebar: the first six)
+Statuses use the selected scope's data (company or `product_id`).
+- **Настройка отчётности** (`setup`): any saved campaign, group or ad setup → ready; else not_started.
+- **Импорт данных и снимки периодов** (`input`): no imported report rows → not_started; reports and at least one period snapshot tied to a campaign → ready; reports only → in_progress.
+- **Рекламная оценка** (`ad`): any perf, query or placement report rows → ready; else not_started.
+- **Связка с бизнесом** (`bridge`): a saved business link → ready; leads known but no link → in_progress; else not_started.
+- **Финансовая оценка** (`finance`): financial result complete → ready; spend and leads known → in_progress; else not_started.
+- **Журнал изменений** (`journal`): at least one iteration → ready; else not_started.
+- Not counted in the sidebar, used inside the page: **Реестр кампаний** (`registry`, any campaign → ready), **Сравнение до/после** (`compare`, a campaign with comparable before/after snapshots → ready), **Финальное решение** (`decision`, a campaign with a spend decision → ready). The page's own «progress» = ready of all nine / 9.
 
 ### Tool catalogue
 Яндекс Метрика, GA4, Директ (Поиск/РСЯ), organic, Google Ads, YouTube, Meta, VK, Telegram, email, site, PR, Яндекс Бизнес, CRM, … (`G5_EVAL_TOOLS`).
@@ -154,6 +164,15 @@ Three generations exist in legacy; **only 4c is active**. The README's Monte Car
 - **Цикл обучения** («Выберите продукт: цикл обучения ведётся по продукту.»), **Прогноз и факт** («Нет сохранённых прогнозов.»), **Источники** («BlackRock · Aladdin Risk · Яндекс · Прогноз бюджета»).
 - Product: Узнал (Aware) / Понравился (Appeal) / Изучает (Ask) / Покупает (Act) / Рекомендует (Advocate) / Прогноз · Продукт/Услуга.
 - Inventory: [04-live-inventory.md](04-live-inventory.md).
+
+### Product 5A journey (what the sidebar counts for this gate)
+For the selected product, five stages; each stage is a list of cells, a cell is filled when its value is non-empty text. Stage status: all cells filled → ready; some → in_progress; none → **problem** (so an empty product shows 50%). Overall: all ready → ready; any problem → problem; else in_progress.
+- **Aware / узнал** («Клиент встречает конкретный продукт в релевантном канале.»): Сегмент; JTBD / задача; Каналы привлечения.
+- **Appeal / понравился** («Позиционирование и предложение делают продукт привлекательным.»): Позиционирование; УТП; Оффер; Карточка продукта.
+- **Ask / изучает** («Клиент изучает посадочную, запросы и доказательства выбора.»): Посадочная; Запросы и язык клиента; Доверие / доказательства.
+- **Act / покупает** («Оффер, CTA и карточка переводят выбор в покупку или заявку.»): Оффер; CTA; Цена / действие; Точка конверсии.
+- **Advocate / рекомендует** («Результат использования становится основанием для повтора и рекомендации.»): Результат клиента; Повтор / LTV; Основания рекомендовать.
+- Values come from the product's scoped strategy (segments, JTBD, positioning, USP, offers + CTA from Gate 0), the Gate 1 product card (summary, trust, price), landing (Gate 1 card → Implementation campaign landing → Gate 0 product landing), queries (Implementation saved search groups → Gate 0/1 product keywords → Gate 1 analytics), channels (Implementation → Gate 0 project), repeat/LTV from Gate 1 unit economics. Each cell shows its source label and a deep link. «Результат клиента» and «Основания рекомендовать» have no active source on the live site («Источник удалён из активной карточки продукта») and stay empty.
 
 ### Rewrite guidance
 Implement **4b + 4c** as a pure, tested domain module (`packages/domain-ts` for UI, mirrored in Rust `crates/domain` for server-side recalculation). Drop 4a. Keep the evidence-first rule: no benchmarks, assumptions always labelled, NaN never 0.

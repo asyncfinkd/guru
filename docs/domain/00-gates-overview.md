@@ -40,6 +40,25 @@ Items (tools, pages, channels): `works | needs_improvement | broken | missing | 
 ### Readiness and the «Сейчас» (Now) guide
 Each block has a readiness rule. `now-guide.js` builds a registry of every readiness unit across gates, computes completion, and deep-links to the first missing field. The pre-launch path («preflight») = all gates before Implementation + Implementation's product campaigns; everything after is «после запуска». A special route `search-launch` is a step list for launching one Search campaign for a product (goal → costs → allowed CPL → budget → phrases → landing → Metrika goal → test lead → reconcile → group → draft check → lead accounting → verdict «Допуск заблокирован / Подготовка подтверждена»).
 
+### Gate progress in the sidebar («N блоков, прогресс X%»)
+Every visible gate in the left menu shows «N блоков, прогресс X%» (live 2.3.526). One formula for all gates; only the list of counted units differs per gate.
+
+- Normalize each unit status: `ready | ready_prepare | ready_launch | done | works` → ready; `not_required | excluded | not_needed` → not_required; `problem | broken` → problem; `in_progress | needs_review | needs_improvement` → in_progress; anything else (including a task's `regular`) → not_started.
+- N = number of units. X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N); N = 0 → «0 блоков, прогресс 0%».
+- **`problem` counts as half done**, the same as `in_progress`. So a gate whose units are all `problem` shows 50% (this is why Forecasting shows «5 блоков, прогресс 50%» for a product with nothing filled). Keep this as on the live site.
+- «Product» units are always for the product currently selected in the shared selector; no product selected → those units are not counted.
+
+| Gate (displayed · storage) | Counted units | Status of a unit | Doc |
+|---|---|---|---|
+| 0 · gate-0 | the 9 counted Gate 0 blocks (company blocks + the selected product's block) | per block | 01 «Gate 0 statuses» |
+| 1 · gate-1 | selected product's map; «Спрос · Компания» route; unit economics; «Сравнение проектов» (only when it has rows); «Целевая аудитория»; every site-audit card (excluded cards → not_required) | per block | 01 Gate 1 |
+| 2 · gate-2 | Gate 2 cards whose title does not start with «N. » | per card | 01 Gate 2 |
+| 3 · gate-4 | one unit per **product × launch channel** campaign. Yandex Search channel: status from the search build (touched groups, phrases, forecast, ads); other channels: `decision = hold` → not_required; launched with a landing URL → ready; no operational field filled → not_started; else in_progress/problem by required fields | per campaign | 02 Implementation |
+| 4 · gate-5 | exactly **6** units: Настройка отчётности, Импорт данных и снимки периодов, Рекламная оценка, Связка с бизнесом, Финансовая оценка, Журнал изменений (see 02 «Navigator block statuses»). Реестр кампаний, Сравнение до/после and Финальное решение have statuses but are **not** counted in the sidebar | rules in 02 | 02 Evaluation |
+| 5 · gate-3 (gate-8 alias) | the **5** 5A stages of the selected product's journey (Aware, Appeal, Ask, Act, Advocate); no product → 0 units | all cells filled → ready; some → in_progress; none → **problem** | 02 «Product 5A journey» |
+| 6 · gate-7 (legacy shows 8) | one unit per **journal task**; tasks in «Готово» → ready, others by task status (`regular` → not_started). No tasks → «0 блоков, прогресс 0%» | per task | 03 Task journal |
+| 7 · gate-6 calendar | hidden from the menu; not shown | — | 03 |
+
 ### 5A model (Kotler)
 Aware → Appeal → Ask → Act → Advocate (Узнал / Понравился / Изучает / Покупает / Рекомендует). It is the backbone of Gate 0 diagnostics, the Implementation map, the Forecasting workbench funnel, and the read-only 5A map.
 
