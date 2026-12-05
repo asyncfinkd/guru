@@ -712,6 +712,26 @@ export interface paths {
         patch: operations["update_product_offer"];
         trace?: never;
     };
+    "/api/projects/{id}/product-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_selection"];
+        /**
+         * Remember the choice (last write wins: a view preference, not shared data). 422 when the category or product
+         *     is not this project's, or a category is sent with `uncategorized`.
+         */
+        put: operations["save_product_selection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products": {
         parameters: {
             query?: never;
@@ -2275,6 +2295,15 @@ export interface components {
         ProductSegmentsRequest: {
             /** @description The checked company segments; every active one = «Все сегменты». `null` = «Все сегменты». */
             segment_ids?: string[] | null;
+        };
+        /** @description Nothing chosen = all empty. A deleted category or product comes back as `null`. */
+        ProductSelection: {
+            /** Format: uuid */
+            category_id?: string | null;
+            /** Format: uuid */
+            product_id?: string | null;
+            /** @description «Без категории» is chosen (then `category_id` is `null`). */
+            uncategorized?: boolean;
         };
         Project: {
             /** Format: date-time */
@@ -4626,6 +4655,92 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_selection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSelection"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_product_selection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductSelection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSelection"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

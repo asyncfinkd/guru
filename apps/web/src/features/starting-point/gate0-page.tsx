@@ -1,11 +1,19 @@
-import type { BlockStatus, GateDefinition, Product, StartingPointStatus } from "@guru/api-client";
-import { useQuery } from "@tanstack/react-query";
+import type { BlockStatus, GateDefinition, Product, ProductSelection, StartingPointStatus } from "@guru/api-client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Card, SelectField, Skeleton } from "../../components/ui";
-import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointStatusQuery } from "../../lib/api";
+import {
+  api,
+  catalogQuery,
+  errorMessage,
+  productSelectionQuery,
+  profileQuery,
+  projectQuery,
+  startingPointStatusQuery,
+} from "../../lib/api";
 import { productsInCategory } from "../passport/catalog-groups";
 import { LazyDetails } from "./lazy-details";
 import { BrandPurposeBlock } from "./brand-purpose";
@@ -191,40 +199,32 @@ function BasicInfo({ projectId }: { projectId: string }) {
 
 type Filter = "all" | "filled" | "not_filled";
 
-/** The category and product last chosen in this project, remembered in this browser. */
+/** The chosen category (`""` = «Без категории») and product. */
 type Selection = { categoryId: string | null; productId: string | null };
-const SELECTION_PREFIX = "guru:product-selection:";
 
-function readSelection(projectId: string): Selection {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(SELECTION_PREFIX + projectId) ?? "null");
-    if (v && typeof v === "object") {
-      const { categoryId, productId } = v as Record<string, unknown>;
-      return {
-        categoryId: typeof categoryId === "string" ? categoryId : null,
-        productId: typeof productId === "string" ? productId : null,
-      };
-    }
-  } catch {
-    // Unreadable or unavailable storage: start with nothing chosen.
-  }
-  return { categoryId: null, productId: null };
-}
-
-function writeSelection(projectId: string, selection: Selection) {
-  try {
-    localStorage.setItem(SELECTION_PREFIX + projectId, JSON.stringify(selection));
-  } catch {
-    // Storage may be unavailable (private mode, quota); the choice just isn't remembered.
-  }
-}
+/** The user's last choice in this project, kept on the server. */
+const fromServer = (s: ProductSelection): Selection => ({
+  categoryId: s.uncategorized ? "" : (s.category_id ?? null),
+  productId: s.product_id ?? null,
+});
 
 function ProductSection({ projectId, status }: { projectId: string; status: StartingPointStatus }) {
   const { t } = useTranslation();
   const catalog = useQuery(catalogQuery(projectId));
-  const [initial] = useState(() => readSelection(projectId));
-  const [categoryId, setCategoryId] = useState<string | null>(initial.categoryId);
-  const [productId, setProductId] = useState<string | null>(initial.productId);
+  const queryClient = useQueryClient();
+  const saved = useQuery(productSelectionQuery(projectId));
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [productId, setProductId] = useState<string | null>(null);
+  // Take the saved choice once, when it arrives; after that the selects are the source.
+  const [restored, setRestored] = useState(false);
+  if (!restored && (saved.data || saved.isError)) {
+    setRestored(true);
+    if (saved.data) {
+      const s = fromServer(saved.data);
+      setCategoryId(s.categoryId);
+      setProductId(s.productId);
+    }
+  }
   const [filter, setFilter] = useState<Filter>("all");
   const productBlock = status.blocks.find((b) => b.key === "product");
   const statusOf = (p: Product): BlockStatus => status.products.find((s) => s.product_id === p.id)?.status ?? "not_started";
@@ -232,7 +232,7 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
 
   if (catalog.isError) return <Alert>{errorMessage(catalog.error, t("errors.generic"))}</Alert>;
   if (!productBlock) return null;
-  if (!catalog.data)
+  if (!catalog.data || !restored)
     return (
       <section>
         <SectionHeader title={t("startingPoint.gate.product")} lead={t("startingPoint.gate.productLead")} />
@@ -256,7 +256,16 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
   const choose = (next: Selection) => {
     setCategoryId(next.categoryId);
     setProductId(next.productId);
-    writeSelection(projectId, next);
+    void api
+      .PUT("/api/projects/{id}/product-selection", {
+        params: { path: { id: projectId } },
+        body: {
+          category_id: next.categoryId || null,
+          uncategorized: next.categoryId === "",
+          product_id: next.productId,
+        },
+      })
+      .then(({ data }) => data && queryClient.setQueryData(productSelectionQuery(projectId).queryKey, data));
   };
   const chooseCategory = (id: string | null) => {
     setFilter("all");

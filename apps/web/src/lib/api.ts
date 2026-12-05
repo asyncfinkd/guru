@@ -164,6 +164,13 @@ export const productDescriptionQuery = (projectId: string, productId: string) =>
       ),
   });
 
+export const productSelectionQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-selection"],
+    queryFn: () =>
+      unwrap(api.GET("/api/projects/{id}/product-selection", { params: { path: { id: projectId } } })),
+  });
+
 export const productGoalQuery = (projectId: string, productId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "product-goal", productId],

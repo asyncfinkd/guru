@@ -292,3 +292,77 @@ async fn product_strategic_foundation(pool: PgPool) {
     assert_eq!(r.body["offer"]["cta_primary"], "Заказать");
     assert_eq!(r.body["usp"]["status"], "not_started");
 }
+
+/// docs/domain/01-gates-0-2.md «Продукт/Услуга»: the selector's choice is kept per user and project.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_selection_is_remembered(pool: PgPool) {
+    let app = app(pool);
+    let (cookie, project, product) = setup(&app, "owner@example.com").await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/product-selection");
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body,
+        json!({"category_id": null, "uncategorized": false, "product_id": null})
+    );
+
+    let cat = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/categories"),
+        c,
+        Some(json!({"name": "Кофе"})),
+        None,
+    )
+    .await;
+    assert_eq!(cat.status, StatusCode::CREATED, "{:?}", cat.body);
+    let cat = cat.body["id"].as_str().unwrap().to_owned();
+    let chosen = json!({"category_id": cat, "uncategorized": false, "product_id": product});
+    let r = call(&app, "PUT", &uri, c, Some(chosen.clone()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(call(&app, "GET", &uri, c, None, None).await.body, chosen);
+
+    // «Без категории».
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"uncategorized": true, "product_id": product})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["uncategorized"], true);
+    assert_eq!(r.body["category_id"], Value::Null);
+
+    // Refused: both a category and «Без категории»; another project's product.
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"category_id": cat, "uncategorized": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["details"]["field"], "category_id");
+    let (other, _, other_product) = setup(&app, "other@example.com").await;
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"product_id": other_product})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["details"]["field"], "product_id");
+
+    // Each user has their own; others cannot reach the project.
+    let r = call(&app, "GET", &uri, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

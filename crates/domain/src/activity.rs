@@ -53,6 +53,8 @@ pub fn action_for(method: &str, route: Option<&str>) -> &'static str {
         ("GET", "/projects/{id}/products/{product_id}/goal") => "product_goal.view",
         ("PUT", "/projects/{id}/products/{product_id}/goal") => "product_goal.save",
         ("GET", "/projects/{id}/products/{product_id}/foundation") => "product_foundation.view",
+        ("GET", "/projects/{id}/product-selection") => "product_selection.view",
+        ("PUT", "/projects/{id}/product-selection") => "product_selection.save",
 
         ("GET", _) => "other.read",
         ("OPTIONS", _) => "other.preflight",

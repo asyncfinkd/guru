@@ -15,6 +15,7 @@ pub mod product_description;
 pub mod product_foundation;
 pub mod product_goal;
 pub mod product_offers;
+pub mod product_selection;
 pub mod product_strategy;
 pub mod projects;
 pub mod segments;

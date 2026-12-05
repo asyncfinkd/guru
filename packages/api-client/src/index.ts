@@ -55,6 +55,7 @@ export type ProductGoal = Schemas["ProductGoal"];
 export type ProductGoalMetric = Schemas["ProductGoalMetric"];
 export type ProductGoalMode = Schemas["ProductGoalMode"];
 export type ProductFoundation = Schemas["ProductFoundation"];
+export type ProductSelection = Schemas["ProductSelection"];
 export type UspVariant = Schemas["UspVariant"];
 export type CompanySegment = Schemas["CompanySegment"];
 
