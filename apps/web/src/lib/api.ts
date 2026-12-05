@@ -244,3 +244,19 @@ export function isUnauthenticated(err: unknown): boolean {
 export function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError && err.body ? err.body.error.message : fallback;
 }
+
+/** True for files read as spreadsheets on the server (`/api/spreadsheet/rows`); anything else is CSV text. */
+export const isSpreadsheet = (file: File) => /\.xlsx?$/i.test(file.name);
+
+/** The first sheet of an XLS / XLSX file as rows of cell text. */
+export const spreadsheetRows = async (file: File): Promise<string[][]> =>
+  (
+    await unwrap(
+      api.POST("/api/spreadsheet/rows", {
+        // The raw file goes as the body; the schema types it as bytes.
+        body: file as unknown as number[],
+        bodySerializer: (body) => body as unknown as BodyInit,
+        headers: { "Content-Type": "application/octet-stream" },
+      }),
+    )
+  ).rows;

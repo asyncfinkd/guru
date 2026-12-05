@@ -1409,6 +1409,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/spreadsheet/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The rows of the first sheet of an XLS / XLSX file sent as the raw request body. */
+        post: operations["spreadsheet_rows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -2868,6 +2885,10 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "metadata" | "header" | "total" | "footer" | "invalid_metrics" | "missing_phrase" | "not_in_list";
+        SpreadsheetRows: {
+            /** @description The first sheet's rows of cell text; blank rows dropped. */
+            rows: string[][];
+        };
         StartingPointStatus: {
             /** @description Blocks in display order. The `product` block is for the selected product (none selected: not started). */
             blocks: components["schemas"]["GateBlock"][];
@@ -7614,6 +7635,45 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    spreadsheet_rows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpreadsheetRows"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

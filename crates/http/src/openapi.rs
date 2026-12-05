@@ -5,7 +5,7 @@ use crate::routes::{
     audience, auth, brand, comparison, demand, foundation, gates, goals, health, jtbd, keywords,
     marketing, offers, positioning, product_description, product_foundation, product_goal,
     product_offers, product_selection, product_strategy, projects, segments, site_audit,
-    starting_point as sp, usp,
+    spreadsheet, starting_point as sp, usp,
 };
 
 #[derive(OpenApi)]
@@ -31,7 +31,7 @@ use crate::routes::{
         keywords::import_product_keywords, keywords::set_keyword_owner,
         marketing::get_marketing_system, marketing::save_marketing_system, foundation::get_company_foundation,
         demand::get_company_demand, demand::set_company_demand_metric, demand::add_company_demand_keyword,
-        demand::remove_company_demand_keyword, demand::import_company_demand,
+        demand::remove_company_demand_keyword, demand::import_company_demand, spreadsheet::spreadsheet_rows,
         comparison::get_company_comparison, comparison::add_company_competitor, comparison::update_company_competitor,
         comparison::remove_company_competitor, comparison::set_company_competitor_found, comparison::set_company_search_phrase,
         comparison::finish_company_search,
@@ -69,7 +69,7 @@ use crate::routes::{
         offers::CompanyOffer, offers::OfferRequest,
         keywords::Keyword, keywords::KeywordOverlap, keywords::KeywordOwnerRequest, keywords::KeywordFoundation, keywords::KeywordRequest, keywords::ImportRow,
         keywords::ImportMode, keywords::ImportRequest, keywords::ImportResult,
-        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, foundation::CompanyFoundation, demand::CompanyDemand, demand::DemandRow, demand::DemandTotal, demand::DemandUnmatched, demand::DemandImport, demand::DemandMetricInput, demand::DemandKeywordInput, demand::DemandRemoveInput, demand::DemandImportInput, guru_domain::demand::Metric, guru_domain::demand::SkipReason, comparison::CompanyComparison, comparison::ComparisonPhrase, comparison::ComparisonCompetitor, comparison::ComparisonOwn, comparison::CompetitorAddInput, comparison::AddOutcome, comparison::CompetitorAdded, comparison::CompetitorUpdateInput, comparison::FoundInput, comparison::PhraseInput, comparison::FinishInput, guru_domain::comparison::Kind, guru_domain::comparison::Relevance, guru_domain::comparison::Field, guru_domain::comparison::Counts, audience::TargetAudience, audience::AudienceSource, audience::AudienceSegment, audience::AudienceOffer, audience::OfferVersion, audience::AudienceAddInput, audience::AudienceUpdateInput, audience::AudienceLinkInput, audience::AudienceApproveInput, guru_domain::audience::AudienceField, guru_domain::audience::OfferWording, site_audit::SiteAudit, site_audit::SiteAuditCard, site_audit::HomeAudit, site_audit::HomeCategory, site_audit::HomeSectionState, site_audit::SiteAuditDecisionInput, site_audit::SiteAuditNeededInput, site_audit::SiteAuditFieldInput, site_audit::SiteAuditCaseInput, site_audit::CategoryDescriptionInput, site_audit::CategoryMoveInput, site_audit::MoveDirection, guru_domain::site_audit::AuditCard, guru_domain::site_audit::Decision, guru_domain::site_audit::PageNeeded, guru_domain::site_audit::HomeSection, guru_domain::site_audit::Case, guru_domain::site_audit::CaseField, foundation::FoundationValue, foundation::FoundationGoal, foundation::FoundationSegment, foundation::FoundationOffer, marketing::MarketingSystem,
+        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, foundation::CompanyFoundation, demand::CompanyDemand, demand::DemandRow, demand::DemandTotal, demand::DemandUnmatched, demand::DemandImport, demand::DemandMetricInput, demand::DemandKeywordInput, demand::DemandRemoveInput, demand::DemandImportInput, spreadsheet::SpreadsheetRows, guru_domain::demand::Metric, guru_domain::demand::SkipReason, comparison::CompanyComparison, comparison::ComparisonPhrase, comparison::ComparisonCompetitor, comparison::ComparisonOwn, comparison::CompetitorAddInput, comparison::AddOutcome, comparison::CompetitorAdded, comparison::CompetitorUpdateInput, comparison::FoundInput, comparison::PhraseInput, comparison::FinishInput, guru_domain::comparison::Kind, guru_domain::comparison::Relevance, guru_domain::comparison::Field, guru_domain::comparison::Counts, audience::TargetAudience, audience::AudienceSource, audience::AudienceSegment, audience::AudienceOffer, audience::OfferVersion, audience::AudienceAddInput, audience::AudienceUpdateInput, audience::AudienceLinkInput, audience::AudienceApproveInput, guru_domain::audience::AudienceField, guru_domain::audience::OfferWording, site_audit::SiteAudit, site_audit::SiteAuditCard, site_audit::HomeAudit, site_audit::HomeCategory, site_audit::HomeSectionState, site_audit::SiteAuditDecisionInput, site_audit::SiteAuditNeededInput, site_audit::SiteAuditFieldInput, site_audit::SiteAuditCaseInput, site_audit::CategoryDescriptionInput, site_audit::CategoryMoveInput, site_audit::MoveDirection, guru_domain::site_audit::AuditCard, guru_domain::site_audit::Decision, guru_domain::site_audit::PageNeeded, guru_domain::site_audit::HomeSection, guru_domain::site_audit::Case, guru_domain::site_audit::CaseField, foundation::FoundationValue, foundation::FoundationGoal, foundation::FoundationSegment, foundation::FoundationOffer, marketing::MarketingSystem,
         marketing::InfraInput, marketing::ChannelInput, marketing::MarketingSystemRequest,
         marketing::PlatformState, marketing::PlatformInput, marketing::PageIntent, guru_domain::intent::Intent, guru_domain::intent::ManualIntent, marketing::LegalModel, marketing::LegalQuestion, marketing::LegalRow,
         marketing::CustomPage, marketing::PageGroup, marketing::PageType, marketing::LegalAnswers, marketing::DataBasis,
@@ -83,7 +83,7 @@ use crate::routes::{
         marketing::Decision, marketing::LegalLabel, marketing::LegalPage, marketing::Question,
         segments::CompanySegment, segments::CompanySegments, segments::SegmentRequest,
     )),
-    tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point"), (name = "analytics")),
+    tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point"), (name = "analytics"), (name = "files")),
 )]
 struct ApiDoc;
 

@@ -3851,3 +3851,42 @@ async fn site_audit_home(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// «Импорт CSV / XLS / XLSX с метриками»: an XLSX body comes back as the first sheet's rows.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn spreadsheet_rows_reads_xlsx(pool: PgPool) {
+    let app = app(pool, true);
+    let mut book = rust_xlsxwriter::Workbook::new();
+    let sheet = book.add_worksheet();
+    sheet.write_string(0, 0, "Ключевая фраза").unwrap();
+    sheet.write_string(0, 1, "Показы в месяц").unwrap();
+    sheet.write_string(1, 0, "купить диван").unwrap();
+    sheet.write_number(1, 1, 1200.0).unwrap();
+    let bytes = book.save_to_buffer().unwrap();
+    let post = |cookie: Option<String>, body: Vec<u8>| {
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/api/spreadsheet/rows")
+            .header(header::CONTENT_TYPE, "application/octet-stream");
+        if let Some(c) = cookie {
+            req = req.header(header::COOKIE, c);
+        }
+        app.clone().oneshot(req.body(Body::from(body)).unwrap())
+    };
+
+    let anonymous = post(None, bytes.clone()).await.unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+    let cookie = register(&app, "sheet@example.com").await;
+    let res = post(Some(cookie.clone()), bytes).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(
+        body,
+        json!({"rows": [["Ключевая фраза", "Показы в месяц"], ["купить диван", "1200"]]})
+    );
+
+    let bad = post(Some(cookie), b"phrase,vol\n".to_vec()).await.unwrap();
+    assert_eq!(bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}

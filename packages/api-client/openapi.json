@@ -7166,6 +7166,62 @@
         }
       }
     },
+    "/api/spreadsheet/rows": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The rows of the first sheet of an XLS / XLSX file sent as the raw request body.",
+        "operationId": "spreadsheet_rows",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpreadsheetRows"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -11926,6 +11982,24 @@
           "not_in_list"
         ]
       },
+      "SpreadsheetRows": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The first sheet's rows of cell text; blank rows dropped."
+          }
+        }
+      },
       "StartingPointStatus": {
         "type": "object",
         "required": [
@@ -12142,6 +12216,9 @@
     },
     {
       "name": "analytics"
+    },
+    {
+      "name": "files"
     }
   ]
 }

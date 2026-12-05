@@ -55,7 +55,7 @@ Details of every block: [01-gates-0-2.md «Gate 1»](01-gates-0-2.md#gate-1--а�
 | Scope | Live block | Rewrite | Doc |
 |---|---|---|---|
 | Company | Стратегическая основа · Компания (same panel as Gate 0; links open Gate 0) | ✅ | 01 |
-| Company | Спрос · Компания | ✅ (import is CSV only; XLS/XLSX later) | 01 «Спрос · Компания» |
+| Company | Спрос · Компания | ✅ | 01 «Спрос · Компания» |
 | Company | Сравнение проектов · Компания (SERP marking per query, competitors, relevance) | ✅ (own column's snippet title/description wait for the Gate 1 «Главная» card) | 01 «Сравнение проектов · Компания» |
 | Company | Целевая аудитория · Компания | ✅ (campaign links to a portrait come with Gate 3 launch campaigns) | 01 «Целевая аудитория · Компания» |
 | Company | Структура сайта — аудит · Компания (17 page cards) | 🟡 header, decisions, «Главная» done; other cards, Семантика страницы, CTA picker, Tilda code editing, image upload next | 01 «Структура сайта — аудит» |

@@ -4,7 +4,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Button, Skeleton, useAutoGrow } from "../../components/ui";
-import { api, errorMessage, projectQuery } from "../../lib/api";
+import { api, errorMessage, isSpreadsheet, projectQuery, spreadsheetRows } from "../../lib/api";
 import { useInvalidateProject, useSerial } from "../../lib/autosave";
 import { csvRows } from "../starting-point/keyword-csv";
 import { type DemandSort, demandCsv, demandFileName, sortRows } from "./demand-view";
@@ -109,12 +109,11 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
-    const rows = csvRows(await f.text());
-    await run(() =>
+    await run(async () =>
       unwrap(
         api.POST("/api/projects/{id}/company-demand/import", {
           params: { path: { id: projectId } },
-          body: { file_name: f.name, rows },
+          body: { file_name: f.name, rows: isSpreadsheet(f) ? await spreadsheetRows(f) : csvRows(await f.text()) },
         }),
       ),
     );
@@ -168,7 +167,7 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
         <input
           ref={file}
           type="file"
-          accept=".csv,text/csv,text/plain"
+          accept=".csv,.xls,.xlsx,text/csv,text/plain"
           hidden
           onChange={(e) => {
             void onFile(e.target.files?.[0]);
