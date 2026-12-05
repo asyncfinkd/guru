@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { csvDelimiter, keywordsCsv, keywordsFileName, parseKeywordCsv } from "./keyword-csv";
+import { csvDelimiter, keywordsCsv, keywordsFileName, parseKeywordCsv, productKeywordsFileName } from "./keyword-csv";
 
 // docs/domain/01-gates-0-2.md «Фундамент ключевых слов · Компания».
 describe("keyword foundation CSV", () => {
@@ -13,6 +13,8 @@ describe("keyword foundation CSV", () => {
     ).toBe('phrase,source,status\r\n"платье ""мини"", красное",manual,confirmed');
     expect(keywordsFileName("Мой  Проект!", "id")).toBe("keyword-foundation-company-мой-проект.csv");
     expect(keywordsFileName("!!", "id")).toBe("keyword-foundation-company-id.csv");
+    expect(productKeywordsFileName("Кофе Эфиопия", "pid")).toBe("keyword-foundation-кофе-эфиопия.csv");
+    expect(productKeywordsFileName("", "pid")).toBe("keyword-foundation-pid.csv");
   });
 
   it("round-trips our own format", () => {
@@ -30,7 +32,8 @@ describe("keyword foundation CSV", () => {
   });
 
   it("reads the first column of external tables up to «Итого», deduplicated", () => {
-    const text = "\uFEFFЗапрос;Показы\r\nКупить платье;100\r\nкупить  ПЛАТЬЕ;5\r\n;\r\nплатье мини;10\r\nИтого;115\r\nпосле итого;1";
+    const text =
+      "\uFEFFЗапрос;Показы\r\nКупить платье;100\r\nкупить  ПЛАТЬЕ;5\r\n;\r\nплатье мини;10\r\nИтого;115\r\nпосле итого;1";
     expect(csvDelimiter(text)).toBe(";");
     expect(parseKeywordCsv(text)).toEqual({
       format: "external",

@@ -168,6 +168,16 @@ impl Part {
         }
     }
 
+    /// Keyword foundation (never inherited): complete when the product has a confirmed phrase of its own;
+    /// touched when it has any non-empty phrase.
+    pub fn of_keywords(phrases: &[crate::keyword::ProductPhrase]) -> Part {
+        let (total, confirmed) = crate::keyword::product_counts(phrases);
+        Part {
+            complete: confirmed > 0,
+            touched: total > 0,
+        }
+    }
+
     /// Positioning: complete when the unified wording is filled; touched when any field is.
     pub fn of_positioning(p: &crate::positioning::Positioning) -> Part {
         Part {

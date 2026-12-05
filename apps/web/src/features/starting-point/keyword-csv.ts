@@ -13,6 +13,16 @@ export function keywordsCsv(rows: KeywordRowOut[]): string {
   return lines.map((line) => line.map(cell).join(",")).join("\r\n");
 }
 
+/** `keyword-foundation-<product-slug>.csv` (product list). */
+export function productKeywordsFileName(productName: string, productId: string): string {
+  const slug =
+    productName
+      .toLocaleLowerCase("ru-RU")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "") || productId;
+  return `keyword-foundation-${slug}.csv`;
+}
+
 /** `keyword-foundation-company-<slug>.csv`. */
 export function keywordsFileName(projectName: string, projectId: string): string {
   const slug =

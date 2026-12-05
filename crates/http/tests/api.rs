@@ -2543,3 +2543,157 @@ async fn product_usp_and_offers(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_keyword_foundation(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let products_uri = format!("/api/projects/{project}/products");
+    let mut ids = Vec::new();
+    for name in ["Эфиопия", "Бразилия"] {
+        let r = call(
+            &app,
+            "POST",
+            &products_uri,
+            c,
+            Some(json!({"name": name})),
+            None,
+        )
+        .await;
+        ids.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let (a, b) = (ids[0].clone(), ids[1].clone());
+    let kw = |p: &str| format!("/api/projects/{project}/products/{p}/keywords");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let product_status = |body: &Value, id: &str| {
+        body["products"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["product_id"] == id)
+            .unwrap()["status"]
+            .clone()
+    };
+
+    // Nothing to generate from yet; the company list stays separate.
+    let r = call(&app, "GET", &kw(&a), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["can_generate"], false);
+    let r = call(&app, "POST", &format!("{}/generate", kw(&a)), c, None, None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "strategy");
+
+    // Generate from the product's own УТП.
+    call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/products/{a}/usp"),
+        c,
+        Some(json!({"unified": "Свежий кофе в зёрнах"})),
+        Some("0"),
+    )
+    .await;
+    let r = call(&app, "POST", &format!("{}/generate", kw(&a)), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["last_generation_added"], 3);
+    let values: Vec<&str> = r.body["keywords"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["value"].as_str().unwrap())
+        .collect();
+    assert!(values.contains(&"кофе зернах"), "{values:?}");
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &format!("/api/projects/{project}/keywords"),
+            c,
+            None,
+            None
+        )
+        .await
+        .body["total"],
+        0
+    );
+    assert_eq!(
+        product_status(
+            &call(&app, "GET", &status_uri, c, None, None).await.body,
+            &a
+        ),
+        "in_progress"
+    );
+
+    // Product B adds the same phrase: both see the overlap.
+    let row = call(&app, "POST", &kw(&b), c, None, None).await;
+    assert_eq!(row.status, StatusCode::CREATED);
+    let b_kw = row.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("/api/projects/{project}/keywords/{b_kw}"),
+        c,
+        Some(json!({"value": "Кофе  зёрнах"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &kw(&b), c, None, None).await;
+    let overlaps = &r.body["keywords"][0]["overlaps"];
+    assert_eq!(overlaps[0]["product_name"], "Эфиопия");
+    assert_eq!(overlaps[0]["kind"], "exact");
+    assert_eq!(r.body["confirmed"], 1);
+
+    // Pin it to A: B no longer counts it.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{}/{b_kw}/owner", kw(&b)),
+        c,
+        Some(json!({"product_id": a})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["keywords"][0]["owner_product_id"], a.as_str());
+    assert_eq!(r.body["confirmed"], 0);
+    assert_eq!(r.body["total"], 0);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{}/{b_kw}/owner", kw(&b)),
+        c,
+        Some(json!({"product_id": "00000000-0000-0000-0000-000000000000"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "product_id");
+
+    // Confirming a phrase of A makes its keyword part complete.
+    let first = call(&app, "GET", &kw(&a), c, None, None).await.body["keywords"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/keywords/{first}/confirm"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        call(&app, "GET", &kw(&a), c, None, None).await.body["confirmed"],
+        1
+    );
+
+    let stranger = register(&app, "stranger@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &kw(&a), Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}

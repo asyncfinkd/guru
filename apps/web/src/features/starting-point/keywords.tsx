@@ -4,10 +4,10 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Button, useAutoGrow } from "../../components/ui";
-import { api, errorMessage, keywordsQuery, projectQuery } from "../../lib/api";
+import { api, errorMessage, keywordsQuery, productKeywordsQuery, projectQuery } from "../../lib/api";
 import { isConflict, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
-import { keywordsCsv, keywordsFileName, type ParsedKeywords, parseKeywordCsv } from "./keyword-csv";
+import { keywordsCsv, keywordsFileName, type ParsedKeywords, parseKeywordCsv, productKeywordsFileName } from "./keyword-csv";
 import { SegmentationSkeleton } from "./skeletons";
 
 function download(name: string, text: string) {
@@ -19,10 +19,15 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-/** Gate 0 «Фундамент ключевых слов · Компания» (docs/domain/01-gates-0-2.md). */
-export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
+type ProductRef = { id: string; name: string };
+
+/**
+ * Gate 0 «Фундамент ключевых слов · Компания», or «· Продукт/Услуга» when `product` is given
+ * (docs/domain/01-gates-0-2.md).
+ */
+export function KeywordFoundationBlock({ projectId, product }: { projectId: string; product?: ProductRef }) {
   const { t } = useTranslation();
-  const foundation = useQuery(keywordsQuery(projectId));
+  const foundation = useQuery(product ? productKeywordsQuery(projectId, product.id) : keywordsQuery(projectId));
   const project = useQuery(projectQuery(projectId));
   const invalidate = useInvalidateProject(projectId);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -43,6 +48,16 @@ export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
     await invalidate();
   };
   const path = { params: { path: { id: projectId } } };
+  const productPath = product ? { params: { path: { id: projectId, product_id: product.id } } } : null;
+  const generate = () =>
+    productPath
+      ? unwrap(api.POST("/api/projects/{id}/products/{product_id}/keywords/generate", productPath))
+      : unwrap(api.POST("/api/projects/{id}/keywords/generate", path));
+  const addRow = () =>
+    productPath
+      ? unwrap(api.POST("/api/projects/{id}/products/{product_id}/keywords", productPath))
+      : unwrap(api.POST("/api/projects/{id}/keywords", path));
+  const p = (key: string) => (product ? `startingPoint.product.keywords.${key}` : `startingPoint.keywords.${key}`);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -68,31 +83,36 @@ export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
       return;
     const entries = pending.parsed.entries.map((e) => ({ value: e.value, source: e.source ?? null, status: e.status ?? null }));
     setPending(null);
-    void act(() => unwrap(api.POST("/api/projects/{id}/keywords/import", { ...path, body: { mode, entries } })));
+    void act(() =>
+      productPath
+        ? unwrap(
+            api.POST("/api/projects/{id}/products/{product_id}/keywords/import", { ...productPath, body: { mode, entries } }),
+          )
+        : unwrap(api.POST("/api/projects/{id}/keywords/import", { ...path, body: { mode, entries } })),
+    );
   };
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-ink-muted">{t("startingPoint.keywords.lead")}</p>
+      {!product && (
+        <>
+          <p className="text-sm text-ink-muted">{t("startingPoint.keywords.lead")}</p>
+          <div>
+            <strong className="text-sm">{t("startingPoint.keywords.scope")}</strong>
+          </div>
+        </>
+      )}
       <div>
-        <strong className="text-sm">{t("startingPoint.keywords.scope")}</strong>
-      </div>
-      <div>
-        <strong className="text-sm">{t("startingPoint.keywords.title")}</strong>
-        <p className="mt-1 text-xs text-ink-muted">{t("startingPoint.keywords.hint")}</p>
+        <strong className="text-sm">{t(p("title"))}</strong>
+        <p className="mt-1 text-xs text-ink-muted">{t(p("hint"))}</p>
       </div>
       <p className="flex flex-wrap gap-3 text-xs text-ink-muted">
         <span>{t("startingPoint.keywords.total", { count: data.total })}</span>
         <span>{t("startingPoint.keywords.confirmed", { count: data.confirmed })}</span>
-        <span>{t("startingPoint.keywords.scope")}</span>
+        <span>{t(p("scope"))}</span>
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="secondary"
-          className="!h-8"
-          disabled={!data.can_generate}
-          onClick={() => void act(() => unwrap(api.POST("/api/projects/{id}/keywords/generate", path)))}
-        >
+        <Button variant="secondary" className="!h-8" disabled={!data.can_generate} onClick={() => void act(generate)}>
           {t("startingPoint.keywords.generate")}
         </Button>
         <Button
@@ -100,7 +120,7 @@ export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
           className="!h-8"
           onClick={() =>
             void act(async () => {
-              const row = await unwrap(api.POST("/api/projects/{id}/keywords", path));
+              const row = await addRow();
               setFocusId(row.id);
             })
           }
@@ -110,7 +130,12 @@ export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
         <Button
           variant="secondary"
           className="!h-8"
-          onClick={() => download(keywordsFileName(project.data?.name ?? "", projectId), keywordsCsv(data.keywords))}
+          onClick={() =>
+            download(
+              product ? productKeywordsFileName(product.name, product.id) : keywordsFileName(project.data?.name ?? "", projectId),
+              keywordsCsv(data.keywords),
+            )
+          }
         >
           {t("startingPoint.keywords.export")}
         </Button>
@@ -133,7 +158,7 @@ export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
           </small>
         )}
       </div>
-      {!data.can_generate && <p className="text-sm text-ink-muted">{t("startingPoint.keywords.noStrategy")}</p>}
+      {!data.can_generate && <p className="text-sm text-ink-muted">{t(p("noStrategy"))}</p>}
       {!!actionError && <Alert>{errorMessage(actionError, t("errors.generic"))}</Alert>}
       {data.keywords.length ? (
         <ul className="flex flex-col gap-2">
@@ -141,6 +166,7 @@ export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
             <KeywordRow
               key={k.id}
               projectId={projectId}
+              product={product}
               keyword={k}
               autoFocus={k.id === focusId}
               onAction={(request) => void act(request)}
@@ -150,16 +176,18 @@ export function KeywordFoundationBlock({ projectId }: { projectId: string }) {
       ) : (
         <p className="text-sm text-ink-faint">{t("startingPoint.keywords.none")}</p>
       )}
-      {pending && <ImportDialog pending={pending} onCancel={() => setPending(null)} onApply={applyImport} />}
+      {pending && <ImportDialog product={!!product} pending={pending} onCancel={() => setPending(null)} onApply={applyImport} />}
     </div>
   );
 }
 
 function ImportDialog({
+  product,
   pending,
   onCancel,
   onApply,
 }: {
+  product: boolean;
   pending: { parsed: ParsedKeywords; fileName: string };
   onCancel: () => void;
   onApply: (mode: "add" | "replace") => void;
@@ -176,7 +204,9 @@ function ImportDialog({
     >
       <p className="text-xs font-medium text-ink-muted">{t("startingPoint.keywords.import")}</p>
       <h2 id="keyword-import-title" className="mt-1 text-base font-semibold">
-        {t("startingPoint.keywords.importTitle", { count: pending.parsed.entries.length })}
+        {t(product ? "startingPoint.product.keywords.importTitle" : "startingPoint.keywords.importTitle", {
+          count: pending.parsed.entries.length,
+        })}
       </h2>
       <p className="mt-3 text-sm">
         {pending.parsed.format === "guru" ? t("startingPoint.keywords.formatGuru") : t("startingPoint.keywords.formatExternal")}
@@ -191,7 +221,13 @@ function ImportDialog({
             className="flex flex-col items-start gap-1 rounded-lg border border-line px-4 py-3 text-left hover:bg-canvas"
           >
             <strong className="text-sm">{t(`startingPoint.keywords.${mode}Mode`)}</strong>
-            <small className="text-xs text-ink-muted">{t(`startingPoint.keywords.${mode}ModeHint`)}</small>
+            <small className="text-xs text-ink-muted">
+              {t(
+                product && mode === "replace"
+                  ? "startingPoint.product.keywords.replaceModeHint"
+                  : `startingPoint.keywords.${mode}ModeHint`,
+              )}
+            </small>
           </button>
         ))}
       </div>
@@ -206,11 +242,13 @@ function ImportDialog({
 
 function KeywordRow({
   projectId,
+  product,
   keyword,
   autoFocus,
   onAction,
 }: {
   projectId: string;
+  product?: ProductRef;
   keyword: Keyword;
   autoFocus: boolean;
   onAction: (request: () => Promise<unknown>) => void;
@@ -227,6 +265,8 @@ function KeywordRow({
   const saved = useRef(keyword.value);
   const path = { params: { path: { id: projectId, keyword_id: keyword.id } } };
   const draft = keyword.status !== "confirmed";
+  const ownerName = (id: string) => keyword.overlaps.find((o) => o.product_id === id)?.product_name ?? id;
+  const ownedElsewhere = !!product && !!keyword.owner_product_id && keyword.owner_product_id !== product.id;
 
   const save = () => {
     const next = value;
@@ -272,9 +312,23 @@ function KeywordRow({
           onBlur={save}
           className="min-w-48 flex-1 resize-none overflow-hidden rounded-md border border-line bg-surface px-2 py-1 text-sm"
         />
+        {product && keyword.overlaps.length > 0 && (
+          <KeywordOverlaps projectId={projectId} product={product} keyword={keyword} phrase={value} onAction={onAction} />
+        )}
         <span className="text-xs text-ink-muted">{t(`startingPoint.keywords.sources.${keyword.source}`)}</span>
-        <span className={`text-xs ${draft ? "text-status-work" : "text-status-ready"}`}>
-          {draft ? t("startingPoint.keywords.draft") : t("startingPoint.keywords.confirmedStatus")}
+        <span
+          className={`text-xs ${ownedElsewhere ? "text-ink-muted" : draft ? "text-status-work" : "text-status-ready"}`}
+          title={
+            ownedElsewhere
+              ? t("startingPoint.product.keywords.ownedElsewhereTitle", { name: ownerName(keyword.owner_product_id ?? "") })
+              : undefined
+          }
+        >
+          {ownedElsewhere
+            ? t("startingPoint.product.keywords.ownedElsewhere")
+            : draft
+              ? t("startingPoint.keywords.draft")
+              : t("startingPoint.keywords.confirmedStatus")}
         </span>
         {draft && (
           <Button
@@ -298,5 +352,118 @@ function KeywordRow({
       {!!fieldError(error, "value") && <small className="text-xs text-status-problem">{fieldError(error, "value")}</small>}
       {isConflict(error) && <small className="text-xs text-status-problem">{t("startingPoint.keywords.conflict")}</small>}
     </li>
+  );
+}
+
+/** «Точно N · Похоже M»: other products with the same or a similar phrase; «Закрепить» picks the product it belongs to. */
+function KeywordOverlaps({
+  projectId,
+  product,
+  keyword,
+  phrase,
+  onAction,
+}: {
+  projectId: string;
+  product: ProductRef;
+  keyword: Keyword;
+  phrase: string;
+  onAction: (request: () => Promise<unknown>) => void;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDetailsElement>(null);
+  const owner = keyword.owner_product_id ?? "";
+  const [choice, setChoice] = useState(owner);
+  const exact = new Set(keyword.overlaps.filter((o) => o.kind === "exact").map((o) => o.product_id)).size;
+  const similar = new Set(keyword.overlaps.filter((o) => o.kind === "meaning").map((o) => o.product_id)).size;
+  const related = [...new Set(keyword.overlaps.map((o) => o.product_id))].map((id) => ({
+    id,
+    name: keyword.overlaps.find((o) => o.product_id === id)?.product_name ?? id,
+    sources: keyword.overlaps.filter((o) => o.product_id === id),
+  }));
+  const options = [{ id: product.id, name: product.name, sources: [] as Keyword["overlaps"] }, ...related];
+  const close = () => {
+    if (ref.current) ref.current.open = false;
+    setChoice(owner);
+  };
+
+  return (
+    <details ref={ref} className="relative">
+      <summary
+        className="cursor-pointer rounded-full border border-line px-2 py-0.5 text-xs text-status-work"
+        aria-label={t("startingPoint.product.keywords.overlapLabel", { exact, similar })}
+        title={t("startingPoint.product.keywords.overlapTitle")}
+      >
+        {[
+          exact ? t("startingPoint.product.keywords.exact", { count: exact }) : "",
+          similar ? t("startingPoint.product.keywords.similar", { count: similar }) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </summary>
+      <div className="absolute right-0 z-10 mt-1 flex w-80 flex-col gap-3 rounded-lg border border-line bg-surface p-3 shadow">
+        <div className="flex flex-col">
+          <small className="text-xs text-ink-muted">{t("startingPoint.product.keywords.term")}</small>
+          <strong className="text-sm">{phrase}</strong>
+        </div>
+        <div role="radiogroup" aria-label={t("startingPoint.product.keywords.choose")} className="flex flex-col gap-2">
+          {options.map((o) => (
+            <label key={o.id} className="flex items-start gap-2 rounded-lg border border-line p-2 text-sm">
+              <input
+                type="radio"
+                name={`keyword-owner-${keyword.id}`}
+                value={o.id}
+                checked={choice === o.id}
+                onChange={() => setChoice(o.id)}
+                className="mt-1"
+              />
+              <span className="flex flex-col">
+                <small className="text-xs text-ink-muted">{t("startingPoint.product.keywords.productLabel")}</small>
+                <span>{o.name}</span>
+                {o.sources.length ? (
+                  o.sources.map((s) => (
+                    <small key={`${s.kind}-${s.phrase}`} className="text-xs text-ink-muted">
+                      {t(
+                        s.kind === "exact"
+                          ? "startingPoint.product.keywords.exactMatch"
+                          : "startingPoint.product.keywords.meaningMatch",
+                        {
+                          phrase: s.phrase,
+                        },
+                      )}
+                    </small>
+                  ))
+                ) : (
+                  <small className="text-xs text-ink-muted">{t("startingPoint.product.keywords.current")}</small>
+                )}
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" className="!h-8" onClick={close}>
+            {t("startingPoint.product.keywords.cancel")}
+          </Button>
+          <Button
+            variant="secondary"
+            className="!h-8"
+            disabled={!choice || choice === owner}
+            onClick={() => {
+              const productId = choice;
+              if (ref.current) ref.current.open = false;
+              onAction(() =>
+                unwrap(
+                  api.POST("/api/projects/{id}/products/{product_id}/keywords/{keyword_id}/owner", {
+                    params: { path: { id: projectId, product_id: product.id, keyword_id: keyword.id } },
+                    body: { product_id: productId },
+                  }),
+                ),
+              );
+            }}
+          >
+            {owner ? t("startingPoint.product.keywords.repin") : t("startingPoint.product.keywords.pin")}
+          </Button>
+        </div>
+      </div>
+    </details>
   );
 }

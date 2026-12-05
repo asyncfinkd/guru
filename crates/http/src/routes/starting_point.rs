@@ -651,7 +651,7 @@ pub async fn get_status(
         usp: guru_domain::usp::status(&crate::routes::usp::domain_of(usp.as_ref())),
         offer: guru_domain::offer::status(&offers, &active_segment_ids),
         keyword_foundation: guru_domain::keyword::status(&crate::routes::keywords::phrases_of(
-            &guru_db::keywords::list(&state.pool, user.id, project_id).await?,
+            &guru_db::keywords::list(&state.pool, user.id, project_id, None).await?,
         )),
         marketing_system: crate::routes::marketing::status_of(
             guru_db::marketing::get(&state.pool, user.id, project_id)
@@ -675,6 +675,8 @@ pub async fn get_status(
         guru_db::product_strategy::positionings(&state.pool, user.id, project_id).await?;
     let company_positioning = crate::routes::positioning::domain_of(positioning.as_ref());
     let active_ids: Vec<Uuid> = active_segments.iter().map(|s| s.id).collect();
+    let (product_keyword_rows, keyword_owners) =
+        crate::routes::keywords::product_keywords(&state, user.id, project_id).await?;
     let product_usps = guru_db::product_strategy::usps(&state.pool, user.id, project_id).await?;
     let product_offers =
         guru_db::product_offers::list_for_project(&state.pool, user.id, project_id).await?;
@@ -737,6 +739,13 @@ pub async fn get_status(
                             .filter(|o| o.product_id == p.id)
                             .map(crate::routes::product_offers::fields_of)
                             .collect::<Vec<_>>(),
+                    ),
+                    keywords: guru_domain::product::Part::of_keywords(
+                        &crate::routes::keywords::product_phrases(
+                            p.id,
+                            &product_keyword_rows,
+                            &keyword_owners,
+                        ),
                     ),
                     ..Default::default()
                 };

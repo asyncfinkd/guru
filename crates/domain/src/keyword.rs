@@ -1,4 +1,4 @@
-//! Gate 0 «Фундамент ключевых слов · Компания» (docs/domain/01-gates-0-2.md).
+//! Gate 0 «Фундамент ключевых слов · Компания» and «· Продукт/Услуга» (docs/domain/01-gates-0-2.md).
 
 use std::collections::{HashMap, HashSet};
 
@@ -11,13 +11,16 @@ pub const GENERATE_LIMIT: usize = 15;
 /// Rounds in which each source takes its best candidate first.
 pub const MINIMUM_PER_SOURCE: usize = 2;
 
-/// The four strategy sources, in generation order.
+/// Strategy sources: the company uses `ALL`, a product `PRODUCT` (each in generation order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SourceField {
     Segments,
     Positioning,
     BrandPurpose,
     CompanyOffer,
+    Jtbd,
+    Usp,
+    Offers,
 }
 
 impl SourceField {
@@ -28,12 +31,24 @@ impl SourceField {
         SourceField::CompanyOffer,
     ];
 
+    /// A product's sources: its JTBD, segments, positioning, УТП and offers (resolved, as shown).
+    pub const PRODUCT: [SourceField; 5] = [
+        SourceField::Jtbd,
+        SourceField::Segments,
+        SourceField::Positioning,
+        SourceField::Usp,
+        SourceField::Offers,
+    ];
+
     pub fn key(self) -> &'static str {
         match self {
             SourceField::Segments => "segments",
             SourceField::Positioning => "positioning",
             SourceField::BrandPurpose => "brand_purpose",
             SourceField::CompanyOffer => "company_offer",
+            SourceField::Jtbd => "jtbd",
+            SourceField::Usp => "usp",
+            SourceField::Offers => "offers",
         }
     }
 }
@@ -45,8 +60,8 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// Build from the four sources' unified texts; blank texts are dropped.
-    pub fn new(sources: [(SourceField, Vec<Option<String>>); 4]) -> Self {
+    /// Build from the sources' unified texts; blank texts are dropped.
+    pub fn new(sources: impl IntoIterator<Item = (SourceField, Vec<Option<String>>)>) -> Self {
         Snapshot {
             fields: sources
                 .into_iter()
@@ -321,6 +336,78 @@ pub fn status(phrases: &[Phrase]) -> BlockStatus {
     }
 }
 
+/// Product keywords: a phrase pinned to another product («За другим продуктом») does not count here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductPhrase {
+    pub value: String,
+    pub confirmed: bool,
+    pub owned_elsewhere: bool,
+}
+
+/// «Фундамент ключевых слов · Продукт/Услуга» counts: (non-empty phrases, confirmed) of this product's own.
+pub fn product_counts(phrases: &[ProductPhrase]) -> (usize, usize) {
+    let own = phrases
+        .iter()
+        .filter(|p| !p.value.trim().is_empty() && !p.owned_elsewhere);
+    let total = own.clone().count();
+    (total, own.filter(|p| p.confirmed).count())
+}
+
+/// Russian stem for overlap hints: drops one common ending when ≥ 4 letters remain.
+pub fn stem(word: &str) -> String {
+    // Checked in this order (as legacy), not longest first.
+    const ENDINGS: &[&str] = &[
+        "иями", "ями", "ами", "ыми", "ими", "ого", "его", "ому", "ему", "ая", "яя", "ое", "ее",
+        "ые", "ие", "ый", "ий", "ой", "ах", "ях", "ам", "ям", "ов", "ев", "ом", "ем", "ым", "им",
+        "ою", "ею", "ую", "юю", "а", "я", "ы", "и", "у", "ю", "е", "о",
+    ];
+    if word.is_empty() || !word.chars().all(|c| matches!(c, 'а'..='я' | 'ё')) {
+        return word.to_string();
+    }
+    for ending in ENDINGS {
+        if let Some(base) = word.strip_suffix(ending)
+            && base.chars().count() >= 4
+        {
+            return base.to_string();
+        }
+    }
+    word.to_string()
+}
+
+/// Distinct stems of the phrase's tokens, sorted.
+pub fn meaning_tokens(phrase: &str) -> Vec<String> {
+    let mut out: Vec<String> = tokens(phrase).iter().map(|w| stem(w)).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlapKind {
+    /// «Точное совпадение»: the same phrase after normalisation.
+    Exact,
+    /// «Возможное смысловое пересечение»: ≥ 2 shared stems, all of the shorter side, at most one extra word.
+    Meaning,
+}
+
+/// How `phrase` overlaps another product's phrase `other`, if at all.
+pub fn overlap(phrase: &str, other: &str) -> Option<OverlapKind> {
+    let key = normalize(phrase);
+    if key.is_empty() {
+        return None;
+    }
+    if normalize(other) == key {
+        return Some(OverlapKind::Exact);
+    }
+    let a = meaning_tokens(phrase);
+    let b = meaning_tokens(other);
+    if a.len() < 2 || b.len() < 2 || a.len().abs_diff(b.len()) > 1 {
+        return None;
+    }
+    let shared = a.iter().filter(|t| b.contains(t)).count();
+    (shared >= 2 && shared == a.len().min(b.len())).then_some(OverlapKind::Meaning)
+}
+
 /// A row of an imported table, before mode is applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportEntry {
@@ -451,5 +538,42 @@ mod tests {
         assert_eq!(kept, [e("новое")]);
         assert!(validate_phrase(&"я".repeat(201)).is_err());
         assert_eq!(validate_phrase("  а б ").unwrap(), "а б");
+    }
+
+    /// «Фундамент ключевых слов · Продукт/Услуга»: overlaps between products.
+    #[test]
+    fn product_keyword_overlap() {
+        assert_eq!(stem("кофейная"), "кофейн");
+        assert_eq!(stem("зерно"), "зерн");
+        assert_eq!(stem("чай"), "чай");
+        assert_eq!(stem("latte"), "latte");
+        assert_eq!(
+            overlap("Кофе в зёрнах", "кофе в зернах!"),
+            Some(OverlapKind::Exact)
+        );
+        assert_eq!(
+            overlap("купить кофе в зернах", "кофе зерна"),
+            Some(OverlapKind::Meaning)
+        );
+        assert_eq!(
+            overlap("купить свежий кофе в зернах москва", "кофе зерна"),
+            None
+        );
+        assert_eq!(overlap("кофе", "кофе зерна"), None);
+        assert_eq!(overlap("", ""), None);
+        let p = |v: &str, confirmed: bool, owned_elsewhere: bool| ProductPhrase {
+            value: v.into(),
+            confirmed,
+            owned_elsewhere,
+        };
+        assert_eq!(
+            product_counts(&[
+                p("a", true, false),
+                p("b", false, false),
+                p("c", true, true),
+                p(" ", true, false)
+            ]),
+            (2, 1)
+        );
     }
 }
