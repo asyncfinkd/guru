@@ -434,6 +434,14 @@ async fn cors_allows_only_configured_origin(pool: PgPool) {
         "https://guru.example.com"
     );
     assert_eq!(h[header::ACCESS_CONTROL_ALLOW_CREDENTIALS], "true");
+    // Every method the routes use, or the browser blocks it cross-origin (saves are PUT).
+    let methods = h[header::ACCESS_CONTROL_ALLOW_METHODS].to_str().unwrap();
+    for m in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+        assert!(
+            methods.split(',').any(|x| x.trim() == m),
+            "{m} missing from {methods}"
+        );
+    }
 
     let res = app
         .clone()
