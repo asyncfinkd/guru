@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::gate0::BlockStatus;
-use crate::site_audit::AuditCard;
+use crate::site_audit::{AuditCard, Decision};
 
 /// A section of a generic page: its key and the text keys it shows (all required for its status).
 pub struct Section {
@@ -31,13 +31,54 @@ const ABOUT: &[Section] = &[
     },
 ];
 
+/// «Контакты · Компания» (`card-27`, legal kind `company_details`): «1. Первый экран» then the `contacts` template.
+const CONTACTS: &[Section] = &[
+    Section {
+        key: "contacts_hero",
+        fields: &["h1", "contacts_intro"],
+    },
+    Section {
+        key: "contacts_communication",
+        fields: &[
+            "contacts_phone",
+            "contacts_messengers",
+            "contacts_email",
+            "contacts_hours",
+        ],
+    },
+    Section {
+        key: "contacts_map",
+        fields: &[
+            "contacts_map",
+            "contacts_address",
+            "contacts_legal",
+            "contacts_form",
+        ],
+    },
+];
+
 /// The generic template of a card; `None` for cards with their own model.
 pub fn template(card: AuditCard) -> Option<&'static [Section]> {
     match card {
         AuditCard::About => Some(ABOUT),
+        AuditCard::Contacts => Some(CONTACTS),
         _ => None,
     }
 }
+
+/// Legal pages (`GATE1_LEGAL_EDITOR`): each section has «Нужна ли секция», «Результат секции», «Доказательство»;
+/// the page has «Финальный CTA» and the Gate 0 legal rule.
+pub fn legal(card: AuditCard) -> bool {
+    card == AuditCard::Contacts
+}
+
+/// Section suffixes of a legal page: `<section>__mode`, `__result`, `__proof`.
+pub const MODE: &str = "__mode";
+pub const RESULT: &str = "__result";
+pub const PROOF: &str = "__proof";
+/// «Нужен ли финальный CTA» and «Текст финального CTA».
+pub const CTA_MODE: &str = "cta_mode";
+pub const FINAL_CTA: &str = "final_cta";
 
 /// «Заголовок и описание страницы» and «SEO-сниппет» of every page.
 pub const SETTINGS: [&str; 5] = [
@@ -116,22 +157,40 @@ fn fields(card: AuditCard) -> impl Iterator<Item = &'static str> {
         .flat_map(|s| s.fields.iter().copied())
 }
 
-/// A key the card's page accepts: a text, its flag or its note.
+/// A key the card's page accepts: a text, its flag or its note; on a legal page also the section mode, result
+/// and proof (with flags) and the final CTA.
 pub fn valid_key(card: AuditCard, key: &str) -> bool {
-    if template(card).is_none() {
+    let Some(sections) = template(card) else {
         return false;
-    }
+    };
     let base = key
         .strip_suffix(FLAG)
         .or_else(|| key.strip_suffix(NOTE))
         .unwrap_or(key);
-    SETTINGS.contains(&key) || fields(card).any(|f| f == base)
+    if SETTINGS.contains(&key) || fields(card).any(|f| f == base) {
+        return true;
+    }
+    if !legal(card) {
+        return false;
+    }
+    let section_of = |suffix: &str, k: &str| {
+        k.strip_suffix(suffix)
+            .is_some_and(|s| sections.iter().any(|x| x.key == s))
+    };
+    key == CTA_MODE
+        || base == FINAL_CTA
+        || section_of(MODE, key)
+        || section_of(RESULT, base)
+        || section_of(PROOF, base)
 }
 
-/// `Err` when a flag gets an unknown value ("" clears it).
+/// `Err` when a flag or a mode gets an unknown value ("" clears a flag).
 pub fn check_value(key: &str, value: &str) -> Result<(), &'static str> {
     if key.ends_with(FLAG) && !value.is_empty() && FieldFlag::from_key(value).is_none() {
         Err("Выберите статус из списка.")
+    } else if (key.ends_with(MODE) || key == CTA_MODE) && !["needed", "not_needed"].contains(&value)
+    {
+        Err("Выберите значение из списка.")
     } else {
         Ok(())
     }
@@ -180,6 +239,87 @@ pub fn section_status(section: &Section, fields: &BTreeMap<String, String>) -> B
     }
 }
 
+fn has(fields: &BTreeMap<String, String>, key: &str) -> bool {
+    fields.get(key).is_some_and(|v| !v.trim().is_empty())
+}
+
+/// «Нужна ли секция» = «Не нужна» on a legal page.
+pub fn section_off(section: &Section, fields: &BTreeMap<String, String>) -> bool {
+    fields
+        .get(&format!("{}{MODE}", section.key))
+        .map(String::as_str)
+        == Some("not_needed")
+}
+
+/// docs «Common page model · legal section status» (`v22SectionStatus`): «Не нужна» → ready; else its texts,
+/// «Результат секции» and «Доказательство» all filled → ready, some → in progress.
+pub fn legal_section_status(section: &Section, fields: &BTreeMap<String, String>) -> BlockStatus {
+    if section_off(section, fields) {
+        return BlockStatus::Ready;
+    }
+    let checks: Vec<bool> = section
+        .fields
+        .iter()
+        .map(|k| has(fields, k))
+        .chain([
+            has(fields, &format!("{}{RESULT}", section.key)),
+            has(fields, &format!("{}{PROOF}", section.key)),
+        ])
+        .collect();
+    match checks.iter().filter(|c| **c).count() {
+        0 => BlockStatus::NotStarted,
+        n if n == checks.len() => BlockStatus::Ready,
+        _ => BlockStatus::InProgress,
+    }
+}
+
+/// «Финальный CTA»: «Не нужен» or a filled text → ready.
+pub fn cta_status(fields: &BTreeMap<String, String>) -> BlockStatus {
+    if fields.get(CTA_MODE).map(String::as_str) == Some("not_needed") || has(fields, FINAL_CTA) {
+        BlockStatus::Ready
+    } else {
+        BlockStatus::NotStarted
+    }
+}
+
+/// The Gate 0 legal rules of a legal card (`g1LegalAuditRules`) as the card status needs them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule {
+    Required,
+    NotRequired,
+    Unknown,
+}
+
+/// «Не учитывать» is locked while a rule is required or unknown.
+pub fn exclusion_locked(rules: &[Rule]) -> bool {
+    rules
+        .iter()
+        .any(|r| matches!(r, Rule::Required | Rule::Unknown))
+}
+
+/// docs «Common page model · legal card status» (`recalculateStatusForCard` v631, card-27): an unknown rule →
+/// «В работе» (pill «Нужно уточнить»); «Реализовано» → ready; «Не учитывать» counts only when no rule is required
+/// or unknown; a required rule never leaves the card «Не учитывается».
+pub fn legal_card_status(
+    page: BlockStatus,
+    decision: Option<Decision>,
+    rules: &[Rule],
+) -> BlockStatus {
+    if rules.contains(&Rule::Unknown) {
+        return BlockStatus::InProgress;
+    }
+    let status = match decision {
+        Some(Decision::Implemented) => BlockStatus::Ready,
+        Some(Decision::Excluded) if !exclusion_locked(rules) => BlockStatus::NotRequired,
+        _ => page,
+    };
+    if status == BlockStatus::NotRequired && rules.contains(&Rule::Required) {
+        BlockStatus::InProgress
+    } else {
+        status
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +358,69 @@ mod tests {
             ("about_factoids", "c"),
         ]);
         assert_eq!(section_status(s, &all), BlockStatus::Ready);
+    }
+
+    #[test]
+    fn site_audit_generic_legal_keys() {
+        assert!(valid_key(AuditCard::Contacts, "contacts_phone"));
+        assert!(valid_key(AuditCard::Contacts, "contacts_map__mode"));
+        assert!(valid_key(AuditCard::Contacts, "contacts_map__result__flag"));
+        assert!(valid_key(AuditCard::Contacts, "contacts_hero__proof"));
+        assert!(valid_key(AuditCard::Contacts, "final_cta__flagNote"));
+        assert!(valid_key(AuditCard::Contacts, "cta_mode"));
+        assert!(!valid_key(AuditCard::About, "about_hero__mode"));
+        assert!(!valid_key(AuditCard::Contacts, "nope__mode"));
+        assert!(check_value("contacts_map__mode", "x").is_err());
+        assert!(check_value("cta_mode", "not_needed").is_ok());
+    }
+
+    #[test]
+    fn site_audit_generic_legal_section_status() {
+        let s = &CONTACTS[0];
+        assert_eq!(legal_section_status(s, &map(&[])), BlockStatus::NotStarted);
+        let texts = map(&[("h1", "Контакты"), ("contacts_intro", "Как связаться")]);
+        assert_eq!(legal_section_status(s, &texts), BlockStatus::InProgress);
+        let all = map(&[
+            ("h1", "Контакты"),
+            ("contacts_intro", "Как связаться"),
+            ("contacts_hero__result", "Проверено"),
+            ("contacts_hero__proof", "https://a.ru"),
+        ]);
+        assert_eq!(legal_section_status(s, &all), BlockStatus::Ready);
+        let off = map(&[("contacts_hero__mode", "not_needed")]);
+        assert_eq!(legal_section_status(s, &off), BlockStatus::Ready);
+        assert_eq!(cta_status(&map(&[])), BlockStatus::NotStarted);
+        assert_eq!(
+            cta_status(&map(&[("cta_mode", "not_needed")])),
+            BlockStatus::Ready
+        );
+    }
+
+    #[test]
+    fn site_audit_generic_legal_card_status() {
+        use BlockStatus::*;
+        let unknown = [Rule::Unknown];
+        assert_eq!(
+            legal_card_status(Ready, Some(Decision::Implemented), &unknown),
+            InProgress
+        );
+        assert_eq!(
+            legal_card_status(NotStarted, Some(Decision::Implemented), &[Rule::Required]),
+            Ready
+        );
+        assert_eq!(
+            legal_card_status(NotStarted, Some(Decision::Excluded), &[Rule::Required]),
+            NotStarted
+        );
+        assert_eq!(
+            legal_card_status(NotRequired, None, &[Rule::Required]),
+            InProgress
+        );
+        assert_eq!(
+            legal_card_status(NotStarted, Some(Decision::Excluded), &[Rule::NotRequired]),
+            NotRequired
+        );
+        assert!(exclusion_locked(&unknown) && !exclusion_locked(&[Rule::NotRequired]));
     }
 
     #[test]

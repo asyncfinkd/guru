@@ -2383,8 +2383,10 @@ export interface components {
             fields: {
                 [key: string]: string;
             };
+            legal?: null | components["schemas"]["LegalNotice"];
             page_needed: components["schemas"]["PageNeeded"];
             page_status: components["schemas"]["BlockStatus"];
+            /** @description The page sections, then «page_heading» and «seo», then «final_cta» on a legal page. */
             sections: components["schemas"]["GenericSectionState"][];
             /** @description URL from «Платформа». */
             url: string;
@@ -2393,6 +2395,8 @@ export interface components {
             /** @description Text keys in order. */
             fields: string[];
             key: string;
+            /** @description «Не нужна» / «Не нужен» on a legal page. */
+            off: boolean;
             status: components["schemas"]["BlockStatus"];
         };
         /**
@@ -2643,6 +2647,20 @@ export interface components {
             unknown: number;
             urls_done: number;
             urls_total: number;
+        };
+        /** @description «<Название> · <метка>» with the help text, and the link to Gate 0. */
+        LegalNotice: {
+            /** @description A required or unknown rule disables «Не учитывать». */
+            exclusion_locked: boolean;
+            /** @description An unknown rule: the card pill reads «Нужно уточнить». */
+            needs_review: boolean;
+            /** @description An unanswered blocking question: the link reads «Открыть незаполненное поле в Gate 0». */
+            question_open: boolean;
+            rules: components["schemas"]["LegalNoticeRule"][];
+        };
+        LegalNoticeRule: {
+            label: components["schemas"]["LegalLabel"];
+            page: components["schemas"]["LegalPage"];
         };
         /** @enum {string} */
         LegalPage: "company_details" | "privacy" | "data_consent" | "cookie_banner" | "offer" | "user_agreement" | "returns" | "delivery" | "payment";

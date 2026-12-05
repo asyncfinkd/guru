@@ -95,7 +95,10 @@ pub struct GenericPageAudit {
     pub url: String,
     /// Texts, flags (`<key>__flag`) and notes (`<key>__flagNote`).
     pub fields: BTreeMap<String, String>,
+    /// The page sections, then «page_heading» and «seo», then «final_cta» on a legal page.
     pub sections: Vec<GenericSectionState>,
+    /// The Gate 0 legal rules of a legal page (`None` elsewhere).
+    pub legal: Option<LegalNotice>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -104,13 +107,51 @@ pub struct GenericSectionState {
     /// Text keys in order.
     pub fields: Vec<String>,
     pub status: BlockStatus,
+    /// «Не нужна» / «Не нужен» on a legal page.
+    pub off: bool,
+}
+
+/// «<Название> · <метка>» with the help text, and the link to Gate 0.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LegalNotice {
+    pub rules: Vec<LegalNoticeRule>,
+    /// An unanswered blocking question: the link reads «Открыть незаполненное поле в Gate 0».
+    pub question_open: bool,
+    /// A required or unknown rule disables «Не учитывать».
+    pub exclusion_locked: bool,
+    /// An unknown rule: the card pill reads «Нужно уточнить».
+    pub needs_review: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LegalNoticeRule {
+    pub page: platform::LegalPage,
+    pub label: platform::LegalLabel,
 }
 
 /// The «Платформа» fixed page of a generic card.
 fn platform_key(card: AuditCard) -> &'static str {
     match card {
         AuditCard::About => "about",
+        AuditCard::Contacts => "contacts",
         _ => "",
+    }
+}
+
+/// Gate 0 legal rows shown on a card (`GURU_LEGAL_ROWS`).
+fn legal_pages(card: AuditCard) -> &'static [platform::LegalPage] {
+    match card {
+        AuditCard::Contacts => &[platform::LegalPage::CompanyDetails],
+        _ => &[],
+    }
+}
+
+fn rule(d: platform::Decision) -> guru_domain::site_audit_generic::Rule {
+    use guru_domain::site_audit_generic::Rule;
+    match d {
+        platform::Decision::Required => Rule::Required,
+        platform::Decision::Unknown => Rule::Unknown,
+        platform::Decision::NotRequired | platform::Decision::Recommended => Rule::NotRequired,
     }
 }
 
@@ -286,6 +327,19 @@ impl Loaded {
                 .filter_map(|d| Some((d.product_id, d.approved?)))
                 .collect(),
         })
+    }
+
+    /// The legal rules of a card and whether a blocking question is unanswered.
+    fn legal_rules(&self, card: AuditCard) -> (Vec<platform::LegalRow>, bool) {
+        let p = &self.platform;
+        let rows = platform::legal_rows(&p.legal, &p.fixed)
+            .into_iter()
+            .filter(|r| legal_pages(card).contains(&r.page))
+            .collect();
+        let open = platform::questions(&p.legal)
+            .iter()
+            .any(|q| q.blocking && !q.filled);
+        (rows, open)
     }
 
     fn page(&self, card: AuditCard) -> Option<&PageRow> {
@@ -538,24 +592,62 @@ impl Loaded {
                     .get(platform_key(card))
                     .cloned()
                     .unwrap_or_default();
+                use guru_domain::site_audit_generic as generic;
                 let status = domain::page_status(needed, &url, &fields);
-                generic_status.insert(card, status);
+                let legal = generic::legal(card);
+                let state = |s: &generic::Section, page: bool| GenericSectionState {
+                    key: s.key.to_owned(),
+                    fields: s.fields.iter().map(|f| (*f).to_owned()).collect(),
+                    status: if legal && page {
+                        generic::legal_section_status(s, &fields)
+                    } else {
+                        generic::section_status(s, &fields)
+                    }
+                    .into(),
+                    off: legal && page && generic::section_off(s, &fields),
+                };
+                let mut sections: Vec<GenericSectionState> = template
+                    .iter()
+                    .map(|s| state(s, true))
+                    .chain(generic::SETTINGS_SECTIONS.iter().map(|s| state(s, false)))
+                    .collect();
+                let notice = legal.then(|| {
+                    sections.push(GenericSectionState {
+                        key: generic::FINAL_CTA.to_owned(),
+                        fields: vec![generic::FINAL_CTA.to_owned()],
+                        status: generic::cta_status(&fields).into(),
+                        off: fields.get(generic::CTA_MODE).map(String::as_str)
+                            == Some("not_needed"),
+                    });
+                    let (rows, question_open) = self.legal_rules(card);
+                    let rules: Vec<generic::Rule> = rows.iter().map(|r| rule(r.decision)).collect();
+                    let decision = self.decisions.get(card.key()).copied();
+                    generic_status.insert(
+                        card,
+                        (generic::legal_card_status(status, decision, &rules), true),
+                    );
+                    LegalNotice {
+                        rules: rows
+                            .iter()
+                            .map(|r| LegalNoticeRule {
+                                page: r.page,
+                                label: r.label,
+                            })
+                            .collect(),
+                        question_open,
+                        exclusion_locked: generic::exclusion_locked(&rules),
+                        needs_review: rules.contains(&generic::Rule::Unknown),
+                    }
+                });
+                generic_status.entry(card).or_insert((status, false));
                 Some(GenericPageAudit {
                     card,
                     page_needed: needed,
                     page_status: status.into(),
                     url,
-                    sections: template
-                        .iter()
-                        .chain(&guru_domain::site_audit_generic::SETTINGS_SECTIONS)
-                        .map(|s| GenericSectionState {
-                            key: s.key.to_owned(),
-                            fields: s.fields.iter().map(|f| (*f).to_owned()).collect(),
-                            status: guru_domain::site_audit_generic::section_status(s, &fields)
-                                .into(),
-                        })
-                        .collect(),
+                    sections,
                     fields,
+                    legal: notice,
                 })
             })
             .collect();
@@ -569,10 +661,12 @@ impl Loaded {
                     AuditCard::CatalogHub => hub_status,
                     AuditCard::Categories => categories_status,
                     AuditCard::Blog => blog_status,
-                    _ => generic_status
-                        .get(&card)
-                        .copied()
-                        .unwrap_or(guru_domain::gate0::BlockStatus::NotStarted),
+                    _ => match generic_status.get(&card) {
+                        // A legal card's status already weighs its decision and rules.
+                        Some((status, true)) => return (card, *status),
+                        Some((status, false)) => *status,
+                        None => guru_domain::gate0::BlockStatus::NotStarted,
+                    },
                 };
                 (
                     card,
@@ -711,6 +805,17 @@ pub async fn set_site_audit_decision(
     Json(input): Json<SiteAuditDecisionInput>,
 ) -> ApiResult<Json<SiteAudit>> {
     require_project(&state, &user, id).await?;
+    if input.decision == Some(Decision::Excluded) {
+        let loaded = Loaded::load(&state, &user, id).await?;
+        let (rows, _) = loaded.legal_rules(card);
+        let rules: Vec<_> = rows.iter().map(|r| rule(r.decision)).collect();
+        if guru_domain::site_audit_generic::exclusion_locked(&rules) {
+            return Err(ApiError::validation(
+                "decision",
+                "Страница обязательна или требует уточнения в Gate 0.",
+            ));
+        }
+    }
     let decision = input.decision.map(Decision::key);
     found(
         guru_db::site_audit::set_decision(&state.pool, user.id, id, card.key(), decision).await?,
@@ -779,12 +884,14 @@ pub async fn set_site_audit_field(
         guru_domain::site_audit_blog::check_value(&input.key, &input.value)
             .map_err(|m| ApiError::validation("value", m))?;
     }
+    if guru_domain::site_audit_generic::template(card).is_some() {
+        guru_domain::site_audit_generic::check_value(&input.key, &input.value)
+            .map_err(|m| ApiError::validation("value", m))?;
+    }
     if let Some(field) = input
         .key
         .strip_suffix(guru_domain::site_audit_generic::FLAG)
     {
-        guru_domain::site_audit_generic::check_value(&input.key, &input.value)
-            .map_err(|m| ApiError::validation("value", m))?;
         let loaded = Loaded::load(&state, &user, id).await?;
         let fields = page_fields(loaded.page(card));
         for (key, value) in

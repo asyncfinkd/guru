@@ -10364,6 +10364,17 @@
               "type": "string"
             }
           },
+          "legal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LegalNotice",
+                "description": "The Gate 0 legal rules of a legal page (`None` elsewhere)."
+              }
+            ]
+          },
           "page_needed": {
             "$ref": "#/components/schemas/PageNeeded"
           },
@@ -10374,7 +10385,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GenericSectionState"
-            }
+            },
+            "description": "The page sections, then «page_heading» and «seo», then «final_cta» on a legal page."
           },
           "url": {
             "type": "string",
@@ -10387,7 +10399,8 @@
         "required": [
           "key",
           "fields",
-          "status"
+          "status",
+          "off"
         ],
         "properties": {
           "fields": {
@@ -10399,6 +10412,10 @@
           },
           "key": {
             "type": "string"
+          },
+          "off": {
+            "type": "boolean",
+            "description": "«Не нужна» / «Не нужен» on a legal page."
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
@@ -11287,6 +11304,51 @@
           "urls_total": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "LegalNotice": {
+        "type": "object",
+        "description": "«<Название> · <метка>» with the help text, and the link to Gate 0.",
+        "required": [
+          "rules",
+          "question_open",
+          "exclusion_locked",
+          "needs_review"
+        ],
+        "properties": {
+          "exclusion_locked": {
+            "type": "boolean",
+            "description": "A required or unknown rule disables «Не учитывать»."
+          },
+          "needs_review": {
+            "type": "boolean",
+            "description": "An unknown rule: the card pill reads «Нужно уточнить»."
+          },
+          "question_open": {
+            "type": "boolean",
+            "description": "An unanswered blocking question: the link reads «Открыть незаполненное поле в Gate 0»."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalNoticeRule"
+            }
+          }
+        }
+      },
+      "LegalNoticeRule": {
+        "type": "object",
+        "required": [
+          "page",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/LegalLabel"
+          },
+          "page": {
+            "$ref": "#/components/schemas/LegalPage"
           }
         }
       },

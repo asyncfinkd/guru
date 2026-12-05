@@ -148,10 +148,13 @@ export function Decisions({
   title,
   decision,
   onChange,
+  lockExclusion = false,
 }: {
   title: string;
   decision: SiteDecision | null;
   onChange: (next: SiteDecision | null) => void;
+  /** A required or unknown legal rule disables «Не учитывать». */
+  lockExclusion?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -163,7 +166,12 @@ export function Decisions({
         ] as const
       ).map(([value, label]) => (
         <label key={value} className="flex items-center gap-2">
-          <input type="checkbox" checked={decision === value} onChange={(e) => onChange(e.target.checked ? value : null)} />
+          <input
+            type="checkbox"
+            checked={decision === value}
+            disabled={value === "excluded" && lockExclusion && decision !== "excluded"}
+            onChange={(e) => onChange(e.target.checked ? value : null)}
+          />
           <span>{label}</span>
         </label>
       ))}

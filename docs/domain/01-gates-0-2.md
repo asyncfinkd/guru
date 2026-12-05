@@ -476,6 +476,13 @@ Header «N из M блоков готово · K не учитывается» a
 - **Page status:** the shared rule (no URL → «Не начато»; SEO title + description → «Готово»; any of them or H1 → «В работе»); the card status follows «Реализовано» / «Не учитывать» first.
 - Not ported: «Семантика страницы», the CTA picker, «Показать инструкцию».
 
+**Legal page cards** on the same model (`GATE1_LEGAL_EDITOR`, `guruGate1LegalSections`, `guruDeliverySectionHtmlV1`, `g1LegalAuditRules`, `recalculateStatusForCard` v631). First «Контакты · Компания» (`card-27`, kind `company_details`, URL from «Платформа» `contacts`):
+- Sections: 1 Первый экран (H1 страницы · Краткое описание) · 2 Связь (Телефон · Мессенджеры · Email · Часы работы) · 3 Карта + реквизиты (Интерактивная карта · Адрес + схема проезда · Юрлицо + ИНН + ОГРН · Форма). The fields have no flag select. Each section has «Копировать все» and a fold «Назначение и компонент»: the task, the component link («Обложка · CR01» for the first, else «Текстовый блок · TX01» · «пример компонента ↗»), the hierarchy and standard, the checklist, «Нужна ли секция» (Нужна / Не нужна, `<section>__mode`), «Результат секции» (`__result`) and «Доказательство» (`__proof`), both with «Статус элемента».
+- **Legal section status** (`v22SectionStatus`): «Не нужна» → «Готово» (pill «Не нужна»); else its texts, the result and the proof all filled → «Готово», some → «В работе», none → «Не начато».
+- After «SEO-сниппет»: «Финальный CTA» — «Нужен ли финальный CTA» (Нужен / Не нужен, «Если CTA не нужен, он не влияет на готовность страницы.»), «Текст финального CTA» with «Статус элемента»; «Не нужен» or a filled text → «Готово». Then «Связанные источники» (the other legal pages and «Доставка / гарантии»).
+- **Notice** at the top: each Gate 0 legal row of the card («Контакты и сведения о продавце · <метка>», the help text, «Источник»), then «Открыть незаполненное поле в Gate 0» while a blocking question is unanswered, else «Открыть условия проекта в Gate 0».
+- **Legal card status:** an unknown rule → «В работе» and the pill reads «Нужно уточнить»; else «Реализовано» → «Готово»; «Не учитывать» → «Не учитывается» only when no rule is required or unknown (otherwise the checkbox is disabled and the API refuses it); a required rule never leaves the card «Не учитывается»; otherwise the page status.
+
 **Common parts of a page card** (most cards):
 - «Использование страницы»: Нужна / Не нужна / Под вопросом (some cards only Нужна / Не нужна).
 - URL from Gate 0 «Платформа» («URL не указан · из Платформы»).

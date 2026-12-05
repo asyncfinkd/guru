@@ -4484,3 +4484,89 @@ async fn site_audit_generic_pages(pool: PgPool) {
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
     }
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_legal_pages(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let fields = format!("{base}/cards/contacts/fields");
+    let contacts = |body: &Value| {
+        body["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["card"] == "contacts")
+            .cloned()
+            .unwrap()
+    };
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let page = contacts(&r.body);
+    assert_eq!(page["sections"][0]["key"], "contacts_hero");
+    assert_eq!(page["sections"][5]["key"], "final_cta");
+    // Without Gate 0 answers the seller rule is unknown: «Нужно уточнить», exclusion locked.
+    assert_eq!(page["legal"]["rules"][0]["page"], "company_details");
+    assert_eq!(page["legal"]["rules"][0]["label"], "unknown");
+    assert_eq!(page["legal"]["needs_review"], true);
+    assert_eq!(page["legal"]["exclusion_locked"], true);
+    let card = |body: &Value| {
+        body["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["card"] == "contacts")
+            .unwrap()["status"]
+            .clone()
+    };
+    assert_eq!(card(&r.body), "in_progress");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/cards/contacts/decision"),
+        c,
+        Some(json!({"decision": "excluded"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "contacts_map__mode", "value": "not_needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let page = contacts(&r.body);
+    assert_eq!(page["sections"][2]["off"], true);
+    assert_eq!(page["sections"][2]["status"], "ready");
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "cta_mode", "value": "not_needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(contacts(&r.body)["sections"][5]["status"], "ready");
+    for (key, value) in [("contacts_map__mode", "x"), ("about_team", "1")] {
+        let r = call(
+            &app,
+            "PATCH",
+            &fields,
+            c,
+            Some(json!({"key": key, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
+    }
+}
