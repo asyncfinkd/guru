@@ -790,9 +790,80 @@ fn percent_decode(path: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| path.to_owned())
 }
 
+/// The role of a CTA in «Оффер и CTA · Компания».
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CtaRole {
+    /// «Основной».
+    Primary,
+    /// «Вторичный».
+    Secondary,
+    /// «Альтернативный».
+    Alternative,
+}
+
+/// A CTA a page field can take from «Стратегическая основа · Компания».
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct CtaChoice {
+    pub role: CtaRole,
+    pub value: String,
+}
+
+/// docs «CTA from the strategic foundation» (legacy `guruStrategicCtaChoicesV1`, company level): each company
+/// offer's primary, secondary and alternative CTA in offer order; blanks dropped, repeats (case and spacing
+/// ignored) kept once.
+pub fn cta_choices<'a>(offers: impl IntoIterator<Item = [Option<&'a str>; 3]>) -> Vec<CtaChoice> {
+    let roles = [CtaRole::Primary, CtaRole::Secondary, CtaRole::Alternative];
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for offer in offers {
+        for (role, value) in roles.into_iter().zip(offer) {
+            let value = value.unwrap_or("").trim();
+            let key = value
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            if !key.is_empty() && seen.insert(key) {
+                out.push(CtaChoice {
+                    role,
+                    value: value.to_owned(),
+                });
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn site_audit_cta_choices() {
+        let c = cta_choices([
+            [Some(" Заказать "), None, Some("Позвонить")],
+            [Some("заказать"), Some("Узнать  цену"), Some("")],
+        ]);
+        assert_eq!(
+            c,
+            vec![
+                CtaChoice {
+                    role: CtaRole::Primary,
+                    value: "Заказать".into()
+                },
+                CtaChoice {
+                    role: CtaRole::Alternative,
+                    value: "Позвонить".into()
+                },
+                CtaChoice {
+                    role: CtaRole::Secondary,
+                    value: "Узнать  цену".into()
+                },
+            ]
+        );
+        assert!(cta_choices([]).is_empty());
+    }
 
     fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs

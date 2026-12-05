@@ -5,7 +5,18 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { jump } from "../starting-point/company-foundation";
 import { LazyDetails } from "../starting-point/lazy-details";
-import { AuditPill, Decisions, k, LocField, PageTop, type Save, SectionFrame, type SetField, Text } from "./site-audit-parts";
+import {
+  AuditPill,
+  Decisions,
+  isCtaKey,
+  k,
+  LocField,
+  PageTop,
+  type Save,
+  SectionFrame,
+  type SetField,
+  Text,
+} from "./site-audit-parts";
 
 const g = `${k}.generic`;
 const lg = `${g}.legal`;
@@ -388,7 +399,14 @@ export function Flagged({
   const target = inline ? `${name}__flagNote` : name;
   return (
     <div className={`flex flex-col gap-2 rounded-lg border border-line p-2 ${flag === "not_needed" ? "opacity-60" : ""}`}>
-      <Text label={label} hint={hint} value={value(target)} multiline={multiline} onSave={(v) => setField(target, v)} />
+      <Text
+        label={label}
+        hint={hint}
+        value={value(target)}
+        multiline={multiline}
+        pickCta={isCtaKey(target)}
+        onSave={(v) => setField(target, v)}
+      />
       {flag === "needs_improvement" && (
         <Text
           label={t(`${g}.improvement`)}

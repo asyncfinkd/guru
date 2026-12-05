@@ -10548,6 +10548,31 @@
           }
         }
       },
+      "CtaChoice": {
+        "type": "object",
+        "description": "A CTA a page field can take from «Стратегическая основа · Компания».",
+        "required": [
+          "role",
+          "value"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/CtaRole"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "CtaRole": {
+        "type": "string",
+        "description": "The role of a CTA in «Оффер и CTA · Компания».",
+        "enum": [
+          "primary",
+          "secondary",
+          "alternative"
+        ]
+      },
       "CustomPage": {
         "type": "object",
         "description": "A page added by hand («+ Добавить страницу»).",
@@ -15038,6 +15063,7 @@
           "header",
           "footer",
           "landing",
+          "cta_choices",
           "pages"
         ],
         "properties": {
@@ -15056,6 +15082,13 @@
           },
           "cookie": {
             "$ref": "#/components/schemas/CookieAudit"
+          },
+          "cta_choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CtaChoice"
+            },
+            "description": "CTAs of «Стратегическая основа · Компания» for the CTA and button fields."
           },
           "delivery": {
             "$ref": "#/components/schemas/DeliveryAudit"

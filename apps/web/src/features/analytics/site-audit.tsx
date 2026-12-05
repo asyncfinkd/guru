@@ -29,6 +29,7 @@ import { HubCard } from "./site-audit-hub";
 import {
   AuditPill,
   CategoryCard,
+  CtaChoices,
   Decisions,
   Group,
   Image,
@@ -88,111 +89,113 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
   const landingCard = data.cards.find((c) => c.card === "landing");
 
   return (
-    <div className="flex flex-col gap-4 text-sm">
-      <p className="text-ink-muted">{t(`${k}.intro`)}</p>
-      <button
-        type="button"
-        className="self-start text-xs text-ink-muted hover:underline"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      >
-        {t(`${k}.back`)}
-      </button>
-      {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
-      {home && (
-        <HomeCard projectId={projectId} status={home.status} decision={home.decision ?? null} home={data.home} save={save} />
-      )}
-      {hub && (
-        <div id="site-audit-catalog-hub">
-          <HubCard projectId={projectId} status={hub.status} decision={hub.decision ?? null} hub={data.hub} save={save} />
-        </div>
-      )}
-      {categories && (
-        <div id="site-audit-categories">
-          <CategoriesCard
-            projectId={projectId}
-            status={categories.status}
-            decision={categories.decision ?? null}
-            categories={data.categories}
-            sources={data.hub.sources}
-            save={save}
-          />
-        </div>
-      )}
-      {blog && (
-        <BlogCard projectId={projectId} status={blog.status} decision={blog.decision ?? null} blog={data.blog} save={save} />
-      )}
-      {data.pages.map((page) => {
-        const card = data.cards.find((c) => c.card === page.card);
-        const delivery = data.cards.find((c) => c.card === "delivery");
-        const cookie = data.cards.find((c) => c.card === "cookie");
-        const header = data.cards.find((c) => c.card === "header");
-        const footer = data.cards.find((c) => c.card === "footer");
-        return (
-          <Fragment key={page.card}>
-            {page.card === "contacts" && delivery && (
-              <div id="site-audit-delivery">
-                <DeliveryCard
-                  projectId={projectId}
-                  status={delivery.status}
-                  decision={delivery.decision ?? null}
-                  delivery={data.delivery}
-                  save={save}
-                />
-              </div>
-            )}
-            <GenericPageCard
+    <CtaChoices value={data.cta_choices}>
+      <div className="flex flex-col gap-4 text-sm">
+        <p className="text-ink-muted">{t(`${k}.intro`)}</p>
+        <button
+          type="button"
+          className="self-start text-xs text-ink-muted hover:underline"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        >
+          {t(`${k}.back`)}
+        </button>
+        {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+        {home && (
+          <HomeCard projectId={projectId} status={home.status} decision={home.decision ?? null} home={data.home} save={save} />
+        )}
+        {hub && (
+          <div id="site-audit-catalog-hub">
+            <HubCard projectId={projectId} status={hub.status} decision={hub.decision ?? null} hub={data.hub} save={save} />
+          </div>
+        )}
+        {categories && (
+          <div id="site-audit-categories">
+            <CategoriesCard
               projectId={projectId}
-              status={card?.status ?? page.page_status}
-              decision={card?.decision ?? null}
-              page={page}
+              status={categories.status}
+              decision={categories.decision ?? null}
+              categories={data.categories}
+              sources={data.hub.sources}
               save={save}
             />
-            {page.card === "data-consent" && cookie && (
-              <div id="site-audit-cookie">
-                <CookieCard
-                  projectId={projectId}
-                  status={cookie.status}
-                  decision={cookie.decision ?? null}
-                  cookie={data.cookie}
-                  save={save}
-                />
-              </div>
-            )}
-            {page.card === "data-consent" && header && (
-              <div id="site-audit-header">
-                <HeaderCard
-                  projectId={projectId}
-                  status={header.status}
-                  decision={header.decision ?? null}
-                  header={data.header}
-                  save={save}
-                />
-              </div>
-            )}
-            {page.card === "data-consent" && footer && (
-              <div id="site-audit-footer">
-                <FooterCard
-                  projectId={projectId}
-                  status={footer.status}
-                  decision={footer.decision ?? null}
-                  footer={data.footer}
-                  save={save}
-                />
-              </div>
-            )}
-          </Fragment>
-        );
-      })}
-      {landingCard && (
-        <LandingCard
-          projectId={projectId}
-          status={landingCard.status}
-          decision={landingCard.decision ?? null}
-          landing={data.landing}
-          save={save}
-        />
-      )}
-    </div>
+          </div>
+        )}
+        {blog && (
+          <BlogCard projectId={projectId} status={blog.status} decision={blog.decision ?? null} blog={data.blog} save={save} />
+        )}
+        {data.pages.map((page) => {
+          const card = data.cards.find((c) => c.card === page.card);
+          const delivery = data.cards.find((c) => c.card === "delivery");
+          const cookie = data.cards.find((c) => c.card === "cookie");
+          const header = data.cards.find((c) => c.card === "header");
+          const footer = data.cards.find((c) => c.card === "footer");
+          return (
+            <Fragment key={page.card}>
+              {page.card === "contacts" && delivery && (
+                <div id="site-audit-delivery">
+                  <DeliveryCard
+                    projectId={projectId}
+                    status={delivery.status}
+                    decision={delivery.decision ?? null}
+                    delivery={data.delivery}
+                    save={save}
+                  />
+                </div>
+              )}
+              <GenericPageCard
+                projectId={projectId}
+                status={card?.status ?? page.page_status}
+                decision={card?.decision ?? null}
+                page={page}
+                save={save}
+              />
+              {page.card === "data-consent" && cookie && (
+                <div id="site-audit-cookie">
+                  <CookieCard
+                    projectId={projectId}
+                    status={cookie.status}
+                    decision={cookie.decision ?? null}
+                    cookie={data.cookie}
+                    save={save}
+                  />
+                </div>
+              )}
+              {page.card === "data-consent" && header && (
+                <div id="site-audit-header">
+                  <HeaderCard
+                    projectId={projectId}
+                    status={header.status}
+                    decision={header.decision ?? null}
+                    header={data.header}
+                    save={save}
+                  />
+                </div>
+              )}
+              {page.card === "data-consent" && footer && (
+                <div id="site-audit-footer">
+                  <FooterCard
+                    projectId={projectId}
+                    status={footer.status}
+                    decision={footer.decision ?? null}
+                    footer={data.footer}
+                    save={save}
+                  />
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
+        {landingCard && (
+          <LandingCard
+            projectId={projectId}
+            status={landingCard.status}
+            decision={landingCard.decision ?? null}
+            landing={data.landing}
+            save={save}
+          />
+        )}
+      </div>
+    </CtaChoices>
   );
 }
 

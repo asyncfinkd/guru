@@ -94,6 +94,8 @@ pub struct SiteAudit {
     pub header: HeaderAudit,
     pub footer: FooterAudit,
     pub landing: LandingAudit,
+    /// CTAs of «Стратегическая основа · Компания» for the CTA and button fields.
+    pub cta_choices: Vec<domain::CtaChoice>,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -472,6 +474,7 @@ struct Loaded {
     products: Vec<guru_db::catalog::ProductRow>,
     category_pages: Vec<guru_db::site_audit_categories::CategoryPageRow>,
     landing_pages: Vec<guru_db::site_audit_landing::LandingPageRow>,
+    offers: Vec<guru_db::offers::OfferRow>,
     /// (category, product) in the category's order.
     category_products: Vec<(Uuid, Uuid)>,
     /// Approved product descriptions.
@@ -500,6 +503,7 @@ impl Loaded {
             products: guru_db::catalog::list_products(pool, user.id, pid).await?,
             category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
             landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
+            offers: guru_db::offers::list(pool, user.id, pid).await?,
             category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,
             approved: guru_db::product_description::list_for_project(pool, user.id, pid)
                 .await?
@@ -1017,6 +1021,13 @@ impl Loaded {
             header,
             footer,
             landing,
+            cta_choices: domain::cta_choices(self.offers.iter().map(|o| {
+                [
+                    o.cta_primary.as_deref(),
+                    o.cta_secondary.as_deref(),
+                    o.cta_alternative.as_deref(),
+                ]
+            })),
             pages,
         }
     }

@@ -1,5 +1,6 @@
 import {
   type BlockStatus,
+  type CtaChoice,
   type HomeCategory,
   type HubLink,
   type LinkGroup,
@@ -9,7 +10,7 @@ import {
   type SiteDecision,
   unwrap,
 } from "@guru/api-client";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
@@ -141,6 +142,7 @@ export function LocField({
       placeholder={t(`${f}.placeholder`)}
       multiline={multiline}
       rows={rows}
+      pickCta={isCtaKey(name)}
       onSave={(v) => setField(name, v)}
     />
   );
@@ -191,6 +193,17 @@ export function Group({ title, children }: { title: string; children: ReactNode 
 }
 
 /** An inline text of the page model; saves on blur when changed. */
+/** CTAs of «Стратегическая основа · Компания» offered by every CTA and button field of the block. */
+export const CtaChoices = createContext<CtaChoice[]>([]);
+
+/** A page field that takes a CTA (legacy `guruStrategicCtaIsPageKeyV1`): its key names a CTA or a button. */
+export function isCtaKey(key: string): boolean {
+  return (
+    /(?:cta|button)/i.test(key) &&
+    !/(?:target|url|link|mode|status|present|implemented|flag|note|check|enabled|needed)/i.test(key)
+  );
+}
+
 export function Text({
   label,
   hint,
@@ -199,6 +212,7 @@ export function Text({
   placeholder,
   multiline = false,
   rows = 2,
+  pickCta = false,
   onSave,
 }: {
   label: string;
@@ -208,8 +222,11 @@ export function Text({
   placeholder?: string;
   multiline?: boolean;
   rows?: number;
+  /** «Выбрать CTA из стратегической основы» (docs «CTA from the strategic foundation»). */
+  pickCta?: boolean;
   onSave: (value: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const cls = "w-full rounded-lg border border-line bg-surface px-2 py-1.5";
   const blur = (next: string) => {
     if (next !== value) onSave(next);
@@ -220,26 +237,35 @@ export function Text({
         <span className="font-medium text-ink">{label}</span>
         {hint && ` · ${hint}`}
       </span>
-      {multiline ? (
-        <textarea
-          key={value}
-          className={cls}
-          rows={rows}
-          aria-label={label}
-          placeholder={placeholder || label}
-          defaultValue={value}
-          onBlur={(e) => blur(e.target.value)}
-        />
-      ) : (
-        <input
-          key={value}
-          className={cls}
-          aria-label={label}
-          placeholder={placeholder || label}
-          defaultValue={value}
-          onBlur={(e) => blur(e.target.value)}
-        />
-      )}
+      <span className={pickCta ? "relative flex items-start gap-1" : "contents"}>
+        {multiline ? (
+          <textarea
+            key={value}
+            className={cls}
+            rows={rows}
+            aria-label={label}
+            placeholder={placeholder || label}
+            defaultValue={value}
+            onBlur={(e) => blur(e.target.value)}
+            onClick={pickCta ? () => setOpen(true) : undefined}
+            aria-haspopup={pickCta ? "dialog" : undefined}
+            aria-expanded={pickCta ? open : undefined}
+          />
+        ) : (
+          <input
+            key={value}
+            className={cls}
+            aria-label={label}
+            placeholder={placeholder || label}
+            defaultValue={value}
+            onBlur={(e) => blur(e.target.value)}
+            onClick={pickCta ? () => setOpen(true) : undefined}
+            aria-haspopup={pickCta ? "dialog" : undefined}
+            aria-expanded={pickCta ? open : undefined}
+          />
+        )}
+        {pickCta && <CtaPicker open={open} value={value} onOpen={setOpen} onPick={(v) => onSave(v)} />}
+      </span>
     </label>
   );
 }
@@ -377,6 +403,7 @@ export function CategoryCard({
         title={ctaTitle}
         value={c.cta}
         placeholder={t(`${k}.home.ctaPlaceholder`)}
+        pickCta
         onSave={(value) =>
           void save(() =>
             unwrap(
@@ -522,5 +549,83 @@ export function PaginationPreview({ total }: { total: number }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** «⌄» and the panel «Стратегическая основа · Компания» (legacy `guruStrategicCtaOpenV1`). */
+function CtaPicker({
+  open,
+  value,
+  onOpen,
+  onPick,
+}: {
+  open: boolean;
+  value: string;
+  onOpen: (open: boolean) => void;
+  onPick: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const choices = useContext(CtaChoices);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      const field = ref.current?.parentElement;
+      if (field && !field.contains(e.target as Node)) onOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && onOpen(false);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open, onOpen]);
+  return (
+    <span ref={ref} className="contents">
+      <button
+        type="button"
+        className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
+        aria-label={t(`${k}.ctaPicker.trigger`)}
+        title={t(`${k}.ctaPicker.trigger`)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.preventDefault();
+          onOpen(!open);
+        }}
+      >
+        ⌄
+      </button>
+      {open && (
+        <span
+          role="dialog"
+          aria-label={t(`${k}.ctaPicker.label`)}
+          className="absolute top-full left-0 z-20 mt-1 flex w-72 flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg"
+        >
+          <strong className="text-xs">{t(`${k}.ctaPicker.title`)}</strong>
+          {choices.length > 0 ? (
+            choices.map((c) => (
+              <button
+                key={`${c.role}:${c.value}`}
+                type="button"
+                disabled={c.value === value}
+                className="flex flex-col items-start rounded px-2 py-1 text-left hover:bg-canvas disabled:opacity-50"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpen(false);
+                  onPick(c.value);
+                }}
+              >
+                <small className="text-xs text-ink-muted">{t(`${k}.ctaPicker.roles.${c.role}`)}</small>
+                <span>{c.value}</span>
+              </button>
+            ))
+          ) : (
+            <p className="text-xs text-ink-muted">{t(`${k}.ctaPicker.empty`)}</p>
+          )}
+        </span>
+      )}
+    </span>
   );
 }

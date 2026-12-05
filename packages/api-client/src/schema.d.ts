@@ -2372,6 +2372,16 @@ export interface components {
         CreateProjectRequest: {
             name: string;
         };
+        /** @description A CTA a page field can take from «Стратегическая основа · Компания». */
+        CtaChoice: {
+            role: components["schemas"]["CtaRole"];
+            value: string;
+        };
+        /**
+         * @description The role of a CTA in «Оффер и CTA · Компания».
+         * @enum {string}
+         */
+        CtaRole: "primary" | "secondary" | "alternative";
         /** @description A page added by hand («+ Добавить страницу»). */
         CustomPage: {
             /**
@@ -3674,6 +3684,8 @@ export interface components {
             cards: components["schemas"]["SiteAuditCard"][];
             categories: components["schemas"]["CategoriesAudit"];
             cookie: components["schemas"]["CookieAudit"];
+            /** @description CTAs of «Стратегическая основа · Компания» for the CTA and button fields. */
+            cta_choices: components["schemas"]["CtaChoice"][];
             delivery: components["schemas"]["DeliveryAudit"];
             /** Format: int32 */
             excluded: number;

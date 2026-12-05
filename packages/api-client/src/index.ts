@@ -74,6 +74,7 @@ export type CookieAudit = Schemas["CookieAudit"];
 export type HeaderAudit = Schemas["HeaderAudit"];
 export type FooterAudit = Schemas["FooterAudit"];
 export type LandingAudit = Schemas["LandingAudit"];
+export type CtaChoice = Schemas["CtaChoice"];
 export type LandingPageAudit = Schemas["LandingPageAudit"];
 export type Intent = Schemas["Intent"];
 export type ManualIntent = Schemas["ManualIntent"];

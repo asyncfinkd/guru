@@ -5258,3 +5258,40 @@ async fn site_audit_landing_add_from_default(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["landing"]["pages"].as_array().unwrap().len(), 2);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_cta_choices(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    // No offer yet: nothing to choose.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["cta_choices"], json!([]));
+    let offer = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/offers"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let offer_id = offer.body["id"].as_str().unwrap().to_string();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("/api/projects/{project}/offers/{offer_id}"),
+        c,
+        Some(json!({"cta_primary": "Заказать уборку", "cta_alternative": "Позвонить"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        r.body["cta_choices"],
+        json!([{"role": "primary", "value": "Заказать уборку"}, {"role": "alternative", "value": "Позвонить"}])
+    );
+}
