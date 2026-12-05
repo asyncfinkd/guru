@@ -75,10 +75,35 @@ Company-wide («Весь проект»). Lead: «Опишите практич�
 - Saved automatically, versioned (`If-Match`, 0 = never saved).
 - **Status:** none filled → «Не начато»; all three → «Готово»; otherwise «В работе».
 
+### Сегментация · Компания (`segmentation`)
+Lead: «Зафиксируйте основной сегмент компании и при необходимости до четырёх дополнительных. Активные сегменты доступны продуктовым блокам через область «Весь проект».»
+Header «Сегменты компании» · «N из 5 активных · один основной сегмент.»; filter chips «Все» + one per segment (view only, not saved; clicking a segment from «Все» shows only it, further clicks add/remove, never empty).
+
+Each segment, titled by its name or «Основной сегмент» / «Дополнительный сегмент N», badge «Основной»/«Дополнительный»:
+
+| Field | Label | Hint | Placeholder |
+|---|---|---|---|
+| `name` | Название сегмента | Короткое понятное название. | Частные покупатели (primary) / Корпоративные клиенты |
+| `geography` | География | Где находится клиент. | Например: Москва и Московская область |
+| `demographics` | Демография / характеристики компании | Кто этот клиент. | Например: женщины 25–40 лет / владельцы малого бизнеса |
+| `psychographics` | Психография | Какие у него ценности, установки, интересы и образ жизни. | Например: ценит индивидуальность и осознанное потребление |
+| `behavior` | Поведение | Как он выбирает, покупает и использует продукт. | Например: изучает отзывы и сравнивает предложения |
+| `need_response` | Потребность / реакция | Что для него важно и на какое предложение он реагирует. | Например: реагирует на персонализацию и понятные сроки |
+| `unified` | Единая формулировка сегмента | Самостоятельная формулировка — пять полей выше автоматически не склеиваются. | Сформулируйте целевой сегмент одним предложением |
+
+Below the name: «Портрет ЦА: не связан с этим сегментом. Мотивы и сомнения хранятся в портрете Gate 1.» (link to the portrait comes with Gate 1).
+
+- Name ≤ 200 chars, other fields ≤ 2000; trimmed. Names are unique among **active** segments of the project (case-insensitive, whitespace collapsed): «Название сегмента уже используется в этом проекте.»
+- Up to **5 active** segments: «+ Добавить сегмент» / «Максимум 5 активных сегментов». A new segment is primary only when none is active. «Сделать основным».
+- «Удалить» archives after confirmation «Удалить сегмент «X»? Он исчезнет из продуктов и связанных разделов. Запись сохранится для восстановления.» Archiving the primary makes the oldest active segment primary (legacy left the project without a primary; the rewrite keeps exactly one while any is active).
+- «Архив сегментов · N»: unified text or «Сегмент без формулировки»; «Восстановить» only below 5 active and when no active segment has the same name («Название уже занято активным сегментом»). Restored segment is primary only when none is active.
+- With no segments the block shows only «+ Добавить сегмент». Fields save automatically; each segment is versioned.
+- **Status:** no active segment, or none has any field → «Не начато»; every active segment has all 7 fields → «Готово»; otherwise «В работе».
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
-- **Цель проекта и ограничения**, **Цель бренда**: see their sections above.
+- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**: see their sections above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

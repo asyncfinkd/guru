@@ -619,11 +619,19 @@ pub async fn get_status(
         })
         .collect();
     let brand_purpose = guru_db::brand::get(&state.pool, user.id, project_id).await?;
+    let segments: Vec<guru_domain::segment::SegmentFields> =
+        guru_db::segments::list(&state.pool, user.id, project_id)
+            .await?
+            .iter()
+            .filter(|s| s.archived_at.is_none())
+            .map(crate::routes::segments::fields_of)
+            .collect();
     let computed = gate0::Computed {
         project_goal: guru_domain::goal::status(&active),
         brand_purpose: guru_domain::brand::status(&crate::routes::brand::domain_of(
             brand_purpose.as_ref(),
         )),
+        segmentation: guru_domain::segment::status(&segments),
     };
     let statuses = gate0::block_statuses(facts, computed);
     Ok(Json(StartingPointStatus {

@@ -54,6 +54,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::starting_point::router())
                 .merge(routes::goals::router())
                 .merge(routes::brand::router())
+                .merge(routes::segments::router())
                 .fallback(|| async { ApiError::NotFound })
                 .layer(axum::middleware::from_fn_with_state(
                     state.clone(),

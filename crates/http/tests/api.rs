@@ -1158,3 +1158,264 @@ async fn every_api_request_is_logged_in_plain_words(pool: PgPool) {
     assert!(view.user_id.is_some());
     assert!(view.request_id.is_some());
 }
+
+/// docs/domain/01-gates-0-2.md «Сегментация · Компания».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_segments_lifecycle(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/segments");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let seg_status = |body: &Value| body["blocks"][3]["status"].clone();
+
+    assert_eq!(
+        call(&app, "GET", &base, c, None, None).await.body,
+        json!({"active": [], "archived": []})
+    );
+    let first = call(&app, "POST", &base, c, Some(json!({})), None).await;
+    assert_eq!(first.status, StatusCode::CREATED);
+    assert_eq!(first.body["is_primary"], true);
+    let first_id = first.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        seg_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "not_started"
+    );
+
+    let full = json!({"name": "  Частные   покупатели ", "geography": "Москва", "demographics": "25–40",
+        "psychographics": "ценит время", "behavior": "онлайн", "need_response": "скорость", "unified": "Горожане"});
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{first_id}"),
+        c,
+        Some(full.clone()),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["name"], "Частные покупатели");
+    assert_eq!(
+        seg_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "ready"
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{first_id}"),
+        c,
+        Some(full.clone()),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // Names are unique among active segments, ignoring case.
+    let second = call(
+        &app,
+        "POST",
+        &base,
+        c,
+        Some(json!({"name": "частные ПОКУПАТЕЛИ"})),
+        None,
+    )
+    .await;
+    assert_eq!(second.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(second.body["error"]["details"]["field"], "name");
+    let second = call(
+        &app,
+        "POST",
+        &base,
+        c,
+        Some(json!({"name": "Корпоративные"})),
+        None,
+    )
+    .await;
+    assert_eq!(second.body["is_primary"], false);
+    let second_id = second.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        seg_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{second_id}"),
+        c,
+        Some(json!({"name": "Частные покупатели"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "name");
+
+    // Up to 5 active.
+    for i in 0..3 {
+        let r = call(
+            &app,
+            "POST",
+            &base,
+            c,
+            Some(json!({"name": format!("S{i}")})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED);
+    }
+    let r = call(&app, "POST", &base, c, Some(json!({})), None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "segments");
+
+    // Primary switch, then archive the primary: the oldest active one takes over.
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            &format!("{base}/{second_id}/primary"),
+            c,
+            None,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            &format!("{base}/{second_id}/archive"),
+            c,
+            None,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    let list = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(list.body["active"][0]["id"], first_id.as_str());
+    assert_eq!(list.body["active"][0]["is_primary"], true);
+    assert_eq!(list.body["archived"][0]["id"], second_id.as_str());
+
+    // Restoring with a taken name is refused; with a free name it works and is not primary.
+    let taken = call(
+        &app,
+        "POST",
+        &base,
+        c,
+        Some(json!({"name": "корпоративные"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["error"]["details"]["field"], "segments",
+        "5 active again"
+    );
+    let taken_id = taken.body["id"].as_str().unwrap();
+    call(
+        &app,
+        "POST",
+        &format!("{base}/{taken_id}/archive"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["is_primary"], false);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{taken_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "segments");
+    call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/archive"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{taken_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{taken_id}/archive"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{taken_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "segments");
+
+    let stranger = register(&app, "stranger@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &base, Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{first_id}/archive"),
+        Some(&stranger),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

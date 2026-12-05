@@ -86,6 +86,12 @@ export const brandPurposeQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/brand-purpose", { params: { path: { id: projectId } } })),
   });
 
+export const segmentsQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "segments"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/segments", { params: { path: { id: projectId } } })),
+  });
+
 export function isUnauthenticated(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }

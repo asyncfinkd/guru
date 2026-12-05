@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod goals;
 pub mod profiles;
 pub mod projects;
+pub mod segments;
 pub mod sessions;
 pub mod users;
 

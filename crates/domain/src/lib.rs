@@ -11,6 +11,7 @@ pub mod goal;
 pub mod money;
 pub mod profile;
 pub mod project;
+pub mod segment;
 pub mod text;
 
 pub use gate::{GateDefinition, GateSlug, LegacyGateId};

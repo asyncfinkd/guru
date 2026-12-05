@@ -22,6 +22,7 @@ export type CompanyGoals = Schemas["CompanyGoals"];
 export type GoalMetric = Schemas["GoalMetric"];
 export type ProjectEconomics = Schemas["ProjectEconomics"];
 export type BrandPurpose = Schemas["BrandPurpose"];
+export type CompanySegment = Schemas["CompanySegment"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

@@ -9,6 +9,7 @@ import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointSt
 import { productsInCategory } from "../passport/catalog-groups";
 import { BrandPurposeBlock } from "./brand-purpose";
 import { ProjectGoalBlock } from "./project-goal";
+import { SegmentationBlock } from "./segmentation";
 
 const pillStyles: Record<BlockStatus, string> = {
   not_started: "border-line text-ink-muted",
@@ -92,6 +93,8 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
                 <ProjectGoalBlock projectId={projectId} />
               ) : b.key === "brand-purpose" ? (
                 <BrandPurposeBlock projectId={projectId} />
+              ) : b.key === "segmentation" ? (
+                <SegmentationBlock projectId={projectId} />
               ) : (
                 <p className="text-sm text-ink-muted">{t("startingPoint.gate.notBuilt")}</p>
               )}
