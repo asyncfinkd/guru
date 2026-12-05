@@ -1308,6 +1308,146 @@
         }
       }
     },
+    "/api/projects/{id}/positioning": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_positioning",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPositioning"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Replace the company positioning. Requires `If-Match: <version>` (0 for the first save).",
+        "operationId": "save_positioning",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version (0 if never saved)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PositioningRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPositioning"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products": {
       "post": {
         "tags": [
@@ -2339,6 +2479,54 @@
           }
         }
       },
+      "CompanyPositioning": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "basis": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Основание»."
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Категория»."
+          },
+          "key_difference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Ключевое отличие»."
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Единая формулировка позиционирования»."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 when never saved. Send it back in `If-Match`."
+          }
+        }
+      },
       "CompanySegment": {
         "type": "object",
         "required": [
@@ -2677,6 +2865,35 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PositioningRequest": {
+        "type": "object",
+        "properties": {
+          "basis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

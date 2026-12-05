@@ -100,10 +100,24 @@ Below the name: «Портрет ЦА: не связан с этим сегме�
 - With no segments the block shows only «+ Добавить сегмент». Fields save automatically; each segment is versioned.
 - **Status:** no active segment, or none has any field → «Не начато»; every active segment has all 7 fields → «Готово»; otherwise «В работе».
 
+### Позиционирование · Компания (`positioning`)
+Company-wide («Весь проект»). Lead: «Зафиксируйте позиционирование один раз для всего проекта. Эти же данные доступны в продуктовом входе при выборе области «Весь проект».»
+
+| Field | Label | Hint | Placeholder |
+|---|---|---|---|
+| `category` | Категория | С чем клиент сравнивает компанию. | Например: авторская одежда и подарки |
+| `key_difference` | Ключевое отличие | Чем компания отличается от конкурентов или альтернатив. | Например: превращаем винтажные материалы в уникальные вещи |
+| `basis` | Основание | Какой факт подтверждает это отличие. | Например: каждую вещь создаёт мастер вручную |
+| `unified` | Единая формулировка позиционирования | Одно короткое предложение, синтез трёх полей выше. Ориентир: 10–15 слов. | Сформулируйте позиционирование одним коротким предложением |
+
+- Text, trimmed, ≤ 2000 chars each. Saved automatically, versioned (`If-Match`, 0 = never saved).
+- «Ключевое отличие» is reused later by competitor comparison (Gate 1).
+- **Status:** none filled → «Не начато»; all four → «Готово»; otherwise «В работе».
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
-- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**: see their sections above.
+- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**: see their sections above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

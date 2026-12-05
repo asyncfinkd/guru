@@ -292,6 +292,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/positioning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_positioning"];
+        /** Replace the company positioning. Requires `If-Match: <version>` (0 for the first save). */
+        put: operations["save_positioning"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products": {
         parameters: {
             query?: never;
@@ -552,6 +569,23 @@ export interface components {
             /** @description Archived goals by creation. */
             archived: components["schemas"]["CompanyGoal"][];
         };
+        CompanyPositioning: {
+            /** @description «Основание». */
+            basis?: string | null;
+            /** @description «Категория». */
+            category?: string | null;
+            /** @description «Ключевое отличие». */
+            key_difference?: string | null;
+            /** @description «Единая формулировка позиционирования». */
+            unified?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /**
+             * Format: int64
+             * @description 0 when never saved. Send it back in `If-Match`.
+             */
+            version: number;
+        };
         CompanySegment: {
             /** Format: date-time */
             archived_at?: string | null;
@@ -652,6 +686,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        PositioningRequest: {
+            basis?: string | null;
+            category?: string | null;
+            key_difference?: string | null;
+            unified?: string | null;
         };
         Product: {
             /** @description Never contains the primary category. */
@@ -1673,6 +1713,103 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_positioning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPositioning"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_positioning: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version (0 if never saved) */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PositioningRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPositioning"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

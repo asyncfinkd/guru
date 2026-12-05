@@ -1423,3 +1423,62 @@ async fn company_segments_lifecycle(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/01-gates-0-2.md «Позиционирование · Компания».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn positioning_save_and_status(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/positioning");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let block = |body: &Value| body["blocks"][4]["status"].clone();
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["version"], 0);
+    let s = call(&app, "GET", &status_uri, c, None, None).await.body;
+    assert_eq!(s["blocks"][4]["key"], "positioning");
+    assert_eq!(block(&s), "not_started");
+
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"basis": " ручная работа "})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["basis"], "ручная работа");
+    assert_eq!(
+        block(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+
+    let all = json!({"category": "одежда", "key_difference": "винтаж", "basis": "вручную", "unified": "позиция"});
+    let r = call(&app, "PUT", &uri, c, Some(all.clone()), Some("1")).await;
+    assert_eq!(r.body["version"], 2);
+    assert_eq!(
+        block(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "ready"
+    );
+    let r = call(&app, "PUT", &uri, c, Some(all), Some("1")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 2);
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"key_difference": "я".repeat(2001)})),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "key_difference");
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

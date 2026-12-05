@@ -86,6 +86,12 @@ export const brandPurposeQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/brand-purpose", { params: { path: { id: projectId } } })),
   });
 
+export const positioningQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "positioning"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/positioning", { params: { path: { id: projectId } } })),
+  });
+
 export const segmentsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "segments"],

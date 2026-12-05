@@ -8,6 +8,7 @@ import { Alert, Card, SelectField } from "../../components/ui";
 import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointStatusQuery } from "../../lib/api";
 import { productsInCategory } from "../passport/catalog-groups";
 import { BrandPurposeBlock } from "./brand-purpose";
+import { PositioningBlock } from "./positioning";
 import { ProjectGoalBlock } from "./project-goal";
 import { SegmentationBlock } from "./segmentation";
 
@@ -95,6 +96,8 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
                 <BrandPurposeBlock projectId={projectId} />
               ) : b.key === "segmentation" ? (
                 <SegmentationBlock projectId={projectId} />
+              ) : b.key === "positioning" ? (
+                <PositioningBlock projectId={projectId} />
               ) : (
                 <p className="text-sm text-ink-muted">{t("startingPoint.gate.notBuilt")}</p>
               )}
