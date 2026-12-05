@@ -1,5 +1,5 @@
 //! Activity log middleware: every `/api` request (GET included) becomes one `activity_log` row
-//! with a plain-language `message` («кто что сделал») and the technical details.
+//! with an action slug, who made it and the technical details.
 //!
 //! Writing is asynchronous: the response goes out first, the row is written by a spawned task.
 //! A failed write is reported via `tracing` and never affects the response.
@@ -15,7 +15,7 @@ use axum_extra::extract::cookie::CookieJar;
 use chrono::Utc;
 use guru_db::activity::NewActivity;
 use guru_db::sessions::SessionUser;
-use guru_domain::activity::{Actor, action_for, message};
+use guru_domain::activity::action_for;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -84,17 +84,9 @@ pub async fn log_request(State(state): State<AppState>, mut req: Request, next: 
             }
         };
         let action = action_for(method.as_str(), route.as_deref());
-        let actor = match &user {
-            Some(u) => Actor::User {
-                name: &u.name,
-                email: &u.email,
-            },
-            None => Actor::Guest,
-        };
         let row = NewActivity {
             at,
-            message: message(&actor, &action, status),
-            action: action.slug.to_owned(),
+            action: action.to_owned(),
             user_id: user.as_ref().map(|u| u.user_id),
             user_email: user.as_ref().map(|u| u.email.clone()),
             user_name: user.as_ref().map(|u| u.name.clone()),

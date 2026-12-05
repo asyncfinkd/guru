@@ -1105,7 +1105,7 @@ async fn activity_rows(pool: &PgPool, n: usize) -> Vec<guru_db::activity::Activi
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
-async fn every_api_request_is_logged_in_plain_words(pool: PgPool) {
+async fn every_api_request_is_logged(pool: PgPool) {
     let app = app(pool.clone(), true);
     let guest = call(&app, "GET", "/api/projects", None, None, None).await;
     assert_eq!(guest.status, StatusCode::UNAUTHORIZED);
@@ -1136,15 +1136,19 @@ async fn every_api_request_is_logged_in_plain_words(pool: PgPool) {
 
     let rows = activity_rows(&pool, 5).await;
     assert_eq!(rows.len(), 5);
-    let messages: Vec<&str> = rows.iter().map(|r| r.message.as_str()).collect();
+    let summary: Vec<(&str, i16, Option<&str>)> = rows
+        .iter()
+        .map(|r| (r.action.as_str(), r.status, r.user_email.as_deref()))
+        .collect();
+    let user = Some("log@example.com");
     assert_eq!(
-        messages,
+        summary,
         [
-            "სტუმარი — პროექტების სიის ნახვა (ვერ მოხერხდა: საჭიროა სისტემაში შესვლა)",
-            "Тест Тестов (log@example.com) — რეგისტრაცია (წარმატებით)",
-            "Тест Тестов (log@example.com) — პროექტის შექმნა (წარმატებით)",
-            "Тест Тестов (log@example.com) — პროექტის გახსნა (წარმატებით)",
-            "Тест Тестов (log@example.com) — სისტემიდან გასვლა (წარმატებით)",
+            ("projects.list", 401, None),
+            ("auth.register", 201, user),
+            ("projects.create", 201, user),
+            ("projects.view", 200, user),
+            ("auth.logout", 204, user),
         ]
     );
     let view = &rows[3];

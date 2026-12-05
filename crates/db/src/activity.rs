@@ -1,4 +1,4 @@
-//! Activity log: one row per API request («кто что сделал»).
+//! Activity log: one row per API request.
 
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
@@ -16,7 +16,6 @@ pub struct NewActivity {
     pub user_name: Option<String>,
     pub project_id: Option<Uuid>,
     pub action: String,
-    pub message: String,
     pub method: String,
     pub path: String,
     pub route: Option<String>,
@@ -37,7 +36,6 @@ pub struct ActivityRow {
     pub user_name: Option<String>,
     pub project_id: Option<Uuid>,
     pub action: String,
-    pub message: String,
     pub method: String,
     pub path: String,
     pub route: Option<String>,
@@ -52,9 +50,9 @@ pub struct ActivityRow {
 pub async fn insert(pool: &PgPool, a: &NewActivity) -> Result<Uuid, sqlx::Error> {
     let id = new_id();
     sqlx::query(
-        "insert into activity_log (id, created_at, user_id, user_email, user_name, project_id, action, message,
+        "insert into activity_log (id, created_at, user_id, user_email, user_name, project_id, action,
                                    method, path, route, query, status, duration_ms, ip, user_agent, request_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
     )
     .bind(id)
     .bind(a.at)
@@ -63,7 +61,6 @@ pub async fn insert(pool: &PgPool, a: &NewActivity) -> Result<Uuid, sqlx::Error>
     .bind(&a.user_name)
     .bind(a.project_id)
     .bind(&a.action)
-    .bind(&a.message)
     .bind(&a.method)
     .bind(&a.path)
     .bind(&a.route)
@@ -81,7 +78,7 @@ pub async fn insert(pool: &PgPool, a: &NewActivity) -> Result<Uuid, sqlx::Error>
 /// Newest first.
 pub async fn list_recent(pool: &PgPool, limit: i64) -> Result<Vec<ActivityRow>, sqlx::Error> {
     sqlx::query_as(
-        "select id, created_at, user_id, user_email, user_name, project_id, action, message, method, path,
+        "select id, created_at, user_id, user_email, user_name, project_id, action, method, path,
                 route, query, status, duration_ms, ip, user_agent, request_id
          from activity_log order by created_at desc, id desc limit $1",
     )
@@ -99,8 +96,6 @@ mod tests {
         let a = NewActivity {
             at: Utc::now(),
             action: "projects.list".into(),
-            message: "სტუმარი — პროექტების სიის ნახვა (ვერ მოხერხდა: საჭიროა სისტემაში შესვლა)"
-                .into(),
             method: "GET".into(),
             path: "/api/projects".into(),
             route: Some("/api/projects".into()),
