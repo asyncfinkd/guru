@@ -187,7 +187,7 @@ fn page_note(m: &Metrics) -> Option<String> {
 }
 
 /// Everything the block reads for one product.
-struct Loaded {
+pub(crate) struct Loaded {
     name: String,
     category: String,
     jtbd: Vec<guru_db::jtbd::JtbdRow>,
@@ -197,7 +197,12 @@ struct Loaded {
     price: f64,
 }
 
-async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, product: Uuid) -> ApiResult<Loaded> {
+pub(crate) async fn load(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product: Uuid,
+) -> ApiResult<Loaded> {
     let pool = &state.pool;
     let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
     let p = products
@@ -354,7 +359,77 @@ fn jtbd_of(row: &guru_db::jtbd::JtbdRow) -> Jtbd {
     }
 }
 
+/// One JTBD of the product with its phrases (`g1BergenJtbdsV543`): «Сравнение проектов · Продукт/Услуга».
+pub(crate) struct JtbdGroup {
+    pub id: String,
+    pub text: String,
+    pub primary: bool,
+    /// `(key, phrase, frequency)` by frequency (descending, none last), then text.
+    pub phrases: Vec<(String, String, Option<f64>)>,
+}
+
 impl Loaded {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn relevance(&self) -> &HashMap<String, Relevance> {
+        &self.relevance
+    }
+
+    /// The main JTBD (when written) and the written additional ones, each with the phrases of its group.
+    pub(crate) fn groups(&self) -> Vec<JtbdGroup> {
+        let buckets = self.buckets();
+        let main = self.main_jtbd();
+        let mut groups: Vec<(Bucket, JtbdGroup)> = Vec::new();
+        if !main.trim().is_empty() {
+            groups.push((
+                Bucket::Primary,
+                JtbdGroup {
+                    id: "primary".to_owned(),
+                    text: main,
+                    primary: true,
+                    phrases: Vec::new(),
+                },
+            ));
+        }
+        for j in self.jtbd.iter().skip(1) {
+            let text = jtbd_of(j).sentence(false);
+            if !text.trim().is_empty() {
+                groups.push((
+                    Bucket::Additional(j.id),
+                    JtbdGroup {
+                        id: j.id.to_string(),
+                        text,
+                        primary: false,
+                        phrases: Vec::new(),
+                    },
+                ));
+            }
+        }
+        for (e, b) in self.entries.iter().zip(&buckets) {
+            if let Some((_, g)) = groups.iter_mut().find(|(gb, _)| gb == b) {
+                let phrase = e
+                    .stored
+                    .as_ref()
+                    .map_or_else(|| e.phrase.clone(), |r| r.phrase.clone());
+                let frequency = demand::query_number(&effective(e)[Metric::QueryCount.index()]);
+                g.phrases.push((e.key.clone(), phrase, frequency));
+            }
+        }
+        groups
+            .into_iter()
+            .map(|(_, mut g)| {
+                g.phrases.sort_by(|a, b| {
+                    b.2.unwrap_or(-1.0)
+                        .total_cmp(&a.2.unwrap_or(-1.0))
+                        .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+                });
+                g
+            })
+            .collect()
+    }
+
     fn main_jtbd(&self) -> String {
         self.jtbd
             .first()

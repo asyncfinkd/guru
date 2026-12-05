@@ -11,6 +11,7 @@ pub mod keywords;
 pub mod marketing;
 pub mod offers;
 pub mod positioning;
+pub mod product_comparison;
 pub mod product_demand;
 pub mod product_description;
 pub mod product_goal;

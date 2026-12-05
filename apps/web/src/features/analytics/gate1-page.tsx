@@ -15,6 +15,7 @@ import { CompanyDemandBlock, companyDemandQuery } from "./company-demand";
 import { AuditPill, SiteAuditBlock, siteAuditQuery } from "./site-audit";
 import { ProductCardBlock } from "./site-audit-product";
 import { ServicePageBlock } from "./site-audit-service";
+import { ProductComparisonBlock } from "./product-comparison";
 import { ProductDemandBlock } from "./product-demand";
 import { AUDIENCE_ANCHOR, TargetAudienceBlock, targetAudienceQuery } from "./target-audience";
 
@@ -89,6 +90,7 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
                   name={selected.name}
                 />
                 <ProductDemandBlock key={`demand-${selected.id}`} projectId={projectId} productId={selected.id} />
+                <ProductComparisonBlock key={`comparison-${selected.id}`} projectId={projectId} productId={selected.id} />
                 <Card className="px-6 py-6">
                   <p className="text-sm text-ink-muted">{t("analytics.gate.notBuilt")}</p>
                 </Card>

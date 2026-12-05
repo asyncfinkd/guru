@@ -765,6 +765,127 @@ export interface paths {
         patch: operations["update_product"];
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/comparison/competitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a competitor found by the current phrase. A domain already compared for this product only marks it;
+         *     one of another product or of the company is copied without its type and «Похожесть предложения».
+         */
+        post: operations["add_product_competitor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/comparison/competitors/{competitor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «Удалить»: the competitor leaves the comparison; its data is kept in the archive. */
+        delete: operations["delete_product_competitor"];
+        options?: never;
+        head?: never;
+        patch: operations["update_product_competitor"];
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/comparison/competitors/{competitor_id}/found": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Отметить найденным» / «Убрать из найденных» and «По каким запросам найден». */
+        put: operations["set_product_competitor_found"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/comparison/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Завершить поиск по выбранному запросу». */
+        post: operations["finish_product_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/comparison/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «У нас» answer of a stage-2 criterion. */
+        put: operations["set_product_own_answer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/comparison/selected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Показать у конкурентов» / «Убрать из сравнения». */
+        put: operations["set_product_phrase_selected"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/demand": {
         parameters: {
             query?: never;
@@ -3849,6 +3970,204 @@ export interface components {
          * @enum {string}
          */
         ProductCardKind: "product-card" | "service-page";
+        ProductComparison: {
+            competitors: components["schemas"]["ProductCompetitor"][];
+            criteria: components["schemas"]["ProductCriterion"][];
+            /** Format: int32 */
+            criteria_answered: number;
+            criteria_status: components["schemas"]["BlockStatus"];
+            /** Format: int32 */
+            criteria_total: number;
+            /** Format: int32 */
+            filled: number;
+            jtbd: components["schemas"]["ProductComparisonJtbd"][];
+            known: components["schemas"]["ProductComparisonKnown"][];
+            name: string;
+            own: components["schemas"]["ProductComparisonOwn"];
+            /** @description The JTBD phrases, JTBD by JTBD. */
+            phrases: components["schemas"]["ProductComparisonPhrase"][];
+            /** Format: uuid */
+            product_id: string;
+            status: components["schemas"]["BlockStatus"];
+            /** Format: int32 */
+            total: number;
+        };
+        ProductComparisonCounts: {
+            /** Format: int32 */
+            direct: number;
+            /** Format: int32 */
+            potential: number;
+            /** Format: int32 */
+            substitute: number;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            unclassified: number;
+            /** Format: int32 */
+            unrelated: number;
+        };
+        ProductComparisonJtbd: {
+            /** @description `primary` or the additional JTBD id. */
+            id: string;
+            primary: boolean;
+            text: string;
+        };
+        /** @description A domain already in some comparison: «Уже есть в сравнении …». */
+        ProductComparisonKnown: {
+            /** @description «этого продукта» / «продукта «X»» / «компании». */
+            label: string;
+            name: string;
+            /** @description `current` (this product), `product` or `company`. */
+            scope: string;
+            site_domain: string;
+        };
+        /** @description «Мы»: our product from «Карточка товара» and Gate 0. */
+        ProductComparisonOwn: {
+            about: string;
+            ctas: string[];
+            description: string;
+            details: string;
+            image?: string | null;
+            name: string;
+            price: string;
+            /** Format: int32 */
+            reviews: number;
+            title: string;
+            /** @description The product page address from «Платформа». */
+            url: string;
+            /** @description «Ссылка на сайт целиком». */
+            website: string;
+        };
+        ProductComparisonPhrase: {
+            counts: components["schemas"]["ProductComparisonCounts"];
+            finished: boolean;
+            /**
+             * Format: double
+             * @description «Примерное количество запросов» as a number.
+             */
+            frequency?: number | null;
+            /** @description The JTBD the phrase belongs to. */
+            jtbd: string;
+            key: string;
+            phrase: string;
+            relevance?: null | components["schemas"]["Relevance"];
+            selected: boolean;
+        };
+        ProductCompetitor: {
+            /** @description The answer of every criterion in [`ProductComparison::criteria`] order. */
+            answers: components["schemas"]["ProductCriterionAnswer"][];
+            chosen_kind?: null | components["schemas"]["ProductCompetitorKind"];
+            ctas: string[];
+            domain: string;
+            fields: {
+                [key: string]: string;
+            };
+            found: string[];
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ProductCompetitorKind"];
+            kind_note: string;
+            name: string;
+            notes: {
+                [key: string]: string;
+            };
+            /** @description «Похожесть предложения»: `null` = «Не указано». */
+            similar?: boolean | null;
+            site_domain: string;
+            summary: components["schemas"]["ProductCriteriaSummary"];
+            /** @description Name → site domain → typed domain → «Конкурент N». */
+            title: string;
+        };
+        ProductCompetitorAdded: {
+            /** Format: uuid */
+            id: string;
+            notice: string;
+        };
+        ProductCompetitorField: {
+            key: string;
+            value: string;
+        };
+        /** @description «Добавить конкурента» from the search guide. */
+        ProductCompetitorInput: {
+            ctas?: string[];
+            description?: string;
+            domain: string;
+            /** @description The current phrase. */
+            key: string;
+            /** @description `direct` or `substitute`. */
+            kind?: string | null;
+            landing_url?: string;
+            name?: string;
+            price?: string;
+            product?: string;
+            rating?: string;
+            reviews?: string;
+            similar?: boolean | null;
+            title?: string;
+            /** @description «Добавить без посадочной страницы»: only the search-result title is required. */
+            without_landing?: boolean;
+        };
+        /**
+         * @description Competitor type (`g1BergenTypeV543`).
+         * @enum {string}
+         */
+        ProductCompetitorKind: "direct" | "substitute" | "potential" | "unrelated" | "unclassified";
+        /** @description Changes of one competitor; every present part is applied. */
+        ProductCompetitorPatch: {
+            answer?: null | components["schemas"]["ProductCriterionText"];
+            ctas?: string[] | null;
+            /** @description Empty clears it; an invalid one is refused. */
+            domain?: string | null;
+            field?: null | components["schemas"]["ProductCompetitorField"];
+            /** @description `direct` or `substitute`. */
+            kind?: string | null;
+            name?: string | null;
+            note?: null | components["schemas"]["ProductCriterionText"];
+            /** @description `yes`, `no` or empty («Не указано»). */
+            similarity?: string | null;
+        };
+        /** @description Per competitor: advantages, lags and missing answers. */
+        ProductCriteriaSummary: {
+            /** Format: int32 */
+            down: number;
+            /** Format: int32 */
+            missing: number;
+            /** Format: int32 */
+            up: number;
+        };
+        ProductCriterion: {
+            /** @description «Прежние поля». */
+            fields: components["schemas"]["ProductCriterionField"][];
+            /**
+             * Format: int32
+             * @description 1 = «Этап 1. Кто конкурент», 2 = «Этап 2. Насколько он силён».
+             */
+            group: number;
+            id: string;
+            own?: null | components["schemas"]["ProductCriterionAnswer"];
+            source: components["schemas"]["ProductCriterionSource"];
+            /** @description «Наш источник»; empty → «Источник не заполнен». */
+            source_text: string;
+            title: string;
+        };
+        /**
+         * @description A criterion answer.
+         * @enum {string}
+         */
+        ProductCriterionAnswer: "yes" | "no" | "unknown" | "not_required";
+        ProductCriterionField: {
+            key: string;
+            label: string;
+        };
+        /**
+         * @description Where «Наш источник» of a criterion comes from.
+         * @enum {string}
+         */
+        ProductCriterionSource: "segment" | "geography" | "business" | "channels" | "phrases" | "jtbd" | "parity" | "offer" | "delivery" | "trust";
+        ProductCriterionText: {
+            criterion: string;
+            value: string;
+        };
         ProductDemand: {
             /** @description Phrases per tab key (`all`, `primary`, `additional:<id>`, `outside`, `pending`, `company`). */
             counts: {
@@ -3967,6 +4286,10 @@ export interface components {
         ProductDescriptionRequest: {
             /** @description The editor text (kept as typed; may be empty). */
             text: string;
+        };
+        ProductFoundInput: {
+            found: boolean;
+            key: string;
         };
         ProductFoundation: {
             /** @description The approved description. */
@@ -4222,6 +4545,9 @@ export interface components {
             /** @description Uploaded image values (`POST …/site-images`), in the order picked. */
             values: string[];
         };
+        ProductPhraseInput: {
+            key: string;
+        };
         ProductPositioning: {
             /** @description The company positioning, shown when inherited and copied by «Переопределить для продукта». */
             company: components["schemas"]["CompanyPositioning"];
@@ -4249,6 +4575,10 @@ export interface components {
         ProductSegmentsRequest: {
             /** @description The checked company segments; every active one = «Все сегменты». `null` = «Все сегменты». */
             segment_ids?: string[] | null;
+        };
+        ProductSelectedInput: {
+            key: string;
+            selected: boolean;
         };
         /** @description Nothing chosen = all empty. A deleted category or product comes back as `null`. */
         ProductSelection: {
@@ -6993,6 +7323,327 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_comparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComparison"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_product_competitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductCompetitorInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductCompetitorAdded"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_product_competitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                competitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_product_competitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                competitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductCompetitorPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_competitor_found: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                competitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductFoundInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    finish_product_phrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductPhraseInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_own_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductCriterionText"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_phrase_selected: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductSelectedInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

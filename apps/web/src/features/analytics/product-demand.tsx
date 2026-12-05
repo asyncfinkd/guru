@@ -50,7 +50,7 @@ function download(name: string, text: string) {
 }
 
 /** Open a page card of the product section (`product-card-block` / `service-page-block`) and bring it into view. */
-function openPage(id: string) {
+export function openPage(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
   const card = el.querySelector("details");
@@ -187,7 +187,7 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
   };
 
   return (
-    <Card className="p-0">
+    <Card className="p-0" id="product-demand-block">
       <details open className="group">
         <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
           <span>

@@ -6031,6 +6031,344 @@ async fn product_demand_workspace(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_comparison_workspace(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let pizza = r.body["id"].as_str().unwrap().to_owned();
+    let mut products = Vec::new();
+    for name in ["Маргарита", "Пепперони"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{base}/products"),
+            c,
+            Some(json!({"name": name, "continuum": "pure_product", "primary_category_id": pizza})),
+            None,
+        )
+        .await;
+        products.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let product = products[0].clone();
+    let uri = format!("{base}/products/{product}/comparison");
+
+    // No JTBD yet: no phrases; «0 из 5 ответов».
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["phrases"], json!([]));
+    assert_eq!(r.body["criteria_total"], 5);
+    assert_eq!(r.body["criteria_answered"], 0);
+    assert_eq!(r.body["own"]["name"], "Маргарита");
+
+    // A main JTBD and a product phrase in it with a frequency.
+    for p in &products {
+        let jtbd = format!("{base}/products/{p}/jtbd");
+        let r = call(&app, "POST", &jtbd, c, None, None).await;
+        let main = r.body["id"].as_str().unwrap().to_owned();
+        call(
+            &app,
+            "PATCH",
+            &format!("{base}/jtbd/{main}"),
+            c,
+            Some(json!({"situation": "вечером", "desired_action": "поужинать", "result": "не готовить"})),
+            Some("1"),
+        )
+        .await;
+        let r = call(
+            &app,
+            "POST",
+            &format!("{base}/products/{p}/demand/phrases"),
+            c,
+            Some(json!({"value": "пицца на ужин"})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{base}/products/{p}/demand/assignment"),
+            c,
+            Some(json!({"key": "пицца на ужин", "bucket": "primary"})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{base}/products/{p}/demand/metric"),
+            c,
+            Some(json!({"key": "пицца на ужин", "metric": "query_count", "value": "1 200"})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(
+        r.body["jtbd"][0]["text"],
+        "Когда вечером, клиент хочет поужинать, чтобы не готовить."
+    );
+    assert_eq!(r.body["phrases"][0]["key"], "пицца на ужин");
+    assert_eq!(r.body["phrases"][0]["frequency"], 1200.0);
+    assert_eq!(r.body["phrases"][0]["jtbd"], "primary");
+    // «Закрывает задачу клиента» has a source (the JTBD) → «У нас: Да».
+    assert_eq!(r.body["criteria"][5]["own"], "yes");
+    assert_eq!(r.body["criteria_answered"], 1);
+
+    let competitors = format!("{uri}/competitors");
+    let key = "пицца на ужин";
+    let r = call(
+        &app,
+        "POST",
+        &competitors,
+        c,
+        Some(json!({"key": key, "domain": "12345"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "POST",
+        &competitors,
+        c,
+        Some(json!({"key": key, "domain": "dodo.ru", "without_landing": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["message"], "Укажите заголовок в выдаче");
+    let r = call(
+        &app,
+        "POST",
+        &competitors,
+        c,
+        Some(json!({"key": key, "domain": "https://www.Dodo.ru/pizza", "title": "Додо", "name": "Додо Пицца",
+            "price": "599 ₽", "ctas": ["В корзину", " "], "kind": "direct", "similar": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["notice"], "Конкурент отмечен для текущего запроса.");
+    let id = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &competitors,
+        c,
+        Some(json!({"key": key, "domain": "dodo.ru"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["notice"],
+        "Существующий конкурент отмечен для текущего запроса."
+    );
+    assert_eq!(r.body["id"], id.as_str());
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    let first = &r.body["competitors"][0];
+    assert_eq!(first["site_domain"], "dodo.ru");
+    assert_eq!(first["kind"], "direct");
+    assert_eq!(first["kind_note"], "Выбран вручную · этап 2 доступен");
+    assert_eq!(first["fields"]["price"], "599");
+    assert_eq!(first["ctas"], json!(["В корзину"]));
+    // «Та же аудитория» follows the JTBD phrases.
+    assert_eq!(first["answers"][0], "yes");
+    assert_eq!(r.body["phrases"][0]["counts"]["direct"], 1);
+    assert_eq!(r.body["status"], "in_progress");
+    assert_eq!(r.body["filled"], 3);
+    assert_eq!(r.body["total"], 23);
+    assert_eq!(r.body["known"][0]["scope"], "current");
+
+    // Changes.
+    let one = format!("{competitors}/{id}");
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"similarity": "no"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["competitors"][0]["kind"], "direct");
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"kind": "substitute"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["competitors"][0]["answers"][5], "not_required");
+    assert_eq!(r.body["status"], "not_started");
+    call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"kind": "direct"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"field": {"key": "price", "value": "1 200,5 ₽"}})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["competitors"][0]["fields"]["price"], "1200,5");
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"field": {"key": "similarity", "value": "x"}})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"domain": "не сайт"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"answer": {"criterion": "task", "value": "no"}, "note": {"criterion": "task", "value": "Нет"}})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["competitors"][0]["summary"]["up"], 1);
+    assert_eq!(r.body["competitors"][0]["notes"]["task"], "Нет");
+    // Criteria answers stored and the 23 answers not all filled → the criteria count.
+    assert_eq!(r.body["total"], 15);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{uri}/own"),
+        c,
+        Some(json!({"criterion": "task", "value": "no"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["criteria"][5]["own"], "no");
+    assert_eq!(r.body["competitors"][0]["summary"]["up"], 0);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{uri}/own"),
+        c,
+        Some(json!({"criterion": "audience", "value": "no"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Search state.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{uri}/finish"),
+        c,
+        Some(json!({"key": key})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"][0]["finished"], true);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{uri}/selected"),
+        c,
+        Some(json!({"key": key, "selected": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"][0]["selected"], true);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{uri}/finish"),
+        c,
+        Some(json!({"key": "нет такого"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{one}/found"),
+        c,
+        Some(json!({"key": key, "found": false})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"][0]["counts"]["total"], 0);
+    assert_eq!(r.body["competitors"][0]["answers"][0], "no");
+
+    // Another product reuses the data without type and similarity.
+    let other = format!("{base}/products/{}/comparison", products[1]);
+    let r = call(&app, "GET", &other, c, None, None).await;
+    assert_eq!(r.body["known"][0]["label"], "продукта «Маргарита»");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{other}/competitors"),
+        c,
+        Some(json!({"key": key, "domain": "dodo.ru"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["notice"],
+        "Данные конкурента использованы и связаны с текущим запросом."
+    );
+    let r = call(&app, "GET", &other, c, None, None).await;
+    assert_eq!(r.body["competitors"][0]["name"], "Додо Пицца");
+    assert_eq!(r.body["competitors"][0]["fields"]["price"], "1200,5");
+    assert_eq!(r.body["competitors"][0]["similar"], Value::Null);
+    assert_eq!(r.body["competitors"][0]["kind"], "unclassified");
+
+    // «Удалить» archives it.
+    let r = call(&app, "DELETE", &one, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["competitors"], json!([]));
+    let r = call(&app, "PATCH", &one, c, Some(json!({"name": "x"})), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn site_audit_service_page(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;
