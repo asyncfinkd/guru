@@ -1,10 +1,11 @@
-import { ApiError, type LegalModel, type MarketingSystem, type ToolStatus, unwrap } from "@guru/api-client";
+import { ApiError, type LegalModel, type MarketingSystem, type RowSource, type ToolStatus, unwrap } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useRef, useState } from "react";
+import { Link, useParams } from "@tanstack/react-router";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Button } from "../../components/ui";
-import { api, errorMessage, marketingQuery } from "../../lib/api";
+import { api, errorMessage, gatesQuery, marketingQuery } from "../../lib/api";
 import { isConflict, orNull, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { type PlatformDoc, PlatformSection } from "./platform";
 import { SegmentationSkeleton } from "./skeletons";
@@ -18,8 +19,17 @@ const docOf = (m: MarketingSystem): Doc => {
   return { platform: { hub_name, fixed, categories, products, pages, legal }, infra: m.infra, channels: m.channels };
 };
 
+/** Take the server's visibility and source links (they depend on every row's status). */
+const withView = (d: Doc, m: MarketingSystem): Doc =>
+  d.infra.length === m.infra.length && d.channels.length === m.channels.length
+    ? {
+        ...d,
+        infra: d.infra.map((r, i) => ({ ...r, visible: m.infra[i]!.visible, source: m.infra[i]!.source })),
+        channels: d.channels.map((r, i) => ({ ...r, visible: m.channels[i]!.visible, source: m.channels[i]!.source })),
+      }
+    : d;
+
 const STATUSES = ["works", "needs_improvement", "broken", "missing", "not_needed"] as const;
-const isBad = (s: ToolStatus | null | undefined) => s === "broken" || s === "missing";
 
 const cell = "border-b border-line px-2 py-1.5 align-middle";
 const input = "w-full min-w-24 rounded-md border border-line bg-surface px-2 py-1 text-sm";
@@ -79,6 +89,7 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
         );
         version.current = saved.version;
         setLegalModel(saved.platform.legal_model);
+        setDoc((d) => withView(d, saved));
       } catch (err) {
         if (isConflict(err) && err instanceof ApiError) {
           const current = (err.body?.error.details as { current?: MarketingSystem } | undefined)?.current;
@@ -108,36 +119,34 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
   const addTool = () => {
     const name = window.prompt(t("startingPoint.marketing.toolPrompt"))?.trim();
     if (!name) return;
-    persist({ ...doc, infra: [...doc.infra, { key: null, name, hint: null, group: null, status: null, comment: null }] });
+    persist({
+      ...doc,
+      infra: [
+        ...doc.infra,
+        {
+          key: null,
+          name,
+          hint: null,
+          group: null,
+          status: null,
+          comment: null,
+          platform: "",
+          role: "",
+          visible: true,
+          source: null,
+        },
+      ],
+    });
   };
   const addChannel = () =>
     persist({
       ...doc,
-      channels: [...doc.channels, { key: null, channel: "", platform: "", kind: "", materials: "", status: null }],
+      channels: [
+        ...doc.channels,
+        { key: null, channel: "", platform: "", kind: "", materials: "", status: null, visible: true, source: null },
+      ],
     });
 
-  const statusSelect = (value: ToolStatus | null | undefined, onChange: (s: ToolStatus | null) => void, label: string) => (
-    <select
-      aria-label={label}
-      value={value ?? ""}
-      onChange={(e) => onChange((e.target.value || null) as ToolStatus | null)}
-      className="rounded-md border border-line bg-surface px-2 py-1 text-sm"
-    >
-      <option value="">{t("startingPoint.marketing.statuses.choose")}</option>
-      {STATUSES.map((s) => (
-        <option key={s} value={s}>
-          {t(`startingPoint.marketing.statuses.${s}`)}
-        </option>
-      ))}
-    </select>
-  );
-  const removeButton = (onClick: () => void) => (
-    <Button variant="ghost" className="!h-7 !px-2" aria-label={t("startingPoint.marketing.remove")} onClick={onClick}>
-      ×
-    </Button>
-  );
-
-  let lastGroup: string | null | undefined;
   return (
     <div className="flex flex-col gap-6">
       {!!error && (
@@ -152,131 +161,266 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
         onCommit={() => persist(doc)}
       />
 
-      <section className="flex flex-col gap-2">
-        <div>
-          <strong className="text-sm">{t("startingPoint.marketing.infraTitle")}</strong>
-          <p className="mt-1 text-xs text-ink-muted">{t("startingPoint.marketing.infraHint")}</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead className="text-xs text-ink-muted">
-              <tr>
-                <th className={cell}>{t("startingPoint.marketing.tool")}</th>
-                <th className={cell}>{t("startingPoint.marketing.minimum")}</th>
-                <th className={cell}>{t("startingPoint.marketing.status")}</th>
-                <th className={cell}>{t("startingPoint.marketing.comment")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {doc.infra.map((r, i) => {
-                const header = r.group && r.group !== lastGroup ? r.group : null;
-                if (r.group) lastGroup = r.group;
-                return (
-                  <Fragment key={r.key ?? `custom-${i}`}>
-                    {header && (
-                      <tr>
-                        <td colSpan={4} className="px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted">
-                          {header}
-                        </td>
-                      </tr>
-                    )}
-                    <tr className={isBad(r.status) ? "bg-status-problem/10" : ""}>
-                      <td className={`${cell} font-medium`}>{r.name}</td>
-                      <td className={`${cell} text-xs text-ink-muted`}>{r.hint ?? ""}</td>
-                      <td className={cell}>
-                        {statusSelect(
-                          r.status,
-                          (status) => setInfra(i, { status }, true),
-                          `${r.name}: ${t("startingPoint.marketing.status")}`,
-                        )}
-                      </td>
-                      <td className={cell}>
-                        <div className="flex items-center gap-1">
-                          <input
-                            aria-label={`${r.name}: ${t("startingPoint.marketing.comment")}`}
-                            placeholder="—"
-                            value={r.comment ?? ""}
-                            onChange={(e) => setInfra(i, { comment: e.target.value }, false)}
-                            onBlur={() => persist(doc)}
-                            className={input}
-                          />
-                          {!r.key && removeButton(() => persist({ ...doc, infra: doc.infra.filter((_, j) => j !== i) }))}
-                        </div>
+      <SystemTable
+        section="infra"
+        rows={doc.infra.map((r, i) => ({
+          index: i,
+          visible: r.visible,
+          source: r.source,
+          status: r.status,
+          group: r.group ?? "",
+          name: r.name,
+          nameTitle: r.key === "crm" ? "" : (r.comment ?? ""),
+          custom: !r.key,
+          platform:
+            r.key === "crm" ? (
+              <EditCell
+                value={r.comment ?? ""}
+                placeholder={t("startingPoint.marketing.crmPlaceholder")}
+                onChange={(comment) => setInfra(i, { comment }, false)}
+                onBlur={() => persist(doc)}
+              />
+            ) : (
+              r.platform || "—"
+            ),
+          role: r.role,
+          roleTitle: r.hint ?? "",
+        }))}
+        onStatus={(i, status) => setInfra(i, { status }, true)}
+        onRemove={(i) => persist({ ...doc, infra: doc.infra.filter((_, j) => j !== i) })}
+        onAdd={addTool}
+      />
+
+      <SystemTable
+        section="channels"
+        rows={doc.channels.map((r, i) => {
+          const edit = (field: "kind" | "platform" | "channel", placeholder: string) => (
+            <EditCell
+              value={r[field]}
+              placeholder={t(`startingPoint.marketing.${placeholder}`)}
+              onChange={(v) => setChannel(i, { [field]: v }, false)}
+              onBlur={() => persist(doc)}
+            />
+          );
+          return {
+            index: i,
+            visible: r.visible,
+            source: r.source,
+            status: r.status,
+            group: r.channel,
+            name: r.kind || r.platform || r.channel,
+            nameCell: r.key ? undefined : edit("kind", "channelName"),
+            nameTitle: "",
+            custom: !r.key,
+            platform: r.key ? r.platform || "—" : edit("platform", "platform"),
+            role: r.channel,
+            roleCell: r.key ? undefined : edit("channel", "role"),
+            roleTitle: r.materials,
+          };
+        })}
+        onStatus={(i, status) => setChannel(i, { status }, true)}
+        onRemove={(i) => persist({ ...doc, channels: doc.channels.filter((_, j) => j !== i) })}
+        onAdd={addChannel}
+      />
+    </div>
+  );
+}
+
+type SystemRow = {
+  index: number;
+  visible: boolean;
+  source?: RowSource | null;
+  status?: ToolStatus | null;
+  group: string;
+  name: string;
+  nameCell?: ReactNode;
+  nameTitle: string;
+  custom: boolean;
+  platform: ReactNode;
+  role: string;
+  roleCell?: ReactNode;
+  roleTitle: string;
+};
+
+function EditCell(props: { value: string; placeholder: string; onChange: (v: string) => void; onBlur: () => void }) {
+  return (
+    <input
+      aria-label={props.placeholder}
+      placeholder={props.placeholder}
+      value={props.value}
+      onChange={(e) => props.onChange(e.target.value)}
+      onBlur={props.onBlur}
+      className={input}
+    />
+  );
+}
+
+const statusTone: Record<ToolStatus | "unselected", string> = {
+  works: "border-status-ready/40 bg-status-ready/10 text-status-ready",
+  needs_improvement: "border-status-progress/40 bg-status-progress/10 text-status-progress",
+  broken: "border-status-problem/40 bg-status-problem/10 text-status-problem",
+  missing: "border-status-problem/40 bg-status-problem/10 text-status-problem",
+  not_needed: "border-line bg-canvas text-ink-muted",
+  unselected: "border-line bg-surface text-ink-muted",
+};
+
+/** «Инфраструктура · Компания» / «Каналы · Компания»: used rows first, switched-off ones under «Неиспользуемые инструменты». */
+function SystemTable(props: {
+  section: "infra" | "channels";
+  rows: SystemRow[];
+  onStatus: (index: number, status: ToolStatus | null) => void;
+  onRemove: (index: number) => void;
+  onAdd: () => void;
+}) {
+  const { t } = useTranslation();
+  const { projectId } = useParams({ strict: false });
+  const gates = useQuery(gatesQuery);
+  const shown = props.rows.filter((r) => r.visible);
+  const hidden = props.rows.filter((r) => !r.visible);
+  const working = shown.filter((r) => r.status === "works").length;
+  const k = `startingPoint.marketing.${props.section}`;
+
+  const sourceCell = (r: SystemRow) => {
+    const gate = r.source && gates.data?.find((g) => g.slug === r.source?.gate);
+    if (!r.source || !gate || !projectId)
+      return (
+        <span className="text-ink-faint" title={t("startingPoint.marketing.noSource")}>
+          —
+        </span>
+      );
+    const title = t("startingPoint.marketing.openSource", { n: gate.display_number, label: r.source.label });
+    return (
+      <Link
+        to="/projects/$projectId/gates/$gateSlug"
+        params={{ projectId, gateSlug: gate.slug }}
+        title={title}
+        aria-label={title}
+        className="whitespace-nowrap rounded-md border border-line px-2 py-0.5 text-xs font-medium text-ink-muted hover:bg-canvas hover:text-ink"
+      >
+        {t("startingPoint.marketing.sourceButton", { n: gate.display_number })}
+      </Link>
+    );
+  };
+
+  const table = (rows: SystemRow[]) => {
+    let previous = "";
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] table-fixed border-collapse text-left text-sm">
+          <colgroup>
+            <col className="w-[26%]" />
+            <col className="w-[20%]" />
+            <col className="w-[22%]" />
+            <col className="w-[18%]" />
+            <col className="w-[14%]" />
+          </colgroup>
+          <thead className="text-xs uppercase tracking-wide text-ink-muted">
+            <tr>
+              <th scope="col" className={cell}>
+                {t("startingPoint.marketing.element")}
+              </th>
+              <th scope="col" className={cell}>
+                {t("startingPoint.marketing.platform")}
+              </th>
+              <th scope="col" className={cell}>
+                {t("startingPoint.marketing.role")}
+              </th>
+              <th scope="col" className={cell}>
+                {t("startingPoint.marketing.status")}
+              </th>
+              <th scope="col" className={cell}>
+                {t("startingPoint.marketing.source")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const group = r.group && r.group !== previous ? r.group : null;
+              previous = r.group;
+              const tone = statusTone[r.status ?? "unselected"];
+              return (
+                <Fragment key={r.index}>
+                  {group && (
+                    <tr>
+                      <td colSpan={5} className="px-2 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                        {group}
                       </td>
                     </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <Button variant="secondary" className="!h-8" onClick={addTool}>
-            {t("startingPoint.marketing.addTool")}
-          </Button>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <div>
-          <strong className="text-sm">{t("startingPoint.marketing.channelsTitle")}</strong>
-          <p className="mt-1 text-xs text-ink-muted">{t("startingPoint.marketing.channelsHint")}</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead className="text-xs text-ink-muted">
-              <tr>
-                <th className={cell}>{t("startingPoint.marketing.channel")}</th>
-                <th className={cell}>{t("startingPoint.marketing.platform")}</th>
-                <th className={cell}>{t("startingPoint.marketing.kind")}</th>
-                <th className={cell}>{t("startingPoint.marketing.materials")}</th>
-                <th className={cell}>{t("startingPoint.marketing.status")}</th>
-                <th className={cell} />
-              </tr>
-            </thead>
-            <tbody>
-              {doc.channels.map((r, i) => {
-                const label = `${r.platform} ${r.kind}`.trim() || t("startingPoint.marketing.channel");
-                const text = (field: "channel" | "platform" | "kind" | "materials") =>
-                  r.key ? (
-                    <span className={field === "materials" ? "text-xs text-ink-muted" : ""}>{r[field]}</span>
-                  ) : (
-                    <input
-                      aria-label={t(`startingPoint.marketing.${field}`)}
-                      value={r[field]}
-                      onChange={(e) => setChannel(i, { [field]: e.target.value }, false)}
-                      onBlur={() => persist(doc)}
-                      className={input}
-                    />
-                  );
-                return (
-                  <tr key={r.key ?? `custom-${i}`} className={isBad(r.status) ? "bg-status-problem/10" : ""}>
-                    <td className={`${cell} font-medium`}>{text("channel")}</td>
-                    <td className={cell}>{text("platform")}</td>
-                    <td className={cell}>{text("kind")}</td>
-                    <td className={cell}>{text("materials")}</td>
+                  )}
+                  <tr>
+                    <td className={`${cell} font-medium`}>{r.nameCell ?? <span title={r.nameTitle}>{r.name || "—"}</span>}</td>
+                    <td className={cell}>{r.platform}</td>
+                    <td className={cell}>{r.roleCell ?? <span title={r.roleTitle}>{r.role || "—"}</span>}</td>
                     <td className={cell}>
-                      {statusSelect(
-                        r.status,
-                        (status) => setChannel(i, { status }, true),
-                        `${label}: ${t("startingPoint.marketing.status")}`,
-                      )}
+                      <select
+                        aria-label={t("startingPoint.marketing.statusOf", {
+                          name: r.name || t("startingPoint.marketing.element"),
+                        })}
+                        value={r.status ?? ""}
+                        onChange={(e) => props.onStatus(r.index, (e.target.value || null) as ToolStatus | null)}
+                        className={`w-full rounded-full border px-2 py-1 text-xs font-medium ${tone}`}
+                      >
+                        <option value="">{t("startingPoint.marketing.statuses.choose")}</option>
+                        {STATUSES.map((s) => (
+                          <option key={s} value={s}>
+                            {t(`startingPoint.marketing.statuses.${s}`)}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className={cell}>
-                      {!r.key && removeButton(() => persist({ ...doc, channels: doc.channels.filter((_, j) => j !== i) }))}
+                      <div className="flex items-center gap-1">
+                        {sourceCell(r)}
+                        {r.custom && (
+                          <Button
+                            variant="ghost"
+                            className="!h-7 !px-2"
+                            title={t("startingPoint.marketing.remove")}
+                            aria-label={t("startingPoint.marketing.removeNamed", {
+                              name: r.name || t("startingPoint.marketing.element"),
+                            })}
+                            onClick={() => props.onRemove(r.index)}
+                          >
+                            ×
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <Button variant="secondary" className="!h-8" onClick={addChannel}>
-            {t("startingPoint.marketing.addChannel")}
-          </Button>
+          <strong className="text-sm">{t(`${k}Title`)}</strong>
+          <p className="mt-1 text-xs text-ink-muted">{t(`${k}Hint`)}</p>
         </div>
-      </section>
-    </div>
+        <span className="shrink-0 text-xs text-ink-muted">
+          {t("startingPoint.marketing.working", { count: working, total: shown.length })}
+        </span>
+      </div>
+      {shown.length > 0 && table(shown)}
+      {hidden.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs font-medium text-ink-muted">
+            {t("startingPoint.marketing.unused", { count: hidden.length })}
+          </summary>
+          {table(hidden)}
+        </details>
+      )}
+      <div>
+        <Button variant="secondary" className="!h-8" onClick={props.onAdd}>
+          {t(`${k}Add`)}
+        </Button>
+      </div>
+    </section>
   );
 }

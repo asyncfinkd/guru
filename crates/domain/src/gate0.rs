@@ -161,11 +161,17 @@ pub fn block_statuses(basic: BasicFacts, computed: Computed) -> Vec<(Block, Bloc
 
 /// Gate progress, 0–100: round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / counted).
 pub fn progress(statuses: &[(Block, BlockStatus)]) -> u8 {
-    let counted: Vec<BlockStatus> = statuses
-        .iter()
-        .filter(|(b, _)| b.counted())
-        .map(|(_, s)| *s)
-        .collect();
+    percent(
+        &statuses
+            .iter()
+            .filter(|(b, _)| b.counted())
+            .map(|(_, s)| *s)
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The progress formula over counted statuses (shared by every gate).
+pub fn percent(counted: &[BlockStatus]) -> u8 {
     if counted.is_empty() {
         return 0;
     }

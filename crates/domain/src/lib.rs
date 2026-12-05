@@ -11,6 +11,7 @@ pub mod gate0;
 pub mod goal;
 pub mod keyword;
 pub mod marketing;
+pub mod marketing_view;
 pub mod money;
 pub mod offer;
 pub mod platform;

@@ -54,7 +54,7 @@ use crate::routes::{
         offers::CompanyOffer, offers::OfferRequest,
         keywords::Keyword, keywords::KeywordOverlap, keywords::KeywordOwnerRequest, keywords::KeywordFoundation, keywords::KeywordRequest, keywords::ImportRow,
         keywords::ImportMode, keywords::ImportRequest, keywords::ImportResult,
-        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::MarketingSystem,
+        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, marketing::MarketingSystem,
         marketing::InfraInput, marketing::ChannelInput, marketing::MarketingSystemRequest,
         marketing::PlatformState, marketing::PlatformInput, marketing::LegalModel, marketing::LegalQuestion, marketing::LegalRow,
         marketing::CustomPage, marketing::PageGroup, marketing::PageType, marketing::LegalAnswers, marketing::DataBasis,

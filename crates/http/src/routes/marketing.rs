@@ -10,6 +10,7 @@ use guru_db::marketing::{MarketingRow, SaveOutcome};
 use guru_domain::gate0::BlockStatus;
 pub use guru_domain::marketing::ToolStatus;
 use guru_domain::marketing::{self as domain, ChannelEntry, InfraEntry, MarketingError};
+use guru_domain::marketing_view as view;
 use guru_domain::platform::{self, Platform, PlatformError};
 pub use guru_domain::platform::{
     Audience, ContractKind, CustomPage, DataBasis, Decision, LegalAnswers, LegalLabel, LegalPage,
@@ -43,6 +44,33 @@ pub struct InfraItem {
     pub group: Option<String>,
     pub status: Option<ToolStatus>,
     pub comment: Option<String>,
+    /// «Платформа» cell (empty → «—»; CRM edits `comment` there instead).
+    pub platform: String,
+    /// «Роль / назначение» cell; `hint` is its tooltip.
+    pub role: String,
+    /// `false` → listed under «Неиспользуемые инструменты».
+    pub visible: bool,
+    /// «Источник» (visible default rows only).
+    pub source: Option<RowSource>,
+}
+
+/// The block a row is managed in.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RowSource {
+    pub gate: guru_domain::gate::GateSlug,
+    pub label: String,
+    /// Company-level tool; otherwise it belongs to a product plan.
+    pub company: bool,
+}
+
+impl From<guru_domain::marketing_view::Source> for RowSource {
+    fn from(s: guru_domain::marketing_view::Source) -> Self {
+        RowSource {
+            gate: s.gate,
+            label: s.label.to_owned(),
+            company: s.company,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -55,6 +83,10 @@ pub struct ChannelItem {
     pub kind: String,
     pub materials: String,
     pub status: Option<ToolStatus>,
+    /// `false` → listed under «Неиспользуемые инструменты».
+    pub visible: bool,
+    /// «Источник» (visible default rows only).
+    pub source: Option<RowSource>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -196,28 +228,52 @@ fn platform_state(p: Platform) -> PlatformState {
 impl From<Option<MarketingRow>> for MarketingSystem {
     fn from(r: Option<MarketingRow>) -> Self {
         let (infra, channels, platform) = entries(r.as_ref());
+        let infra = domain::infra_rows(&infra);
+        let channels = domain::channel_rows(&channels);
+        let disabled = view::disabled_tools(&infra, &channels);
         MarketingSystem {
             platform: platform_state(platform),
-            infra: domain::infra_rows(&infra)
+            infra: infra
                 .into_iter()
-                .map(|x| InfraItem {
-                    key: x.key.map(str::to_owned),
-                    name: x.name,
-                    hint: x.hint.map(str::to_owned),
-                    group: x.group.map(str::to_owned),
-                    status: x.status,
-                    comment: x.comment,
+                .map(|x| {
+                    let visible = view::infra_visible(&x, &disabled);
+                    let (platform, role) = view::infra_presentation(&x.name, x.group);
+                    InfraItem {
+                        platform: platform.to_owned(),
+                        role: role.to_owned(),
+                        source: x
+                            .key
+                            .filter(|_| visible)
+                            .and_then(|_| view::infra_source(&x.name))
+                            .map(Into::into),
+                        visible,
+                        key: x.key.map(str::to_owned),
+                        name: x.name,
+                        hint: x.hint.map(str::to_owned),
+                        group: x.group.map(str::to_owned),
+                        status: x.status,
+                        comment: x.comment,
+                    }
                 })
                 .collect(),
-            channels: domain::channel_rows(&channels)
+            channels: channels
                 .into_iter()
-                .map(|x| ChannelItem {
-                    key: x.key.map(str::to_owned),
-                    channel: x.channel,
-                    platform: x.platform,
-                    kind: x.kind,
-                    materials: x.materials,
-                    status: x.status,
+                .map(|x| {
+                    let visible = view::channel_visible(&x, &disabled);
+                    ChannelItem {
+                        source: x
+                            .key
+                            .filter(|_| visible)
+                            .and_then(|_| view::channel_source(&x.platform, &x.kind))
+                            .map(Into::into),
+                        visible,
+                        key: x.key.map(str::to_owned),
+                        channel: x.channel,
+                        platform: x.platform,
+                        kind: x.kind,
+                        materials: x.materials,
+                        status: x.status,
+                    }
                 })
                 .collect(),
             version: r.as_ref().map_or(0, |r| r.version),

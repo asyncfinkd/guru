@@ -5158,7 +5158,8 @@
           "channel",
           "platform",
           "kind",
-          "materials"
+          "materials",
+          "visible"
         ],
         "properties": {
           "channel": {
@@ -5181,6 +5182,17 @@
           "platform": {
             "type": "string"
           },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RowSource",
+                "description": "«Источник» (visible default rows only)."
+              }
+            ]
+          },
           "status": {
             "oneOf": [
               {
@@ -5190,6 +5202,10 @@
                 "$ref": "#/components/schemas/ToolStatus"
               }
             ]
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "`false` → listed under «Неиспользуемые инструменты»."
           }
         }
       },
@@ -5951,7 +5967,10 @@
       "InfraItem": {
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "platform",
+          "role",
+          "visible"
         ],
         "properties": {
           "comment": {
@@ -5984,6 +6003,25 @@
             "type": "string",
             "description": "«Инструмент»."
           },
+          "platform": {
+            "type": "string",
+            "description": "«Платформа» cell (empty → «—»; CRM edits `comment` there instead)."
+          },
+          "role": {
+            "type": "string",
+            "description": "«Роль / назначение» cell; `hint` is its tooltip."
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RowSource",
+                "description": "«Источник» (visible default rows only)."
+              }
+            ]
+          },
           "status": {
             "oneOf": [
               {
@@ -5993,6 +6031,10 @@
                 "$ref": "#/components/schemas/ToolStatus"
               }
             ]
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "`false` → listed under «Неиспользуемые инструменты»."
           }
         }
       },
@@ -7290,6 +7332,27 @@
             "type": "string"
           },
           "password": {
+            "type": "string"
+          }
+        }
+      },
+      "RowSource": {
+        "type": "object",
+        "description": "The block a row is managed in.",
+        "required": [
+          "gate",
+          "label",
+          "company"
+        ],
+        "properties": {
+          "company": {
+            "type": "boolean",
+            "description": "Company-level tool; otherwise it belongs to a product plan."
+          },
+          "gate": {
+            "$ref": "#/components/schemas/GateSlug"
+          },
+          "label": {
             "type": "string"
           }
         }

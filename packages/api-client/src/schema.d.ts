@@ -981,7 +981,10 @@ export interface components {
             kind: string;
             materials: string;
             platform: string;
+            source?: null | components["schemas"]["RowSource"];
             status?: null | components["schemas"]["ToolStatus"];
+            /** @description `false` → listed under «Неиспользуемые инструменты». */
+            visible: boolean;
         };
         CompanyGoal: {
             /** @description Rubles per result, decimal string. */
@@ -1225,7 +1228,14 @@ export interface components {
             key?: string | null;
             /** @description «Инструмент». */
             name: string;
+            /** @description «Платформа» cell (empty → «—»; CRM edits `comment` there instead). */
+            platform: string;
+            /** @description «Роль / назначение» cell; `hint` is its tooltip. */
+            role: string;
+            source?: null | components["schemas"]["RowSource"];
             status?: null | components["schemas"]["ToolStatus"];
+            /** @description `false` → listed under «Неиспользуемые инструменты». */
+            visible: boolean;
         };
         JtbdRequest: {
             desired_action?: string | null;
@@ -1606,6 +1616,13 @@ export interface components {
             email: string;
             name: string;
             password: string;
+        };
+        /** @description The block a row is managed in. */
+        RowSource: {
+            /** @description Company-level tool; otherwise it belongs to a product plan. */
+            company: boolean;
+            gate: components["schemas"]["GateSlug"];
+            label: string;
         };
         /** @enum {string} */
         RulesPlacement: "offer" | "page";
