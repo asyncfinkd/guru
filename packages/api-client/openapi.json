@@ -2731,6 +2731,264 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/description": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_product_description",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDescription"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Save the editor text as the product's draft («Обновить из анализа» saves the proposal the same way).\nRequires `If-Match` (0 for the first save).",
+        "operationId": "save_product_description",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version (0 if never saved)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDescriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDescription"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/description/approve": {
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«Утвердить описание»: the trimmed text becomes the approved one, the draft is dropped and the current sources\nare remembered. Requires `If-Match`. 422 `text` when empty.",
+        "operationId": "approve_product_description",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version (0 if never saved)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDescriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDescription"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/jtbd": {
       "get": {
         "tags": [
@@ -6527,6 +6785,69 @@
           "status": {
             "$ref": "#/components/schemas/BlockStatus",
             "description": "Status of the «Продукт, сегмент и задача клиента» block for this product."
+          }
+        }
+      },
+      "ProductDescription": {
+        "type": "object",
+        "required": [
+          "draft",
+          "proposal",
+          "sources",
+          "status",
+          "note",
+          "needs_approval",
+          "version"
+        ],
+        "properties": {
+          "approved": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approved text («Утверждено для всех каналов»), if any."
+          },
+          "draft": {
+            "type": "string",
+            "description": "«Итоговая формулировка»: the own draft, else the approved text, else the synthesis."
+          },
+          "needs_approval": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "description": "`sources_changed` | `edited` | `approved` | `draft`."
+          },
+          "proposal": {
+            "type": "string",
+            "description": "The current synthesis («Обновить из анализа»); empty without sources."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Из: …» source names, in order."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 = nothing saved."
+          }
+        }
+      },
+      "ProductDescriptionRequest": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The editor text (kept as typed; may be empty)."
           }
         }
       },

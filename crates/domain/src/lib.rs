@@ -5,6 +5,7 @@
 pub mod activity;
 pub mod brand;
 pub mod catalog;
+pub mod description;
 pub mod gate;
 pub mod gate0;
 pub mod goal;

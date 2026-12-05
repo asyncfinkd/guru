@@ -532,6 +532,46 @@ export interface paths {
         patch: operations["update_product"];
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_description"];
+        /**
+         * Save the editor text as the product's draft («Обновить из анализа» saves the proposal the same way).
+         *     Requires `If-Match` (0 for the first save).
+         */
+        put: operations["save_product_description"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/description/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Утвердить описание»: the trimmed text becomes the approved one, the draft is dropped and the current sources
+         *     are remembered. Requires `If-Match`. 422 `text` when empty.
+         */
+        post: operations["approve_product_description"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/jtbd": {
         parameters: {
             query?: never;
@@ -1404,6 +1444,29 @@ export interface components {
             product_id: string;
             /** @description Status of the «Продукт, сегмент и задача клиента» block for this product. */
             status: components["schemas"]["BlockStatus"];
+        };
+        ProductDescription: {
+            /** @description The approved text («Утверждено для всех каналов»), if any. */
+            approved?: string | null;
+            /** @description «Итоговая формулировка»: the own draft, else the approved text, else the synthesis. */
+            draft: string;
+            needs_approval: boolean;
+            /** @description `sources_changed` | `edited` | `approved` | `draft`. */
+            note: string;
+            /** @description The current synthesis («Обновить из анализа»); empty without sources. */
+            proposal: string;
+            /** @description «Из: …» source names, in order. */
+            sources: string[];
+            status: components["schemas"]["BlockStatus"];
+            /**
+             * Format: int64
+             * @description 0 = nothing saved.
+             */
+            version: number;
+        };
+        ProductDescriptionRequest: {
+            /** @description The editor text (kept as typed; may be empty). */
+            text: string;
         };
         ProductJtbd: {
             /** @description «Какой клиент хочет». */
@@ -3419,6 +3482,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Product"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_description: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDescription"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_product_description: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version (0 if never saved) */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDescriptionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDescription"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_product_description: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version (0 if never saved) */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDescriptionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDescription"];
                 };
             };
             404: {

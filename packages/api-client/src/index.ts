@@ -37,6 +37,7 @@ export type ProductJtbd = Schemas["ProductJtbd"];
 export type ProductSegments = Schemas["ProductSegments"];
 export type ProductPositioning = Schemas["ProductPositioning"];
 export type ProductOffer = Schemas["ProductOffer"];
+export type ProductDescription = Schemas["ProductDescription"];
 export type UspVariant = Schemas["UspVariant"];
 export type CompanySegment = Schemas["CompanySegment"];
 

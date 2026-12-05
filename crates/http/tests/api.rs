@@ -2697,3 +2697,117 @@ async fn product_keyword_foundation(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_description_draft_and_approval(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эфиопия", "description": "Зерно из Сидамо."})),
+        None,
+    )
+    .await;
+    let product_id = product.body["id"].as_str().unwrap().to_owned();
+    let uri = format!("/api/projects/{project}/products/{product_id}/description");
+
+    // Nothing saved: the synthesis from the catalog is the draft.
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["draft"], "Эфиопия — зерно из Сидамо.");
+    assert_eq!(r.body["proposal"], "Эфиопия — зерно из Сидамо.");
+    assert_eq!(r.body["sources"], json!(["Каталог"]));
+    assert_eq!(
+        (r.body["status"].as_str(), r.body["note"].as_str()),
+        (Some("in_progress"), Some("draft"))
+    );
+    assert_eq!(r.body["version"], 0);
+
+    // A cleared draft stays cleared.
+    let r = call(&app, "PUT", &uri, c, Some(json!({"text": ""})), Some("0")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["draft"].as_str(), r.body["version"].as_i64()),
+        (Some(""), Some(1))
+    );
+    assert_eq!(r.body["needs_approval"], false);
+    let r = call(&app, "PUT", &uri, c, Some(json!({"text": "x"})), Some("0")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // Approve: empty → 422; then approved and unedited → ready.
+    let approve = format!("{uri}/approve");
+    let r = call(
+        &app,
+        "POST",
+        &approve,
+        c,
+        Some(json!({"text": "  "})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["details"]["field"], "text");
+    let r = call(
+        &app,
+        "POST",
+        &approve,
+        c,
+        Some(json!({"text": " Текст. "})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (
+            r.body["draft"].as_str(),
+            r.body["approved"].as_str(),
+            r.body["status"].as_str()
+        ),
+        (Some("Текст."), Some("Текст."), Some("ready"))
+    );
+
+    // A source change asks for review, but the product part stays complete.
+    call(
+        &app,
+        "PATCH",
+        &format!("/api/projects/{project}/products/{product_id}"),
+        c,
+        Some(json!({"name": "Эфиопия", "description": "Другое."})),
+        Some(&product.body["version"].to_string()),
+    )
+    .await;
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(
+        (
+            r.body["status"].as_str(),
+            r.body["note"].as_str(),
+            r.body["needs_approval"].as_bool()
+        ),
+        (Some("in_progress"), Some("sources_changed"), Some(true))
+    );
+
+    // Editing after approval keeps the approved text; the source change still leads the note.
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"text": "Текст 2."})),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(
+        (r.body["approved"].as_str(), r.body["note"].as_str()),
+        (Some("Текст."), Some("sources_changed"))
+    );
+    let missing = format!("/api/projects/{project}/products/{project}/description");
+    assert_eq!(
+        call(&app, "GET", &missing, c, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+}

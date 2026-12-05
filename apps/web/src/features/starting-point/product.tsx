@@ -16,6 +16,7 @@ import { api, errorMessage, jtbdQuery, productPositioningQuery, productSegmentsQ
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
 import { KeywordFoundationBlock } from "./keywords";
+import { ProductDescriptionSection } from "./product-description";
 import { ProductOffersSection, ProductUspSection } from "./product-offers";
 import { toggleVisibility, type Visibility, visibleIds } from "./segment-visibility";
 import { Chip } from "./segmentation";
@@ -34,7 +35,6 @@ const toDraft = (j: ProductJtbd): Draft => ({
 
 /** Gate 0 «Продукт, сегмент и задача клиента · Продукт/Услуга» for the selected product (docs/domain/01-gates-0-2.md). */
 export function ProductBlock({ projectId, product }: { projectId: string; product: Product }) {
-  const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-6">
       <JtbdSection key={product.id} projectId={projectId} productId={product.id} />
@@ -43,7 +43,7 @@ export function ProductBlock({ projectId, product }: { projectId: string; produc
       <ProductUspSection key={`u-${product.id}`} projectId={projectId} productId={product.id} />
       <ProductOffersSection key={`o-${product.id}`} projectId={projectId} productId={product.id} />
       <KeywordFoundationBlock key={`k-${product.id}`} projectId={projectId} product={{ id: product.id, name: product.name }} />
-      <p className="text-xs text-ink-faint">{t("startingPoint.product.more")}</p>
+      <ProductDescriptionSection key={`d-${product.id}`} projectId={projectId} productId={product.id} />
     </div>
   );
 }

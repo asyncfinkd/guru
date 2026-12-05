@@ -680,6 +680,8 @@ pub async fn get_status(
     let product_usps = guru_db::product_strategy::usps(&state.pool, user.id, project_id).await?;
     let product_offers =
         guru_db::product_offers::list_for_project(&state.pool, user.id, project_id).await?;
+    let descriptions =
+        guru_db::product_description::list_for_project(&state.pool, user.id, project_id).await?;
     Ok(Json(StartingPointStatus {
         progress: gate0::progress(&statuses),
         blocks: statuses
@@ -747,7 +749,17 @@ pub async fn get_status(
                             &keyword_owners,
                         ),
                     ),
-                    ..Default::default()
+                    description: guru_domain::product::Part::of_description(
+                        descriptions
+                            .iter()
+                            .find(|r| r.product_id == p.id)
+                            .map(|r| guru_domain::description::Record {
+                                draft: r.draft.clone(),
+                                approved: r.approved.clone(),
+                                approved_signature: r.approved_signature.clone(),
+                            })
+                            .as_ref(),
+                    ),
                 };
                 ProductBlockStatus {
                     product_id: p.id,
