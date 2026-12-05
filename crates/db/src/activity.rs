@@ -99,7 +99,8 @@ mod tests {
         let a = NewActivity {
             at: Utc::now(),
             action: "projects.list".into(),
-            message: "Гость — просмотр списка проектов (не удалось: нужно войти в систему)".into(),
+            message: "სტუმარი — პროექტების სიის ნახვა (ვერ მოხერხდა: საჭიროა სისტემაში შესვლა)"
+                .into(),
             method: "GET".into(),
             path: "/api/projects".into(),
             route: Some("/api/projects".into()),
