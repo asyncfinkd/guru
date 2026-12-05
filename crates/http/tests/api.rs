@@ -19,6 +19,7 @@ fn app_with_cors(pool: PgPool, allow_signup: bool, cors_origins: Vec<String>) ->
             allow_signup,
             cookie_secure: false,
             cors_origins,
+            swagger: true,
         },
     })
 }
@@ -1480,5 +1481,32 @@ async fn positioning_save_and_status(pool: PgPool) {
 
     let stranger = register(&app, "stranger@example.com").await;
     let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn swagger_ui_and_openapi_document(pool: PgPool) {
+    let app = app(pool.clone(), false);
+    let doc = call(&app, "GET", "/openapi.json", None, None, None).await;
+    assert_eq!(doc.status, StatusCode::OK);
+    assert_eq!(doc.body["info"]["title"], "GURU API");
+    assert!(doc.body["paths"]["/api/projects"].is_object());
+    let ui = app
+        .clone()
+        .oneshot(Request::get("/docs/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(ui.status(), StatusCode::OK);
+
+    let off = guru_http::router(guru_http::AppState {
+        pool,
+        config: guru_http::HttpConfig {
+            allow_signup: false,
+            cookie_secure: false,
+            cors_origins: Vec::new(),
+            swagger: false,
+        },
+    });
+    let r = call(&off, "GET", "/openapi.json", None, None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }

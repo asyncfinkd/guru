@@ -39,9 +39,12 @@ use crate::routes::{
 )]
 struct ApiDoc;
 
+/// The OpenAPI document (served to Swagger UI at `/openapi.json`).
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    ApiDoc::openapi()
+}
+
 /// The OpenAPI document as pretty JSON (source for `packages/api-client`).
 pub fn openapi_json() -> String {
-    ApiDoc::openapi()
-        .to_pretty_json()
-        .expect("openapi serializes")
+    openapi().to_pretty_json().expect("openapi serializes")
 }

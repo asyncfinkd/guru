@@ -49,7 +49,7 @@ guru/
 | Decimal money | `rust_decimal` | never `f64` for ₽ |
 | Errors | `thiserror` in libraries, `anyhow` only in `apps/api` main | typed errors map to HTTP in `crates/http` |
 | Validation | `validator` + hand-written domain invariants | |
-| OpenAPI | `utoipa` + `utoipa-axum` + `utoipa-swagger-ui` (dev only) | single source for TS client |
+| OpenAPI | `utoipa` + `utoipa-axum` + `utoipa-swagger-ui` (vendored; `/docs` + `/openapi.json`, only when `GURU_SWAGGER=true`) | single source for TS client |
 | Auth | `argon2` (password), own `sessions` table storing SHA-256 of a random token (ADR 0001) | cookie sessions, SameSite=Lax, HttpOnly, Secure; no JWT in browsers |
 | Secrets at rest | `aes-gcm` + `hkdf`; master key from env/KMS | OAuth tokens encrypted per row with AAD = account id |
 | HTTP client | `reqwest` (rustls, json, stream) | Yandex/site-check |
