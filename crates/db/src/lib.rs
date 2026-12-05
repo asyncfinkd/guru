@@ -10,6 +10,7 @@ pub mod projects;
 pub mod segments;
 pub mod sessions;
 pub mod users;
+pub mod usp;
 
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;

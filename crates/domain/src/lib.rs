@@ -14,5 +14,6 @@ pub mod profile;
 pub mod project;
 pub mod segment;
 pub mod text;
+pub mod usp;
 
 pub use gate::{GateDefinition, GateSlug, LegacyGateId};

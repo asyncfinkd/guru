@@ -116,6 +116,7 @@ pub struct Computed {
     pub brand_purpose: BlockStatus,
     pub segmentation: BlockStatus,
     pub positioning: BlockStatus,
+    pub usp: BlockStatus,
 }
 
 impl Default for Computed {
@@ -125,6 +126,7 @@ impl Default for Computed {
             brand_purpose: BlockStatus::NotStarted,
             segmentation: BlockStatus::NotStarted,
             positioning: BlockStatus::NotStarted,
+            usp: BlockStatus::NotRequired,
         }
     }
 }
@@ -140,7 +142,7 @@ pub fn block_statuses(basic: BasicFacts, computed: Computed) -> Vec<(Block, Bloc
                 Block::BrandPurpose => computed.brand_purpose,
                 Block::Segmentation => computed.segmentation,
                 Block::Positioning => computed.positioning,
-                Block::Usp => BlockStatus::NotRequired,
+                Block::Usp => computed.usp,
                 _ => BlockStatus::NotStarted,
             };
             (b, s)

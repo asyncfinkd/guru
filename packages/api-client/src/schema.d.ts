@@ -461,6 +461,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/usp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_usp"];
+        /** Replace the current УТП. Requires `If-Match: <version>` (0 creates it). */
+        put: operations["save_usp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/usp/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Удалить УТП»: move the current УТП to «Сохранённые варианты УТП». Requires `If-Match`. */
+        post: operations["archive_usp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -613,6 +647,26 @@ export interface components {
             active: components["schemas"]["CompanySegment"][];
             /** @description Archived segments by creation. */
             archived: components["schemas"]["CompanySegment"][];
+        };
+        /** @description The current УТП (all fields empty and version 0 when there is none). */
+        CompanyUsp: {
+            /** @description «Что меняется для клиента». */
+            client_change?: string | null;
+            /** @description «Что получает клиент». */
+            client_gets?: string | null;
+            /** @description «Сила предложения». */
+            strength?: string | null;
+            /** @description «Единая формулировка УТП». */
+            unified?: string | null;
+            /** @description «Уникальность». */
+            uniqueness?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /**
+             * Format: int64
+             * @description 0 when there is no current УТП. Send it back in `If-Match`.
+             */
+            version: number;
         };
         /**
          * @description «Тип продукта или услуги».
@@ -811,6 +865,28 @@ export interface components {
         UpdateProjectRequest: {
             lifecycle_status?: null | components["schemas"]["ProjectLifecycle"];
             name?: string | null;
+        };
+        UspRequest: {
+            client_change?: string | null;
+            client_gets?: string | null;
+            strength?: string | null;
+            unified?: string | null;
+            uniqueness?: string | null;
+        };
+        UspState: {
+            current: components["schemas"]["CompanyUsp"];
+            /** @description Newest first. */
+            history: components["schemas"]["UspVariant"][];
+        };
+        /** @description One entry of «Сохранённые варианты УТП». */
+        UspVariant: {
+            /** Format: date-time */
+            archived_at?: string | null;
+            client_change?: string | null;
+            client_gets?: string | null;
+            strength?: string | null;
+            unified?: string | null;
+            uniqueness?: string | null;
         };
     };
     responses: never;
@@ -2307,6 +2383,149 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_usp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UspState"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_usp: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version (0 if there is no current УТП) */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UspRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyUsp"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    archive_usp: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2202,6 +2202,210 @@
         }
       }
     },
+    "/api/projects/{id}/usp": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_usp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UspState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Replace the current УТП. Requires `If-Match: <version>` (0 creates it).",
+        "operationId": "save_usp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version (0 if there is no current УТП)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UspRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyUsp"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/usp/archive": {
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«Удалить УТП»: move the current УТП to «Сохранённые варианты УТП». Requires `If-Match`.",
+        "operationId": "archive_usp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -2629,6 +2833,62 @@
               "$ref": "#/components/schemas/CompanySegment"
             },
             "description": "Archived segments by creation."
+          }
+        }
+      },
+      "CompanyUsp": {
+        "type": "object",
+        "description": "The current УТП (all fields empty and version 0 when there is none).",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "client_change": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Что меняется для клиента»."
+          },
+          "client_gets": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Что получает клиент»."
+          },
+          "strength": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Сила предложения»."
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Единая формулировка УТП»."
+          },
+          "uniqueness": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Уникальность»."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 when there is no current УТП. Send it back in `If-Match`."
           }
         }
       },
@@ -3300,6 +3560,103 @@
             ]
           },
           "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UspRequest": {
+        "type": "object",
+        "properties": {
+          "client_change": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_gets": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strength": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uniqueness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UspState": {
+        "type": "object",
+        "required": [
+          "current",
+          "history"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/CompanyUsp"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UspVariant"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "UspVariant": {
+        "type": "object",
+        "description": "One entry of «Сохранённые варианты УТП».",
+        "properties": {
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "client_change": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_gets": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strength": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uniqueness": {
             "type": [
               "string",
               "null"

@@ -7,3 +7,4 @@ pub mod positioning;
 pub mod projects;
 pub mod segments;
 pub mod starting_point;
+pub mod usp;

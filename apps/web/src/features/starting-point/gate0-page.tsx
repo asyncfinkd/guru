@@ -12,6 +12,7 @@ import { BrandPurposeBlock } from "./brand-purpose";
 import { PositioningBlock } from "./positioning";
 import { ProjectGoalBlock } from "./project-goal";
 import { SegmentationBlock } from "./segmentation";
+import { UspBlock } from "./usp";
 import { BasicInfoSkeleton, CompanyBlocksSkeleton, ProductPickerSkeleton } from "./skeletons";
 
 const pillStyles: Record<BlockStatus, string> = {
@@ -118,6 +119,8 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
                 <SegmentationBlock projectId={projectId} />
               ) : b.key === "positioning" ? (
                 <PositioningBlock projectId={projectId} />
+              ) : b.key === "usp" ? (
+                <UspBlock projectId={projectId} />
               ) : (
                 <p className="text-sm text-ink-muted">{t("startingPoint.gate.notBuilt")}</p>
               )}

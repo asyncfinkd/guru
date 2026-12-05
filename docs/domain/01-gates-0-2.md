@@ -114,10 +114,28 @@ Company-wide («Весь проект»). Lead: «Зафиксируйте по�
 - «Ключевое отличие» is reused later by competitor comparison (Gate 1).
 - **Status:** none filled → «Не начато»; all four → «Готово»; otherwise «В работе».
 
+### УТП · Компания (`usp`)
+Company-wide, optional (small «Необязательно» on top). Not counted in gate progress.
+
+| Field | Label | Hint | Placeholder |
+|---|---|---|---|
+| `client_gets` | Что получает клиент | Какой продукт, возможность или конкретное преимущество он получает. | Например: уникальную вещь, созданную вручную |
+| `client_change` | Что меняется для клиента | Что становится лучше, проще, выгоднее, безопаснее или значимее после покупки. | Например: может выразить свою индивидуальность без массового дизайна |
+| `uniqueness` | Уникальность | Чем эта выгода отличается от предложений конкурентов или альтернатив. | Например: каждая вещь существует в единственном экземпляре |
+| `strength` | Сила предложения | Почему эта выгода достаточно важна, чтобы повлиять на выбор клиента. | Например: позволяет подарить вещь с личной историей |
+| `unified` | Единая формулировка УТП | Одно предложение, синтез 4 полей выше. Ориентир: 8-15 слов, ~50-100 символов. | Сформулируйте УТП одним предложением |
+
+Under the unified label an example: «Пример (Domino's, доставка пиццы, 1979): «Пицца за 30 минут — или бесплатно». (Позже отменили из-за аварий курьеров — обещание должно быть реально выполнимым.)»
+
+- Text, trimmed, ≤ 2000 chars each. Autosaved, versioned (`If-Match`, 0 = no current УТП).
+- At most one current УТП per project. «Удалить УТП» (shown when any field is filled; confirm «Убрать УТП из действующей стратегии компании?») moves it to history and leaves an empty form. History is shown read-only under «Сохранённые варианты УТП» as the unified line and the parts joined by « · », newest first.
+- **Status:** nothing filled → «Не требуется» (legacy label «Необязательно»); unified filled → «Готово»; otherwise «В работе».
+- Legacy's «Требуется сверка» / «Подтвердить УТП» only reconcile imported legacy copies; with no import (ADR 0002) they do not apply.
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
-- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**: see their sections above.
+- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**, **УТП · Компания**: see their sections above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

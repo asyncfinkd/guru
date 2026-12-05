@@ -92,6 +92,12 @@ export const positioningQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/positioning", { params: { path: { id: projectId } } })),
   });
 
+export const uspQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "usp"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/usp", { params: { path: { id: projectId } } })),
+  });
+
 export const segmentsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "segments"],

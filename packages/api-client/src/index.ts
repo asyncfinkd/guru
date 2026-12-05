@@ -23,6 +23,8 @@ export type GoalMetric = Schemas["GoalMetric"];
 export type ProjectEconomics = Schemas["ProjectEconomics"];
 export type BrandPurpose = Schemas["BrandPurpose"];
 export type CompanyPositioning = Schemas["CompanyPositioning"];
+export type CompanyUsp = Schemas["CompanyUsp"];
+export type UspVariant = Schemas["UspVariant"];
 export type CompanySegment = Schemas["CompanySegment"];
 
 export function createApiClient(baseUrl: string) {

@@ -1510,3 +1510,125 @@ async fn swagger_ui_and_openapi_document(pool: PgPool) {
     let r = call(&off, "GET", "/openapi.json", None, None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/01-gates-0-2.md «УТП · Компания».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_usp_lifecycle(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/usp");
+    let archive = format!("/api/projects/{project}/usp/archive");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let status = |body: &Value| {
+        assert_eq!(body["blocks"][5]["key"], "usp");
+        assert_eq!(body["blocks"][5]["counted"], false);
+        body["blocks"][5]["status"].clone()
+    };
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["current"]["version"], 0);
+    assert_eq!(r.body["history"], json!([]));
+    let s = call(&app, "GET", &status_uri, c, None, None).await.body;
+    assert_eq!(status(&s), "not_required");
+    let progress_before = s["progress"].clone();
+
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"strength": " подарок "})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["strength"], "подарок");
+    let s = call(&app, "GET", &status_uri, c, None, None).await.body;
+    assert_eq!(status(&s), "in_progress");
+    assert_eq!(s["progress"], progress_before, "УТП is not counted");
+
+    // A second create races with the existing one.
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"unified": "x"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 1);
+
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"strength": "подарок", "unified": "Вещь в одном экземпляре"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["version"], 2);
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "ready"
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"uniqueness": "я".repeat(2001)})),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "uniqueness");
+
+    // «Удалить УТП».
+    assert_eq!(
+        call(&app, "POST", &archive, c, None, None).await.status,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    let r = call(&app, "POST", &archive, c, None, Some("1")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(
+        call(&app, "POST", &archive, c, None, Some("2"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["current"]["version"], 0);
+    assert_eq!(r.body["history"][0]["unified"], "Вещь в одном экземпляре");
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "not_required"
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"unified": "новое"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.body["version"], 1);
+
+    let stranger = register(&app, "stranger@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &uri, Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "POST", &archive, Some(&stranger), None, Some("1"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
