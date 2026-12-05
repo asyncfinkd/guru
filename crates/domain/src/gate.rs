@@ -54,7 +54,7 @@ impl GateSlug {
             GateSlug::Evaluation => (4, "Оценка и оптимизация", true),
             GateSlug::Forecasting => (5, "Стратегия и прогнозирование", true),
             GateSlug::Calendar => (7, "Маркетинговый календарь событий", false),
-            GateSlug::Reports => (8, "Отчёты и журнал выполнения", true),
+            GateSlug::Reports => (6, "Отчёты и журнал выполнения", true),
         };
         GateDefinition {
             slug: self,
@@ -131,7 +131,7 @@ mod tests {
             ("gate-3", 5),
             ("gate-8", 5),
             ("gate-6", 7),
-            ("gate-7", 8),
+            ("gate-7", 6),
         ];
         for (legacy, shown) in expected {
             let slug = LegacyGateId::parse(legacy).unwrap().to_slug();
@@ -139,9 +139,15 @@ mod tests {
         }
     }
 
+    /// docs/domain/00-gates-overview.md — visible gates are numbered 0–6 without gaps.
     #[test]
-    fn overview_numbering_trap_no_gate_displays_as_six() {
-        assert!(all_gates().iter().all(|g| g.display_number != 6));
+    fn overview_navigation_numbers_are_contiguous() {
+        let shown: Vec<u8> = all_gates()
+            .into_iter()
+            .filter(|g| g.in_navigation)
+            .map(|g| g.display_number)
+            .collect();
+        assert_eq!(shown, vec![0, 1, 2, 3, 4, 5, 6]);
     }
 
     #[test]

@@ -14,7 +14,7 @@ Hidden from nav; rendered at the bottom of the Implementation page.
 
 ---
 
-## Отчёты и журнал выполнения (Reports & execution journal) — storage `gate-7`, displayed 8
+## Отчёты и журнал выполнения (Reports & execution journal) — storage `gate-7`, displayed 6 (legacy: 8)
 
 ### Task journal
 Sections: Новые / Регулярные задачи / В работе / Готово. Task: `task, where, date, result, status (not_started | regular | in_progress | ready), order, completedAt, campaign_id, directControlV1 (link to an Evaluation cycle), reportResultLink`. A recurring task, once completed, writes a record into Готово and moves to the next day; shown only on/after its date. Overdue = date < today and not ready. Tasks created from Forecasting recommendations and Evaluation decisions. Exports CSV / PDF (print).
