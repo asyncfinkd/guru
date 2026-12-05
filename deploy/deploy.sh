@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Build and deploy GURU to the server: API (built on the server) + web (built locally).
+# Usage: deploy/deploy.sh            (from the repo root)
+# Env:   GURU_HOST (default root@13.140.172.130)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+HOST="${GURU_HOST:-root@13.140.172.130}"
+API_URL="https://guru-api.shamiladze.com"
+
+echo "==> web: build"
+VITE_API_URL="$API_URL" pnpm --filter @guru/web build
+
+echo "==> api: upload source"
+rsync -az --delete \
+  --exclude .git --exclude target --exclude node_modules --exclude legacy --exclude 'apps/web/dist' --exclude .env \
+  ./ "$HOST:/opt/guru/src/"
+
+echo "==> api: build on server, install, restart"
+ssh "$HOST" 'set -euo pipefail
+  export PATH="$HOME/.cargo/bin:$PATH"
+  cd /opt/guru/src
+  cargo build --release --locked -p guru-api
+  install -m 755 target/release/guru-api /opt/guru/bin/guru-api.new
+  mv /opt/guru/bin/guru-api.new /opt/guru/bin/guru-api
+  install -m 644 deploy/guru-api.service /etc/systemd/system/guru-api.service
+  install -m 644 deploy/nginx-guru.conf /etc/nginx/sites-available/guru.new
+  if [ ! -e /etc/nginx/sites-available/guru ]; then
+    mv /etc/nginx/sites-available/guru.new /etc/nginx/sites-available/guru
+    ln -sf /etc/nginx/sites-available/guru /etc/nginx/sites-enabled/guru
+  else
+    rm /etc/nginx/sites-available/guru.new   # keep the certbot-edited live file
+  fi
+  systemctl daemon-reload
+  systemctl enable --quiet guru-api
+  systemctl restart guru-api
+  nginx -t -q && systemctl reload nginx
+  for i in $(seq 1 20); do curl -sf http://127.0.0.1:8081/healthz >/dev/null && break; sleep 0.5; done
+  curl -sf http://127.0.0.1:8081/readyz >/dev/null && echo "api ready" || { journalctl -u guru-api -n 30 --no-pager; exit 1; }'
+
+echo "==> web: upload"
+rsync -az --delete apps/web/dist/ "$HOST:/var/www/guru/"
+echo "==> done"

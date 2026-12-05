@@ -9,11 +9,16 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 fn app(pool: PgPool, allow_signup: bool) -> Router {
+    app_with_cors(pool, allow_signup, Vec::new())
+}
+
+fn app_with_cors(pool: PgPool, allow_signup: bool, cors_origins: Vec<String>) -> Router {
     guru_http::router(guru_http::AppState {
         pool,
         config: guru_http::HttpConfig {
             allow_signup,
             cookie_secure: false,
+            cors_origins,
         },
     })
 }
@@ -398,4 +403,45 @@ async fn oversized_body_is_rejected(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+/// Web and API on different subdomains: credentialed CORS only for configured origins.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn cors_allows_only_configured_origin(pool: PgPool) {
+    let app = app_with_cors(pool, false, vec!["https://guru.example.com".into()]);
+    let preflight = |origin: &'static str| {
+        Request::builder()
+            .method("OPTIONS")
+            .uri("/api/projects")
+            .header(header::ORIGIN, origin)
+            .header(header::ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
+            .header(
+                header::ACCESS_CONTROL_REQUEST_HEADERS,
+                "content-type,if-match",
+            )
+            .body(Body::empty())
+            .unwrap()
+    };
+    let res = app
+        .clone()
+        .oneshot(preflight("https://guru.example.com"))
+        .await
+        .unwrap();
+    let h = res.headers();
+    assert_eq!(
+        h[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        "https://guru.example.com"
+    );
+    assert_eq!(h[header::ACCESS_CONTROL_ALLOW_CREDENTIALS], "true");
+
+    let res = app
+        .clone()
+        .oneshot(preflight("https://evil.example.com"))
+        .await
+        .unwrap();
+    assert!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
 }

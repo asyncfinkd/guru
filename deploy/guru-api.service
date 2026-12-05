@@ -1,0 +1,20 @@
+# /etc/systemd/system/guru-api.service — installed by deploy/deploy.sh
+[Unit]
+Description=GURU API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=guru
+Group=guru
+EnvironmentFile=/etc/guru/guru.env
+ExecStart=/opt/guru/bin/guru-api serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

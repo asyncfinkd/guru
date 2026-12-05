@@ -48,6 +48,14 @@ struct ServeArgs {
     allow_signup: bool,
     #[arg(long, env = "GURU_COOKIE_SECURE", default_value_t = true)]
     cookie_secure: bool,
+    /// Comma-separated browser origins allowed to call the API with cookies.
+    #[arg(
+        long,
+        env = "GURU_CORS_ORIGINS",
+        value_delimiter = ',',
+        default_value = ""
+    )]
+    cors_origins: Vec<String>,
 }
 
 #[tokio::main]
@@ -112,6 +120,11 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         config: guru_http::HttpConfig {
             allow_signup: args.allow_signup,
             cookie_secure: args.cookie_secure,
+            cors_origins: args
+                .cors_origins
+                .into_iter()
+                .filter(|o| !o.trim().is_empty())
+                .collect(),
         },
     };
     let listener = tokio::net::TcpListener::bind(args.bind)

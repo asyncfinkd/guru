@@ -25,3 +25,7 @@ gen:
 
 create-user email name:
     cargo run -p guru-api -- create-user --email {{email}} --name "{{name}}"
+
+# Build and deploy to production (docs/DEPLOY.md).
+deploy:
+    ./deploy/deploy.sh

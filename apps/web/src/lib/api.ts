@@ -1,8 +1,9 @@
 import { ApiError, createApiClient, unwrap } from "@guru/api-client";
 import { queryOptions } from "@tanstack/react-query";
 
-// Same-origin API (Vite proxy in dev, reverse proxy in production).
-export const api = createApiClient(window.location.origin);
+// Dev: same origin via the Vite proxy. Production: VITE_API_URL, e.g. https://guru-api.shamiladze.com.
+const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || window.location.origin;
+export const api = createApiClient(apiUrl);
 
 export const meQuery = queryOptions({
   queryKey: ["me"],

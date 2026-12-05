@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::http::{HeaderName, StatusCode};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use tower::ServiceBuilder;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
@@ -27,6 +28,9 @@ pub struct HttpConfig {
     pub allow_signup: bool,
     /// Set the `Secure` flag on cookies (behind HTTPS).
     pub cookie_secure: bool,
+    /// Browser origins allowed to call the API with credentials, e.g. `https://guru.shamiladze.com`.
+    /// Empty: no CORS headers (same-origin setups such as the Vite dev proxy).
+    pub cors_origins: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -37,7 +41,8 @@ pub struct AppState {
 
 pub fn router(state: AppState) -> Router {
     let request_id = HeaderName::from_static("x-request-id");
-    Router::new()
+    let cors = cors_layer(&state.config.cors_origins);
+    let app = Router::new()
         .merge(routes::health::router())
         .nest(
             "/api",
@@ -58,7 +63,30 @@ pub fn router(state: AppState) -> Router {
                     Duration::from_secs(30),
                 )),
         )
-        .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES));
+    match cors {
+        Some(cors) => app.layer(cors),
+        None => app,
+    }
+}
+
+/// Credentialed CORS for the configured origins (web and API on different subdomains).
+fn cors_layer(origins: &[String]) -> Option<CorsLayer> {
+    let origins: Vec<HeaderValue> = origins
+        .iter()
+        .filter_map(|o| HeaderValue::from_str(o.trim().trim_end_matches('/')).ok())
+        .collect();
+    if origins.is_empty() {
+        return None;
+    }
+    Some(
+        CorsLayer::new()
+            .allow_origin(AllowOrigin::list(origins))
+            .allow_credentials(true)
+            .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
+            .allow_headers([header::CONTENT_TYPE, header::IF_MATCH])
+            .max_age(Duration::from_secs(600)),
+    )
 }
 
 /// Serve until Ctrl-C / SIGTERM, then drain in-flight requests.

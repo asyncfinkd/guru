@@ -137,11 +137,13 @@ guru/
 
 ## Deployment (v1)
 
-- API: Docker image → Fly.io or Railway (EU region; Yandex APIs are reachable), 2 instances, health `GET /healthz`, readiness `GET /readyz`.
-- DB: managed Postgres (Neon / Supabase-as-Postgres / Fly Postgres), daily backups, PITR.
-- Web: static build on Cloudflare Pages or Vercel, API behind same origin via proxy (`/api/*`) to keep cookies first-party.
-- Object storage: Cloudflare R2 or S3.
-- Secrets: platform secret store; `MASTER_KEY` for token encryption; rotate via key id column.
+One VPS (Ubuntu 24.04), shared with other apps, no Docker. Details and commands: [DEPLOY.md](DEPLOY.md).
+
+- Web: static build served by nginx at `https://guru.shamiladze.com`.
+- API: `guru-api` binary as a systemd service on `127.0.0.1:8081`, nginx proxy at `https://guru-api.shamiladze.com`. Credentialed CORS for the web origin (`GURU_CORS_ORIGINS`); both are subdomains of one site, so `SameSite=Lax` session cookies still work.
+- DB: the server's native PostgreSQL 16, database and role `guru`.
+- TLS: certbot (Let's Encrypt) via the nginx plugin.
+- Signup is off in production; accounts are created with `guru-api create-user`.
 
 ## Explicit non-goals for v1
 - Realtime multi-user editing (optimistic concurrency + conflict UI is enough).
