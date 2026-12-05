@@ -20,6 +20,7 @@ import { LazyDetails } from "../starting-point/lazy-details";
 import { BlogCard } from "./site-audit-blog";
 import { CookieCard } from "./site-audit-cookie";
 import { DeliveryCard } from "./site-audit-delivery";
+import { FooterCard } from "./site-audit-footer";
 import { HeaderCard } from "./site-audit-header";
 import { GenericPageCard } from "./site-audit-generic";
 import { CategoriesCard } from "./site-audit-categories";
@@ -98,16 +99,22 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
       {home && (
         <HomeCard projectId={projectId} status={home.status} decision={home.decision ?? null} home={data.home} save={save} />
       )}
-      {hub && <HubCard projectId={projectId} status={hub.status} decision={hub.decision ?? null} hub={data.hub} save={save} />}
+      {hub && (
+        <div id="site-audit-catalog-hub">
+          <HubCard projectId={projectId} status={hub.status} decision={hub.decision ?? null} hub={data.hub} save={save} />
+        </div>
+      )}
       {categories && (
-        <CategoriesCard
-          projectId={projectId}
-          status={categories.status}
-          decision={categories.decision ?? null}
-          categories={data.categories}
-          sources={data.hub.sources}
-          save={save}
-        />
+        <div id="site-audit-categories">
+          <CategoriesCard
+            projectId={projectId}
+            status={categories.status}
+            decision={categories.decision ?? null}
+            categories={data.categories}
+            sources={data.hub.sources}
+            save={save}
+          />
+        </div>
       )}
       {blog && (
         <BlogCard projectId={projectId} status={blog.status} decision={blog.decision ?? null} blog={data.blog} save={save} />
@@ -117,16 +124,19 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
         const delivery = data.cards.find((c) => c.card === "delivery");
         const cookie = data.cards.find((c) => c.card === "cookie");
         const header = data.cards.find((c) => c.card === "header");
+        const footer = data.cards.find((c) => c.card === "footer");
         return (
           <Fragment key={page.card}>
             {page.card === "contacts" && delivery && (
-              <DeliveryCard
-                projectId={projectId}
-                status={delivery.status}
-                decision={delivery.decision ?? null}
-                delivery={data.delivery}
-                save={save}
-              />
+              <div id="site-audit-delivery">
+                <DeliveryCard
+                  projectId={projectId}
+                  status={delivery.status}
+                  decision={delivery.decision ?? null}
+                  delivery={data.delivery}
+                  save={save}
+                />
+              </div>
             )}
             <GenericPageCard
               projectId={projectId}
@@ -136,22 +146,37 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
               save={save}
             />
             {page.card === "data-consent" && cookie && (
-              <CookieCard
-                projectId={projectId}
-                status={cookie.status}
-                decision={cookie.decision ?? null}
-                cookie={data.cookie}
-                save={save}
-              />
+              <div id="site-audit-cookie">
+                <CookieCard
+                  projectId={projectId}
+                  status={cookie.status}
+                  decision={cookie.decision ?? null}
+                  cookie={data.cookie}
+                  save={save}
+                />
+              </div>
             )}
             {page.card === "data-consent" && header && (
-              <HeaderCard
-                projectId={projectId}
-                status={header.status}
-                decision={header.decision ?? null}
-                header={data.header}
-                save={save}
-              />
+              <div id="site-audit-header">
+                <HeaderCard
+                  projectId={projectId}
+                  status={header.status}
+                  decision={header.decision ?? null}
+                  header={data.header}
+                  save={save}
+                />
+              </div>
+            )}
+            {page.card === "data-consent" && footer && (
+              <div id="site-audit-footer">
+                <FooterCard
+                  projectId={projectId}
+                  status={footer.status}
+                  decision={footer.decision ?? null}
+                  footer={data.footer}
+                  save={save}
+                />
+              </div>
             )}
           </Fragment>
         );

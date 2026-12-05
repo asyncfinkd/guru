@@ -4864,6 +4864,86 @@ async fn site_audit_header(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_footer(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let fields = format!("{base}/cards/footer/fields");
+    let status = |body: &Value| {
+        body["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["card"] == "footer")
+            .unwrap()["status"]
+            .clone()
+    };
+
+    // Without Gate 0 answers: navigation (catalog, about) and the optional trust rows.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let f = &r.body["footer"];
+    let keys: Vec<&str> = f["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["catalog", "about", "social", "reviews"]);
+    assert_eq!(f["checks"][0]["kind"], "question");
+    assert_eq!(f["checks"][0]["question"], "processes_personal_data");
+    assert_eq!(f["legal_status"], "not_required");
+    assert_eq!(f["question_open"], true);
+    // The hub is «в работе» (its showcase lists no category yet): its reasons start with the URL.
+    assert_eq!(f["items"][0]["reasons"][0]["kind"], "page_url");
+    assert_eq!(status(&r.body), "not_started");
+
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "check:catalog", "value": "yes"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let unmarked: Vec<&Value> = r.body["footer"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["kind"] == "unmarked")
+        .collect();
+    assert_eq!(unmarked.len(), 1);
+    assert_eq!(unmarked[0]["key"], "about");
+    let bad = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "offer_status", "value": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // The status follows the decision only.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/cards/footer/decision"),
+        c,
+        Some(json!({"decision": "implemented"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(status(&r.body), "ready");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn site_audit_delivery_page(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

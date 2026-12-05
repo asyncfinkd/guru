@@ -72,6 +72,7 @@ export type GenericPageAudit = Schemas["GenericPageAudit"];
 export type DeliveryAudit = Schemas["DeliveryAudit"];
 export type CookieAudit = Schemas["CookieAudit"];
 export type HeaderAudit = Schemas["HeaderAudit"];
+export type FooterAudit = Schemas["FooterAudit"];
 export type Intent = Schemas["Intent"];
 export type ManualIntent = Schemas["ManualIntent"];
 export type PageIntent = Schemas["PageIntent"];

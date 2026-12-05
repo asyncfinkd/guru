@@ -89,6 +89,7 @@ pub struct SiteAudit {
     pub delivery: DeliveryAudit,
     pub cookie: CookieAudit,
     pub header: HeaderAudit,
+    pub footer: FooterAudit,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -182,6 +183,54 @@ pub struct HeaderEntry {
     pub url: String,
     /// Categories nested in «Каталог».
     pub children: Vec<HeaderChild>,
+}
+
+/// «Футер: навигация, доверие и юридическая база · Компания» (docs «Футер · Компания»).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FooterAudit {
+    /// Checks (`check:<key>`), «Что показать в футере», legacy offer / returns statuses.
+    pub fields: BTreeMap<String, String>,
+    /// «Предложение для этого проекта» by group; categories follow «Каталог» (`parent`).
+    pub items: Vec<FooterItem>,
+    /// «Проверки футера».
+    pub checks: Vec<guru_domain::site_audit_footer::Reason>,
+    /// The pill of «Реквизиты и готовность документов».
+    pub legal_status: BlockStatus,
+    /// «Наименование/ФИО, ИНН, ОГРН/ОГРНИП», «Адрес», «Электронная почта» from «Контакты».
+    pub contacts_legal: String,
+    pub contacts_address: String,
+    pub contacts_email: String,
+    /// Legal pages listed in the footer that have an audit card (buttons).
+    pub legal_cards: Vec<FooterLegalCard>,
+    /// Legacy «… · статус» selects for the offer and the returns when their rule applies.
+    pub manual_statuses: Vec<platform::LegalPage>,
+    /// A blocking Gate 0 question has no answer («Уточнить условия проекта в Gate 0»).
+    pub question_open: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FooterLegalCard {
+    pub page: platform::LegalPage,
+    pub card: AuditCard,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FooterItem {
+    pub group: guru_domain::site_audit_footer::Group,
+    pub key: String,
+    pub parent: Option<String>,
+    pub name: Option<String>,
+    pub page: Option<platform::LegalPage>,
+    pub status: Option<BlockStatus>,
+    pub url: String,
+    pub show_url: bool,
+    pub note: Option<platform::LegalLabel>,
+    pub optional: bool,
+    pub missing_data: bool,
+    pub copy_text: Option<String>,
+    pub card: Option<AuditCard>,
+    /// Why a page «в работе» is not ready: the first is shown, the rest under «Остальные причины».
+    pub reasons: Vec<guru_domain::site_audit_footer::Reason>,
 }
 
 /// A category nested in «Каталог» (`category:<id>`).
@@ -628,6 +677,47 @@ impl Loaded {
             .unwrap_or_default();
         // CWV moved to Gate 2 and does not report here yet (docs «Hub page status»).
         let hub_status = domain::hub_page_status(hub_needed, &hub_url, &hub_page, false);
+        let hub_reasons = page_reasons(
+            hub_needed,
+            &hub_url,
+            HubSection::ALL.into_iter().map(|s| {
+                let special = (s == HubSection::Showcase).then(|| {
+                    if hub_categories.is_empty() {
+                        return vec![footer::Reason::NoCategories];
+                    }
+                    hub_categories
+                        .iter()
+                        .flat_map(|c| {
+                            let url = guru_domain::site_audit_categories::url_issue(&c.url)
+                                != guru_domain::site_audit_categories::UrlIssue::None;
+                            let text = c.description.trim().is_empty() || c.cta.trim().is_empty();
+                            [
+                                url.then(|| footer::Reason::ShowcaseUrl {
+                                    name: c.name.clone(),
+                                }),
+                                text.then(|| footer::Reason::ShowcaseText {
+                                    name: c.name.clone(),
+                                }),
+                            ]
+                            .into_iter()
+                            .flatten()
+                        })
+                        .collect()
+                });
+                (
+                    footer_key(s),
+                    matches!(
+                        domain::hub_section_status(s, &hub_page),
+                        guru_domain::gate0::BlockStatus::Ready
+                            | guru_domain::gate0::BlockStatus::NotRequired
+                    ),
+                    missing(s.fields(), &hub_fields),
+                    special,
+                )
+            }),
+            &hub_fields,
+            footer::SectionPage::Hub,
+        );
         let hub_sections = HubSection::ALL
             .into_iter()
             .map(|s| HubSectionState {
@@ -828,6 +918,65 @@ impl Loaded {
             .collect();
         let summary = domain::summary(&statuses.iter().map(|(_, s)| *s).collect::<Vec<_>>());
         let header = self.header_view(&statuses, &category_pages);
+        let category_reasons: HashMap<Uuid, Vec<footer::Reason>> = category_audit
+            .pages
+            .iter()
+            .filter_map(|p| {
+                let id = p.category_id?;
+                let reasons = page_reasons(
+                    p.page_needed,
+                    &p.url,
+                    p.sections.iter().map(|x| {
+                        let special = (x.section
+                            == guru_domain::site_audit_categories::CategorySection::Products)
+                            .then(|| {
+                                if p.products.is_empty() {
+                                    return vec![footer::Reason::NoProducts];
+                                }
+                                p.products
+                                    .iter()
+                                    .flat_map(|product| {
+                                        let name = product.name.clone();
+                                        [
+                                            product.description.trim().is_empty().then(|| {
+                                                footer::Reason::ProductDescription {
+                                                    name: name.clone(),
+                                                }
+                                            }),
+                                            (product.url_issue
+                                                != guru_domain::site_audit_categories::UrlIssue::None)
+                                                .then(|| footer::Reason::ProductUrl {
+                                                    name,
+                                                    invalid: product.url_issue
+                                                        == guru_domain::site_audit_categories::UrlIssue::Invalid,
+                                                }),
+                                        ]
+                                        .into_iter()
+                                        .flatten()
+                                    })
+                                    .collect()
+                            });
+                        (
+                            footer_key(x.section),
+                            matches!(x.status, BlockStatus::Ready | BlockStatus::NotRequired),
+                            missing(x.section.fields(), &p.fields),
+                            special,
+                        )
+                    }),
+                    &p.fields,
+                    footer::SectionPage::Category,
+                );
+                Some((id, reasons))
+            })
+            .collect();
+        let footer = self.footer_view(
+            &statuses,
+            &header,
+            &hub_reasons,
+            &category_reasons,
+            &delivery.assessment.message,
+            &cookie,
+        );
         SiteAudit {
             status: summary.status.into(),
             ready: summary.ready,
@@ -856,7 +1005,194 @@ impl Loaded {
             delivery,
             cookie,
             header,
+            footer,
             pages,
+        }
+    }
+
+    /// «Футер» (`guruSiteChromeFooterV499`).
+    fn footer_view(
+        &self,
+        statuses: &[(AuditCard, guru_domain::gate0::BlockStatus)],
+        header: &HeaderAudit,
+        hub_reasons: &[footer::Reason],
+        category_reasons: &HashMap<Uuid, Vec<footer::Reason>>,
+        delivery_message: &guru_domain::site_audit_delivery::Message,
+        cookie: &CookieAudit,
+    ) -> FooterAudit {
+        use guru_domain::gate0::BlockStatus as Status;
+        let p = &self.platform;
+        let rows = platform::legal_rows(&p.legal, &p.fixed);
+        let fields = page_fields(self.page(AuditCard::Footer));
+        let status_of = |card: AuditCard| {
+            statuses
+                .iter()
+                .find(|(c, _)| *c == card)
+                .map_or(Status::NotStarted, |(_, s)| *s)
+        };
+        let state = |card: AuditCard| footer::CardState {
+            status: status_of(card),
+            implemented: self.decisions.get(card.key()).copied() == Some(Decision::Implemented),
+        };
+        let back = |s: BlockStatus| match s {
+            BlockStatus::NotStarted => Status::NotStarted,
+            BlockStatus::InProgress => Status::InProgress,
+            BlockStatus::Ready => Status::Ready,
+            BlockStatus::Problem => Status::Problem,
+            BlockStatus::NotRequired => Status::NotRequired,
+        };
+        // «Каталог» with its categories, «На заказ», «О нас», «Блог» from the header proposal.
+        let mut navigation = vec![];
+        for e in header
+            .entries
+            .iter()
+            .filter(|e| ["catalog", "on_order", "about", "blog"].contains(&e.key.as_str()))
+        {
+            let mut item = footer::Item::new(footer::Group::Navigation, &e.key);
+            item.name = e.name.clone();
+            item.status = Some(back(e.status));
+            item.url = e.url.clone();
+            item.card = match e.key.as_str() {
+                "catalog" => Some(AuditCard::CatalogHub),
+                "about" => Some(AuditCard::About),
+                "blog" => Some(AuditCard::Blog),
+                _ => None,
+            };
+            navigation.push(item);
+            for c in &e.children {
+                let mut child = footer::Item::new(footer::Group::Navigation, &c.key);
+                child.parent = Some(e.key.clone());
+                child.name = Some(c.name.clone());
+                child.status = Some(back(c.status));
+                child.url = c.url.clone();
+                child.card = Some(AuditCard::Categories);
+                navigation.push(child);
+            }
+        }
+        let contacts_fields = page_fields(self.page(AuditCard::Contacts));
+        let contact = |k: &str| contacts_fields.get(k).cloned().unwrap_or_default();
+        let contacts = footer::Contacts {
+            legal: contact("contacts_legal"),
+            address: contact("contacts_address"),
+            phone: contact("contacts_phone"),
+            email: contact("contacts_email"),
+        }
+        .clean();
+        let open_questions: Vec<platform::Question> = platform::questions(&p.legal)
+            .into_iter()
+            .filter(|q| q.blocking && !q.filled)
+            .map(|q| q.question)
+            .collect();
+        let privacy_ready = self
+            .page(AuditCard::Privacy)
+            .map(|_| {
+                let f = page_fields(self.page(AuditCard::Privacy));
+                let url = p.fixed.get("privacy").cloned().unwrap_or_default();
+                domain::page_status(usage(self.page(AuditCard::Privacy)), &url, &f) == Status::Ready
+            })
+            .unwrap_or(false);
+        let cookie_settings = cookie.config.as_ref().filter(|_| cookie.approved).map(|c| {
+            (
+                c.text.get("reopenLabel").cloned().unwrap_or_default(),
+                status_of(AuditCard::Cookie),
+            )
+        });
+        let year = {
+            use chrono::Datelike;
+            let moscow = chrono::FixedOffset::east_opt(3 * 3600).expect("valid offset");
+            chrono::Utc::now().with_timezone(&moscow).year()
+        };
+        let company_details_url = p.fixed.get("company_details").cloned().unwrap_or_default();
+        let contacts_url = p.fixed.get("contacts").cloned().unwrap_or_default();
+        let input = footer::Input {
+            navigation,
+            rows: &rows,
+            company_details_url: &company_details_url,
+            contacts_url: &contacts_url,
+            contacts: contacts.clone(),
+            card: &state,
+            privacy_ready,
+            fields: &fields,
+            open_questions: &open_questions,
+            cookie_policy: cookie
+                .documents
+                .iter()
+                .find(|d| d.kind == guru_domain::site_audit_cookie::DocumentKind::Cookie)
+                .map(|d| d.url.clone()),
+            cookie_settings,
+            year,
+        };
+        let items = footer::items(&input);
+        let checks = footer::checks(&items, &fields, &open_questions);
+        let legal_status = footer::legal_status(&items).into();
+        let unknown = |card: AuditCard| {
+            legal_pages(card).iter().any(|lp| {
+                rows.iter()
+                    .any(|r| r.page == *lp && r.decision == platform::Decision::Unknown)
+            })
+        };
+        let legal_cards = items
+            .iter()
+            .filter_map(|i| {
+                let page = i.page?;
+                (page != platform::LegalPage::CompanyDetails)
+                    .then_some(())
+                    .and(footer::legal_card(page))
+                    .map(|card| FooterLegalCard { page, card })
+            })
+            .collect();
+        let manual_statuses = [platform::LegalPage::Offer, platform::LegalPage::Returns]
+            .into_iter()
+            .filter(|page| {
+                rows.iter()
+                    .any(|r| r.page == *page && r.decision != platform::Decision::NotRequired)
+            })
+            .collect();
+        let items = items
+            .into_iter()
+            .map(|i| {
+                let reasons = if i.status == Some(Status::InProgress) {
+                    match (i.key.as_str(), footer::category_id(&i.key)) {
+                        ("catalog", _) => hub_reasons.to_vec(),
+                        (_, Some(id)) => category_reasons.get(&id).cloned().unwrap_or_default(),
+                        ("delivery", _) => vec![footer::Reason::Delivery {
+                            message: delivery_message.clone(),
+                        }],
+                        ("legal:cookie_settings", _) => vec![footer::Reason::CookieSettings],
+                        _ => footer::row_reasons(&i, i.card.is_some_and(&unknown), &open_questions),
+                    }
+                } else {
+                    vec![]
+                };
+                FooterItem {
+                    group: i.group,
+                    key: i.key,
+                    parent: i.parent,
+                    name: i.name,
+                    page: i.page,
+                    status: i.status.map(Into::into),
+                    url: i.url,
+                    show_url: i.show_url,
+                    note: i.note,
+                    optional: i.optional,
+                    missing_data: i.missing_data,
+                    copy_text: i.copy_text,
+                    card: i.card,
+                    reasons,
+                }
+            })
+            .collect();
+        FooterAudit {
+            fields,
+            items,
+            checks,
+            legal_status,
+            contacts_legal: contacts.legal,
+            contacts_address: contacts.address,
+            contacts_email: contacts.email,
+            legal_cards,
+            manual_statuses,
+            question_open: !open_questions.is_empty(),
         }
     }
 
@@ -1308,6 +1644,8 @@ pub async fn set_site_audit_field(
         && !guru_domain::site_audit_cookie::check_value(&input.key, &input.value))
         || (card == AuditCard::Header
             && !guru_domain::site_audit_chrome::check_value(&input.key, &input.value))
+        || (card == AuditCard::Footer
+            && !guru_domain::site_audit_footer::check_value(&input.key, &input.value))
     {
         return Err(ApiError::validation("value", "Недопустимое значение."));
     }
@@ -1615,4 +1953,67 @@ pub async fn approve_site_audit_cookie(
         .await?,
     )?;
     Ok(Json(build(&state, &user, id).await?))
+}
+
+use guru_domain::site_audit_footer as footer;
+
+/// The serde key of a section enum.
+fn footer_key<T: Serialize>(v: T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// Fields of a section without a value.
+fn missing(keys: &[&str], fields: &BTreeMap<String, String>) -> Vec<String> {
+    keys.iter()
+        .filter(|k| fields.get(**k).is_none_or(|v| v.trim().is_empty()))
+        .map(|k| (*k).to_owned())
+        .collect()
+}
+
+/// Why a catalog page is not ready (`guruCatalogAuditPageStatusV493` reasons): page usage, URL, then
+/// each section that is not ready, with the showcase, products and trust reasons of legacy. «Заголовок и
+/// описание страницы» is not listed (as in legacy) and CWV is not ported.
+fn page_reasons(
+    needed: PageNeeded,
+    url: &str,
+    // (section, done, empty fields, section-specific reasons)
+    sections: impl Iterator<Item = (String, bool, Vec<String>, Option<Vec<footer::Reason>>)>,
+    fields: &BTreeMap<String, String>,
+    page: footer::SectionPage,
+) -> Vec<footer::Reason> {
+    if needed == PageNeeded::Undecided {
+        return vec![footer::Reason::PageNeeded];
+    }
+    let mut reasons = vec![];
+    if url.trim().is_empty() {
+        reasons.push(footer::Reason::PageUrl);
+    }
+    for (section, done, mut missing, special) in sections {
+        if done || section == "page_heading" {
+            continue;
+        }
+        if let Some(special) = special {
+            reasons.extend(special);
+            continue;
+        }
+        if section == "trust" {
+            // «Укажите, есть ли отзывы» first, then «Добавьте отзыв или кейс».
+            missing = vec![
+                if fields.get("trust_has_reviews").map(String::as_str) == Some("yes") {
+                    "trust_reference".to_owned()
+                } else {
+                    "trust_has_reviews".to_owned()
+                },
+            ];
+        }
+        reasons.push(footer::Reason::Section {
+            page,
+            section,
+            missing,
+        });
+    }
+    reasons
 }

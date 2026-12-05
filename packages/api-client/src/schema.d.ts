@@ -2424,6 +2424,123 @@ export interface components {
         FinishInput: {
             key: string;
         };
+        /** @description «Футер: навигация, доверие и юридическая база · Компания» (docs «Футер · Компания»). */
+        FooterAudit: {
+            /** @description «Проверки футера». */
+            checks: components["schemas"]["FooterReason"][];
+            contacts_address: string;
+            contacts_email: string;
+            /** @description «Наименование/ФИО, ИНН, ОГРН/ОГРНИП», «Адрес», «Электронная почта» from «Контакты». */
+            contacts_legal: string;
+            /** @description Checks (`check:<key>`), «Что показать в футере», legacy offer / returns statuses. */
+            fields: {
+                [key: string]: string;
+            };
+            /** @description «Предложение для этого проекта» by group; categories follow «Каталог» (`parent`). */
+            items: components["schemas"]["FooterItem"][];
+            /** @description Legal pages listed in the footer that have an audit card (buttons). */
+            legal_cards: components["schemas"]["FooterLegalCard"][];
+            /** @description The pill of «Реквизиты и готовность документов». */
+            legal_status: components["schemas"]["BlockStatus"];
+            /** @description Legacy «… · статус» selects for the offer and the returns when their rule applies. */
+            manual_statuses: components["schemas"]["LegalPage"][];
+            /** @description A blocking Gate 0 question has no answer («Уточнить условия проекта в Gate 0»). */
+            question_open: boolean;
+        };
+        FooterItem: {
+            card?: null | components["schemas"]["AuditCard"];
+            copy_text?: string | null;
+            group: components["schemas"]["Group"];
+            key: string;
+            missing_data: boolean;
+            name?: string | null;
+            note?: null | components["schemas"]["LegalLabel"];
+            optional: boolean;
+            page?: null | components["schemas"]["LegalPage"];
+            parent?: string | null;
+            /** @description Why a page «в работе» is not ready: the first is shown, the rest under «Остальные причины». */
+            reasons: components["schemas"]["FooterReason"][];
+            show_url: boolean;
+            status?: null | components["schemas"]["BlockStatus"];
+            url: string;
+        };
+        FooterLegalCard: {
+            card: components["schemas"]["AuditCard"];
+            page: components["schemas"]["LegalPage"];
+        };
+        /** @description Why a footer item is not ready, and where to fix it. */
+        FooterReason: {
+            /** @enum {string} */
+            kind: "question";
+            question: components["schemas"]["Question"];
+        } | {
+            /** @enum {string} */
+            kind: "url";
+            page: components["schemas"]["LegalPage"];
+        } | {
+            card: components["schemas"]["AuditCard"];
+            /** @enum {string} */
+            kind: "confirm";
+        } | {
+            /** @enum {string} */
+            kind: "phone";
+        } | {
+            /** @enum {string} */
+            kind: "email";
+        } | {
+            /** @enum {string} */
+            kind: "address";
+        } | {
+            /** @enum {string} */
+            kind: "seller";
+            missing: string[];
+        } | {
+            key: string;
+            /** @enum {string} */
+            kind: "unmarked";
+        } | {
+            /** @enum {string} */
+            kind: "page_needed";
+        } | {
+            /** @enum {string} */
+            kind: "page_url";
+        } | {
+            /** @enum {string} */
+            kind: "section";
+            missing: string[];
+            page: components["schemas"]["SectionPage"];
+            section: string;
+        } | {
+            /** @enum {string} */
+            kind: "no_categories";
+        } | {
+            /** @enum {string} */
+            kind: "showcase_url";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "showcase_text";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "no_products";
+        } | {
+            /** @enum {string} */
+            kind: "product_description";
+            name: string;
+        } | {
+            invalid: boolean;
+            /** @enum {string} */
+            kind: "product_url";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "delivery";
+            message: components["schemas"]["Message"];
+        } | {
+            /** @enum {string} */
+            kind: "cookie_settings";
+        };
         FoundInput: {
             /** Format: uuid */
             competitor_id: string;
@@ -2589,6 +2706,11 @@ export interface components {
             /** Format: date */
             to: string;
         };
+        /**
+         * @description A footer group, in order.
+         * @enum {string}
+         */
+        Group: "navigation" | "buyers" | "legal" | "contacts" | "seller";
         /** @description «Хедер · Компания» (docs «Хедер · Компания»). */
         HeaderAudit: {
             /** @description «Предложение для этого проекта»: the main row, categories nested in «Каталог». */
@@ -3429,6 +3551,8 @@ export interface components {
             timezone?: string | null;
             website?: string | null;
         };
+        /** @enum {string} */
+        SectionPage: "hub" | "category";
         SegmentRequest: {
             behavior?: string | null;
             demographics?: string | null;
@@ -3447,6 +3571,7 @@ export interface components {
             delivery: components["schemas"]["DeliveryAudit"];
             /** Format: int32 */
             excluded: number;
+            footer: components["schemas"]["FooterAudit"];
             header: components["schemas"]["HeaderAudit"];
             home: components["schemas"]["HomeAudit"];
             hub: components["schemas"]["HubAudit"];

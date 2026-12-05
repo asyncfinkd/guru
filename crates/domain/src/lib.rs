@@ -31,6 +31,7 @@ pub mod site_audit_categories;
 pub mod site_audit_chrome;
 pub mod site_audit_cookie;
 pub mod site_audit_delivery;
+pub mod site_audit_footer;
 pub mod site_audit_generic;
 pub mod text;
 pub mod usp;

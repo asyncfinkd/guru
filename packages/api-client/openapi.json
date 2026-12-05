@@ -10594,6 +10594,544 @@
           }
         }
       },
+      "FooterAudit": {
+        "type": "object",
+        "description": "«Футер: навигация, доверие и юридическая база · Компания» (docs «Футер · Компания»).",
+        "required": [
+          "fields",
+          "items",
+          "checks",
+          "legal_status",
+          "contacts_legal",
+          "contacts_address",
+          "contacts_email",
+          "legal_cards",
+          "manual_statuses",
+          "question_open"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FooterReason"
+            },
+            "description": "«Проверки футера»."
+          },
+          "contacts_address": {
+            "type": "string"
+          },
+          "contacts_email": {
+            "type": "string"
+          },
+          "contacts_legal": {
+            "type": "string",
+            "description": "«Наименование/ФИО, ИНН, ОГРН/ОГРНИП», «Адрес», «Электронная почта» from «Контакты»."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Checks (`check:<key>`), «Что показать в футере», legacy offer / returns statuses.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FooterItem"
+            },
+            "description": "«Предложение для этого проекта» by group; categories follow «Каталог» (`parent`)."
+          },
+          "legal_cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FooterLegalCard"
+            },
+            "description": "Legal pages listed in the footer that have an audit card (buttons)."
+          },
+          "legal_status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The pill of «Реквизиты и готовность документов»."
+          },
+          "manual_statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalPage"
+            },
+            "description": "Legacy «… · статус» selects for the offer and the returns when their rule applies."
+          },
+          "question_open": {
+            "type": "boolean",
+            "description": "A blocking Gate 0 question has no answer («Уточнить условия проекта в Gate 0»)."
+          }
+        }
+      },
+      "FooterItem": {
+        "type": "object",
+        "required": [
+          "group",
+          "key",
+          "url",
+          "show_url",
+          "optional",
+          "missing_data",
+          "reasons"
+        ],
+        "properties": {
+          "card": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditCard"
+              }
+            ]
+          },
+          "copy_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "$ref": "#/components/schemas/Group"
+          },
+          "key": {
+            "type": "string"
+          },
+          "missing_data": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LegalLabel"
+              }
+            ]
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "page": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LegalPage"
+              }
+            ]
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FooterReason"
+            },
+            "description": "Why a page «в работе» is not ready: the first is shown, the rest under «Остальные причины»."
+          },
+          "show_url": {
+            "type": "boolean"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BlockStatus"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "FooterLegalCard": {
+        "type": "object",
+        "required": [
+          "page",
+          "card"
+        ],
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/AuditCard"
+          },
+          "page": {
+            "$ref": "#/components/schemas/LegalPage"
+          }
+        }
+      },
+      "FooterReason": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Условие применимости «…» без ответа.» → «Ответьте в Платформе».",
+            "required": [
+              "question",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "question"
+                ]
+              },
+              "question": {
+                "$ref": "#/components/schemas/Question"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для «<page>» отсутствует корректный URL.» → «Укажите URL в Платформе».",
+            "required": [
+              "page",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "url"
+                ]
+              },
+              "page": {
+                "$ref": "#/components/schemas/LegalPage"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Результат аудита «<card>» не подтверждён.» → «Проверьте публикацию и отметьте «Реализовано»».",
+            "required": [
+              "card",
+              "kind"
+            ],
+            "properties": {
+              "card": {
+                "$ref": "#/components/schemas/AuditCard"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "confirm"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Телефон компании не указан.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "phone"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Электронная почта компании не указана.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "email"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Адрес продавца не указан.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "address"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В реквизитах продавца не хватает: …» (`name`, `inn`, `ogrn`).",
+            "required": [
+              "missing",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "seller"
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Нет отметки для «…».» → «Проверьте наличие на сайте и поставьте отметку».",
+            "required": [
+              "key",
+              "kind"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unmarked"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не решено, нужна ли страница.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "page_needed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«У страницы нет URL.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "page_url"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "««<section>»: не заполнено — <fields>.» of the hub or a category page.",
+            "required": [
+              "page",
+              "section",
+              "missing",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "section"
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "page": {
+                "$ref": "#/components/schemas/SectionPage"
+              },
+              "section": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для витрины нет категорий.» → «Добавьте категорию в Паспорте проекта».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_categories"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«У категории «…» отсутствует корректный URL.» → «Укажите URL категории в Платформе».",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "showcase_url"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для витрины не заполнено описание или текст кнопки категории «…».»",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "showcase_text"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В коллекции ещё нет товаров или услуг.» → «Добавьте товары или услуги в Платформе».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_products"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "««…»: нет описания.» → «Заполнить описание».",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "product_description"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "««…»: не указан URL.» / «указан некорректный URL».",
+            "required": [
+              "name",
+              "invalid",
+              "kind"
+            ],
+            "properties": {
+              "invalid": {
+                "type": "boolean"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "product_url"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The «Доставка / гарантии» status sentence.",
+            "required": [
+              "message",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "delivery"
+                ]
+              },
+              "message": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Проверка настроек cookie не завершена.» → «Завершите проверку баннера».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cookie_settings"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why a footer item is not ready, and where to fix it."
+      },
       "FoundInput": {
         "type": "object",
         "required": [
@@ -11139,6 +11677,17 @@
             "format": "date"
           }
         }
+      },
+      "Group": {
+        "type": "string",
+        "description": "A footer group, in order.",
+        "enum": [
+          "navigation",
+          "buyers",
+          "legal",
+          "contacts",
+          "seller"
+        ]
       },
       "HeaderAudit": {
         "type": "object",
@@ -13983,6 +14532,13 @@
           }
         }
       },
+      "SectionPage": {
+        "type": "string",
+        "enum": [
+          "hub",
+          "category"
+        ]
+      },
       "SegmentRequest": {
         "type": "object",
         "properties": {
@@ -14045,6 +14601,7 @@
           "delivery",
           "cookie",
           "header",
+          "footer",
           "pages"
         ],
         "properties": {
@@ -14071,6 +14628,9 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "footer": {
+            "$ref": "#/components/schemas/FooterAudit"
           },
           "header": {
             "$ref": "#/components/schemas/HeaderAudit"
