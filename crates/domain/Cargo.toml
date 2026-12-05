@@ -7,9 +7,14 @@ publish.workspace = true
 description = "Pure GURU business logic and types. No IO."
 
 [dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+rust_decimal.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 utoipa.workspace = true
+url.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

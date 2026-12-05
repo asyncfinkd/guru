@@ -35,9 +35,11 @@ Deployment (2026-12-05): single VPS, see [DEPLOY.md](DEPLOY.md). Invitations are
 - Web: login, projects list, project shell with gate navigation (empty gates), design tokens, i18n wiring.
 - Deploy: VPS with nginx + systemd + PostgreSQL ([DEPLOY.md](DEPLOY.md)). Real users can log in.
 
-## Phase 2 — Core data model & Gate 0 (weeks 3–5)
+## Phase 2 — Core data model & Gate 0 (weeks 3–5) · status: in progress
 
 **Deliverable:** Starting point gate fully usable; catalog, strategy values, goals, baseline; readiness computed server-side.
+
+Done (2026-12-05): slice 1 — project passport and catalog (categories, products, primary/additional categories). Next: goals, strategy, keywords, platform, baseline + readiness.
 
 - Migrations: `categories, products, product_categories, site_pages, strategy_values (+versions), company_goals, baseline_results, control_fixations, evidence_values, cards (generic card with data jsonb for blocks not yet modelled), ui_preferences, media_assets`.
 - `crates/domain::gate0`: scoped value resolution (project → category → product), limits (`GATE0_STRATEGY_LIMITS`), confirmation state machine, block readiness rules, 5A diagnostics.

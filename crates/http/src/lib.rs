@@ -50,6 +50,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::auth::router())
                 .merge(routes::gates::router())
                 .merge(routes::projects::router())
+                .merge(routes::starting_point::router())
                 .fallback(|| async { ApiError::NotFound }),
         )
         .with_state(state)

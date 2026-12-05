@@ -24,6 +24,22 @@ Storage ids `gate-0`, `gate-1`, `gate-2`; displayed numbers match. See [00-gates
 6. **Диагностика точки отсчёта** (read-only diagnostics): company grouped Каналы / Инфраструктура / Базовые элементы сайта; product: positioning, offers, landing, results. Built on 5A.
 7. **Контрольная дата фиксации** (control fixation date): date → object → state → proof → status.
 
+### Passport and catalog rules (rewrite, Phase 2 slice 1)
+
+**Passport** (`project_profiles`, 1:1 with a project, created on first save). Fields: description, niche, website, what we sell (product/service), geography, owner, average check ₽, start date, timezone. All optional except timezone (default `Europe/Moscow`).
+- Text fields: trimmed, inner whitespace kept, empty → not set; description ≤ 2000 chars, others ≤ 200.
+- Website and product URLs: trimmed; scheme added (`https://`) when missing; only `http`/`https` with a host; ≤ 2000 chars.
+- Average check: money, `numeric(14,2)`, ≥ 0, at most 2 decimals; sent as a decimal string.
+- Timezone: an IANA name (`Europe/Moscow`, `Asia/Tbilisi`, …).
+- Saved with `If-Match: <version>` like projects (version 0 = never saved).
+
+**Catalog.** Categories and products belong to a project. Legacy names: categories were `productRegistryV185`, products `catalogItemsV189`.
+- Names: trimmed, inner whitespace collapsed, 1–200 chars, unique per project ignoring case (separately for categories and for products).
+- A product has at most one **primary** category and any number of **additional** ones; the primary is never also listed as additional; all must belong to the same project. A product without categories is allowed («без категории»).
+- Deleting a category removes it from products; a product whose primary category is deleted keeps its additional categories and has no primary.
+- Order: creation order (manual reordering later).
+- Edits use `If-Match: <version>` per category / product.
+
 ### Product hub (card-2 «Продукт, сегмент и задача клиента»), per selected product
 - JTBD ≤4 («Когда…, я хочу…, чтобы…»), segments ≤5, positioning 1, USP 1, offers ≤3 (each: rational / irrational / social part + CTA), product description, product keyword foundation.
 - All values are scoped records (`gate0ScopedValuesV194`) with `draft | needs_confirmation | confirmed`, inherited project → category → product.

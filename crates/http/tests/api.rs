@@ -445,3 +445,292 @@ async fn cors_allows_only_configured_origin(pool: PgPool) {
             .is_none()
     );
 }
+
+async fn new_project(app: &Router, cookie: &str) -> String {
+    let r = call(
+        app,
+        "POST",
+        "/api/projects",
+        Some(cookie),
+        Some(json!({"name": "Кофейня"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    r.body["id"].as_str().unwrap().to_owned()
+}
+
+/// docs/domain/01-gates-0-2.md «Passport and catalog rules»: passport.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_save_with_versions(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let uri = format!("/api/projects/{project}/profile");
+
+    let empty = call(&app, "GET", &uri, Some(&cookie), None, None).await;
+    assert_eq!(empty.status, StatusCode::OK);
+    assert_eq!(empty.body["version"], 0);
+    assert_eq!(empty.body["timezone"], "Europe/Moscow");
+
+    let body = json!({"niche": " кофейни ", "website": "кофе.рф", "average_check": "1500.5", "start_date": "2026-12-01", "timezone": "Asia/Tbilisi"});
+    let r = call(&app, "PUT", &uri, Some(&cookie), Some(body.clone()), None).await;
+    assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED);
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        Some(&cookie),
+        Some(body.clone()),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["version"], 1);
+    assert_eq!(r.body["niche"], "кофейни");
+    assert_eq!(r.body["website"], "https://кофе.рф");
+    assert_eq!(r.body["average_check"], "1500.50");
+    assert_eq!(r.body["start_date"], "2026-12-01");
+
+    // A second «first save» conflicts and returns the current passport.
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        Some(&cookie),
+        Some(body.clone()),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 1);
+
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        Some(&cookie),
+        Some(json!({"niche": "кафе"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["version"], 2);
+    assert_eq!(
+        r.body["website"],
+        Value::Null,
+        "PUT replaces the whole passport"
+    );
+    assert_eq!(r.body["timezone"], "Europe/Moscow");
+
+    for (field, value) in [
+        ("website", json!("ftp://x.ru")),
+        ("average_check", json!("-1")),
+        ("timezone", json!("Moscow")),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &uri,
+            Some(&cookie),
+            Some(json!({ field: value })),
+            Some("2"),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
+        assert_eq!(r.body["error"]["details"]["field"], field);
+    }
+
+    let stranger = register(&app, "stranger@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &uri, Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        Some(&stranger),
+        Some(json!({})),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// docs/domain/01-gates-0-2.md «Passport and catalog rules»: catalog.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn catalog_categories_and_products(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}");
+    let c = Some(cookie.as_str());
+
+    let coffee = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": " Кофе  в зёрнах "})),
+        None,
+    )
+    .await;
+    assert_eq!(coffee.status, StatusCode::CREATED);
+    assert_eq!(coffee.body["name"], "Кофе в зёрнах");
+    let coffee_id = coffee.body["id"].as_str().unwrap().to_owned();
+    let tea = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Чай"})),
+        None,
+    )
+    .await;
+    let tea_id = tea.body["id"].as_str().unwrap().to_owned();
+    let dup = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "кофе в ЗЁРНАХ"})),
+        None,
+    )
+    .await;
+    assert_eq!(dup.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(dup.body["error"]["details"]["field"], "name");
+
+    let product = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(
+            json!({"name": "Эфиопия", "url": "shop.ru/ethiopia", "primary_category_id": coffee_id,
+                    "additional_category_ids": [tea_id, coffee_id, tea_id]}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(product.status, StatusCode::CREATED, "{:?}", product.body);
+    assert_eq!(product.body["url"], "https://shop.ru/ethiopia");
+    assert_eq!(product.body["primary_category_id"], coffee_id.as_str());
+    assert_eq!(product.body["additional_category_ids"], json!([tea_id]));
+    let product_id = product.body["id"].as_str().unwrap().to_owned();
+
+    // Categories from another project are refused.
+    let other = new_project(&app, &cookie).await;
+    let foreign = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{other}/categories"),
+        c,
+        Some(json!({"name": "Чужая"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Кения", "primary_category_id": foreign.body["id"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Update with If-Match; stale version conflicts.
+    let uri = format!("{base}/products/{product_id}");
+    let r = call(
+        &app,
+        "PATCH",
+        &uri,
+        c,
+        Some(json!({"name": "Эфиопия Сидамо", "primary_category_id": tea_id})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["version"], 2);
+    assert_eq!(r.body["url"], Value::Null);
+    assert_eq!(r.body["additional_category_ids"], json!([]));
+    let r = call(
+        &app,
+        "PATCH",
+        &uri,
+        c,
+        Some(json!({"name": "x"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(
+        r.body["error"]["details"]["current"]["name"],
+        "Эфиопия Сидамо"
+    );
+
+    // Renaming a category; deleting the primary category leaves the product without one.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/categories/{tea_id}"),
+        c,
+        Some(json!({"name": "Чай и травы"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{base}/categories/{tea_id}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let catalog = call(&app, "GET", &format!("{base}/catalog"), c, None, None).await;
+    assert_eq!(catalog.body["categories"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        catalog.body["products"][0]["primary_category_id"],
+        Value::Null
+    );
+
+    // Outsiders see nothing.
+    let stranger = register(&app, "stranger@example.com").await;
+    let s = Some(stranger.as_str());
+    assert_eq!(
+        call(&app, "GET", &format!("{base}/catalog"), s, None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "DELETE", &uri, s, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        s,
+        Some(json!({"name": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    assert_eq!(
+        call(&app, "DELETE", &uri, c, None, None).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, "DELETE", &uri, c, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+}

@@ -31,6 +31,18 @@ export const projectQuery = (id: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}", { params: { path: { id } } })),
   });
 
+export const profileQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "profile"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/profile", { params: { path: { id: projectId } } })),
+  });
+
+export const catalogQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "catalog"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/catalog", { params: { path: { id: projectId } } })),
+  });
+
 export function isUnauthenticated(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }

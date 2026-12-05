@@ -1,7 +1,7 @@
 use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
-use crate::routes::{auth, gates, health, projects};
+use crate::routes::{auth, gates, health, projects, starting_point as sp};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -11,14 +11,19 @@ use crate::routes::{auth, gates, health, projects};
         gates::list_gates,
         auth::register, auth::login, auth::logout, auth::me,
         projects::list_projects, projects::create_project, projects::get_project, projects::update_project,
+        sp::get_profile, sp::save_profile, sp::get_catalog,
+        sp::create_category, sp::rename_category, sp::delete_category,
+        sp::create_product, sp::update_product, sp::delete_product,
     ),
     components(schemas(
         ErrorBody, ErrorDetail,
         guru_domain::GateDefinition, guru_domain::GateSlug,
         auth::RegisterRequest, auth::LoginRequest, auth::Me,
         projects::Project, projects::ProjectLifecycle, projects::CreateProjectRequest, projects::UpdateProjectRequest,
+        sp::ProjectProfile, sp::SaveProfileRequest, sp::Catalog, sp::Category, sp::Product,
+        sp::CategoryRequest, sp::ProductRequest,
     )),
-    tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects")),
+    tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point")),
 )]
 struct ApiDoc;
 

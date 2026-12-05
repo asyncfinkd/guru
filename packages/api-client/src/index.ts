@@ -10,6 +10,10 @@ export type GateDefinition = Schemas["GateDefinition"];
 export type GateSlug = Schemas["GateSlug"];
 export type Me = Schemas["Me"];
 export type ErrorBody = Schemas["ErrorBody"];
+export type ProjectProfile = Schemas["ProjectProfile"];
+export type Catalog = Schemas["Catalog"];
+export type Category = Schemas["Category"];
+export type Product = Schemas["Product"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

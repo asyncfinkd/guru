@@ -1,5 +1,7 @@
 //! Database access. Every query scopes by organization membership where tenancy applies.
 
+pub mod catalog;
+pub mod profiles;
 pub mod projects;
 pub mod sessions;
 pub mod users;
@@ -27,6 +29,14 @@ pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
 /// True when the error is a unique-constraint violation on the given constraint/index.
 pub fn is_unique_violation(err: &sqlx::Error, constraint: &str) -> bool {
     matches!(err, sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") && db.constraint() == Some(constraint))
+}
+
+/// SQL predicate: the user `$user` is a member of the organization owning project `$project`.
+pub(crate) fn project_access(project: &str, user: &str) -> String {
+    format!(
+        "exists (select 1 from projects ap join memberships am on am.organization_id = ap.organization_id
+                  where ap.id = {project} and am.user_id = {user})"
+    )
 }
 
 pub fn new_id() -> uuid::Uuid {
