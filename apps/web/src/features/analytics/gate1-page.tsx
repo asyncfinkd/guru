@@ -18,6 +18,7 @@ import { ServicePageBlock } from "./site-audit-service";
 import { ProductComparisonBlock } from "./product-comparison";
 import { ProductDemandBlock } from "./product-demand";
 import { AUDIENCE_ANCHOR, TargetAudienceBlock, targetAudienceQuery } from "./target-audience";
+import { UnitEconomicsBlock } from "./unit-economics";
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
 export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
@@ -91,6 +92,7 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
                 />
                 <ProductDemandBlock key={`demand-${selected.id}`} projectId={projectId} productId={selected.id} />
                 <ProductComparisonBlock key={`comparison-${selected.id}`} projectId={projectId} productId={selected.id} />
+                <UnitEconomicsBlock key={`unit-${selected.id}`} projectId={projectId} productId={selected.id} />
                 <Card className="px-6 py-6">
                   <p className="text-sm text-ink-muted">{t("analytics.gate.notBuilt")}</p>
                 </Card>

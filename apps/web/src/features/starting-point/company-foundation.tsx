@@ -20,14 +20,14 @@ export function setJumpFallback(fn: (key: string) => void) {
   };
 }
 
-/** Open a Gate 0 block and bring it into view. */
+/** Open a Gate 0 block (a section, or a disclosure it opens) and bring it into view. */
 export function jump(key: string) {
   const el = document.getElementById(blockAnchor(key));
-  if (!(el instanceof HTMLDetailsElement)) {
+  if (!el) {
     fallback?.(key);
     return;
   }
-  el.open = true;
+  if (el instanceof HTMLDetailsElement) el.open = true;
   el.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 

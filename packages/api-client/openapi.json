@@ -6065,6 +6065,145 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/unit-economics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_product_unit_economics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductUnitEconomics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Saves the whole calculator (every change; «Сбросить расчёт» saves an empty one). 422 for a wrong unit,\ncategory or unit type, or too many rows.",
+        "operationId": "save_product_unit_economics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitModel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductUnitEconomics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/usp": {
       "get": {
         "tags": [
@@ -10584,6 +10723,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/unit-economics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_unit_economics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitEconomics"
                 }
               }
             }
@@ -18714,6 +18904,56 @@
           }
         }
       },
+      "ProductUnitEconomics": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "kind",
+          "direction",
+          "status",
+          "saved",
+          "model",
+          "plan",
+          "calc",
+          "card_price"
+        ],
+        "properties": {
+          "calc": {
+            "$ref": "#/components/schemas/UnitCalculation"
+          },
+          "card_price": {
+            "type": "string",
+            "description": "«Цена карточки · Gate 1» as written on the card."
+          },
+          "direction": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/UnitModel"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/UnitPlan"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "False until the first change: the model is the first-opening seed."
+          },
+          "status": {
+            "$ref": "#/components/schemas/UnitStatus"
+          }
+        }
+      },
       "Project": {
         "type": "object",
         "required": [
@@ -19690,6 +19930,1013 @@
           "missing",
           "not_needed"
         ]
+      },
+      "UnitBaseMaterial": {
+        "type": "object",
+        "description": "«Материал из общей базы» used by one unit.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "length": {
+            "type": "string"
+          },
+          "loss": {
+            "type": "string",
+            "description": "«Технологические потери, %»."
+          },
+          "material_id": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "string"
+          },
+          "usage_unit": {
+            "type": "string"
+          },
+          "width": {
+            "type": "string"
+          }
+        }
+      },
+      "UnitBudget": {
+        "type": "object",
+        "description": "«Бюджет периода».",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "UnitCalculation": {
+        "type": "object",
+        "description": "What the calculator shows for a model and a plan.",
+        "required": [
+          "period_days",
+          "materials",
+          "labor",
+          "budgets",
+          "base",
+          "work",
+          "extra",
+          "cost_gaps",
+          "fixed_price",
+          "sale_gaps",
+          "price_status",
+          "markup_matches_price",
+          "ready",
+          "errors",
+          "checklist"
+        ],
+        "properties": {
+          "annual": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Годовой объём при том же темпе, ед.»."
+          },
+          "base": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitRowResult"
+            }
+          },
+          "break_even": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Цена без убытка, ₽»."
+          },
+          "budget_per": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "budget_total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Все общие бюджеты периода, ₽»."
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "description": "«Бюджет на единицу» per budget row."
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitIssue"
+            },
+            "description": "«Для полного расчёта укажите:»."
+          },
+          "cost_gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitIssue"
+            },
+            "description": "Why the cost is not complete."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitIssue"
+            },
+            "description": "Wrong inputs shown (the period error is hidden while no date is set)."
+          },
+          "extra": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitRowResult"
+            }
+          },
+          "extra_cost": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "fixed_price": {
+            "type": "boolean",
+            "description": "Your price is set: the plan uses it."
+          },
+          "full": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Себестоимость одной продажи, ₽» (none until the cost is complete)."
+          },
+          "individual": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "inventory": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Капитал в запасах, ₽»."
+          },
+          "labor": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "description": "«Стоимость часа» per labor row."
+          },
+          "main_cost": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Из чего складывается себестоимость»."
+          },
+          "markup_margin": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "markup_matches_price": {
+            "type": "boolean",
+            "description": "The markup equals your price: «Сохранена наценка N%…»."
+          },
+          "markup_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Цена с целевой наценкой, ₽»."
+          },
+          "materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitMaterialResult"
+            }
+          },
+          "period_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "plan_margin": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Маржинальность плана, %»."
+          },
+          "plan_profit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Прибыль за период, ₽»."
+          },
+          "plan_revenue": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Выручка за период, ₽»."
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The plan's price per sale."
+          },
+          "price_status": {
+            "$ref": "#/components/schemas/UnitPriceStatus"
+          },
+          "published": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnitPublished",
+                "description": "The values published to the forecast (none until ready)."
+              }
+            ]
+          },
+          "quality": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "«Расчёт готов»."
+          },
+          "recommended": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Расчётная цена продажи, ₽»."
+          },
+          "sale_gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitIssue"
+            },
+            "description": "Why the profit is not computed («Для расчёта прибыли отсутствуют данные · …»)."
+          },
+          "total_buy": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Закупка материалов за период, ₽»."
+          },
+          "volume": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«План продаж, ед.»."
+          },
+          "work": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            }
+          },
+          "work_cost": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "UnitEconomics": {
+        "type": "object",
+        "required": [
+          "directions",
+          "ungrouped",
+          "ready_directions",
+          "ready_products",
+          "products",
+          "status"
+        ],
+        "properties": {
+          "directions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitEconomicsDirection"
+            }
+          },
+          "products": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready_directions": {
+            "type": "integer",
+            "description": "«R из D направлений · P из N продуктов / услуг готово».",
+            "minimum": 0
+          },
+          "ready_products": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/UnitStatus",
+            "description": "Over all products."
+          },
+          "ungrouped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitEconomicsProduct"
+            },
+            "description": "«Отдельные продукты / услуги»: without a direction."
+          }
+        }
+      },
+      "UnitEconomicsDirection": {
+        "type": "object",
+        "description": "A direction (catalog category) with its products and services.",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "products"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitEconomicsProduct"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/UnitStatus",
+            "description": "Aggregated over its products («Не начато» without any)."
+          }
+        }
+      },
+      "UnitEconomicsProduct": {
+        "type": "object",
+        "description": "One product or service in the list.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "direction",
+          "status"
+        ],
+        "properties": {
+          "direction": {
+            "type": "string",
+            "description": "«Направление · …»: the primary category's name (empty without one)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`product` or `service` (by the continuum)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UnitStatus"
+          }
+        }
+      },
+      "UnitExtraMaterial": {
+        "type": "object",
+        "description": "«Дополнительный материал».",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "cost": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "loss": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "string"
+          },
+          "usage_unit": {
+            "type": "string"
+          }
+        }
+      },
+      "UnitIndividual": {
+        "type": "object",
+        "description": "«Индивидуальный расход»: a ready cost per unit.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "«Стоимость на одну единицу, ₽»."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "UnitIssue": {
+        "type": "object",
+        "description": "A missing value (no `problem`) or a wrong one.",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/UnitIssueCode"
+          },
+          "max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "«, не больше N».",
+            "minimum": 0
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The row number (from 1) for row checks.",
+            "minimum": 0
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The input it belongs to (`materials.0.cost`, `pricing.fees`, …)."
+          },
+          "positive": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a wrong number: «нужно число больше нуля» (true) or «нужно неотрицательное число»."
+          }
+        }
+      },
+      "UnitIssueCode": {
+        "type": "string",
+        "description": "What a check of the calculator is about (the label; the web words it).",
+        "enum": [
+          "material_cost",
+          "material_qty",
+          "labor_cost",
+          "labor_hours",
+          "budget",
+          "no_cost",
+          "base_pick",
+          "base_usage",
+          "base_length",
+          "base_loss",
+          "work_pick",
+          "work_hours",
+          "extra_cost",
+          "extra_qty",
+          "extra_usage",
+          "extra_loss",
+          "individual",
+          "quality",
+          "overlap",
+          "budget_plan",
+          "fees",
+          "actual",
+          "sale_price",
+          "period",
+          "volume",
+          "budget_dates",
+          "budget_volume",
+          "markup",
+          "dates"
+        ]
+      },
+      "UnitLabor": {
+        "type": "object",
+        "description": "«Работа за период»: an employee or an operation.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "cost": {
+            "type": "string",
+            "description": "«Полная стоимость за период, ₽»."
+          },
+          "hours": {
+            "type": "string",
+            "description": "«Производительные часы за период, ч»."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "UnitMaterial": {
+        "type": "object",
+        "description": "«Закупленные материалы за период»: one purchased material.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "cost": {
+            "type": "string",
+            "description": "«Закупка за период, ₽»."
+          },
+          "end": {
+            "type": "string",
+            "description": "«Остаток на конец»."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "description": "«Куплено за период»."
+          },
+          "start": {
+            "type": "string",
+            "description": "«Остаток на начало»."
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "UnitMaterialResult": {
+        "type": "object",
+        "description": "«Закупленный материал» results.",
+        "properties": {
+          "capital": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Капитал в остатке»."
+          },
+          "unit_cost": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Стоимость единицы материала»."
+          }
+        }
+      },
+      "UnitModel": {
+        "type": "object",
+        "description": "The calculator record of one product. The period and the sales plan are not part of it.",
+        "properties": {
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitBudget"
+            }
+          },
+          "labor": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitLabor"
+            }
+          },
+          "materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitMaterial"
+            }
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/UnitPricing"
+          },
+          "product": {
+            "$ref": "#/components/schemas/UnitProduct"
+          }
+        }
+      },
+      "UnitPlan": {
+        "type": "object",
+        "description": "The period and the sales plan from the business goal.",
+        "required": [
+          "sales"
+        ],
+        "properties": {
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "sales": {
+            "type": "boolean",
+            "description": "The goal's metric is sales («Целевое количество продаж за весь период.»)."
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "volume": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "UnitPriceStatus": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Прибыль по вашей цене рассчитана. Для расчётной цены…».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "profit_only"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для решения по цене заполните недостающее и исправьте ошибки ввода.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "incomplete"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Проверьте расчётную цену X на рынке…».",
+            "required": [
+              "amount",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для сравнения цен нужна положительная плановая цена.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_positive"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Цена ниже безубыточности на X…» (alarm).",
+            "required": [
+              "amount",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "below_break_even"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Затраты покрыты, целевая наценка не достигнута…».",
+            "required": [
+              "amount",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "below_markup"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Целевая наценка достигнута. До округлённого ориентира: X…».",
+            "required": [
+              "amount",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "below_recommended"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Цена покрывает затраты и целевую наценку. Запас к расчётной цене: X…».",
+            "required": [
+              "amount",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "covers"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "«Проверьте цену…» under «Финансовый результат» (legacy `priceStatus`)."
+      },
+      "UnitPricing": {
+        "type": "object",
+        "properties": {
+          "actual": {
+            "type": "string",
+            "description": "«Ваша плановая цена, ₽»."
+          },
+          "fees": {
+            "type": "string",
+            "description": "«Комиссии и налоги, %»."
+          },
+          "markup": {
+            "type": "string",
+            "description": "«Целевая наценка, %»."
+          },
+          "round": {
+            "type": "string",
+            "description": "«Округление цены, ₽»."
+          }
+        }
+      },
+      "UnitProduct": {
+        "type": "object",
+        "properties": {
+          "base_materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitBaseMaterial"
+            }
+          },
+          "extra_materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitExtraMaterial"
+            }
+          },
+          "individual": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitIndividual"
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "«Название в расчёте»."
+          },
+          "quality_loss": {
+            "type": "string",
+            "description": "«Потери качества, ₽/ед.»."
+          },
+          "type": {
+            "type": "string",
+            "description": "«Тип единицы»: `product` (Изделие) or `service` (Услуга)."
+          },
+          "work": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitWork"
+            }
+          }
+        }
+      },
+      "UnitPublished": {
+        "type": "object",
+        "description": "«Цена для прогноза» and «Маржинальность для прогноза, %».",
+        "required": [
+          "aov",
+          "margin_percent"
+        ],
+        "properties": {
+          "aov": {
+            "type": "number",
+            "format": "double"
+          },
+          "margin_percent": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "UnitRowResult": {
+        "type": "object",
+        "description": "A per-unit row result: its value and, for materials, the usage unit applied and the choices.",
+        "required": [
+          "purchase_unit",
+          "usage_unit",
+          "usage_units",
+          "area"
+        ],
+        "properties": {
+          "area": {
+            "type": "boolean",
+            "description": "The material is bought by area: width × length instead of a usage."
+          },
+          "purchase_unit": {
+            "type": "string",
+            "description": "The purchase unit (base materials: of the chosen material)."
+          },
+          "usage_unit": {
+            "type": "string"
+          },
+          "usage_units": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Usage units of the purchase unit's group."
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "UnitStatus": {
+        "type": "string",
+        "description": "«Не начато» / «В работе» / «Готово» of a calculator.",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ready"
+        ]
+      },
+      "UnitWork": {
+        "type": "object",
+        "description": "«Работа из общей базы» spent on one unit.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "hours": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labor_id": {
+            "type": "string"
+          }
+        }
       },
       "UpdateProjectRequest": {
         "type": "object",

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, SelectField, Skeleton, TextAreaField, TextField } from "../../components/ui";
 import { api, errorMessage, productGoalQuery } from "../../lib/api";
 import { decimalOrNull, isConflict, orNull, useSerial } from "../../lib/autosave";
+import { blockAnchor } from "./company-foundation";
 import { fieldError } from "./field-error";
 
 const METRICS: ProductGoalMetric[] = ["leads", "sales", "revenue", "profit", "roi"];
@@ -80,7 +81,11 @@ export function ProductGoalSection({ projectId, productId }: { projectId: string
   const { t } = useTranslation();
   const query = useQuery(productGoalQuery(projectId, productId));
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface px-5 py-4" aria-label={t("startingPoint.productGoal.title")}>
+    <section
+      id={blockAnchor("product-goal")}
+      className="flex flex-col gap-4 rounded-xl border border-line bg-surface px-5 py-4"
+      aria-label={t("startingPoint.productGoal.title")}
+    >
       {query.isError ? (
         <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>
       ) : query.data ? (

@@ -1223,6 +1223,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/unit-economics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_unit_economics"];
+        /**
+         * Saves the whole calculator (every change; «Сбросить расчёт» saves an empty one). 422 for a wrong unit,
+         *     category or unit type, or too many rows.
+         */
+        put: operations["save_product_unit_economics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/usp": {
         parameters: {
             query?: never;
@@ -2199,6 +2219,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["remove_audience_segment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/unit-economics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_unit_economics"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4589,6 +4625,21 @@ export interface components {
             /** @description «Без категории» is chosen (then `category_id` is `null`). */
             uncategorized?: boolean;
         };
+        ProductUnitEconomics: {
+            calc: components["schemas"]["UnitCalculation"];
+            /** @description «Цена карточки · Gate 1» as written on the card. */
+            card_price: string;
+            direction: string;
+            kind: string;
+            model: components["schemas"]["UnitModel"];
+            name: string;
+            plan: components["schemas"]["UnitPlan"];
+            /** Format: uuid */
+            product_id: string;
+            /** @description False until the first change: the model is the first-opening seed. */
+            saved: boolean;
+            status: components["schemas"]["UnitStatus"];
+        };
         Project: {
             /** Format: date-time */
             created_at: string;
@@ -4861,6 +4912,347 @@ export interface components {
          * @enum {string}
          */
         ToolStatus: "works" | "needs_improvement" | "broken" | "missing" | "not_needed";
+        /** @description «Материал из общей базы» used by one unit. */
+        UnitBaseMaterial: {
+            id: string;
+            length?: string;
+            /** @description «Технологические потери, %». */
+            loss?: string;
+            material_id?: string;
+            usage?: string;
+            usage_unit?: string;
+            width?: string;
+        };
+        /** @description «Бюджет периода». */
+        UnitBudget: {
+            amount?: string;
+            category?: string;
+            id: string;
+            name?: string;
+        };
+        /** @description What the calculator shows for a model and a plan. */
+        UnitCalculation: {
+            /**
+             * Format: double
+             * @description «Годовой объём при том же темпе, ед.».
+             */
+            annual?: number | null;
+            base: components["schemas"]["UnitRowResult"][];
+            /**
+             * Format: double
+             * @description «Цена без убытка, ₽».
+             */
+            break_even?: number | null;
+            /** Format: double */
+            budget_per?: number | null;
+            /**
+             * Format: double
+             * @description «Все общие бюджеты периода, ₽».
+             */
+            budget_total?: number | null;
+            /** @description «Бюджет на единицу» per budget row. */
+            budgets: (number | null)[];
+            /** @description «Для полного расчёта укажите:». */
+            checklist: components["schemas"]["UnitIssue"][];
+            /** @description Why the cost is not complete. */
+            cost_gaps: components["schemas"]["UnitIssue"][];
+            /** @description Wrong inputs shown (the period error is hidden while no date is set). */
+            errors: components["schemas"]["UnitIssue"][];
+            extra: components["schemas"]["UnitRowResult"][];
+            /** Format: double */
+            extra_cost?: number | null;
+            /** @description Your price is set: the plan uses it. */
+            fixed_price: boolean;
+            /**
+             * Format: double
+             * @description «Себестоимость одной продажи, ₽» (none until the cost is complete).
+             */
+            full?: number | null;
+            /** Format: double */
+            individual?: number | null;
+            /**
+             * Format: double
+             * @description «Капитал в запасах, ₽».
+             */
+            inventory?: number | null;
+            /** @description «Стоимость часа» per labor row. */
+            labor: (number | null)[];
+            /**
+             * Format: double
+             * @description «Из чего складывается себестоимость».
+             */
+            main_cost?: number | null;
+            /** Format: double */
+            markup_margin?: number | null;
+            /** @description The markup equals your price: «Сохранена наценка N%…». */
+            markup_matches_price: boolean;
+            /**
+             * Format: double
+             * @description «Цена с целевой наценкой, ₽».
+             */
+            markup_price?: number | null;
+            materials: components["schemas"]["UnitMaterialResult"][];
+            /** Format: int64 */
+            period_days: number;
+            /**
+             * Format: double
+             * @description «Маржинальность плана, %».
+             */
+            plan_margin?: number | null;
+            /**
+             * Format: double
+             * @description «Прибыль за период, ₽».
+             */
+            plan_profit?: number | null;
+            /**
+             * Format: double
+             * @description «Выручка за период, ₽».
+             */
+            plan_revenue?: number | null;
+            /**
+             * Format: double
+             * @description The plan's price per sale.
+             */
+            price?: number | null;
+            price_status: components["schemas"]["UnitPriceStatus"];
+            published?: null | components["schemas"]["UnitPublished"];
+            /** Format: double */
+            quality?: number | null;
+            /** @description «Расчёт готов». */
+            ready: boolean;
+            /**
+             * Format: double
+             * @description «Расчётная цена продажи, ₽».
+             */
+            recommended?: number | null;
+            /** @description Why the profit is not computed («Для расчёта прибыли отсутствуют данные · …»). */
+            sale_gaps: components["schemas"]["UnitIssue"][];
+            /**
+             * Format: double
+             * @description «Закупка материалов за период, ₽».
+             */
+            total_buy?: number | null;
+            /**
+             * Format: double
+             * @description «План продаж, ед.».
+             */
+            volume?: number | null;
+            work: (number | null)[];
+            /** Format: double */
+            work_cost?: number | null;
+        };
+        UnitEconomics: {
+            directions: components["schemas"]["UnitEconomicsDirection"][];
+            products: number;
+            /** @description «R из D направлений · P из N продуктов / услуг готово». */
+            ready_directions: number;
+            ready_products: number;
+            /** @description Over all products. */
+            status: components["schemas"]["UnitStatus"];
+            /** @description «Отдельные продукты / услуги»: without a direction. */
+            ungrouped: components["schemas"]["UnitEconomicsProduct"][];
+        };
+        /** @description A direction (catalog category) with its products and services. */
+        UnitEconomicsDirection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            products: components["schemas"]["UnitEconomicsProduct"][];
+            /** @description Aggregated over its products («Не начато» without any). */
+            status: components["schemas"]["UnitStatus"];
+        };
+        /** @description One product or service in the list. */
+        UnitEconomicsProduct: {
+            /** @description «Направление · …»: the primary category's name (empty without one). */
+            direction: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `product` or `service` (by the continuum). */
+            kind: string;
+            name: string;
+            status: components["schemas"]["UnitStatus"];
+        };
+        /** @description «Дополнительный материал». */
+        UnitExtraMaterial: {
+            cost?: string;
+            id: string;
+            loss?: string;
+            name?: string;
+            qty?: string;
+            unit?: string;
+            usage?: string;
+            usage_unit?: string;
+        };
+        /** @description «Индивидуальный расход»: a ready cost per unit. */
+        UnitIndividual: {
+            /** @description «Стоимость на одну единицу, ₽». */
+            amount?: string;
+            id: string;
+            name?: string;
+        };
+        /** @description A missing value (no `problem`) or a wrong one. */
+        UnitIssue: {
+            code: components["schemas"]["UnitIssueCode"];
+            /**
+             * Format: int32
+             * @description «, не больше N».
+             */
+            max?: number | null;
+            /** @description The row number (from 1) for row checks. */
+            number?: number | null;
+            /** @description The input it belongs to (`materials.0.cost`, `pricing.fees`, …). */
+            path?: string | null;
+            /** @description For a wrong number: «нужно число больше нуля» (true) or «нужно неотрицательное число». */
+            positive?: boolean | null;
+        };
+        /**
+         * @description What a check of the calculator is about (the label; the web words it).
+         * @enum {string}
+         */
+        UnitIssueCode: "material_cost" | "material_qty" | "labor_cost" | "labor_hours" | "budget" | "no_cost" | "base_pick" | "base_usage" | "base_length" | "base_loss" | "work_pick" | "work_hours" | "extra_cost" | "extra_qty" | "extra_usage" | "extra_loss" | "individual" | "quality" | "overlap" | "budget_plan" | "fees" | "actual" | "sale_price" | "period" | "volume" | "budget_dates" | "budget_volume" | "markup" | "dates";
+        /** @description «Работа за период»: an employee or an operation. */
+        UnitLabor: {
+            /** @description «Полная стоимость за период, ₽». */
+            cost?: string;
+            /** @description «Производительные часы за период, ч». */
+            hours?: string;
+            id: string;
+            name?: string;
+        };
+        /** @description «Закупленные материалы за период»: one purchased material. */
+        UnitMaterial: {
+            /** @description «Закупка за период, ₽». */
+            cost?: string;
+            /** @description «Остаток на конец». */
+            end?: string;
+            id: string;
+            name?: string;
+            /** @description «Куплено за период». */
+            qty?: string;
+            /** @description «Остаток на начало». */
+            start?: string;
+            unit?: string;
+        };
+        /** @description «Закупленный материал» results. */
+        UnitMaterialResult: {
+            /**
+             * Format: double
+             * @description «Капитал в остатке».
+             */
+            capital?: number | null;
+            /**
+             * Format: double
+             * @description «Стоимость единицы материала».
+             */
+            unit_cost?: number | null;
+        };
+        /** @description The calculator record of one product. The period and the sales plan are not part of it. */
+        UnitModel: {
+            budgets?: components["schemas"]["UnitBudget"][];
+            labor?: components["schemas"]["UnitLabor"][];
+            materials?: components["schemas"]["UnitMaterial"][];
+            pricing?: components["schemas"]["UnitPricing"];
+            product?: components["schemas"]["UnitProduct"];
+        };
+        /** @description The period and the sales plan from the business goal. */
+        UnitPlan: {
+            /** Format: date */
+            end?: string | null;
+            /** @description The goal's metric is sales («Целевое количество продаж за весь период.»). */
+            sales: boolean;
+            /** Format: date */
+            start?: string | null;
+            /** Format: double */
+            volume?: number | null;
+        };
+        /** @description «Проверьте цену…» under «Финансовый результат» (legacy `priceStatus`). */
+        UnitPriceStatus: {
+            /** @enum {string} */
+            kind: "profit_only";
+        } | {
+            /** @enum {string} */
+            kind: "incomplete";
+        } | {
+            /** Format: double */
+            amount: number;
+            /** @enum {string} */
+            kind: "check";
+        } | {
+            /** @enum {string} */
+            kind: "not_positive";
+        } | {
+            /** Format: double */
+            amount: number;
+            /** @enum {string} */
+            kind: "below_break_even";
+        } | {
+            /** Format: double */
+            amount: number;
+            /** @enum {string} */
+            kind: "below_markup";
+        } | {
+            /** Format: double */
+            amount: number;
+            /** @enum {string} */
+            kind: "below_recommended";
+        } | {
+            /** Format: double */
+            amount: number;
+            /** @enum {string} */
+            kind: "covers";
+        };
+        UnitPricing: {
+            /** @description «Ваша плановая цена, ₽». */
+            actual?: string;
+            /** @description «Комиссии и налоги, %». */
+            fees?: string;
+            /** @description «Целевая наценка, %». */
+            markup?: string;
+            /** @description «Округление цены, ₽». */
+            round?: string;
+        };
+        UnitProduct: {
+            base_materials?: components["schemas"]["UnitBaseMaterial"][];
+            extra_materials?: components["schemas"]["UnitExtraMaterial"][];
+            individual?: components["schemas"]["UnitIndividual"][];
+            /** @description «Название в расчёте». */
+            name?: string;
+            /** @description «Потери качества, ₽/ед.». */
+            quality_loss?: string;
+            /** @description «Тип единицы»: `product` (Изделие) or `service` (Услуга). */
+            type?: string;
+            work?: components["schemas"]["UnitWork"][];
+        };
+        /** @description «Цена для прогноза» and «Маржинальность для прогноза, %». */
+        UnitPublished: {
+            /** Format: double */
+            aov: number;
+            /** Format: double */
+            margin_percent: number;
+        };
+        /** @description A per-unit row result: its value and, for materials, the usage unit applied and the choices. */
+        UnitRowResult: {
+            /** @description The material is bought by area: width × length instead of a usage. */
+            area: boolean;
+            /** @description The purchase unit (base materials: of the chosen material). */
+            purchase_unit: string;
+            usage_unit: string;
+            /** @description Usage units of the purchase unit's group. */
+            usage_units: string[];
+            /** Format: double */
+            value?: number | null;
+        };
+        /**
+         * @description «Не начато» / «В работе» / «Готово» of a calculator.
+         * @enum {string}
+         */
+        UnitStatus: "not_started" | "in_progress" | "ready";
+        /** @description «Работа из общей базы» spent on one unit. */
+        UnitWork: {
+            hours?: string;
+            id: string;
+            labor_id?: string;
+        };
         UpdateProjectRequest: {
             lifecycle_status?: null | components["schemas"]["ProjectLifecycle"];
             name?: string | null;
@@ -8820,6 +9212,94 @@ export interface operations {
             };
         };
     };
+    get_product_unit_economics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductUnitEconomics"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_product_unit_economics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitModel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductUnitEconomics"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_product_usp: {
         parameters: {
             query?: never;
@@ -11690,6 +12170,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_unit_economics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitEconomics"];
                 };
             };
             401: {
