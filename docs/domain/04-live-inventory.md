@@ -54,8 +54,8 @@ Details of every block: [01-gates-0-2.md «Gate 1»](01-gates-0-2.md#gate-1--а�
 
 | Scope | Live block | Rewrite | Doc |
 |---|---|---|---|
-| Company | Стратегическая основа · Компания (same panel as Gate 0; links open Gate 0) | ⬜ | 01 |
-| Company | Спрос · Компания | 🟡 domain + API + tests written (not committed yet), UI ⬜ | 01 «Спрос · Компания» |
+| Company | Стратегическая основа · Компания (same panel as Gate 0; links open Gate 0) | ✅ | 01 |
+| Company | Спрос · Компания | ✅ (import is CSV only; XLS/XLSX later) | 01 «Спрос · Компания» |
 | Company | Сравнение проектов · Компания (SERP marking per query, competitors, relevance) | ⬜ | 01 «Сравнение проектов · Компания» |
 | Company | Целевая аудитория · Компания | ⬜ | 01 (zones) — verify live texts |
 | Company | Структура сайта — аудит · Компания (17 page cards) | ⬜ | 01 «Структура сайта — аудит» |

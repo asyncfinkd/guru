@@ -191,6 +191,90 @@ export interface paths {
         patch: operations["rename_category"];
         trace?: never;
     };
+    "/api/projects/{id}/company-demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_demand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-demand/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Импорт … с метриками»: update the metrics of current confirmed phrases from a Wordstat / Директ file. */
+        post: operations["import_company_demand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-demand/keywords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Добавить слово»: a confirmed company phrase (confirms a draft with the same normalized text). */
+        post: operations["add_company_demand_keyword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-demand/keywords/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «×»: delete every company phrase with this normalized text. Its metrics stay for a later return. */
+        post: operations["remove_company_demand_keyword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-demand/metric": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set one metric of a current word (last write wins per cell). */
+        put: operations["set_company_demand_metric"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/company-foundation": {
         parameters: {
             query?: never;
@@ -1038,6 +1122,17 @@ export interface components {
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
         };
+        CompanyDemand: {
+            /** @description Repeated confirmed phrases, not counted. */
+            duplicates: string[];
+            last_import?: null | components["schemas"]["DemandImport"];
+            /** @description «Метрики заполнены: N из M слов» / «Добавьте ключевые слова». */
+            progress: string;
+            rows: components["schemas"]["DemandRow"][];
+            status: components["schemas"]["BlockStatus"];
+            /** @description One per metric, in table order. */
+            totals: components["schemas"]["DemandTotal"][];
+        };
         CompanyFoundation: {
             brand_purpose: components["schemas"]["FoundationValue"];
             /** @description Active goals, the primary first. */
@@ -1208,6 +1303,54 @@ export interface components {
         DataBasis: "consent" | "contract" | "other";
         /** @enum {string} */
         Decision: "required" | "recommended" | "not_required" | "unknown";
+        DemandImport: {
+            /**
+             * Format: int32
+             * @description «обновлено N».
+             */
+            applied: number;
+            file_name: string;
+            /** Format: date-time */
+            imported_at: string;
+            /** @description Rows that did not update a word (export metadata excluded). */
+            unmatched: components["schemas"]["DemandUnmatched"][];
+        };
+        DemandImportInput: {
+            file_name: string;
+            /** @description The file's rows of cells, as read (blank rows may be dropped). */
+            rows: string[][];
+        };
+        DemandKeywordInput: {
+            value: string;
+        };
+        DemandMetricInput: {
+            /** @description A current row's `key`. */
+            key: string;
+            metric: components["schemas"]["Metric"];
+            value: string;
+        };
+        DemandRemoveInput: {
+            /** @description A row's `key`. */
+            key: string;
+        };
+        DemandRow: {
+            /** @description Normalized phrase; identifies the row. */
+            key: string;
+            phrase: string;
+            /** @description Metric values in [`Metric`] order: vol, query_count, forecast_clicks, click_price, bid, forecast_budget. */
+            values: string[];
+        };
+        DemandTotal: {
+            /** @description «—» when there is no total. */
+            label: string;
+            metric: components["schemas"]["Metric"];
+        };
+        DemandUnmatched: {
+            phrase: string;
+            reason: components["schemas"]["SkipReason"];
+            /** Format: int32 */
+            row: number;
+        };
         EconomicsRequest: {
             average_check?: string | null;
             target_cpa?: string | null;
@@ -1547,6 +1690,11 @@ export interface components {
             id: string;
             name: string;
         };
+        /**
+         * @description The six metrics, in table order.
+         * @enum {string}
+         */
+        Metric: "vol" | "query_count" | "forecast_clicks" | "click_price" | "bid" | "forecast_budget";
         OfferRequest: {
             cta_alternative?: string | null;
             cta_primary?: string | null;
@@ -1972,6 +2120,11 @@ export interface components {
         };
         /** @enum {string} */
         SiteFunctions: "informational" | "own_shop" | "service" | "ugc" | "aggregator" | "consumer_aggregator" | "digital_platform" | "social_network" | "both";
+        /**
+         * @description Why a file row did not update a word.
+         * @enum {string}
+         */
+        SkipReason: "metadata" | "header" | "total" | "footer" | "invalid_metrics" | "missing_phrase" | "not_in_list";
         StartingPointStatus: {
             /** @description Blocks in display order. The `product` block is for the selected product (none selected: not started). */
             blocks: components["schemas"]["GateBlock"][];
@@ -2584,6 +2737,199 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_demand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDemand"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_company_demand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemandImportInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_company_demand_keyword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemandKeywordInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_company_demand_keyword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemandRemoveInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_demand_metric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemandMetricInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

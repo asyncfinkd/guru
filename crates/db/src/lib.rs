@@ -3,6 +3,7 @@
 pub mod activity;
 pub mod brand;
 pub mod catalog;
+pub mod demand;
 pub mod goals;
 pub mod jtbd;
 pub mod keywords;

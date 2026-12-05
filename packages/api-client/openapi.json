@@ -809,6 +809,295 @@
         }
       }
     },
+    "/api/projects/{id}/company-demand": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_company_demand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDemand"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-demand/import": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Импорт … с метриками»: update the metrics of current confirmed phrases from a Wordstat / Директ file.",
+        "operationId": "import_company_demand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemandImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-demand/keywords": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«+ Добавить слово»: a confirmed company phrase (confirms a draft with the same normalized text).",
+        "operationId": "add_company_demand_keyword",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemandKeywordInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-demand/keywords/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«×»: delete every company phrase with this normalized text. Its metrics stay for a later return.",
+        "operationId": "remove_company_demand_keyword",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemandRemoveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-demand/metric": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Set one metric of a current word (last write wins per cell).",
+        "operationId": "set_company_demand_metric",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemandMetricInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/company-foundation": {
       "get": {
         "tags": [
@@ -5478,6 +5767,55 @@
           }
         }
       },
+      "CompanyDemand": {
+        "type": "object",
+        "required": [
+          "status",
+          "progress",
+          "rows",
+          "duplicates",
+          "totals"
+        ],
+        "properties": {
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Repeated confirmed phrases, not counted."
+          },
+          "last_import": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemandImport"
+              }
+            ]
+          },
+          "progress": {
+            "type": "string",
+            "description": "«Метрики заполнены: N из M слов» / «Добавьте ключевые слова»."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemandRow"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemandTotal"
+            },
+            "description": "One per metric, in table order."
+          }
+        }
+      },
       "CompanyFoundation": {
         "type": "object",
         "required": [
@@ -6013,6 +6351,161 @@
           "not_required",
           "unknown"
         ]
+      },
+      "DemandImport": {
+        "type": "object",
+        "required": [
+          "file_name",
+          "applied",
+          "unmatched",
+          "imported_at"
+        ],
+        "properties": {
+          "applied": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«обновлено N»."
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "imported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemandUnmatched"
+            },
+            "description": "Rows that did not update a word (export metadata excluded)."
+          }
+        }
+      },
+      "DemandImportInput": {
+        "type": "object",
+        "required": [
+          "file_name",
+          "rows"
+        ],
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The file's rows of cells, as read (blank rows may be dropped)."
+          }
+        }
+      },
+      "DemandKeywordInput": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "DemandMetricInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "metric",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A current row's `key`."
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "DemandRemoveInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A row's `key`."
+          }
+        }
+      },
+      "DemandRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "phrase",
+          "values"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Normalized phrase; identifies the row."
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Metric values in [`Metric`] order: vol, query_count, forecast_clicks, click_price, bid, forecast_budget."
+          }
+        }
+      },
+      "DemandTotal": {
+        "type": "object",
+        "required": [
+          "metric",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "«—» when there is no total."
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        }
+      },
+      "DemandUnmatched": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "row",
+          "reason"
+        ],
+        "properties": {
+          "phrase": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "EconomicsRequest": {
         "type": "object",
@@ -7208,6 +7701,18 @@
             "type": "string"
           }
         }
+      },
+      "Metric": {
+        "type": "string",
+        "description": "The six metrics, in table order.",
+        "enum": [
+          "vol",
+          "query_count",
+          "forecast_clicks",
+          "click_price",
+          "bid",
+          "forecast_budget"
+        ]
       },
       "OfferRequest": {
         "type": "object",
@@ -8650,6 +9155,19 @@
           "both"
         ]
       },
+      "SkipReason": {
+        "type": "string",
+        "description": "Why a file row did not update a word.",
+        "enum": [
+          "metadata",
+          "header",
+          "total",
+          "footer",
+          "invalid_metrics",
+          "missing_phrase",
+          "not_in_list"
+        ]
+      },
       "StartingPointStatus": {
         "type": "object",
         "required": [
@@ -8825,6 +9343,9 @@
     },
     {
       "name": "starting-point"
+    },
+    {
+      "name": "analytics"
     }
   ]
 }

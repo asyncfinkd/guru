@@ -411,3 +411,23 @@ pub async fn set_owner(
     tx.commit().await?;
     Ok(true)
 }
+
+/// «×» in «Спрос · Компания»: delete these company phrases. Returns how many were deleted.
+pub async fn delete_company(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    ids: &[Uuid],
+) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query(&format!(
+        "delete from company_keywords k
+          where k.id = any($3) and k.project_id = $1 and k.product_id is null and {}",
+        project_access("k.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(ids)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
+}

@@ -1,0 +1,88 @@
+import type { GateDefinition } from "@guru/api-client";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Card } from "../../components/ui";
+import { blockAnchor, CompanyFoundationPanel, jump, setJumpFallback } from "../starting-point/company-foundation";
+import { LazyDetails } from "../starting-point/lazy-details";
+import { StatusPill } from "../starting-point/status-pill";
+import { CompanyDemandBlock, companyDemandQuery } from "./company-demand";
+
+/** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
+export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  // «→ Gate 0 · …» links of the foundation panel open that block on the Gate 0 page.
+  useEffect(
+    () =>
+      setJumpFallback((key) => {
+        void navigate({
+          to: "/projects/$projectId/gates/$gateSlug",
+          params: { projectId, gateSlug: "starting-point" },
+        }).then(() => {
+          const until = Date.now() + 5000;
+          const tick = () => {
+            // Wait for the page to settle (router scroll reset, blocks above loading) before scrolling.
+            if (document.getElementById(blockAnchor(key))) setTimeout(() => jump(key), 400);
+            else if (Date.now() < until) requestAnimationFrame(tick);
+          };
+          tick();
+        });
+      }),
+    [navigate, projectId],
+  );
+
+  return (
+    <div className="flex flex-col gap-10">
+      <header>
+        <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
+        <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+      </header>
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold">{t("analytics.gate.company")}</h2>
+          <p className="mt-1 text-sm text-ink-muted">{t("analytics.gate.companyLead")}</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <CompanyFoundationPanel projectId={projectId} />
+          <DemandBlock projectId={projectId} />
+        </div>
+      </section>
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold">{t("analytics.gate.product")}</h2>
+          <p className="mt-1 text-sm text-ink-muted">{t("analytics.gate.productLead")}</p>
+        </div>
+        <Card className="px-6 py-6">
+          <p className="text-sm text-ink-muted">{t("analytics.gate.notBuilt")}</p>
+        </Card>
+      </section>
+    </div>
+  );
+}
+
+function DemandBlock({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const demand = useQuery(companyDemandQuery(projectId));
+  return (
+    <LazyDetails
+      storageKey={`${projectId}:analytics:company-demand`}
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="border-t border-line px-5 py-4"
+      summary={
+        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+          <span className="flex flex-col">
+            <span className="text-sm font-medium">{t("analytics.blocks.company-demand")}</span>
+            {demand.data && <small className="text-xs text-ink-muted">{demand.data.progress}</small>}
+          </span>
+          {demand.data && <StatusPill status={demand.data.status} />}
+        </summary>
+      }
+    >
+      <CompanyDemandBlock projectId={projectId} />
+    </LazyDetails>
+  );
+}

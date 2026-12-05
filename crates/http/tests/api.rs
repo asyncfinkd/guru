@@ -2931,3 +2931,180 @@ async fn platform_page_intents(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
 }
+
+#[sqlx::test(migrations = "../../db/migrations")]
+async fn company_demand_metrics(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/company-demand");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["progress"], "Добавьте ключевые слова");
+    assert_eq!(r.body["totals"][3]["label"], "—");
+    assert_eq!(r.body["totals"][5]["label"], "0.00");
+
+    // Adding goes to the shared Gate 0 list as a confirmed phrase.
+    let add = |v: &str| json!({"value": v});
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords"),
+        c,
+        Some(add("Купить пиццу")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords"),
+        c,
+        Some(add("доставка пиццы")),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(r.body["status"], "in_progress");
+    assert_eq!(r.body["progress"], "Метрики заполнены: 0 из 2 слов");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords"),
+        c,
+        Some(add("купить  пиццу")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["message"], "Это слово уже есть в списке");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords"),
+        c,
+        Some(add("  ")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let kw = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/keywords"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert!(
+        kw.body.to_string().contains("доставка пиццы"),
+        "{:?}",
+        kw.body
+    );
+
+    // A metric of a current word; an unknown word is refused.
+    let metric = |key: &str, m: &str, v: &str| json!({"key": key, "metric": m, "value": v});
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/metric"),
+        c,
+        Some(metric("купить пиццу", "vol", " 100 ")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["rows"][0]["values"][0], "100");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/metric"),
+        c,
+        Some(metric("нет такого", "vol", "1")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Import: only current words, a missing column keeps the stored value.
+    let rows = json!([
+        ["Отчёт"],
+        [
+            "Фраза",
+            "Количество запросов",
+            "Переходы в месяц",
+            "Цена клика",
+            "Ставка",
+            "Бюджет"
+        ],
+        ["купить пиццу", "10", "4", "20", "25", "80"],
+        ["доставка пиццы", "5", "6", "30", "35", "180"],
+        ["пицца рядом", "1", "1", "1", "1", "1"],
+        ["Итого", "15"]
+    ]);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/import"),
+        c,
+        Some(json!({"file_name": "f.csv", "rows": rows})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["rows"][0]["values"],
+        json!(["100", "10", "4", "20", "25", "80"])
+    );
+    assert_eq!(r.body["last_import"]["applied"], 2);
+    assert_eq!(
+        r.body["last_import"]["unmatched"],
+        json!([{"phrase": "пицца рядом", "row": 5, "reason": "not_in_list"}])
+    );
+    // (20·4 + 30·6) / 10 = 26.
+    assert_eq!(r.body["totals"][3]["label"], "26");
+    assert_eq!(r.body["totals"][5]["label"], "260.00");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/metric"),
+        c,
+        Some(metric("доставка пиццы", "vol", "0")),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["status"], "ready");
+    assert_eq!(r.body["progress"], "Метрики заполнены: 2 из 2 слов");
+
+    // «×» removes the word everywhere; it comes back with its metrics.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords/remove"),
+        c,
+        Some(json!({"key": "купить пиццу"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["rows"].as_array().unwrap().len(), 1);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords"),
+        c,
+        Some(add("купить пиццу")),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["rows"][1]["values"][0], "100");
+
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

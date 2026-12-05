@@ -5,6 +5,7 @@
 pub mod activity;
 pub mod brand;
 pub mod catalog;
+pub mod demand;
 pub mod description;
 pub mod foundation;
 pub mod gate;
