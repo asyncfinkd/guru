@@ -21,6 +21,7 @@ axum-extra = { version = "0.10", features = ["cookie", "typed-header"] }
 base64 = "0.22"
 calamine = { version = "0.39", default-features = false }
 rust_xlsxwriter = { version = "0.105", default-features = false }
+encoding_rs = "0.8"
 clap = { version = "4", features = ["derive", "env"] }
 dotenvy = "0.15"
 rpassword = "7"

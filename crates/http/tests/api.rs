@@ -4060,3 +4060,41 @@ async fn site_audit_hub(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+/// A file cell with a NUL character (Postgres text cannot hold one) is imported without it, not a 500.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_demand_import_drops_nul_characters(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "nul@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/company-demand");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords"),
+        c,
+        Some(json!({"value": "купить пиццу"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let rows = json!([
+        ["Ключевая\u{0}фраза", "Показы в месяц"],
+        ["купить пиццу\u{0}", "1\u{0}20"],
+        ["н\u{0}ет такой", "5"],
+    ]);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/import"),
+        c,
+        Some(json!({"file_name": "f\u{0}.xls", "rows": rows})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["rows"][0]["values"][0], "120");
+    assert_eq!(r.body["last_import"]["unmatched"][0]["phrase"], "нет такой");
+}

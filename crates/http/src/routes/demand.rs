@@ -348,7 +348,13 @@ pub async fn import_company_demand(
             format!("Не больше {MAX_IMPORT_ROWS} строк."),
         ));
     }
-    let parsed = domain::parse_file(&req.rows);
+    // Postgres text cannot hold NUL; a file may carry it (e.g. a misread spreadsheet).
+    let rows: Vec<Vec<String>> = req
+        .rows
+        .iter()
+        .map(|row| row.iter().map(|cell| cell.replace('\0', "")).collect())
+        .collect();
+    let parsed = domain::parse_file(&rows);
     if parsed.rows.is_empty() && parsed.skipped.is_empty() {
         return Err(ApiError::validation(
             "rows",
@@ -382,7 +388,13 @@ pub async fn import_company_demand(
             });
         }
     }
-    let file_name: String = req.file_name.trim().chars().take(255).collect();
+    let file_name: String = req
+        .file_name
+        .replace('\0', "")
+        .trim()
+        .chars()
+        .take(255)
+        .collect();
     if !guru_db::demand::import(
         &state.pool,
         user.id,

@@ -934,6 +934,7 @@ dependencies = [
  "axum-extra",
  "calamine",
  "chrono",
+ "encoding_rs",
  "guru-auth",
  "guru-db",
  "guru-domain",

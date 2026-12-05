@@ -8,6 +8,7 @@ use axum::body::Bytes;
 use axum::routing::post;
 use axum::{Json, Router};
 use calamine::{Data, Reader, open_workbook_auto_from_rs};
+use encoding_rs::{UTF_16LE, WINDOWS_1252};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -59,9 +60,30 @@ fn read_rows(bytes: &[u8]) -> Option<Vec<Vec<String>>> {
 fn cell_text(cell: &Data) -> String {
     match cell {
         Data::Float(v) => number_text(*v),
+        Data::String(s) => utf16_misread(s).unwrap_or_else(|| s.clone()),
         Data::Error(_) | Data::Empty => String::new(),
         other => other.to_string(),
     }
+}
+
+/// calamine (0.31–0.39) decodes BIFF8 (.xls) strings with the workbook codepage even where the
+/// bytes are UTF-16LE. With codepage 1252, as in Yandex Direct forecasts, «План» comes out as
+/// `\u{1f}\u{4};\u{4}0\u{4}=\u{4}`: every byte its own character, so high bytes show up as control
+/// characters (NUL for Latin, U+0004 for Cyrillic). A real cell holds none besides tab and line
+/// breaks, so such a string is turned back into its bytes and read as UTF-16LE.
+fn utf16_misread(s: &str) -> Option<String> {
+    if !s
+        .chars()
+        .any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r'))
+    {
+        return None;
+    }
+    let (bytes, _, unmappable) = WINDOWS_1252.encode(s);
+    if unmappable || bytes.len() % 2 != 0 {
+        return None;
+    }
+    let (text, malformed) = UTF_16LE.decode_without_bom_handling(&bytes);
+    (!malformed).then(|| text.into_owned())
 }
 
 fn number_text(v: f64) -> String {
@@ -109,6 +131,37 @@ mod tests {
                 vec!["", "купить диван", "1200", "40.5"],
             ]
         );
+    }
+
+    /// What calamine returns for a UTF-16LE string in a codepage-1252 .xls.
+    fn misread(text: &str) -> String {
+        let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        WINDOWS_1252
+            .decode_without_bom_handling(&bytes)
+            .0
+            .into_owned()
+    }
+
+    #[test]
+    fn utf16_misread_in_xls_is_repaired() {
+        for text in [
+            "План кампании \"Новая\"",
+            "icleaning",
+            "химчистка в Москве",
+            "химчистка",
+            "Ёлка",
+            "€ 5",
+        ] {
+            let garbled = misread(text);
+            assert_ne!(garbled, text);
+            assert_eq!(cell_text(&Data::String(garbled)), text);
+        }
+        assert_eq!(
+            cell_text(&Data::String("купить диван".into())),
+            "купить диван"
+        );
+        // Odd byte count: not UTF-16, left as it is.
+        assert_eq!(cell_text(&Data::String("a\0b".into())), "a\0b");
     }
 
     #[test]
