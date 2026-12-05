@@ -30,6 +30,7 @@ pub mod site_product_pages;
 pub mod site_semantics;
 pub mod site_service_pages;
 pub mod site_tilda;
+pub mod unit_economics;
 pub mod users;
 pub mod usp;
 

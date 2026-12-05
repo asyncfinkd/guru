@@ -110,7 +110,7 @@ fn metric_of(key: &str) -> Option<Metric> {
     Metric::from_key(key)
 }
 
-fn domain_of(r: Option<&GoalRecord>) -> domain::Goal {
+pub(crate) fn domain_of(r: Option<&GoalRecord>) -> domain::Goal {
     let Some(r) = r else {
         return domain::Goal::default();
     };

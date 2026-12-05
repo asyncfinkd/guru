@@ -6031,6 +6031,115 @@ async fn product_demand_workspace(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_unit_economics(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let pizza = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(
+            json!({"name": "Маргарита", "continuum": "pure_product", "primary_category_id": pizza}),
+        ),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    let uri = format!("{base}/products/{product}/unit-economics");
+
+    // First opening: a seed, not saved, «Не начато»; no goal → no plan.
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["saved"], false);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["direction"], "Пицца");
+    assert_eq!(r.body["model"]["product"]["name"], "Маргарита");
+    assert_eq!(r.body["model"]["product"]["type"], "product");
+    assert_eq!(r.body["plan"]["volume"], json!(null));
+    assert_eq!(r.body["calc"]["checklist"][0]["code"], "dates");
+
+    // The business goal gives the period and the sales plan.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/products/{product}/goal"),
+        c,
+        Some(json!({"metric": "sales", "mode": "range", "start": "2026-01-01", "end": "2026-01-31", "target": "100"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let model = json!({
+        "materials": [], "labor": [],
+        "budgets": [{"id": "b1", "name": "Директ", "category": "Реклама и продажи", "amount": "5000"}],
+        "product": {"name": "Маргарита", "type": "product", "base_materials": [], "work": [], "extra_materials": [],
+                    "individual": [{"id": "i1", "name": "Тесто и начинка", "amount": "300"}], "quality_loss": ""},
+        "pricing": {"markup": "50", "fees": "10", "round": "100", "actual": ""}
+    });
+    let r = call(&app, "PUT", &uri, c, Some(model), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["saved"], true);
+    assert_eq!(r.body["status"], "ready");
+    assert_eq!(r.body["plan"]["volume"], 100.0);
+    assert_eq!(r.body["calc"]["full"], 350.0);
+    assert_eq!(r.body["calc"]["recommended"], 600.0);
+    assert_eq!(r.body["calc"]["published"]["aov"], 600.0);
+    assert_eq!(r.body["calc"]["price_status"]["kind"], "check");
+
+    // The list: «1 из 1 направлений · 1 из 1 продуктов / услуг готово».
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}/unit-economics"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["ready_directions"], 1);
+    assert_eq!(r.body["ready_products"], 1);
+    assert_eq!(r.body["products"], 1);
+    assert_eq!(r.body["directions"][0]["products"][0]["status"], "ready");
+
+    // A wrong unit is refused.
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"materials": [{"id": "m", "unit": "ведро"}]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert_eq!(
+        r.body["error"]["message"],
+        "Выберите единицу измерения из списка"
+    );
+
+    // «Сбросить расчёт»: an empty calculator is «Не начато».
+    let r = call(&app, "PUT", &uri, c, Some(json!({})), None).await;
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["model"]["product"]["name"], "");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn product_comparison_workspace(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

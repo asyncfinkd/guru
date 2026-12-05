@@ -26,4 +26,5 @@ pub mod site_audit;
 pub mod site_images;
 pub mod spreadsheet;
 pub mod starting_point;
+pub mod unit_economics;
 pub mod usp;
