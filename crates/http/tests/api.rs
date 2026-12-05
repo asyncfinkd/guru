@@ -1632,3 +1632,159 @@ async fn company_usp_lifecycle(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+/// docs/domain/01-gates-0-2.md «Оффер и CTA · Компания».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_offers_lifecycle(pool: PgPool) {
+    let db = pool.clone();
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/offers");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let status = |body: &Value| {
+        assert_eq!(body["blocks"][6]["key"], "offer");
+        body["blocks"][6]["status"].clone()
+    };
+
+    let seg = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/segments"),
+        c,
+        Some(json!({})),
+        None,
+    )
+    .await;
+    let seg_id = seg.body["id"].as_str().unwrap().to_string();
+
+    assert_eq!(
+        call(&app, "GET", &base, c, None, None).await.body,
+        json!([])
+    );
+    let r = call(&app, "POST", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let id = r.body["id"].as_str().unwrap().to_string();
+    let uri = format!("{base}/{id}");
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "not_started"
+    );
+
+    let full = json!({"segment_id": seg_id, "rational": "доставка", "irrational": "уверенность", "social": "отзывы",
+        "unified": " Гарантия — или вернём деньги ", "cta_primary": "Купить"});
+    assert_eq!(
+        call(&app, "PATCH", &uri, c, Some(full.clone()), None)
+            .await
+            .status,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    let r = call(&app, "PATCH", &uri, c, Some(full.clone()), Some("1")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["unified"], "Гарантия — или вернём деньги");
+    assert_eq!(r.body["version"], 2);
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "ready"
+    );
+    let r = call(&app, "PATCH", &uri, c, Some(full.clone()), Some("1")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 2);
+
+    // Same wording again: no new version. Changed CTA: one more.
+    let mut changed = full.clone();
+    changed["cta_primary"] = json!("Заказать");
+    call(&app, "PATCH", &uri, c, Some(full.clone()), Some("2")).await;
+    call(&app, "PATCH", &uri, c, Some(changed.clone()), Some("3")).await;
+    let versions: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "select field, value, rational from company_offer_versions order by approved_at, id",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    let fields: Vec<&str> = versions.iter().map(|v| v.0.as_str()).collect();
+    assert_eq!(fields, ["unified", "cta_primary", "cta_primary"]);
+    assert_eq!(versions[0].2.as_deref(), Some("доставка"));
+    assert_eq!(versions[2].1.as_deref(), Some("Заказать"));
+
+    // A second, empty offer makes the block in progress again.
+    let second = call(&app, "POST", &base, c, None, None).await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{second}"),
+        c,
+        Some(json!({"segment_id": "01900000-0000-7000-8000-000000000000"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "segment_id");
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{second}"),
+        c,
+        Some(json!({"cta_secondary": "я".repeat(201)})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "cta_secondary");
+
+    // Deleting the segment keeps the link but the offer is no longer ready.
+    let r = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/segments/{seg_id}/archive"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let list = call(&app, "GET", &base, c, None, None).await.body;
+    assert_eq!(list[0]["segment_id"], seg_id.as_str());
+    // Editing text with the old link still works.
+    let r = call(&app, "PATCH", &uri, c, Some(changed), Some("4")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    for _ in 0..3 {
+        assert_eq!(
+            call(&app, "POST", &base, c, None, None).await.status,
+            StatusCode::CREATED
+        );
+    }
+    let r = call(&app, "POST", &base, c, None, None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "offers");
+
+    let stranger = register(&app, "stranger@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &base, Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "POST", &base, Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &uri,
+        Some(&stranger),
+        Some(json!({})),
+        Some("5"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

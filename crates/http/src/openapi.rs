@@ -2,7 +2,8 @@ use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::{
-    auth, brand, gates, goals, health, positioning, projects, segments, starting_point as sp, usp,
+    auth, brand, gates, goals, health, offers, positioning, projects, segments,
+    starting_point as sp, usp,
 };
 
 #[derive(OpenApi)]
@@ -21,6 +22,7 @@ use crate::routes::{
         brand::get_brand_purpose, brand::save_brand_purpose,
         positioning::get_positioning, positioning::save_positioning,
         usp::get_usp, usp::save_usp, usp::archive_usp,
+        offers::list_offers, offers::create_offer, offers::update_offer,
         segments::list_segments, segments::create_segment, segments::update_segment, segments::make_segment_primary,
         segments::archive_segment, segments::restore_segment,
     ),
@@ -35,6 +37,7 @@ use crate::routes::{
         goals::EconomicsRequest, brand::BrandPurpose, brand::BrandPurposeRequest,
         positioning::CompanyPositioning, positioning::PositioningRequest,
         usp::CompanyUsp, usp::UspVariant, usp::UspState, usp::UspRequest,
+        offers::CompanyOffer, offers::OfferRequest,
         segments::CompanySegment, segments::CompanySegments, segments::SegmentRequest,
     )),
     tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point")),

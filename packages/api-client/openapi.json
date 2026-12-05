@@ -1308,6 +1308,210 @@
         }
       }
     },
+    "/api/projects/{id}/offers": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "list_offers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyOffer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«+ Добавить оффер»: an empty offer. 422 `offers` when there are 5.",
+        "operationId": "create_offer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyOffer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/offers/{offer_id}": {
+      "patch": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Replace an offer. Requires `If-Match`. 422 `segment_id` when the segment is not an active one.",
+        "operationId": "update_offer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current offer version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyOffer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/positioning": {
       "get": {
         "tags": [
@@ -2683,6 +2887,86 @@
           }
         }
       },
+      "CompanyOffer": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "updated_at"
+        ],
+        "properties": {
+          "cta_alternative": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Альтернативный CTA»."
+          },
+          "cta_primary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Основной CTA»."
+          },
+          "cta_secondary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Вторичный CTA»."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "irrational": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Иррациональное»."
+          },
+          "rational": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Рациональное»."
+          },
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "«Для сегмента»; may point to a deleted segment («Сегмент недоступен»)."
+          },
+          "social": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Социальное»."
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Единый оффер компании»."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Send it back in `If-Match`."
+          }
+        }
+      },
       "CompanyPositioning": {
         "type": "object",
         "required": [
@@ -3125,6 +3409,60 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "OfferRequest": {
+        "type": "object",
+        "properties": {
+          "cta_alternative": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cta_primary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cta_secondary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "irrational": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rational": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "social": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

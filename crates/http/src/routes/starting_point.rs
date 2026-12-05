@@ -621,12 +621,23 @@ pub async fn get_status(
     let brand_purpose = guru_db::brand::get(&state.pool, user.id, project_id).await?;
     let positioning = guru_db::positioning::get(&state.pool, user.id, project_id).await?;
     let usp = guru_db::usp::current(&state.pool, user.id, project_id).await?;
-    let segments: Vec<guru_domain::segment::SegmentFields> =
+    let active_segments: Vec<guru_db::segments::SegmentRow> =
         guru_db::segments::list(&state.pool, user.id, project_id)
             .await?
-            .iter()
+            .into_iter()
             .filter(|s| s.archived_at.is_none())
-            .map(crate::routes::segments::fields_of)
+            .collect();
+    let segments: Vec<guru_domain::segment::SegmentFields> = active_segments
+        .iter()
+        .map(crate::routes::segments::fields_of)
+        .collect();
+    let active_segment_ids: std::collections::HashSet<Uuid> =
+        active_segments.iter().map(|s| s.id).collect();
+    let offers: Vec<guru_domain::offer::Offer> =
+        guru_db::offers::list(&state.pool, user.id, project_id)
+            .await?
+            .iter()
+            .map(crate::routes::offers::domain_of)
             .collect();
     let computed = gate0::Computed {
         project_goal: guru_domain::goal::status(&active),
@@ -638,6 +649,7 @@ pub async fn get_status(
             positioning.as_ref(),
         )),
         usp: guru_domain::usp::status(&crate::routes::usp::domain_of(usp.as_ref())),
+        offer: guru_domain::offer::status(&offers, &active_segment_ids),
     };
     let statuses = gate0::block_statuses(facts, computed);
     Ok(Json(StartingPointStatus {

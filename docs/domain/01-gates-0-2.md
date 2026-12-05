@@ -132,10 +132,28 @@ Under the unified label an example: «Пример (Domino's, доставка �
 - **Status:** nothing filled → «Не требуется» (legacy label «Необязательно»); unified filled → «Готово»; otherwise «В работе».
 - Legacy's «Требуется сверка» / «Подтвердить УТП» only reconcile imported legacy copies; with no import (ADR 0002) they do not apply.
 
+### Оффер и CTA · Компания (`offer`)
+Lead: «Сформулируйте предложение, укажите основной CTA и свяжите оффер с сегментом. До пяти активных офферов.» Header «Офферы компании», «N из 5 активных».
+
+- Up to **5** offers per project, in creation order. «+ Добавить оффер» (disabled «Максимум 5 активных офферов» at 5). Legacy has no delete and no user archive (its archive only held migrated overflow), so neither exists here.
+- Each offer is a collapsible «Оффер N» (the first open by default) with «Для сегмента:» — a select of the **active** company segments (primary first, named like in «Сегментация», placeholder «Выберите сегмент»). If the linked segment was deleted, the offer shows «Сегмент недоступен» and the placeholder becomes «Выберите другой активный сегмент»; the link is kept until changed. Only an active segment (or the current link) can be chosen.
+- Three lenses (label / hint / placeholder):
+  - `rational` Рациональное / «Что объективно получает клиент: выгода, цена, качество, скорость, удобство, гарантия, экономия, функциональность.» / «Например: бесплатная доставка и гарантия на 12 месяцев»
+  - `irrational` Иррациональное / «Какой внутренний мотив затрагивается: желание, страх, статус, безопасность, контроль, признание, принадлежность, самовыражение и т. д.» / «Например: уверенность, что подарок действительно запомнится»
+  - `social` Социальное / «Какой социальный фактор усиливает выбор: мнение группы, авторитет, экспертность, репутация, социальная норма, статусная среда, подтверждение другими.» / «Например: выбор подтверждён отзывами покупателей»
+- `unified` «Единый оффер компании» / «Одно предложение, синтез трёх линз выше. Ориентир: 12-20 слов, ~80-140 символов.» / example «Пример (Sears, розничная торговля по каталогу, XIX век): «Удовлетворение гарантировано — или вернём деньги».» / placeholder «Сформулируйте единый оффер одним предложением».
+- CTA levels (single-line, ≤ 200 chars; placeholder = example; a «Превью» button shows the value or the example):
+  - `cta_primary` Основной CTA / «Главное действие к целевому результату. Пример: Купить.» / «Купить»
+  - `cta_secondary` Вторичный CTA / «Более лёгкий шаг для клиента, который ещё не готов к основному действию. Пример: Узнать подробнее.» / «Узнать подробнее»
+  - `cta_alternative` Альтернативный CTA / «Другой путь продолжить взаимодействие. Пример: Связаться.» / «Связаться»
+- Texts trimmed, ≤ 2000 chars. Autosaved, versioned per offer (`If-Match`).
+- **Versions:** each save that changes the unified offer or a CTA appends a version (field, new value, time; offer versions also keep the three lenses at that moment). They are shown later in Gate 1 («История оффера»); Gate 0 only records them.
+- **Status:** no offers, or nothing filled in any (segment, lenses, unified, CTAs) → «Не начато»; every offer has all three lenses, the unified offer, the primary CTA and an **active** segment → «Готово»; otherwise «В работе».
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
-- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**, **УТП · Компания**: see their sections above.
+- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**, **УТП · Компания**, **Оффер и CTA · Компания**: see their sections above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

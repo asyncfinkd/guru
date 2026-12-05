@@ -9,6 +9,7 @@ import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointSt
 import { productsInCategory } from "../passport/catalog-groups";
 import { LazyDetails } from "./lazy-details";
 import { BrandPurposeBlock } from "./brand-purpose";
+import { OffersBlock } from "./offers";
 import { PositioningBlock } from "./positioning";
 import { ProjectGoalBlock } from "./project-goal";
 import { SegmentationBlock } from "./segmentation";
@@ -121,6 +122,8 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
                 <PositioningBlock projectId={projectId} />
               ) : b.key === "usp" ? (
                 <UspBlock projectId={projectId} />
+              ) : b.key === "offer" ? (
+                <OffersBlock projectId={projectId} />
               ) : (
                 <p className="text-sm text-ink-muted">{t("startingPoint.gate.notBuilt")}</p>
               )}

@@ -9,6 +9,7 @@ pub mod gate;
 pub mod gate0;
 pub mod goal;
 pub mod money;
+pub mod offer;
 pub mod positioning;
 pub mod profile;
 pub mod project;

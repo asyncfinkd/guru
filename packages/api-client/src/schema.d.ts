@@ -292,6 +292,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_offers"];
+        put?: never;
+        /** «+ Добавить оффер»: an empty offer. 422 `offers` when there are 5. */
+        post: operations["create_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/offers/{offer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Replace an offer. Requires `If-Match`. 422 `segment_id` when the segment is not an active one. */
+        patch: operations["update_offer"];
+        trace?: never;
+    };
     "/api/projects/{id}/positioning": {
         parameters: {
             query?: never;
@@ -603,6 +637,36 @@ export interface components {
             /** @description Archived goals by creation. */
             archived: components["schemas"]["CompanyGoal"][];
         };
+        CompanyOffer: {
+            /** @description «Альтернативный CTA». */
+            cta_alternative?: string | null;
+            /** @description «Основной CTA». */
+            cta_primary?: string | null;
+            /** @description «Вторичный CTA». */
+            cta_secondary?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description «Иррациональное». */
+            irrational?: string | null;
+            /** @description «Рациональное». */
+            rational?: string | null;
+            /**
+             * Format: uuid
+             * @description «Для сегмента»; may point to a deleted segment («Сегмент недоступен»).
+             */
+            segment_id?: string | null;
+            /** @description «Социальное». */
+            social?: string | null;
+            /** @description «Единый оффер компании». */
+            unified?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: int64
+             * @description Send it back in `If-Match`.
+             */
+            version: number;
+        };
         CompanyPositioning: {
             /** @description «Основание». */
             basis?: string | null;
@@ -740,6 +804,17 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        OfferRequest: {
+            cta_alternative?: string | null;
+            cta_primary?: string | null;
+            cta_secondary?: string | null;
+            irrational?: string | null;
+            rational?: string | null;
+            /** Format: uuid */
+            segment_id?: string | null;
+            social?: string | null;
+            unified?: string | null;
         };
         PositioningRequest: {
             basis?: string | null;
@@ -1789,6 +1864,141 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_offers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyOffer"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyOffer"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_offer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current offer version */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                offer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyOffer"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

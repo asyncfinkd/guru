@@ -4,6 +4,7 @@ pub mod activity;
 pub mod brand;
 pub mod catalog;
 pub mod goals;
+pub mod offers;
 pub mod positioning;
 pub mod profiles;
 pub mod projects;
