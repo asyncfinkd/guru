@@ -469,6 +469,13 @@ Header «N из M блоков готово · K не учитывается» a
 - **Page status**: Не нужна → not required; Под вопросом → «В работе»; sections 1–4 ready, URL and SEO ready → «Готово» (no CWV here); else «В работе» when H1, SEO texts or any page value is filled, else «Не начато». The decision overrides it.
 - Publications come from Gate 3 «Блог» (not ported): the feed is empty, so the page reaches «Готово» only through «Реализовано» for now. Not ported yet: cover upload, the Gate 3 article links («Открыть статьи в Gate 3 →», «Редактировать в Gate 3»), preview mode, ✎ Tilda codes, «Семантика страницы».
 
+**Common page model** (`card-26` «О нас», rewrite; legacy `v22TemplateForCard`, `g1PreserveFlagTextOnStatusChange`): numbered sections of text fields, each with its label · hint.
+- «О нас · Компания»: 1 Герой + факты (H1 · Формулировка миссии; Фото команды или процесса · Реальное фото; 3–4 фактоида · Год / объём / отличие / локация) · 2 Люди + процесс (Основатель · Фото + речь 3–5 строк; Команда · Фото + роли; Backstage · Фото/видео процесса + что делает результат системным) · 3 Доверие + CTA (Лого-стена клиентов · Кого показываем; Сертификаты / награды / лицензии · Проверяемые доказательства; Финальный CTA · Следующее действие). No Tilda labels. URL from «Платформа» (`about`).
+- **Field status** («Статус элемента», stored as `<key>__flag`): Выбрать / Работает / Требует улучшения / Не работает / Отсутствует / Не требуется. «Требует улучшения» adds «Вариант улучшения» (`<key>__flagNote`, placeholder «Опишите улучшенную версию»). «Не работает» / «Отсутствует» make the field edit the note instead of the text. Changing the flag: leaving «Не работает» / «Отсутствует» with a note copies the note into the text; entering them with an empty note copies the text into the note.
+- **Section status:** its texts all filled → «Готово», some → «В работе», none → «Не начато». Flags do not count. «Заголовок и описание страницы» and «SEO-сниппет» count the same way over their fields.
+- **Page status:** the shared rule (no URL → «Не начато»; SEO title + description → «Готово»; any of them or H1 → «В работе»); the card status follows «Реализовано» / «Не учитывать» first.
+- Not ported: «Семантика страницы», the CTA picker, «Показать инструкцию».
+
 **Common parts of a page card** (most cards):
 - «Использование страницы»: Нужна / Не нужна / Под вопросом (some cards only Нужна / Не нужна).
 - URL from Gate 0 «Платформа» («URL не указан · из Платформы»).

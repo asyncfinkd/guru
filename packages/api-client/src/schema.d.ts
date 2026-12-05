@@ -2377,6 +2377,24 @@ export interface components {
          * @enum {string}
          */
         GateSlug: "starting-point" | "analytics" | "traffic-readiness" | "implementation" | "evaluation" | "forecasting" | "calendar" | "reports";
+        GenericPageAudit: {
+            card: components["schemas"]["AuditCard"];
+            /** @description Texts, flags (`<key>__flag`) and notes (`<key>__flagNote`). */
+            fields: {
+                [key: string]: string;
+            };
+            page_needed: components["schemas"]["PageNeeded"];
+            page_status: components["schemas"]["BlockStatus"];
+            sections: components["schemas"]["GenericSectionState"][];
+            /** @description URL from «Платформа». */
+            url: string;
+        };
+        GenericSectionState: {
+            /** @description Text keys in order. */
+            fields: string[];
+            key: string;
+            status: components["schemas"]["BlockStatus"];
+        };
         /**
          * @description «Основной показатель».
          * @enum {string}
@@ -3189,6 +3207,8 @@ export interface components {
             hub: components["schemas"]["HubAudit"];
             /** Format: int32 */
             included: number;
+            /** @description Cards on the shared page model, in live order. */
+            pages: components["schemas"]["GenericPageAudit"][];
             /**
              * Format: int32
              * @description «N из M блоков готово · K не учитывается».

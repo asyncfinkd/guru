@@ -18,6 +18,7 @@ import { api, errorMessage } from "../../lib/api";
 import { useSerial } from "../../lib/autosave";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { BlogCard } from "./site-audit-blog";
+import { GenericPageCard } from "./site-audit-generic";
 import { CategoriesCard } from "./site-audit-categories";
 import { HubCard } from "./site-audit-hub";
 import {
@@ -108,6 +109,19 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
       {blog && (
         <BlogCard projectId={projectId} status={blog.status} decision={blog.decision ?? null} blog={data.blog} save={save} />
       )}
+      {data.pages.map((page) => {
+        const card = data.cards.find((c) => c.card === page.card);
+        return (
+          <GenericPageCard
+            key={page.card}
+            projectId={projectId}
+            status={card?.status ?? page.page_status}
+            decision={card?.decision ?? null}
+            page={page}
+            save={save}
+          />
+        );
+      })}
     </div>
   );
 }

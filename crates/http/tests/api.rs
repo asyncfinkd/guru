@@ -4407,3 +4407,80 @@ async fn site_audit_blog(pool: PgPool) {
     .await;
     assert_eq!(r.body["cards"][3]["status"], "not_required");
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_generic_pages(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let about = format!("{base}/cards/about/fields");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let page = &r.body["pages"][0];
+    assert_eq!(page["card"], "about");
+    assert_eq!(page["sections"][0]["key"], "about_hero");
+    assert_eq!(page["sections"][0]["fields"][0], "h1");
+    assert_eq!(page["sections"][4]["key"], "seo");
+
+    let r = call(
+        &app,
+        "PATCH",
+        &about,
+        c,
+        Some(json!({"key": "h1", "value": "Миссия"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["pages"][0]["sections"][0]["status"], "in_progress");
+    // Without a URL in «Платформа» the page is not started (generic page status).
+    assert_eq!(r.body["pages"][0]["page_status"], "not_started");
+
+    // «Отсутствует» moves the text into the note; leaving it keeps the note as the text.
+    let r = call(
+        &app,
+        "PATCH",
+        &about,
+        c,
+        Some(json!({"key": "h1__flag", "value": "missing"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["pages"][0]["fields"]["h1__flagNote"], "Миссия");
+    let r = call(
+        &app,
+        "PATCH",
+        &about,
+        c,
+        Some(json!({"key": "h1__flagNote", "value": "План"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(
+        &app,
+        "PATCH",
+        &about,
+        c,
+        Some(json!({"key": "h1__flag", "value": "works"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["pages"][0]["fields"]["h1"], "План");
+    for (key, value) in [("h1__flag", "x"), ("nope", "1")] {
+        let r = call(
+            &app,
+            "PATCH",
+            &about,
+            c,
+            Some(json!({"key": key, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
+    }
+}

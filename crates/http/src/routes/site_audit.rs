@@ -82,6 +82,36 @@ pub struct SiteAudit {
     pub hub: HubAudit,
     pub categories: CategoriesAudit,
     pub blog: BlogAudit,
+    /// Cards on the shared page model, in live order.
+    pub pages: Vec<GenericPageAudit>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GenericPageAudit {
+    pub card: AuditCard,
+    pub page_needed: PageNeeded,
+    pub page_status: BlockStatus,
+    /// URL from «Платформа».
+    pub url: String,
+    /// Texts, flags (`<key>__flag`) and notes (`<key>__flagNote`).
+    pub fields: BTreeMap<String, String>,
+    pub sections: Vec<GenericSectionState>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GenericSectionState {
+    pub key: String,
+    /// Text keys in order.
+    pub fields: Vec<String>,
+    pub status: BlockStatus,
+}
+
+/// The «Платформа» fixed page of a generic card.
+fn platform_key(card: AuditCard) -> &'static str {
+    match card {
+        AuditCard::About => "about",
+        _ => "",
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -493,6 +523,43 @@ impl Loaded {
             fields: blog_fields,
         };
 
+        // Cards on the shared page model.
+        let mut generic_status = HashMap::new();
+        let pages: Vec<GenericPageAudit> = AuditCard::ALL
+            .into_iter()
+            .filter_map(|card| {
+                let template = guru_domain::site_audit_generic::template(card)?;
+                let row = self.page(card);
+                let fields = page_fields(row);
+                let needed = usage(row);
+                let url = self
+                    .platform
+                    .fixed
+                    .get(platform_key(card))
+                    .cloned()
+                    .unwrap_or_default();
+                let status = domain::page_status(needed, &url, &fields);
+                generic_status.insert(card, status);
+                Some(GenericPageAudit {
+                    card,
+                    page_needed: needed,
+                    page_status: status.into(),
+                    url,
+                    sections: template
+                        .iter()
+                        .chain(&guru_domain::site_audit_generic::SETTINGS_SECTIONS)
+                        .map(|s| GenericSectionState {
+                            key: s.key.to_owned(),
+                            fields: s.fields.iter().map(|f| (*f).to_owned()).collect(),
+                            status: guru_domain::site_audit_generic::section_status(s, &fields)
+                                .into(),
+                        })
+                        .collect(),
+                    fields,
+                })
+            })
+            .collect();
+
         let statuses: Vec<(AuditCard, guru_domain::gate0::BlockStatus)> = AuditCard::ALL
             .into_iter()
             .map(|card| {
@@ -502,7 +569,10 @@ impl Loaded {
                     AuditCard::CatalogHub => hub_status,
                     AuditCard::Categories => categories_status,
                     AuditCard::Blog => blog_status,
-                    _ => guru_domain::gate0::BlockStatus::NotStarted,
+                    _ => generic_status
+                        .get(&card)
+                        .copied()
+                        .unwrap_or(guru_domain::gate0::BlockStatus::NotStarted),
                 };
                 (
                     card,
@@ -536,6 +606,7 @@ impl Loaded {
             hub,
             categories: category_audit,
             blog,
+            pages,
         }
     }
 }
@@ -707,6 +778,24 @@ pub async fn set_site_audit_field(
     if card == AuditCard::Blog {
         guru_domain::site_audit_blog::check_value(&input.key, &input.value)
             .map_err(|m| ApiError::validation("value", m))?;
+    }
+    if let Some(field) = input
+        .key
+        .strip_suffix(guru_domain::site_audit_generic::FLAG)
+    {
+        guru_domain::site_audit_generic::check_value(&input.key, &input.value)
+            .map_err(|m| ApiError::validation("value", m))?;
+        let loaded = Loaded::load(&state, &user, id).await?;
+        let fields = page_fields(loaded.page(card));
+        for (key, value) in
+            guru_domain::site_audit_generic::flag_change(&fields, field, &input.value)
+        {
+            found(
+                guru_db::site_audit::set_field(&state.pool, user.id, id, card.key(), &key, &value)
+                    .await?,
+            )?;
+        }
+        return Ok(Json(build(&state, &user, id).await?));
     }
     found(
         guru_db::site_audit::set_field(

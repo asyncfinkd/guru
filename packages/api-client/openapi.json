@@ -10340,6 +10340,71 @@
           "reports"
         ]
       },
+      "GenericPageAudit": {
+        "type": "object",
+        "required": [
+          "card",
+          "page_needed",
+          "page_status",
+          "url",
+          "fields",
+          "sections"
+        ],
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/AuditCard"
+          },
+          "fields": {
+            "type": "object",
+            "description": "Texts, flags (`<key>__flag`) and notes (`<key>__flagNote`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "page_needed": {
+            "$ref": "#/components/schemas/PageNeeded"
+          },
+          "page_status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenericSectionState"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "URL from «Платформа»."
+          }
+        }
+      },
+      "GenericSectionState": {
+        "type": "object",
+        "required": [
+          "key",
+          "fields",
+          "status"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Text keys in order."
+          },
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
       "GoalMetric": {
         "type": "string",
         "description": "«Основной показатель».",
@@ -13066,7 +13131,8 @@
           "home",
           "hub",
           "categories",
-          "blog"
+          "blog",
+          "pages"
         ],
         "properties": {
           "blog": {
@@ -13097,6 +13163,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenericPageAudit"
+            },
+            "description": "Cards on the shared page model, in live order."
           },
           "ready": {
             "type": "integer",
