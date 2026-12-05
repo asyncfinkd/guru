@@ -15,6 +15,8 @@ import {
   useSerial,
 } from "../../lib/autosave";
 import { fieldError } from "./field-error";
+import { LazyDetails } from "./lazy-details";
+import { EconomicsSkeleton, ProjectGoalSkeleton } from "./skeletons";
 
 const METRICS: GoalMetric[] = ["leads", "sales", "revenue", "profit", "cpl", "cpa", "roi"];
 const FIELDS = ["description", "metric", "target_value", "deadline", "budget", "allowed_cost"] as const;
@@ -46,7 +48,7 @@ export function ProjectGoalBlock({ projectId }: { projectId: string }) {
   const invalidate = useInvalidateProject(projectId);
   const [actionError, setActionError] = useState<unknown>(null);
   if (goals.isError) return <Alert>{errorMessage(goals.error, t("errors.generic"))}</Alert>;
-  if (!goals.data) return null;
+  if (!goals.data) return <ProjectGoalSkeleton />;
   const { active, archived } = goals.data;
   const full = active.length >= 3;
 
@@ -268,16 +270,23 @@ function SaveLine({ state }: { state: SaveState }) {
 
 function EconomicsSection({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
-  const economics = useQuery(economicsQuery(projectId));
   return (
-    <details className="rounded-lg border border-line">
-      <summary className="cursor-pointer px-4 py-2 text-sm font-medium">{t("startingPoint.goal.economics")}</summary>
-      <div className="border-t border-line p-4">
-        {economics.isError && <Alert>{errorMessage(economics.error, t("errors.generic"))}</Alert>}
-        {economics.data && <EconomicsForm projectId={projectId} economics={economics.data} />}
-      </div>
-    </details>
+    <LazyDetails
+      className="rounded-lg border border-line"
+      bodyClassName="border-t border-line p-4"
+      summary={<summary className="cursor-pointer px-4 py-2 text-sm font-medium">{t("startingPoint.goal.economics")}</summary>}
+    >
+      <EconomicsBody projectId={projectId} />
+    </LazyDetails>
   );
+}
+
+function EconomicsBody({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const economics = useQuery(economicsQuery(projectId));
+  if (economics.isError) return <Alert>{errorMessage(economics.error, t("errors.generic"))}</Alert>;
+  if (!economics.data) return <EconomicsSkeleton />;
+  return <EconomicsForm projectId={projectId} economics={economics.data} />;
 }
 
 function EconomicsForm({ projectId, economics }: { projectId: string; economics: ProjectEconomics }) {

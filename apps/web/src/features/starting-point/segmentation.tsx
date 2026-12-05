@@ -7,6 +7,7 @@ import { Alert, Button, TextAreaField, TextField } from "../../components/ui";
 import { api, errorMessage, segmentsQuery } from "../../lib/api";
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
+import { SegmentationSkeleton } from "./skeletons";
 import { toggleVisibility, type Visibility, visibleIds } from "./segment-visibility";
 
 const PARTS = ["geography", "demographics", "psychographics", "behavior", "need_response"] as const;
@@ -36,7 +37,7 @@ export function SegmentationBlock({ projectId }: { projectId: string }) {
   const [visibility, setVisibility] = useState<Visibility>({ mode: "all" });
   const [actionError, setActionError] = useState<unknown>(null);
   if (segments.isError) return <Alert>{errorMessage(segments.error, t("errors.generic"))}</Alert>;
-  if (!segments.data) return null;
+  if (!segments.data) return <SegmentationSkeleton />;
   const { active, archived } = segments.data;
   const full = active.length >= MAX_ACTIVE;
   const ids = active.map((s) => s.id);

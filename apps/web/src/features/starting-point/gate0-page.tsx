@@ -4,13 +4,15 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Alert, Card, SelectField } from "../../components/ui";
+import { Alert, Card, SelectField, Skeleton } from "../../components/ui";
 import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointStatusQuery } from "../../lib/api";
 import { productsInCategory } from "../passport/catalog-groups";
+import { LazyDetails } from "./lazy-details";
 import { BrandPurposeBlock } from "./brand-purpose";
 import { PositioningBlock } from "./positioning";
 import { ProjectGoalBlock } from "./project-goal";
 import { SegmentationBlock } from "./segmentation";
+import { BasicInfoSkeleton, CompanyBlocksSkeleton, ProductPickerSkeleton } from "./skeletons";
 
 const pillStyles: Record<BlockStatus, string> = {
   not_started: "border-line text-ink-muted",
@@ -31,13 +33,18 @@ export function StatusPill({ status }: { status: BlockStatus }) {
 
 function Block({ title, status, children }: { title: string; status: BlockStatus; children: ReactNode }) {
   return (
-    <details className="rounded-xl border border-line bg-surface">
-      <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
-        <span className="text-sm font-medium">{title}</span>
-        <StatusPill status={status} />
-      </summary>
-      <div className="border-t border-line px-5 py-4">{children}</div>
-    </details>
+    <LazyDetails
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="border-t border-line px-5 py-4"
+      summary={
+        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+          <span className="text-sm font-medium">{title}</span>
+          <StatusPill status={status} />
+        </summary>
+      }
+    >
+      {children}
+    </LazyDetails>
   );
 }
 
@@ -50,19 +57,32 @@ export function Gate0Page({ gate, projectId }: { gate: GateDefinition; projectId
       <header>
         <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
         <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
-        {status.data && (
+        {status.data ? (
           <p className="mt-2 text-sm text-ink-muted">
             {t("startingPoint.gate.progress", {
               blocks: status.data.blocks.filter((b) => b.counted).length,
               progress: status.data.progress,
             })}
           </p>
+        ) : (
+          <Skeleton className="mt-2 h-5 w-72" />
         )}
       </header>
-      {status.data && (
+      {status.data ? (
         <>
           <CompanySection projectId={projectId} status={status.data} />
           <ProductSection projectId={projectId} status={status.data} />
+        </>
+      ) : (
+        <>
+          <section>
+            <SectionHeader title={t("startingPoint.gate.company")} lead={t("startingPoint.gate.companyLead")} />
+            <CompanyBlocksSkeleton />
+          </section>
+          <section>
+            <SectionHeader title={t("startingPoint.gate.product")} lead={t("startingPoint.gate.productLead")} />
+            <ProductPickerSkeleton />
+          </section>
         </>
       )}
     </div>
@@ -119,16 +139,22 @@ function BasicInfo({ projectId }: { projectId: string }) {
     [t("startingPoint.passport.geography"), profile.data?.geography],
     [t("startingPoint.passport.description"), profile.data?.description],
   ];
+  const error = project.error ?? profile.error;
+  if (error) return <Alert>{errorMessage(error, t("errors.generic"))}</Alert>;
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-ink-muted">{label}</dt>
-            <dd className={value ? "text-ink" : "text-ink-faint"}>{value || t("startingPoint.gate.notSpecified")}</dd>
-          </div>
-        ))}
-      </dl>
+      {!project.data || !profile.data ? (
+        <BasicInfoSkeleton labels={rows.map(([label]) => label)} />
+      ) : (
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-ink-muted">{label}</dt>
+              <dd className={value ? "text-ink" : "text-ink-faint"}>{value || t("startingPoint.gate.notSpecified")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div>
         <Link
           to="/projects/$projectId/passport"
@@ -154,7 +180,15 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
   const statusOf = (p: Product): BlockStatus => status.products.find((s) => s.product_id === p.id)?.status ?? "not_started";
   const readyCount = (ps: Product[]) => ps.filter((p) => statusOf(p) === "ready").length;
 
-  if (!catalog.data || !productBlock) return null;
+  if (catalog.isError) return <Alert>{errorMessage(catalog.error, t("errors.generic"))}</Alert>;
+  if (!productBlock) return null;
+  if (!catalog.data)
+    return (
+      <section>
+        <SectionHeader title={t("startingPoint.gate.product")} lead={t("startingPoint.gate.productLead")} />
+        <ProductPickerSkeleton />
+      </section>
+    );
   const { categories, products } = catalog.data;
   const uncategorised = productsInCategory(products, "");
   const options = [

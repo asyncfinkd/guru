@@ -7,6 +7,7 @@ import { Alert, TextAreaField } from "../../components/ui";
 import { api, brandPurposeQuery, errorMessage } from "../../lib/api";
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
+import { BrandPurposeSkeleton } from "./skeletons";
 
 const FIELDS = ["functional", "higher", "unified"] as const;
 type Field = (typeof FIELDS)[number];
@@ -23,7 +24,7 @@ export function BrandPurposeBlock({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const brand = useQuery(brandPurposeQuery(projectId));
   if (brand.isError) return <Alert>{errorMessage(brand.error, t("errors.generic"))}</Alert>;
-  if (!brand.data) return null;
+  if (!brand.data) return <BrandPurposeSkeleton />;
   return <BrandPurposeForm projectId={projectId} initial={brand.data} />;
 }
 

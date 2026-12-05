@@ -7,6 +7,7 @@ import { Alert, TextAreaField } from "../../components/ui";
 import { api, positioningQuery, errorMessage } from "../../lib/api";
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
+import { PositioningSkeleton } from "./skeletons";
 
 const FIELDS = ["category", "key_difference", "basis", "unified"] as const;
 type Field = (typeof FIELDS)[number];
@@ -24,7 +25,7 @@ export function PositioningBlock({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const positioning = useQuery(positioningQuery(projectId));
   if (positioning.isError) return <Alert>{errorMessage(positioning.error, t("errors.generic"))}</Alert>;
-  if (!positioning.data) return null;
+  if (!positioning.data) return <PositioningSkeleton />;
   return <PositioningForm projectId={projectId} initial={positioning.data} />;
 }
 
