@@ -225,6 +225,7 @@ pub fn valid_key(card: AuditCard, key: &str) -> bool {
         AuditCard::Blog => crate::site_audit_blog::valid_key(key),
         AuditCard::Delivery => crate::site_audit_delivery::valid_key(key),
         AuditCard::Cookie => crate::site_audit_cookie::valid_key(key),
+        AuditCard::Header => crate::site_audit_chrome::valid_header_key(key),
         _ => crate::site_audit_generic::valid_key(card, key),
     }
 }

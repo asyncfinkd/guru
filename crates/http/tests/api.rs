@@ -4772,6 +4772,98 @@ async fn site_audit_cookie_banner(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_header(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let fields = format!("{base}/cards/header/fields");
+    let status = |body: &Value| {
+        body["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["card"] == "header")
+            .unwrap()["status"]
+            .clone()
+    };
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let entries = r.body["header"]["entries"].as_array().unwrap();
+    let keys: Vec<&str> = entries.iter().map(|e| e["key"].as_str().unwrap()).collect();
+    assert_eq!(
+        keys,
+        [
+            "logo", "catalog", "on_order", "about", "blog", "delivery", "contacts"
+        ]
+    );
+    assert_eq!(entries[1]["name"], "Каталог (Хаб)");
+    assert_eq!(status(&r.body), "not_started");
+
+    let bad = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "check:logo", "value": "no"})),
+        None,
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let bad = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "check:footer", "value": "yes"})),
+        None,
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Optional items do not count.
+    for key in ["check:phone", "check:special"] {
+        let r = call(
+            &app,
+            "PATCH",
+            &fields,
+            c,
+            Some(json!({"key": key, "value": "yes"})),
+            None,
+        )
+        .await;
+        assert_eq!(status(&r.body), "not_started");
+    }
+    let mut last = Value::Null;
+    for key in keys {
+        let r = call(
+            &app,
+            "PATCH",
+            &fields,
+            c,
+            Some(json!({"key": format!("check:{key}"), "value": "yes"})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        last = r.body;
+    }
+    assert_eq!(status(&last), "ready");
+    assert_eq!(last["header"]["fields"]["check:logo"], "yes");
+    let r = call(
+        &app,
+        "PATCH",
+        &fields,
+        c,
+        Some(json!({"key": "special_name", "value": "Новинки"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["header"]["fields"]["special_name"], "Новинки");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn site_audit_delivery_page(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

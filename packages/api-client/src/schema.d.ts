@@ -2589,6 +2589,33 @@ export interface components {
             /** Format: date */
             to: string;
         };
+        /** @description «Хедер · Компания» (docs «Хедер · Компания»). */
+        HeaderAudit: {
+            /** @description «Предложение для этого проекта»: the main row, categories nested in «Каталог». */
+            entries: components["schemas"]["HeaderEntry"][];
+            /** @description Checks (`check:<key>` = "yes") and «Название пункта» of «СПЕЦИАЛ». */
+            fields: {
+                [key: string]: string;
+            };
+        };
+        /** @description A category nested in «Каталог» (`category:<id>`). */
+        HeaderChild: {
+            key: string;
+            name: string;
+            status: components["schemas"]["BlockStatus"];
+            url: string;
+        };
+        HeaderEntry: {
+            /** @description Categories nested in «Каталог». */
+            children: components["schemas"]["HeaderChild"][];
+            /** @description `logo`, `catalog`, `on_order`, `about`, `blog`, `delivery`, `contacts` or `category:<id>`. */
+            key: string;
+            /** @description The hub's or the category's own name; the web names the fixed items. */
+            name?: string | null;
+            /** @description The status of the card (or category page) the item links to. */
+            status: components["schemas"]["BlockStatus"];
+            url: string;
+        };
         HomeAudit: {
             cases: components["schemas"]["Case"][];
             /** @description «Навигация по сегментам»: the category registry in order. */
@@ -3420,6 +3447,7 @@ export interface components {
             delivery: components["schemas"]["DeliveryAudit"];
             /** Format: int32 */
             excluded: number;
+            header: components["schemas"]["HeaderAudit"];
             home: components["schemas"]["HomeAudit"];
             hub: components["schemas"]["HubAudit"];
             /** Format: int32 */

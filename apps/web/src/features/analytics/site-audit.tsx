@@ -20,6 +20,7 @@ import { LazyDetails } from "../starting-point/lazy-details";
 import { BlogCard } from "./site-audit-blog";
 import { CookieCard } from "./site-audit-cookie";
 import { DeliveryCard } from "./site-audit-delivery";
+import { HeaderCard } from "./site-audit-header";
 import { GenericPageCard } from "./site-audit-generic";
 import { CategoriesCard } from "./site-audit-categories";
 import { HubCard } from "./site-audit-hub";
@@ -115,6 +116,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
         const card = data.cards.find((c) => c.card === page.card);
         const delivery = data.cards.find((c) => c.card === "delivery");
         const cookie = data.cards.find((c) => c.card === "cookie");
+        const header = data.cards.find((c) => c.card === "header");
         return (
           <Fragment key={page.card}>
             {page.card === "contacts" && delivery && (
@@ -139,6 +141,15 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
                 status={cookie.status}
                 decision={cookie.decision ?? null}
                 cookie={data.cookie}
+                save={save}
+              />
+            )}
+            {page.card === "data-consent" && header && (
+              <HeaderCard
+                projectId={projectId}
+                status={header.status}
+                decision={header.decision ?? null}
+                header={data.header}
                 save={save}
               />
             )}

@@ -11140,6 +11140,93 @@
           }
         }
       },
+      "HeaderAudit": {
+        "type": "object",
+        "description": "«Хедер · Компания» (docs «Хедер · Компания»).",
+        "required": [
+          "fields",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeaderEntry"
+            },
+            "description": "«Предложение для этого проекта»: the main row, categories nested in «Каталог»."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Checks (`check:<key>` = \"yes\") and «Название пункта» of «СПЕЦИАЛ».",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HeaderChild": {
+        "type": "object",
+        "description": "A category nested in «Каталог» (`category:<id>`).",
+        "required": [
+          "key",
+          "name",
+          "status",
+          "url"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "HeaderEntry": {
+        "type": "object",
+        "required": [
+          "key",
+          "status",
+          "url",
+          "children"
+        ],
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeaderChild"
+            },
+            "description": "Categories nested in «Каталог»."
+          },
+          "key": {
+            "type": "string",
+            "description": "`logo`, `catalog`, `on_order`, `about`, `blog`, `delivery`, `contacts` or `category:<id>`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The hub's or the category's own name; the web names the fixed items."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The status of the card (or category page) the item links to."
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "HomeAudit": {
         "type": "object",
         "required": [
@@ -13957,6 +14044,7 @@
           "blog",
           "delivery",
           "cookie",
+          "header",
           "pages"
         ],
         "properties": {
@@ -13983,6 +14071,9 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "header": {
+            "$ref": "#/components/schemas/HeaderAudit"
           },
           "home": {
             "$ref": "#/components/schemas/HomeAudit"

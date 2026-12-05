@@ -88,6 +88,7 @@ pub struct SiteAudit {
     pub blog: BlogAudit,
     pub delivery: DeliveryAudit,
     pub cookie: CookieAudit,
+    pub header: HeaderAudit,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -159,6 +160,37 @@ pub struct CookieAudit {
     pub home_from_platform: bool,
     /// The Gate 0 answers the banner depends on, as asked («Нужно заполнить» when `value` is empty).
     pub answers: Vec<CookieAnswer>,
+}
+
+/// «Хедер · Компания» (docs «Хедер · Компания»).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HeaderAudit {
+    /// Checks (`check:<key>` = "yes") and «Название пункта» of «СПЕЦИАЛ».
+    pub fields: BTreeMap<String, String>,
+    /// «Предложение для этого проекта»: the main row, categories nested in «Каталог».
+    pub entries: Vec<HeaderEntry>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HeaderEntry {
+    /// `logo`, `catalog`, `on_order`, `about`, `blog`, `delivery`, `contacts` or `category:<id>`.
+    pub key: String,
+    /// The hub's or the category's own name; the web names the fixed items.
+    pub name: Option<String>,
+    /// The status of the card (or category page) the item links to.
+    pub status: BlockStatus,
+    pub url: String,
+    /// Categories nested in «Каталог».
+    pub children: Vec<HeaderChild>,
+}
+
+/// A category nested in «Каталог» (`category:<id>`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HeaderChild {
+    pub key: String,
+    pub name: String,
+    pub status: BlockStatus,
+    pub url: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -612,6 +644,11 @@ impl Loaded {
         };
         let (category_audit, categories_status, origins) =
             self.categories_view(&sources, vec![hub_origin]);
+        let category_pages: Vec<(Uuid, BlockStatus)> = category_audit
+            .pages
+            .iter()
+            .filter_map(|p| p.category_id.map(|id| (id, p.page_status)))
+            .collect();
         let links = refs
             .iter()
             .map(|key| {
@@ -772,6 +809,10 @@ impl Loaded {
                     AuditCard::Delivery => return (card, delivery_status),
                     // The banner follows its plan only (legacy `recalculateStatusForCard`).
                     AuditCard::Cookie => return (card, cookie_status),
+                    AuditCard::Header => guru_domain::site_audit_chrome::header_status(
+                        &category_pages.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+                        &page_fields(self.page(AuditCard::Header)),
+                    ),
                     _ => match generic_status.get(&card) {
                         // A legal card's status already weighs its decision and rules.
                         Some((status, true)) => return (card, *status),
@@ -786,6 +827,7 @@ impl Loaded {
             })
             .collect();
         let summary = domain::summary(&statuses.iter().map(|(_, s)| *s).collect::<Vec<_>>());
+        let header = self.header_view(&statuses, &category_pages);
         SiteAudit {
             status: summary.status.into(),
             ready: summary.ready,
@@ -813,7 +855,65 @@ impl Loaded {
             blog,
             delivery,
             cookie,
+            header,
             pages,
+        }
+    }
+
+    /// «Предложение для этого проекта» of «Хедер» (`guruSiteChromeProposalV499`).
+    fn header_view(
+        &self,
+        statuses: &[(AuditCard, guru_domain::gate0::BlockStatus)],
+        category_pages: &[(Uuid, BlockStatus)],
+    ) -> HeaderAudit {
+        use guru_domain::site_audit_chrome as chrome;
+        let status = |card: AuditCard| {
+            statuses
+                .iter()
+                .find(|(c, _)| *c == card)
+                .map_or(BlockStatus::NotStarted, |(_, s)| (*s).into())
+        };
+        let url = |key: &str| self.platform.fixed.get(key).cloned().unwrap_or_default();
+        let entry = |key: &str, card: Option<AuditCard>, url_key: &str| HeaderEntry {
+            key: key.to_owned(),
+            name: None,
+            status: card.map_or(BlockStatus::NotStarted, status),
+            url: url(url_key),
+            children: vec![],
+        };
+        let mut catalog = entry("catalog", Some(AuditCard::CatalogHub), "catalog");
+        catalog.name = Some(self.hub_name());
+        catalog.children = category_pages
+            .iter()
+            .map(|(id, page_status)| HeaderChild {
+                key: format!("{}{id}", chrome::CATEGORY_PREFIX),
+                name: self
+                    .categories
+                    .iter()
+                    .find(|c| c.id == *id)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_default(),
+                status: *page_status,
+                url: self
+                    .platform
+                    .categories
+                    .get(id)
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+            .collect();
+        HeaderAudit {
+            fields: page_fields(self.page(AuditCard::Header)),
+            entries: vec![
+                entry("logo", Some(AuditCard::Home), "home"),
+                catalog,
+                // «На заказ» comes from an on-order category of «Платформа» (not ported).
+                entry("on_order", None, ""),
+                entry("about", Some(AuditCard::About), "about"),
+                entry("blog", Some(AuditCard::Blog), "blog"),
+                entry("delivery", Some(AuditCard::Delivery), "delivery"),
+                entry("contacts", Some(AuditCard::Contacts), "contacts"),
+            ],
         }
     }
 
@@ -1204,8 +1304,10 @@ pub async fn set_site_audit_field(
         guru_domain::site_audit_blog::check_value(&input.key, &input.value)
             .map_err(|m| ApiError::validation("value", m))?;
     }
-    if card == AuditCard::Cookie
-        && !guru_domain::site_audit_cookie::check_value(&input.key, &input.value)
+    if (card == AuditCard::Cookie
+        && !guru_domain::site_audit_cookie::check_value(&input.key, &input.value))
+        || (card == AuditCard::Header
+            && !guru_domain::site_audit_chrome::check_value(&input.key, &input.value))
     {
         return Err(ApiError::validation("value", "Недопустимое значение."));
     }
