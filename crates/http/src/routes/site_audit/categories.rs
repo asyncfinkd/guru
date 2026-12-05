@@ -113,6 +113,8 @@ pub struct CategoryProduct {
     /// «Кнопка заказа» / «Кнопка подробностей».
     pub order: String,
     pub details: String,
+    /// CTAs of «Стратегическая основа · Продукт/Услуга» for the two buttons: this product's offers only.
+    pub cta_choices: Vec<guru_domain::site_audit::CtaChoice>,
 }
 
 fn json_list(value: &serde_json::Value) -> Vec<String> {
@@ -278,6 +280,18 @@ impl Loaded {
                     price: saved(p.id, "price"),
                     order: or(saved(p.id, "order"), cat::DEFAULT_ORDER),
                     details: or(saved(p.id, "details"), cat::DEFAULT_DETAILS),
+                    cta_choices: guru_domain::site_audit::cta_choices(
+                        self.product_offers
+                            .iter()
+                            .filter(|o| o.product_id == p.id)
+                            .map(|o| {
+                                [
+                                    o.cta_primary.as_deref(),
+                                    o.cta_secondary.as_deref(),
+                                    o.cta_alternative.as_deref(),
+                                ]
+                            }),
+                    ),
                 }
             })
             .collect()

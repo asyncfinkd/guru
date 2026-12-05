@@ -772,20 +772,24 @@ export function PaginationPreview({ total }: { total: number }) {
   );
 }
 
-/** «⌄» and the panel «Стратегическая основа · Компания» (legacy `guruStrategicCtaOpenV1`). */
-function CtaPicker({
+/** «⌄» and the panel «Стратегическая основа · Компания» (legacy `guruStrategicCtaOpenV1`); with `product`
+ * choices, «Стратегическая основа · Продукт/Услуга» (that product's offers only). */
+export function CtaPicker({
   open,
   value,
   onOpen,
   onPick,
+  product,
 }: {
   open: boolean;
   value: string;
   onOpen: (open: boolean) => void;
   onPick: (value: string) => void;
+  product?: CtaChoice[];
 }) {
   const { t } = useTranslation();
-  const choices = useContext(CtaChoices);
+  const company = useContext(CtaChoices);
+  const choices = product ?? company;
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -823,7 +827,7 @@ function CtaPicker({
           aria-label={t(`${k}.ctaPicker.label`)}
           className="absolute top-full left-0 z-20 mt-1 flex w-72 flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg"
         >
-          <strong className="text-xs">{t(`${k}.ctaPicker.title`)}</strong>
+          <strong className="text-xs">{t(product ? `${k}.ctaPicker.productTitle` : `${k}.ctaPicker.title`)}</strong>
           {choices.length > 0 ? (
             choices.map((c) => (
               <button

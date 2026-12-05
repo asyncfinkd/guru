@@ -2029,6 +2029,8 @@ export interface components {
             name: string;
         };
         CategoryProduct: {
+            /** @description CTAs of «Стратегическая основа · Продукт/Услуга» for the two buttons: this product's offers only. */
+            cta_choices: components["schemas"]["CtaChoice"][];
             /** @description The card description: the card's own, else the approved product description, else the product's. */
             description: string;
             /** @description The «Описание» input: the card's own, else the approved description. */

@@ -485,6 +485,8 @@ struct Loaded {
     category_pages: Vec<guru_db::site_audit_categories::CategoryPageRow>,
     landing_pages: Vec<guru_db::site_audit_landing::LandingPageRow>,
     offers: Vec<guru_db::offers::OfferRow>,
+    /// Product offers (creation order), for the product-level CTA picker.
+    product_offers: Vec<guru_db::product_offers::ProductOfferRow>,
     tilda: Vec<guru_db::site_tilda::TildaRow>,
     semantics: Vec<guru_db::site_semantics::SemanticsRow>,
     /// (category, product) in the category's order.
@@ -516,6 +518,7 @@ impl Loaded {
             category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
             landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
             offers: guru_db::offers::list(pool, user.id, pid).await?,
+            product_offers: guru_db::product_offers::list_for_project(pool, user.id, pid).await?,
             tilda: guru_db::site_tilda::list(pool, user.id, pid).await?,
             semantics: guru_db::site_semantics::list(pool, user.id, pid).await?,
             category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,

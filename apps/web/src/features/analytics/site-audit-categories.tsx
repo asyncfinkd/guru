@@ -4,6 +4,7 @@ import {
   type CategoryPageAudit,
   type CategoryProduct,
   type CategorySection,
+  type CtaChoice,
   type LinkSource,
   type PageNeeded,
   type SiteDecision,
@@ -18,6 +19,7 @@ import { LazyDetails } from "../starting-point/lazy-details";
 import { StatusPill } from "../starting-point/status-pill";
 import {
   AuditPill,
+  CtaPicker,
   Decisions,
   Group,
   Image,
@@ -551,8 +553,13 @@ function ProductCard({
           {input("image", t(`${p}.image`), x.image, "https://...")}
           {input("description", t(`${p}.description`), x.description_input, x.description || t(`${p}.descriptionPlaceholder`))}
           {input("price", t(`${p}.price`), x.price, t(`${p}.pricePlaceholder`))}
-          {input("order", t(`${p}.order`), x.order, x.order)}
-          {input("details", t(`${p}.details`), x.details, x.details)}
+          <CtaInput label={t(`${p}.order`)} value={x.order} choices={x.cta_choices} onSave={(v) => setField(key("order"), v)} />
+          <CtaInput
+            label={t(`${p}.details`)}
+            value={x.details}
+            choices={x.cta_choices}
+            onSave={(v) => setField(key("details"), v)}
+          />
         </div>
       </details>
     </article>
@@ -643,5 +650,40 @@ function Links({
         />
       )}
     </div>
+  );
+}
+
+/** «Кнопка заказа» / «Кнопка подробностей» with «⌄» «Стратегическая основа · Продукт/Услуга». */
+function CtaInput({
+  label,
+  value,
+  choices,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  choices: CtaChoice[];
+  onSave: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs text-ink-muted">{label}</span>
+      <span className="relative flex items-start gap-1">
+        <input
+          key={value}
+          className="w-full rounded-lg border border-line bg-surface px-2 py-1.5"
+          defaultValue={value}
+          placeholder={value}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+          onBlur={(e) => {
+            if (e.target.value !== value) onSave(e.target.value);
+          }}
+        />
+        <CtaPicker open={open} value={value} onOpen={setOpen} onPick={onSave} product={choices} />
+      </span>
+    </label>
   );
 }

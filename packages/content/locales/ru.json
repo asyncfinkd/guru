@@ -3041,7 +3041,8 @@
           "primary": "Основной",
           "secondary": "Вторичный",
           "alternative": "Альтернативный"
-        }
+        },
+        "productTitle": "Стратегическая основа · Продукт/Услуга"
       },
       "tildaEditor": {
         "edit": "Изменить коды Tilda",

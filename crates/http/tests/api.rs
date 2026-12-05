@@ -4169,6 +4169,36 @@ async fn site_audit_categories(pool: PgPool) {
     assert_eq!(page["links"][0]["key"], format!("categories:{}", ids[1]));
     assert_eq!(page["incoming"], json!(["Роллы"]));
     assert_eq!(page["sections"][4]["status"], "ready");
+    // Product-level CTA picker: only this product's offers.
+    assert_eq!(page["products"][0]["cta_choices"], json!([]));
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products/{}/offers", products[0]),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let offer = format!("{p}/product-offers/{}", r.body["id"].as_str().unwrap());
+    let r = call(
+        &app,
+        "PATCH",
+        &offer,
+        c,
+        Some(json!({"unified": "Тонкое тесто", "cta_primary": "Заказать пиццу", "cta_alternative": "заказать  ПИЦЦУ"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let pizza = &r.body["categories"]["pages"][0];
+    assert_eq!(
+        pizza["products"][0]["cta_choices"],
+        json!([{"role": "primary", "value": "Заказать пиццу"}])
+    );
+    assert_eq!(pizza["products"][1]["cta_choices"], json!([]));
 
     // Product order ↑ / ↓.
     let r = call(
