@@ -4,7 +4,18 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
-import { AuditPill, Decisions, Group, k, LocField, PageTop, type Save, SectionFrame, type SetField } from "./site-audit-parts";
+import {
+  AuditPill,
+  Decisions,
+  Group,
+  Image,
+  k,
+  LocField,
+  PageTop,
+  type Save,
+  SectionFrame,
+  type SetField,
+} from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
 
 const bl = `${k}.blog`;
@@ -120,8 +131,12 @@ export function BlogCard({
                 {o.breadcrumbs && field("breadcrumbs")}
                 {field("h1", true)}
                 {field("summary", true)}
-                {o.cover && blog.fields.cover_url && (
-                  <img src={blog.fields.cover_url} alt={blog.fields.cover_alt ?? ""} className="max-h-48 self-start rounded-lg" />
+                {o.cover && (
+                  <Image
+                    value={blog.fields.cover_url ?? ""}
+                    summary={t(`${k}.image.url`)}
+                    onSave={(v) => setField("cover_url", v)}
+                  />
                 )}
               </>,
               <>

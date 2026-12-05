@@ -13,7 +13,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api } from "../../lib/api";
+import { api, apiUrl } from "../../lib/api";
 import { jump } from "../starting-point/company-foundation";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { StatusPill } from "../starting-point/status-pill";
@@ -34,6 +34,7 @@ import {
   Text,
 } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
+import { imageSrc } from "./site-audit-view";
 
 const ct = `${k}.categories`;
 type PageSection = Exclude<CategorySection, "page_heading" | "seo">;
@@ -500,7 +501,12 @@ function ProductCard({
     <article className="flex flex-col gap-2 rounded-lg border border-line p-3">
       <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint">
         {x.image && !broken ? (
-          <img src={x.image} alt={x.name} className="max-h-40 rounded-lg object-contain" onError={() => setBroken(true)} />
+          <img
+            src={imageSrc(x.image, apiUrl)}
+            alt={x.name}
+            className="max-h-40 rounded-lg object-contain"
+            onError={() => setBroken(true)}
+          />
         ) : (
           t(`${p}.photoLater`)
         )}

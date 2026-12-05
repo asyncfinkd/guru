@@ -59,3 +59,27 @@ export function semanticsFileName(name: string): string {
       .replace(/^-+|-+$/g, "") || "page";
   return `page-semantics-${slug}.csv`;
 }
+
+const UPLOADED = /^\/api\/projects\/[^/]+\/site-images\/[^/#]+/;
+
+/** An image value as `<img src>` (legacy `guruHubImageSrcV502`): http(s), a site path or a data image; an uploaded
+ * image (`/api/projects/…/site-images/…#name`) is read from the API. Anything else shows nothing. */
+export function imageSrc(value: string, apiUrl: string): string {
+  const v = value.trim();
+  const uploaded = UPLOADED.exec(v);
+  if (uploaded) return apiUrl.replace(/\/$/, "") + uploaded[0];
+  return /^(?:https?:\/\/|\/(?!\/)|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(v) ? v : "";
+}
+
+/** The file name of an uploaded image (shown under the preview), else "". */
+export function uploadedName(value: string): string {
+  const v = value.trim();
+  if (!UPLOADED.test(v)) return "";
+  try {
+    return decodeURIComponent(v.split("#")[1] ?? "");
+  } catch {
+    return "";
+  }
+}
+
+export const isUploaded = (value: string) => UPLOADED.test(value.trim());

@@ -5486,3 +5486,89 @@ async fn site_audit_page_semantics(pool: PgPool) {
     let r = put(json!({"page": format!("categories:{}", uuid::Uuid::nil()), "keywords": []})).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs «Image upload»: an uploaded image is stored, served to members only and kept as the field value.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_image_upload(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}/site-images");
+    let send = |method: &str, uri: String, cookie: Option<String>, body: Vec<u8>| {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/octet-stream");
+        if let Some(c) = cookie {
+            req = req.header(header::COOKIE, c);
+        }
+        app.clone().oneshot(req.body(Body::from(body)).unwrap())
+    };
+    let webp = b"RIFF\x10\0\0\0WEBPVP8 data".to_vec();
+    let res = send(
+        "POST",
+        format!("{base}?name=hero.webp"),
+        Some(cookie.clone()),
+        webp.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body: Value =
+        serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let value = body["value"].as_str().unwrap().to_owned();
+    assert!(
+        value.starts_with(&format!("{base}/")) && value.ends_with("#hero.webp"),
+        "{value}"
+    );
+    let path = value.split('#').next().unwrap().to_owned();
+
+    let res = send("GET", path.clone(), Some(cookie.clone()), Vec::new())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()[header::CONTENT_TYPE], "image/webp");
+    assert_eq!(
+        res.into_body().collect().await.unwrap().to_bytes().to_vec(),
+        webp
+    );
+
+    // The value is kept in an image field.
+    let c = Some(cookie.as_str());
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("/api/projects/{project}/site-audit/cards/home/fields"),
+        c,
+        Some(json!({"key": "hero_image", "value": value})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["home"]["fields"]["hero_image"], value.as_str());
+
+    let bad = send(
+        "POST",
+        base.clone(),
+        Some(cookie.clone()),
+        b"<svg/>".to_vec(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let big = send(
+        "POST",
+        base.clone(),
+        Some(cookie),
+        [b"\x89PNG\r\n\x1a\n".to_vec(), vec![0; 950 * 1024]].concat(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(big.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let other = register(&app, "other@example.com").await;
+    let res = send("GET", path, Some(other.clone()), Vec::new())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    let res = send("POST", base, Some(other), webp).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+}

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { charCount, facts, firstOpen, joinFacts, pagination, semanticsFileName, tildaCodes } from "./site-audit-view";
+import {
+  charCount,
+  facts,
+  firstOpen,
+  joinFacts,
+  pagination,
+  imageSrc,
+  semanticsFileName,
+  tildaCodes,
+  uploadedName,
+} from "./site-audit-view";
 
 describe("Структура сайта — аудит · Главная «3 фактоида»", () => {
   it("splits three lines into three inputs", () => {
@@ -49,5 +59,17 @@ describe("«Семантика страницы» export file name", () => {
   it("slugs the page name", () => {
     expect(semanticsFileName("Каталог (Хаб)")).toBe("page-semantics-каталог-хаб.csv");
     expect(semanticsFileName("  ")).toBe("page-semantics-page.csv");
+  });
+});
+
+describe("Image upload: image values", () => {
+  it("reads uploaded images from the API and keeps legacy sources", () => {
+    const v = "/api/projects/p/site-images/i#%D0%A4%D0%BE%D1%82%D0%BE.png";
+    expect(imageSrc(v, "https://api.test/")).toBe("https://api.test/api/projects/p/site-images/i");
+    expect(uploadedName(v)).toBe("Фото.png");
+    expect(imageSrc("https://x.ru/a.png", "https://api.test")).toBe("https://x.ru/a.png");
+    expect(imageSrc("/img/a.png", "https://api.test")).toBe("/img/a.png");
+    expect(imageSrc("javascript:alert(1)", "https://api.test")).toBe("");
+    expect(uploadedName("https://x.ru/a.png#b")).toBe("");
   });
 });

@@ -15,10 +15,10 @@ import { createContext, type ReactNode, useContext, useEffect, useRef, useState 
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { api } from "../../lib/api";
+import { api, apiUrl } from "../../lib/api";
 import { jump } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
-import { charCount, pagination, tildaCodes } from "./site-audit-view";
+import { charCount, imageSrc, isUploaded, pagination, tildaCodes, uploadedName } from "./site-audit-view";
 
 /** Shared parts of the «Структура сайта — аудит» page cards (docs/domain/01-gates-0-2.md). */
 export const k = "analytics.siteAudit";
@@ -490,7 +490,11 @@ export function Text({
   );
 }
 
-/** «Добавить изображение · по желанию» with a direct link. Upload is not ported. */
+/** Uploads a picked image file; resolves to the value its image field keeps (docs «Image upload»). */
+export const ImageUpload = createContext<((file: File) => Promise<string>) | null>(null);
+
+/** «Добавить изображение · по желанию» (legacy `guruHomeImageHtmlV509`): click the preview to upload a file, or
+ * paste a direct link under `summary`. */
 export function Image({
   value,
   summary,
@@ -504,23 +508,65 @@ export function Image({
   onSave: (value: string) => void;
 }) {
   const { t } = useTranslation();
+  const upload = useContext(ImageUpload);
   const [broken, setBroken] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const src = imageSrc(value, apiUrl);
+  const name = uploadedName(value);
+  const pick = async (file: File) => {
+    if (!upload) return;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await upload(file);
+      setBroken(false);
+      onSave(next);
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : t(`${k}.image.failed`));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint">
-        {value && !broken ? (
-          <img src={value} alt="" className="max-h-40 rounded-lg object-contain" onError={() => setBroken(true)} />
+      <label
+        className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint hover:border-ink-faint"
+        title={t(`${k}.image.upload`)}
+      >
+        {src && !broken ? (
+          <>
+            <img src={src} alt="" className="max-h-40 rounded-lg object-contain" onError={() => setBroken(true)} />
+            {name && <small>{name}</small>}
+          </>
         ) : (
-          t(`${k}.image.add`)
+          <span>{busy ? t(`${k}.image.uploading`) : t(`${k}.image.add`)}</span>
         )}
-      </div>
+        <input
+          type="file"
+          className="sr-only"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          aria-label={t(`${k}.image.upload`)}
+          disabled={busy || !upload}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void pick(file);
+          }}
+        />
+      </label>
+      {error && (
+        <small role="alert" className="text-xs text-danger">
+          {error}
+        </small>
+      )}
       <details>
         <summary className="cursor-pointer text-xs text-ink-muted">{summary}</summary>
         <div className="pt-1">
           <Text
             label={label ?? t(`${k}.image.label`)}
             hint={label ? undefined : t(`${k}.image.hint`)}
-            value={value}
+            value={isUploaded(value) ? "" : value}
             placeholder="https://..."
             onSave={(v) => {
               setBroken(false);

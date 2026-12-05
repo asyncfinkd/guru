@@ -21,6 +21,7 @@ pub mod product_strategy;
 pub mod projects;
 pub mod segments;
 pub mod site_audit;
+pub mod site_images;
 pub mod spreadsheet;
 pub mod starting_point;
 pub mod usp;

@@ -2,7 +2,7 @@ import { ApiError, createApiClient, unwrap } from "@guru/api-client";
 import { queryOptions } from "@tanstack/react-query";
 
 // Dev: same origin via the Vite proxy. Production: VITE_API_URL, e.g. https://guru-api.shamiladze.com.
-const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || window.location.origin;
+export const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || window.location.origin;
 export const api = createApiClient(apiUrl);
 
 export const meQuery = queryOptions({
@@ -167,8 +167,7 @@ export const productDescriptionQuery = (projectId: string, productId: string) =>
 export const productSelectionQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "product-selection"],
-    queryFn: () =>
-      unwrap(api.GET("/api/projects/{id}/product-selection", { params: { path: { id: projectId } } })),
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/product-selection", { params: { path: { id: projectId } } })),
   });
 
 export const productGoalQuery = (projectId: string, productId: string) =>
@@ -260,3 +259,38 @@ export const spreadsheetRows = async (file: File): Promise<string[][]> =>
       }),
     )
   ).rows;
+
+/** The file as legacy `guruHubImageFromFileV502` sends it: PNG / JPEG / WebP / GIF only, scaled to at most 1200 px,
+ * WebP at 0.82. */
+async function webpImage(file: File, invalid: string): Promise<Blob> {
+  if (!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)) throw new Error(invalid);
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(invalid))), "image/webp", 0.82),
+    );
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Uploads an image of «Структура сайта — аудит»; resolves to the value its image field keeps. */
+export const uploadSiteImage = async (projectId: string, file: File, invalid: string): Promise<string> => {
+  const blob = await webpImage(file, invalid);
+  return (
+    await unwrap(
+      api.POST("/api/projects/{id}/site-images", {
+        params: { path: { id: projectId }, query: { name: file.name } },
+        // The raw image goes as the body; the schema types it as bytes.
+        body: blob as unknown as number[],
+        bodySerializer: (body) => body as unknown as BodyInit,
+        headers: { "Content-Type": "application/octet-stream" },
+      }),
+    )
+  ).value;
+};
