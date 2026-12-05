@@ -8,6 +8,7 @@ import {
   companiesDefault,
   type Competitor,
   currentPhrase,
+  guideOrder,
   nextPhrase,
   pageOptions,
   type Phrase,
@@ -45,16 +46,26 @@ describe("company comparison search guide", () => {
     p("суши", { frequency: 10 }),
   ];
 
-  it("starts with unrated, frequent, then alphabetical", () => {
-    expect(currentPhrase(list, null)?.key).toBe("суши");
-    expect(currentPhrase(list, "пицца")?.key).toBe("пицца");
-    expect(currentPhrase(list, "нет")?.key).toBe("суши");
+  it("orders phrases like «Ключевые слова компании»: queries desc, empty last, ties keep list order", () => {
+    const rows = [p("a", { frequency: 10 }), p("b"), p("c", { frequency: 30 }), p("d", { frequency: 10 }), p("e", { frequency: 0 })];
+    expect(guideOrder(rows).map((x) => x.key)).toEqual(["c", "a", "d", "e", "b"]);
+    expect(guideOrder(rows, "asc").map((x) => x.key)).toEqual(["e", "a", "d", "c", "b"]);
+    expect(guideOrder(rows, "none")).toBe(rows);
+  });
+
+  it("starts with the first unrated phrase in that order", () => {
+    const ordered = guideOrder(list);
+    expect(ordered.map((x) => x.key)).toEqual(["пицца", "суши", "купить пиццу", "доставка пиццы"]);
+    expect(currentPhrase(ordered, null)?.key).toBe("суши");
+    expect(currentPhrase(ordered, "пицца")?.key).toBe("пицца");
+    expect(currentPhrase(ordered, "нет")?.key).toBe("суши");
     expect(currentPhrase([], null)).toBeNull();
   });
 
-  it("goes to the next unrated phrase, cyclic", () => {
-    expect(nextPhrase(list, "суши")?.key).toBe("доставка пиццы");
-    expect(nextPhrase(list, "купить пиццу")?.key).toBe("суши");
+  it("goes to the next unrated phrase in that order, cyclic", () => {
+    const ordered = guideOrder(list);
+    expect(nextPhrase(ordered, "суши")?.key).toBe("купить пиццу");
+    expect(nextPhrase(ordered, "доставка пиццы")?.key).toBe("суши");
     expect(nextPhrase([p("a", { relevance: "low" })], "a")?.key).toBe("a");
   });
 
@@ -124,17 +135,9 @@ describe("company comparison queries view", () => {
 });
 
 describe("company comparison columns", () => {
-  it("orders Yandex phrases like «Ключевые слова компании»: queries desc, empty last, ties keep list order", () => {
-    const list = [
-      p("a", { frequency: 10 }),
-      p("b"),
-      p("c", { frequency: 30, relevance: "low" }),
-      p("d", { frequency: 10, relevance: "high" }),
-      p("e", { frequency: 0 }),
-    ];
-    expect(yandexOrder(list).map((x) => x.key)).toEqual(["c", "a", "d", "e", "b"]);
-    expect(yandexOrder(list, "asc").map((x) => x.key)).toEqual(["e", "a", "d", "c", "b"]);
-    expect(yandexOrder(list, "none")).toBe(list);
+  it("orders Yandex phrases high, medium, unrated, low", () => {
+    const r = yandexOrder([p("l", { relevance: "low" }), p("u"), p("h", { relevance: "high" }), p("m", { relevance: "medium" })]);
+    expect(r.map((x) => x.key)).toEqual(["h", "m", "u", "l"]);
   });
 
   it("pages by three and drops an empty filter", () => {

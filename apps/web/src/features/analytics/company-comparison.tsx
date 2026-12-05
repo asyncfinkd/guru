@@ -24,6 +24,7 @@ import {
   type CompaniesView,
   companiesDefault,
   currentPhrase,
+  guideOrder,
   nextPhrase,
   pageOptions,
   queries,
@@ -33,7 +34,7 @@ import {
   sortQueries,
   yandexOrder,
 } from "./comparison-view";
-import type { DemandSort } from "./demand-view";
+import { useDemandSort } from "./demand-sort";
 
 const KINDS: CompetitorKind[] = ["close", "far", "neighbor"];
 
@@ -59,6 +60,7 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
   const comparison = useQuery(companyComparisonQuery(projectId));
   const serial = useSerial();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [demandSort] = useDemandSort(projectId);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -117,7 +119,8 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
     );
   };
 
-  const phrase = currentPhrase(data.phrases, chosen);
+  const ordered = guideOrder(data.phrases, demandSort);
+  const phrase = currentPhrase(ordered, chosen);
   const formTyped = formOpen && [form.domain, form.title, form.name].some((v) => v.trim());
   const goTo = (key: string, guard: "form" | "search") => {
     if (guard === "form" && formTyped) return setNotice(t(`${k}.guide.formFirst`));
@@ -135,7 +138,7 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
   };
   const next = () => {
     if (!phrase || !canLeave(phrase)) return setNotice(t(`${k}.guide.nextBlocked`));
-    const n = nextPhrase(data.phrases, phrase.key);
+    const n = nextPhrase(ordered, phrase.key);
     if (n) setChosen(n.key);
     setNotice("");
   };
@@ -198,7 +201,7 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong>{t(`${k}.guide.title`)}</strong>
-              <QueryNavigator phrases={data.phrases} current={phrase} onPick={(key) => goTo(key, "form")} />
+              <QueryNavigator phrases={ordered} current={phrase} onPick={(key) => goTo(key, "form")} />
             </div>
             <p className="text-xs text-ink-muted">{t(`${k}.guide.text`)}</p>
             <div className="flex flex-col">
@@ -993,7 +996,6 @@ function Columns({
   const k = "analytics.comparison.columns";
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
-  const [yandexSort, setYandexSort] = useState<DemandSort>("desc");
   const view = columns(data.competitors, filter, page);
   const rated = data.phrases.filter((p) => p.relevance).length;
   const selected = data.phrases.filter((p) => p.selected).length;
@@ -1088,24 +1090,10 @@ function Columns({
                 <span className="text-ink-muted">{t(`${k}.yandexCounts`, { total: data.phrases.length, rated, selected })}</span>
               </summary>
               <div className="flex flex-col gap-2 border-t border-line p-2">
-                {data.phrases.length > 1 && (
-                  <label className="flex flex-col gap-1 text-xs text-ink-muted">
-                    {t("analytics.demand.sort")}
-                    <select
-                      className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink"
-                      value={yandexSort}
-                      onChange={(e) => setYandexSort(e.target.value as DemandSort)}
-                    >
-                      <option value="none">{t("analytics.demand.sortNone")}</option>
-                      <option value="desc">{t("analytics.demand.sortDesc")}</option>
-                      <option value="asc">{t("analytics.demand.sortAsc")}</option>
-                    </select>
-                  </label>
-                )}
                 {data.phrases.length === 0 ? (
                   <small className="text-xs text-ink-muted">{t("analytics.comparison.guide.noPhrases")}</small>
                 ) : (
-                  yandexOrder(data.phrases, yandexSort).map((phrase) => {
+                  yandexOrder(data.phrases).map((phrase) => {
                     return (
                       <div key={phrase.key} className="flex flex-col gap-1 border-t border-line pt-2 first:border-t-0 first:pt-0">
                         <button

@@ -7,6 +7,7 @@ import { Alert, Button, Skeleton, useAutoGrow } from "../../components/ui";
 import { api, errorMessage, isSpreadsheet, projectQuery, spreadsheetRows } from "../../lib/api";
 import { useInvalidateProject, useSerial } from "../../lib/autosave";
 import { csvRows } from "../starting-point/keyword-csv";
+import { useDemandSort } from "./demand-sort";
 import { type DemandSort, demandCsv, demandFileName, sortRows } from "./demand-view";
 
 const METRICS: DemandMetric[] = ["vol", "query_count", "forecast_clicks", "click_price", "bid", "forecast_budget"];
@@ -35,7 +36,7 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
   const invalidate = useInvalidateProject(projectId);
   const serial = useSerial();
   const file = useRef<HTMLInputElement>(null);
-  const [sort, setSort] = useState<DemandSort>("desc");
+  const [sort, setSort] = useDemandSort(projectId);
   const [copy, setCopy] = useState("");
   const [newWord, setNewWord] = useState("");
   const [feedback, setFeedback] = useState("");

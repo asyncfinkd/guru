@@ -25,20 +25,34 @@ export type Competitor = {
 const ru = (a: string, b: string) => a.localeCompare(b, "ru");
 const freq = (p: Phrase) => p.frequency ?? -1;
 
-/** Current phrase: the chosen one if it still exists, else unrated first, frequency desc, text. */
-export function currentPhrase<T extends Phrase>(phrases: T[], chosen: string | null): T | null {
-  const found = chosen ? phrases.find((p) => p.key === chosen) : undefined;
-  if (found) return found;
-  const sorted = [...phrases].sort(
-    (a, b) => Number(!b.relevance) - Number(!a.relevance) || freq(b) - freq(a) || ru(a.value, b.value),
-  );
-  return sorted[0] ?? null;
+/**
+ * «Поисковый запрос» order: the «Ключевые слова компании» order — by «Примерное количество запросов»
+ * (`none` keeps the demand list order); phrases without a frequency last, ties keep list order.
+ */
+export function guideOrder<T extends Phrase>(phrases: T[], sort: DemandSort = "desc"): T[] {
+  if (sort === "none") return phrases;
+  const dir = sort === "asc" ? 1 : -1;
+  return phrases
+    .map((phrase, order) => ({ phrase, order, n: phrase.frequency ?? null }))
+    .sort((a, b) => {
+      if (a.n === null && b.n === null) return a.order - b.order;
+      if (a.n === null) return 1;
+      if (b.n === null) return -1;
+      return (a.n - b.n) * dir || a.order - b.order;
+    })
+    .map((x) => x.phrase);
 }
 
-/** «Следующий поисковый запрос»: among unrated (or all), frequency desc then text, the one after `current`. */
-export function nextPhrase<T extends Phrase>(phrases: T[], current: string): T | null {
-  const unrated = phrases.filter((p) => !p.relevance);
-  const choices = [...(unrated.length ? unrated : phrases)].sort((a, b) => freq(b) - freq(a) || ru(a.value, b.value));
+/** Current phrase: the chosen one if it still exists, else the first unrated in `ordered`, else the first. */
+export function currentPhrase<T extends Phrase>(ordered: T[], chosen: string | null): T | null {
+  const found = chosen ? ordered.find((p) => p.key === chosen) : undefined;
+  return found ?? ordered.find((p) => !p.relevance) ?? ordered[0] ?? null;
+}
+
+/** «Следующий поисковый запрос»: among unrated (or all) in `ordered`, the one after `current` (cyclic). */
+export function nextPhrase<T extends Phrase>(ordered: T[], current: string): T | null {
+  const unrated = ordered.filter((p) => !p.relevance);
+  const choices = unrated.length ? unrated : ordered;
   const index = choices.findIndex((p) => p.key === current);
   return choices[(index + 1) % choices.length] ?? null;
 }
@@ -158,22 +172,13 @@ export function cell(p: Phrase, kind: "close" | "far" | "neighbor"): string {
 
 // ---- «Сравнение · Компания» ----
 
-/**
- * «Что вставить в Яндекс»: the same order as «Ключевые слова компании» — by «Примерное количество запросов»
- * (`none` keeps the demand list order); phrases without a frequency last, ties keep list order.
- */
-export function yandexOrder<T extends Phrase>(phrases: T[], sort: DemandSort = "desc"): T[] {
-  if (sort === "none") return phrases;
-  const dir = sort === "asc" ? 1 : -1;
-  return phrases
-    .map((phrase, order) => ({ phrase, order, n: phrase.frequency ?? null }))
-    .sort((a, b) => {
-      if (a.n === null && b.n === null) return a.order - b.order;
-      if (a.n === null) return 1;
-      if (b.n === null) return -1;
-      return (a.n - b.n) * dir || a.order - b.order;
-    })
-    .map((x) => x.phrase);
+const YANDEX_RANK: Record<RelevanceKey, number> = { high: 0, medium: 1, unrated: 2, low: 3 };
+
+/** «Что вставить в Яндекс»: high, medium, unrated, low; frequency desc; text. */
+export function yandexOrder<T extends Phrase>(phrases: T[]): T[] {
+  return [...phrases].sort(
+    (a, b) => YANDEX_RANK[relevanceKey(a)] - YANDEX_RANK[relevanceKey(b)] || freq(b) - freq(a) || ru(a.value, b.value),
+  );
 }
 
 export const PAGE_SIZE = 3;
