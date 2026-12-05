@@ -6,8 +6,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use uuid::Uuid;
+
 use crate::gate0::BlockStatus;
-use crate::platform::{Decision as PlatformDecision, LegalLabel, LegalRow};
+use crate::platform::{
+    CustomPage, Decision as PlatformDecision, LegalLabel, LegalRow, PageGroup, PageType, Platform,
+};
 use crate::site_audit::{AuditCard, Decision};
 
 /// A section of a generic page: its key and the text keys it shows (all required for its status).
@@ -171,6 +175,114 @@ const NOT_FOUND: &[Section] = &[Section {
         "notfound_top_links",
     ],
 }];
+
+/// «Лендинг · Компания» (`card-32`, template `landing`): one template for each landing page of the card (docs
+/// «Лендинг · Компания»), so it is not in `template`.
+pub const LANDING: &[Section] = &[
+    Section {
+        key: "landing_hero",
+        fields: &[
+            "h1",
+            "landing_subhead",
+            "landing_visual",
+            "landing_social_proof",
+            "landing_mini_block",
+            "landing_main_button",
+        ],
+    },
+    Section {
+        key: "landing_social",
+        fields: &["landing_logos", "landing_numbers"],
+    },
+    Section {
+        key: "landing_pains",
+        fields: &["landing_pain_title", "landing_pains", "landing_pain_bridge"],
+    },
+    Section {
+        key: "landing_solution",
+        fields: &[
+            "landing_solution_title",
+            "landing_solution_text",
+            "landing_result_formula",
+            "landing_solution_cta",
+        ],
+    },
+    Section {
+        key: "landing_process",
+        fields: &["landing_process_title", "landing_process_steps"],
+    },
+    Section {
+        key: "landing_cases",
+        fields: &["landing_cases", "landing_client_quote", "landing_cases_cta"],
+    },
+    Section {
+        key: "landing_packages",
+        fields: &["landing_packages", "landing_recommended"],
+    },
+    Section {
+        key: "landing_price",
+        fields: &["landing_price", "landing_form", "landing_answer_promise"],
+    },
+    Section {
+        key: "landing_faq",
+        fields: &["landing_faq", "landing_faq_button"],
+    },
+    Section {
+        key: "landing_final_cta",
+        fields: &[
+            "landing_final_cta_headline",
+            "landing_final_cta_button",
+            "landing_final_cta_alt",
+        ],
+    },
+];
+
+/// A key of a landing page: a text, its flag or its note, or a page setting.
+pub fn valid_landing_key(key: &str) -> bool {
+    let base = key
+        .strip_suffix(FLAG)
+        .or_else(|| key.strip_suffix(NOTE))
+        .unwrap_or(key);
+    SETTINGS.contains(&key) || LANDING.iter().any(|s| s.fields.contains(&base))
+}
+
+/// Pages added by hand to «Лендинг».
+pub const MAX_LANDING_PAGES: usize = 50;
+
+/// Where a landing page of the card comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LandingSource {
+    /// A «Платформа» commercial page of type «Лендинг» (legacy `platformPageIdV2`).
+    Platform(Uuid),
+    /// A page added by hand on the card.
+    Own(Uuid),
+    /// The card's first page «Лендинг» while it has no other (legacy default `pageRows`).
+    Default,
+}
+
+/// The «Платформа» pages the card follows (legacy `megaPlatformReconcileManualAuditRows`: commercial, type landing).
+pub fn landing_platform_pages(platform: &Platform) -> Vec<&CustomPage> {
+    platform
+        .pages
+        .iter()
+        .filter(|p| p.group == PageGroup::Commercial && p.page_type == PageType::Landing)
+        .collect()
+}
+
+/// docs «Лендинг · pages»: the «Платформа» landing pages in their order, then the pages added by hand; with
+/// neither, one default «Лендинг».
+pub fn landing_pages(platform: &[Uuid], own: &[Uuid]) -> Vec<LandingSource> {
+    let pages: Vec<LandingSource> = platform
+        .iter()
+        .map(|id| LandingSource::Platform(*id))
+        .chain(own.iter().map(|id| LandingSource::Own(*id)))
+        .collect();
+    if pages.is_empty() {
+        vec![LandingSource::Default]
+    } else {
+        pages
+    }
+}
 
 /// The generic template of a card; `None` for cards with their own model.
 pub fn template(card: AuditCard) -> Option<&'static [Section]> {
@@ -551,6 +663,18 @@ mod tests {
         assert!(valid_key(AuditCard::NotFound, "notfound_top_links"));
         assert!(!valid_key(AuditCard::ThankYou, "notfound_search"));
         assert!(!valid_key(AuditCard::NotFound, "notfound_exit__mode"));
+        assert!(
+            valid_landing_key("landing_faq__flagNote")
+                && valid_landing_key("landing_final_cta_alt")
+        );
+        assert!(valid_landing_key("seo_title") && valid_landing_key("h1__flag"));
+        let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        assert_eq!(landing_pages(&[], &[]), vec![LandingSource::Default]);
+        assert_eq!(
+            landing_pages(&[a], &[b]),
+            vec![LandingSource::Platform(a), LandingSource::Own(b)]
+        );
+        assert!(!valid_landing_key("landing_hero__mode") && !valid_key(AuditCard::Landing, "h1"));
         assert!(!valid_key(AuditCard::Home, "about_team"));
         assert!(check_value("h1__flag", "broken").is_ok());
         assert!(check_value("h1__flag", "").is_ok());

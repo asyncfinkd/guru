@@ -23,6 +23,7 @@ import { DeliveryCard } from "./site-audit-delivery";
 import { FooterCard } from "./site-audit-footer";
 import { HeaderCard } from "./site-audit-header";
 import { GenericPageCard } from "./site-audit-generic";
+import { LandingCard } from "./site-audit-landing";
 import { CategoriesCard } from "./site-audit-categories";
 import { HubCard } from "./site-audit-hub";
 import {
@@ -84,6 +85,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
   const hub = data.cards.find((c) => c.card === "catalog-hub");
   const categories = data.cards.find((c) => c.card === "categories");
   const blog = data.cards.find((c) => c.card === "blog");
+  const landingCard = data.cards.find((c) => c.card === "landing");
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -181,6 +183,15 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
           </Fragment>
         );
       })}
+      {landingCard && (
+        <LandingCard
+          projectId={projectId}
+          status={landingCard.status}
+          decision={landingCard.decision ?? null}
+          landing={data.landing}
+          save={save}
+        />
+      )}
     </div>
   );
 }

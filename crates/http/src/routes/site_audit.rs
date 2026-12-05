@@ -22,10 +22,13 @@ use crate::extract::CurrentUser;
 use crate::routes::starting_point::{BlockStatus, require_project};
 
 mod categories;
+mod landing;
 pub use categories::*;
+pub use landing::*;
 
 pub fn router() -> Router<AppState> {
     categories::router()
+        .merge(landing::router())
         .route("/projects/{id}/site-audit", get(get_site_audit))
         .route(
             "/projects/{id}/site-audit/cards/{card}/decision",
@@ -90,6 +93,7 @@ pub struct SiteAudit {
     pub cookie: CookieAudit,
     pub header: HeaderAudit,
     pub footer: FooterAudit,
+    pub landing: LandingAudit,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -467,6 +471,7 @@ struct Loaded {
     categories: Vec<guru_db::catalog::CategoryRow>,
     products: Vec<guru_db::catalog::ProductRow>,
     category_pages: Vec<guru_db::site_audit_categories::CategoryPageRow>,
+    landing_pages: Vec<guru_db::site_audit_landing::LandingPageRow>,
     /// (category, product) in the category's order.
     category_products: Vec<(Uuid, Uuid)>,
     /// Approved product descriptions.
@@ -494,6 +499,7 @@ impl Loaded {
             categories: guru_db::catalog::list_categories(pool, user.id, pid).await?,
             products: guru_db::catalog::list_products(pool, user.id, pid).await?,
             category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
+            landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
             category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,
             approved: guru_db::product_description::list_for_project(pool, user.id, pid)
                 .await?
@@ -799,6 +805,7 @@ impl Loaded {
 
         let (delivery, delivery_status) = self.delivery_view();
         let (cookie, cookie_status, _) = self.cookie_view();
+        let (landing, landing_status) = self.landing_view();
 
         // Cards on the shared page model.
         let rules_in_offer = platform::legal_rows(&self.platform.legal, &self.platform.fixed)
@@ -896,6 +903,7 @@ impl Loaded {
                     AuditCard::Home => home_status,
                     AuditCard::CatalogHub => hub_status,
                     AuditCard::Categories => categories_status,
+                    AuditCard::Landing => landing_status,
                     AuditCard::Blog => blog_status,
                     // The delivery status already weighs its decision and rules.
                     AuditCard::Delivery => return (card, delivery_status),
@@ -1008,6 +1016,7 @@ impl Loaded {
             cookie,
             header,
             footer,
+            landing,
             pages,
         }
     }

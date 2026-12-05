@@ -43,41 +43,9 @@ export function GenericPageCard({
   const settings = (key: string) => page.sections.find((s) => s.key === key);
   const value = (key: string) => page.fields[key] ?? "";
 
-  /** A text with «Статус элемента»: «Требует улучшения» adds the note, «Не работает» / «Отсутствует» edit it. */
-  const flagged = (key: string, label: string, hint: string, multiline = true) => {
-    const flag = value(`${key}__flag`);
-    const inline = flag === "broken" || flag === "missing";
-    const name = inline ? `${key}__flagNote` : key;
-    return (
-      <div
-        key={key}
-        className={`flex flex-col gap-2 rounded-lg border border-line p-2 ${flag === "not_needed" ? "opacity-60" : ""}`}
-      >
-        <Text label={label} hint={hint} value={value(name)} multiline={multiline} onSave={(v) => setField(name, v)} />
-        {flag === "needs_improvement" && (
-          <Text
-            label={t(`${g}.improvement`)}
-            value={value(`${key}__flagNote`)}
-            placeholder={t(`${g}.improvementPlaceholder`)}
-            multiline
-            onSave={(v) => setField(`${key}__flagNote`, v)}
-          />
-        )}
-        <select
-          aria-label={`${t(`${g}.flag`)} · ${label}`}
-          className="self-start rounded-lg border border-line bg-surface px-2 py-1 text-xs"
-          value={flag}
-          onChange={(e) => setField(`${key}__flag`, e.target.value)}
-        >
-          {FLAGS.map((f) => (
-            <option key={f} value={f}>
-              {t(`${g}.flags.${f || "none"}`)}
-            </option>
-          ))}
-        </select>
-      </div>
-    );
-  };
+  const flagged = (key: string, label: string, hint: string, multiline = true) => (
+    <Flagged key={key} name={key} label={label} hint={hint} multiline={multiline} fields={page.fields} setField={setField} />
+  );
   const plain = (key: string) => (
     <Text
       key={key}
@@ -394,5 +362,54 @@ function FormsCheck({ fields, setField }: { fields: Record<string, string>; setF
         </div>
       </div>
     </details>
+  );
+}
+
+/** A text with «Статус элемента»: «Требует улучшения» adds the note, «Не работает» / «Отсутствует» edit it. */
+export function Flagged({
+  name,
+  label,
+  hint,
+  multiline = true,
+  fields,
+  setField,
+}: {
+  name: string;
+  label: string;
+  hint: string;
+  multiline?: boolean;
+  fields: Record<string, string>;
+  setField: SetField;
+}) {
+  const { t } = useTranslation();
+  const value = (key: string) => fields[key] ?? "";
+  const flag = value(`${name}__flag`);
+  const inline = flag === "broken" || flag === "missing";
+  const target = inline ? `${name}__flagNote` : name;
+  return (
+    <div className={`flex flex-col gap-2 rounded-lg border border-line p-2 ${flag === "not_needed" ? "opacity-60" : ""}`}>
+      <Text label={label} hint={hint} value={value(target)} multiline={multiline} onSave={(v) => setField(target, v)} />
+      {flag === "needs_improvement" && (
+        <Text
+          label={t(`${g}.improvement`)}
+          value={value(`${name}__flagNote`)}
+          placeholder={t(`${g}.improvementPlaceholder`)}
+          multiline
+          onSave={(v) => setField(`${name}__flagNote`, v)}
+        />
+      )}
+      <select
+        aria-label={`${t(`${g}.flag`)} · ${label}`}
+        className="self-start rounded-lg border border-line bg-surface px-2 py-1 text-xs"
+        value={flag}
+        onChange={(e) => setField(`${name}__flag`, e.target.value)}
+      >
+        {FLAGS.map((f) => (
+          <option key={f} value={f}>
+            {t(`${g}.flags.${f || "none"}`)}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }

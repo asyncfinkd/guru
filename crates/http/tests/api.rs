@@ -5036,3 +5036,225 @@ async fn site_audit_delivery_page(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_landing(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/site-audit");
+    let nil = uuid::Uuid::nil();
+    let card = |body: &Value| {
+        body["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["card"] == "landing")
+            .unwrap()["status"]
+            .clone()
+    };
+
+    // No page yet: one default «Лендинг» (nil id); it cannot be removed.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let pages = r.body["landing"]["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[0]["id"], nil.to_string());
+    assert_eq!(pages[0]["sections"][9]["key"], "landing_final_cta");
+    assert_eq!(pages[0]["sections"][11]["key"], "seo");
+    assert_eq!(card(&r.body), "not_started");
+
+    // Editing the default page stores it as a page of its own.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/landing-pages/{nil}/fields"),
+        c,
+        Some(json!({"key": "h1", "value": "Результат за 7 дней"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let own = r.body["landing"]["pages"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(own, nil.to_string());
+    assert_eq!(
+        r.body["landing"]["pages"][0]["sections"][0]["status"],
+        "in_progress"
+    );
+    // «Отсутствует» moves the text into the note.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/landing-pages/{own}/fields"),
+        c,
+        Some(json!({"key": "h1__flag", "value": "missing"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["landing"]["pages"][0]["fields"]["h1__flagNote"],
+        "Результат за 7 дней"
+    );
+    for body in [
+        json!({"key": "landing_hero__mode", "value": "x"}),
+        json!({"key": "h1__flag", "value": "x"}),
+    ] {
+        let r = call(
+            &app,
+            "PATCH",
+            &format!("{base}/landing-pages/{own}/fields"),
+            c,
+            Some(body),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/landing-pages/{own}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // A «Платформа» landing comes first with its name and URL; it is not renamed or removed here.
+    let landing = "0193a000-0000-7000-8000-000000000001";
+    let platform = json!({"pages": [
+        {"id": landing, "name": "Акция", "group": "commercial", "page_type": "landing", "url": "https://a.ru/akciya"},
+        {"id": "0193a000-0000-7000-8000-000000000002", "name": "Платья", "group": "commercial", "page_type": "category", "url": ""}]});
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": platform, "infra": [], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/landing-pages/{landing}/name"),
+        c,
+        Some(json!({"name": "Другое"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/landing-pages/{landing}/fields"),
+        c,
+        Some(json!({"key": "seo_title", "value": "Акция"})),
+        None,
+    )
+    .await;
+    let pages = r.body["landing"]["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0]["id"], landing);
+    assert_eq!(pages[0]["linked"], true);
+    assert_eq!(pages[0]["name"], "Акция");
+    assert_eq!(pages[0]["url"], "https://a.ru/akciya");
+    assert_eq!(pages[0]["page_status"], "in_progress");
+    assert_eq!(pages[1]["id"], own.as_str());
+    assert_eq!(card(&r.body), "in_progress");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/landing-pages/{landing}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Pages added by hand: renamed, «Не нужна», removed.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/landing-pages"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let added = r.body["landing"]["pages"][2]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/landing-pages/{added}/name"),
+        c,
+        Some(json!({"name": " Весна "})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["landing"]["pages"][2]["name"], "Весна");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/landing-pages/{added}/page-needed"),
+        c,
+        Some(json!({"page_needed": "not_needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["landing"]["pages"][2]["page_status"], "not_required");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/landing-pages/{added}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["landing"]["pages"].as_array().unwrap().len(), 2);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/cards/landing/fields"),
+        c,
+        Some(json!({"key": "h1", "value": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_landing_add_from_default(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    // «+ Добавить страницу» next to the default page shows two pages.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/landing-pages"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["landing"]["pages"].as_array().unwrap().len(), 2);
+}

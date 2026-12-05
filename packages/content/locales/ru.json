@@ -1242,7 +1242,8 @@
         "header": "Хедер · Компания",
         "footer": "Футер: навигация, доверие и юридическая база · Компания",
         "thank-you": "Thank you page ⚠️ · Компания",
-        "not-found": "404 · Компания"
+        "not-found": "404 · Компания",
+        "landing": "Лендинг · Компания"
       },
       "usage": "Использование страницы",
       "needed": {
@@ -2290,6 +2291,146 @@
             "notfound_top_links": {
               "label": "Топ-разделы",
               "hint": "3–6 ссылок"
+            }
+          }
+        },
+        "landing": {
+          "add": "+ Добавить страницу",
+          "defaultName": "Лендинг",
+          "name": "Название страницы",
+          "remove": "Удалить страницу «{{name}}»",
+          "sections": {
+            "landing_hero": "1. Герой",
+            "landing_social": "2. Быстрый соцдок",
+            "landing_pains": "3. Боли",
+            "landing_solution": "4. Оффер / Решение",
+            "landing_process": "5. Как это работает",
+            "landing_cases": "6. Результаты / Кейсы",
+            "landing_packages": "7. Пакеты / Вариации",
+            "landing_price": "8. Цена / Форма захвата",
+            "landing_faq": "9. FAQ",
+            "landing_final_cta": "Финальный CTA"
+          },
+          "fields": {
+            "h1": {
+              "label": "H1",
+              "hint": "Результат + для кого + срок/условия"
+            },
+            "landing_subhead": {
+              "label": "Подзаголовок",
+              "hint": "1–2 конкретные выгоды"
+            },
+            "landing_visual": {
+              "label": "Визуал",
+              "hint": "Фото/видео результата или продукта"
+            },
+            "landing_social_proof": {
+              "label": "Соцдоказательство",
+              "hint": "Рейтинг / факты / логотипы"
+            },
+            "landing_mini_block": {
+              "label": "Мини-блок",
+              "hint": "Срок / гарантия / условие"
+            },
+            "landing_main_button": {
+              "label": "Кнопка",
+              "hint": "Получить / Записаться / Рассчитать"
+            },
+            "landing_logos": {
+              "label": "Логотипы / партнёры / СМИ",
+              "hint": "Кого показываем"
+            },
+            "landing_numbers": {
+              "label": "3 цифры",
+              "hint": "X клиентов / X лет / X% довольных"
+            },
+            "landing_pain_title": {
+              "label": "H2: Заголовок секции",
+              "hint": "Ситуация клиента"
+            },
+            "landing_pains": {
+              "label": "3–5 болей",
+              "hint": "H3: заголовок боли + 1–2 предложения"
+            },
+            "landing_pain_bridge": {
+              "label": "Переход к решению",
+              "hint": "Короткий мост к офферу"
+            },
+            "landing_solution_title": {
+              "label": "H2: Заголовок секции",
+              "hint": "Как решает боль"
+            },
+            "landing_solution_text": {
+              "label": "Описание продукта/услуги",
+              "hint": "Что именно, как работает, что получает клиент"
+            },
+            "landing_result_formula": {
+              "label": "Формула результата",
+              "hint": "Было → стало / до → после"
+            },
+            "landing_solution_cta": {
+              "label": "CTA повтор",
+              "hint": "Получить / Попробовать"
+            },
+            "landing_process_title": {
+              "label": "H2: Заголовок секции",
+              "hint": "3 шага до результата / Как мы работаем"
+            },
+            "landing_process_steps": {
+              "label": "3–5 шагов",
+              "hint": "H3: название шага + предложение + срок"
+            },
+            "landing_cases": {
+              "label": "2–4 кейса",
+              "hint": "Ситуация → действие → результат"
+            },
+            "landing_client_quote": {
+              "label": "Цитата клиента",
+              "hint": "Фото и имя, если возможно"
+            },
+            "landing_cases_cta": {
+              "label": "CTA повтор",
+              "hint": "Следующее действие"
+            },
+            "landing_packages": {
+              "label": "2–4 варианта",
+              "hint": "Название + кому + что входит + цена"
+            },
+            "landing_recommended": {
+              "label": "Рекомендованный вариант",
+              "hint": "Лейбл «Популярный»"
+            },
+            "landing_price": {
+              "label": "Цена / условия",
+              "hint": "Цена + что входит + гарантия"
+            },
+            "landing_form": {
+              "label": "Форма",
+              "hint": "Имя + телефон / рассчитать стоимость"
+            },
+            "landing_answer_promise": {
+              "label": "Обещание ответа",
+              "hint": "Ответим за X минут"
+            },
+            "landing_faq": {
+              "label": "5–8 вопросов",
+              "hint": "Вопрос + короткий ответ"
+            },
+            "landing_faq_button": {
+              "label": "Кнопка",
+              "hint": "Остался вопрос? Напишите нам"
+            },
+            "landing_final_cta_headline": {
+              "label": "Заголовок",
+              "hint": "Повтор главного оффера"
+            },
+            "landing_final_cta_button": {
+              "label": "Основная кнопка",
+              "hint": "Максимально конкретное действие"
+            },
+            "landing_final_cta_alt": {
+              "label": "Альтернативное действие",
+              "hint": "WhatsApp / Telegram / звонок, если нужно"
             }
           }
         }
