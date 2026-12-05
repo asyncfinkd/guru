@@ -1760,7 +1760,7 @@
         "tags": [
           "starting-point"
         ],
-        "summary": "Replace «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save).",
+        "summary": "Replace «Платформа», «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save).",
         "operationId": "save_marketing_system",
         "parameters": [
           {
@@ -3182,6 +3182,15 @@
   },
   "components": {
     "schemas": {
+      "Audience": {
+        "type": "string",
+        "enum": [
+          "b2c",
+          "b2b",
+          "mixed",
+          "none"
+        ]
+      },
       "BlockStatus": {
         "type": "string",
         "enum": [
@@ -3812,6 +3821,13 @@
           "pure_service"
         ]
       },
+      "ContractKind": {
+        "type": "string",
+        "enum": [
+          "public",
+          "individual"
+        ]
+      },
       "CreateProjectRequest": {
         "type": "object",
         "required": [
@@ -3822,6 +3838,57 @@
             "type": "string"
           }
         }
+      },
+      "CustomPage": {
+        "type": "object",
+        "description": "A page added by hand («+ Добавить страницу»).",
+        "required": [
+          "id",
+          "group"
+        ],
+        "properties": {
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For a «Товар» page: its category."
+          },
+          "group": {
+            "$ref": "#/components/schemas/PageGroup"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page_type": {
+            "$ref": "#/components/schemas/PageType"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "DataBasis": {
+        "type": "string",
+        "enum": [
+          "consent",
+          "contract",
+          "other"
+        ]
+      },
+      "Decision": {
+        "type": "string",
+        "enum": [
+          "required",
+          "recommended",
+          "not_required",
+          "unknown"
+        ]
       },
       "EconomicsRequest": {
         "type": "object",
@@ -4237,6 +4304,238 @@
           }
         }
       },
+      "LegalAnswers": {
+        "type": "object",
+        "description": "Answers to «Условия проекта» (empty = «Уточнить»).",
+        "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Audience"
+              }
+            ]
+          },
+          "contract": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractKind"
+              }
+            ]
+          },
+          "data_basis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DataBasis"
+              }
+            ]
+          },
+          "distance_goods": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "processes_personal_data": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sale_type": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SaleType"
+              }
+            ]
+          },
+          "site_functions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteFunctions"
+              }
+            ]
+          },
+          "site_rules_placement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RulesPlacement"
+              }
+            ]
+          },
+          "tracking_consent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "LegalLabel": {
+        "type": "string",
+        "description": "Label under the row name.",
+        "enum": [
+          "required",
+          "not_required",
+          "unknown",
+          "recommended",
+          "rules_in_offer",
+          "rules_in_offer_required",
+          "rules_required",
+          "rules_required_no_place"
+        ]
+      },
+      "LegalModel": {
+        "type": "object",
+        "description": "«Юридически обязательные страницы», derived from the answers.",
+        "required": [
+          "questions",
+          "rows",
+          "required",
+          "unknown",
+          "urls_done",
+          "urls_total",
+          "answered",
+          "question_count"
+        ],
+        "properties": {
+          "answered": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "question_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalQuestion"
+            }
+          },
+          "required": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalRow"
+            }
+          },
+          "unknown": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "urls_done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "urls_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "LegalPage": {
+        "type": "string",
+        "enum": [
+          "company_details",
+          "privacy",
+          "data_consent",
+          "cookie_banner",
+          "offer",
+          "user_agreement",
+          "returns",
+          "delivery",
+          "payment"
+        ]
+      },
+      "LegalQuestion": {
+        "type": "object",
+        "required": [
+          "question",
+          "filled",
+          "blocking"
+        ],
+        "properties": {
+          "blocking": {
+            "type": "boolean",
+            "description": "Unanswered blocking questions keep the block from «Готово»."
+          },
+          "filled": {
+            "type": "boolean"
+          },
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          }
+        }
+      },
+      "LegalRow": {
+        "type": "object",
+        "required": [
+          "page",
+          "decision",
+          "banner",
+          "in_offer",
+          "url_key",
+          "url",
+          "url_required",
+          "needed",
+          "label"
+        ],
+        "properties": {
+          "banner": {
+            "type": "boolean",
+            "description": "Cookie banner: no URL («Проверяется в аудите сайта»)."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "in_offer": {
+            "type": "boolean",
+            "description": "The user agreement lives in the offer: shows «Используется адрес оферты»."
+          },
+          "label": {
+            "$ref": "#/components/schemas/LegalLabel"
+          },
+          "needed": {
+            "type": "boolean",
+            "description": "`false` dims the row."
+          },
+          "page": {
+            "$ref": "#/components/schemas/LegalPage"
+          },
+          "url": {
+            "type": "string",
+            "description": "Own URL, or the fallback (contacts / delivery) when the row has none."
+          },
+          "url_key": {
+            "type": "string",
+            "description": "Fixed key whose URL this row shows and edits."
+          },
+          "url_required": {
+            "type": "boolean"
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "required": [
@@ -4255,6 +4554,7 @@
       "MarketingSystem": {
         "type": "object",
         "required": [
+          "platform",
           "infra",
           "channels",
           "version"
@@ -4271,6 +4571,9 @@
             "items": {
               "$ref": "#/components/schemas/InfraItem"
             }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformState"
           },
           "updated_at": {
             "type": [
@@ -4289,6 +4592,7 @@
       "MarketingSystemRequest": {
         "type": "object",
         "required": [
+          "platform",
           "infra",
           "channels"
         ],
@@ -4304,6 +4608,9 @@
             "items": {
               "$ref": "#/components/schemas/InfraInput"
             }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformInput"
           }
         }
       },
@@ -4378,6 +4685,135 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PageGroup": {
+        "type": "string",
+        "enum": [
+          "commercial",
+          "conversion"
+        ]
+      },
+      "PageType": {
+        "type": "string",
+        "enum": [
+          "category",
+          "product",
+          "landing",
+          "other"
+        ]
+      },
+      "PlatformInput": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "fixed": {
+            "type": "object",
+            "description": "URL by fixed page key; an empty value means «cleared» (no fallback).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "hub_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty → «Каталог (Хаб)»."
+          },
+          "legal": {
+            "$ref": "#/components/schemas/LegalAnswers"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomPage"
+            }
+          },
+          "products": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "PlatformState": {
+        "type": "object",
+        "required": [
+          "hub_name",
+          "fixed",
+          "categories",
+          "products",
+          "pages",
+          "legal",
+          "legal_model"
+        ],
+        "properties": {
+          "categories": {
+            "type": "object",
+            "description": "URL by passport category id.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "fixed": {
+            "type": "object",
+            "description": "URL by fixed page key (catalog, contacts, about, blog, not_found, thank_you and the legal keys).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "hub_name": {
+            "type": "string",
+            "description": "Catalog hub page name («Каталог (Хаб)» by default)."
+          },
+          "legal": {
+            "$ref": "#/components/schemas/LegalAnswers"
+          },
+          "legal_model": {
+            "$ref": "#/components/schemas/LegalModel"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomPage"
+            }
+          },
+          "products": {
+            "type": "object",
+            "description": "URL by passport product id.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -4668,6 +5104,20 @@
           }
         }
       },
+      "Question": {
+        "type": "string",
+        "enum": [
+          "processes_personal_data",
+          "data_basis",
+          "tracking_consent",
+          "audience",
+          "sale_type",
+          "distance_goods",
+          "contract",
+          "site_functions",
+          "site_rules_placement"
+        ]
+      },
       "RegisterRequest": {
         "type": "object",
         "required": [
@@ -4686,6 +5136,23 @@
             "type": "string"
           }
         }
+      },
+      "RulesPlacement": {
+        "type": "string",
+        "enum": [
+          "offer",
+          "page"
+        ]
+      },
+      "SaleType": {
+        "type": "string",
+        "enum": [
+          "shipped_goods",
+          "goods",
+          "services",
+          "shipped_goods_services",
+          "goods_services"
+        ]
       },
       "SaveProfileRequest": {
         "type": "object",
@@ -4769,6 +5236,20 @@
             ]
           }
         }
+      },
+      "SiteFunctions": {
+        "type": "string",
+        "enum": [
+          "informational",
+          "own_shop",
+          "service",
+          "ugc",
+          "aggregator",
+          "consumer_aggregator",
+          "digital_platform",
+          "social_network",
+          "both"
+        ]
       },
       "StartingPointStatus": {
         "type": "object",

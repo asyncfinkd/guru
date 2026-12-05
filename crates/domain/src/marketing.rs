@@ -442,18 +442,24 @@ pub fn channel_rows(stored: &[ChannelEntry]) -> Vec<ChannelRow> {
     rows
 }
 
-/// Over every row's status: none chosen → not started; all chosen (any value, «Не требуется» included) → ready;
+/// Over every row's status and the «Платформа» readiness items (`platform::readiness`): none chosen → not started; all chosen (any value, «Не требуется» included) → ready;
 /// otherwise in progress.
-pub fn status(infra: &[InfraRow], channels: &[ChannelRow]) -> BlockStatus {
-    let all: Vec<Option<ToolStatus>> = infra
+pub fn status(
+    infra: &[InfraRow],
+    channels: &[ChannelRow],
+    platform: (usize, usize),
+) -> BlockStatus {
+    let (platform_filled, platform_total) = platform;
+    let statuses: Vec<Option<ToolStatus>> = infra
         .iter()
         .map(|r| r.status)
         .chain(channels.iter().map(|r| r.status))
         .collect();
-    let filled = all.iter().filter(|s| s.is_some()).count();
+    let filled = statuses.iter().filter(|s| s.is_some()).count() + platform_filled;
+    let total = statuses.len() + platform_total;
     if filled == 0 {
         BlockStatus::NotStarted
-    } else if filled == all.len() {
+    } else if filled == total {
         BlockStatus::Ready
     } else {
         BlockStatus::InProgress
@@ -494,16 +500,21 @@ mod tests {
     fn marketing_status() {
         let mut infra = infra_rows(&[]);
         let mut channels = channel_rows(&[]);
-        assert_eq!(status(&infra, &channels), BlockStatus::NotStarted);
+        assert_eq!(status(&infra, &channels, (0, 0)), BlockStatus::NotStarted);
         infra[0].status = Some(ToolStatus::Works);
-        assert_eq!(status(&infra, &channels), BlockStatus::InProgress);
+        assert_eq!(status(&infra, &channels, (0, 0)), BlockStatus::InProgress);
         infra
             .iter_mut()
             .for_each(|r| r.status = Some(ToolStatus::NotNeeded));
         channels
             .iter_mut()
             .for_each(|r| r.status = Some(ToolStatus::Missing));
-        assert_eq!(status(&infra, &channels), BlockStatus::Ready);
+        assert_eq!(status(&infra, &channels, (0, 0)), BlockStatus::Ready);
+        assert_eq!(status(&infra, &channels, (3, 4)), BlockStatus::InProgress);
+        assert_eq!(
+            status(&infra_rows(&[]), &channel_rows(&[]), (1, 4)),
+            BlockStatus::InProgress
+        );
     }
 
     /// «Текущее состояние маркетинговой системы · Компания»: validation.

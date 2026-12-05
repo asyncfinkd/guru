@@ -29,6 +29,10 @@ export type Keyword = Schemas["Keyword"];
 export type KeywordFoundation = Schemas["KeywordFoundation"];
 export type MarketingSystem = Schemas["MarketingSystem"];
 export type ToolStatus = Schemas["ToolStatus"];
+export type LegalAnswers = Schemas["LegalAnswers"];
+export type LegalModel = Schemas["LegalModel"];
+export type CustomPage = Schemas["CustomPage"];
+export type Question = Schemas["Question"];
 export type UspVariant = Schemas["UspVariant"];
 export type CompanySegment = Schemas["CompanySegment"];
 

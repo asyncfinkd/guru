@@ -13,11 +13,13 @@ pub struct MarketingRow {
     pub infra: JsonValue,
     /// Domain-validated `ChannelEntry` list.
     pub channels: JsonValue,
+    /// Domain-validated `Platform`.
+    pub platform: JsonValue,
     pub version: i64,
     pub updated_at: DateTime<Utc>,
 }
 
-const RETURNING: &str = "m.infra, m.channels, m.version, m.updated_at";
+const RETURNING: &str = "m.infra, m.channels, m.platform, m.version, m.updated_at";
 
 pub async fn get(
     pool: &PgPool,
@@ -48,16 +50,17 @@ pub async fn save(
     expected_version: i64,
     infra: JsonValue,
     channels: JsonValue,
+    platform: JsonValue,
 ) -> Result<SaveOutcome, sqlx::Error> {
     let sql = if expected_version == 0 {
         format!(
-            "insert into company_marketing_system as m (project_id, infra, channels)
-             select $1, $3, $4 where {} on conflict (project_id) do nothing returning {RETURNING}",
+            "insert into company_marketing_system as m (project_id, infra, channels, platform)
+             select $1, $3, $4, $6 where {} on conflict (project_id) do nothing returning {RETURNING}",
             project_access("$1", "$2")
         )
     } else {
         format!(
-            "update company_marketing_system m set infra = $3, channels = $4, version = m.version + 1, updated_at = now()
+            "update company_marketing_system m set infra = $3, channels = $4, platform = $6, version = m.version + 1, updated_at = now()
               where m.project_id = $1 and m.version = $5 and {} returning {RETURNING}",
             project_access("m.project_id", "$2")
         )
@@ -68,6 +71,7 @@ pub async fn save(
         .bind(infra)
         .bind(channels)
         .bind(expected_version)
+        .bind(platform)
         .fetch_optional(pool)
         .await?;
     match saved {

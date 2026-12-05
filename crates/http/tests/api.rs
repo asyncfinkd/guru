@@ -790,7 +790,9 @@ async fn starting_point_status_follows_basic_facts(pool: PgPool) {
     .await;
     let r = call(&app, "GET", &status_uri, c, None, None).await;
     assert_eq!(r.body["blocks"][0]["status"], "ready");
-    assert_eq!(r.body["progress"], 11);
+    // The website is also the home page of «Платформа», so the marketing system block is in progress.
+    assert_eq!(r.body["blocks"][8]["status"], "in_progress");
+    assert_eq!(r.body["progress"], 17);
     assert_eq!(r.body["products"][0]["product_id"], product.body["id"]);
     assert_eq!(r.body["products"][0]["status"], "not_started");
 
@@ -2018,6 +2020,7 @@ async fn marketing_system_save_and_status(pool: PgPool) {
     assert_eq!(block(&s), "not_started");
 
     let body = json!({
+        "platform": {"fixed": {"contacts": " https://a.ru/contacts "}},
         "infra": [{"key": "crm", "status": "broken", "comment": " нет воронки "}, {"name": " Roistat ", "status": "works"}],
         "channels": [{"key": "seo", "status": "works"}, {"channel": "SMM", "platform": "Дзен", "kind": "Статьи", "materials": "тексты"}],
     });
@@ -2041,11 +2044,21 @@ async fn marketing_system_save_and_status(pool: PgPool) {
         "PUT",
         &uri,
         c,
-        Some(json!({"infra": [{"key": "nope"}], "channels": []})),
+        Some(json!({"platform": {}, "infra": [{"key": "nope"}], "channels": []})),
         Some("1"),
     )
     .await;
     assert_eq!(r.body["error"]["details"]["field"], "key");
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"platform": {"fixed": {"home": "x"}}, "infra": [], "channels": []})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "fixed");
 
     let current = call(&app, "GET", &uri, c, None, None).await.body;
     let all = |section: &str| -> Vec<Value> {
@@ -2065,13 +2078,89 @@ async fn marketing_system_save_and_status(pool: PgPool) {
         "PUT",
         &uri,
         c,
-        Some(json!({"infra": all("infra"), "channels": all("channels")})),
+        Some(json!({"platform": {"fixed": {"contacts": "https://a.ru/contacts"}}, "infra": all("infra"), "channels": all("channels")})),
         Some("1"),
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["version"], 2);
     assert_eq!(r.body["infra"].as_array().unwrap().len(), 14);
+    assert_eq!(r.body["platform"]["hub_name"], "Каталог (Хаб)");
+    // «Платформа» is not filled yet.
+    assert_eq!(
+        block(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+
+    // Platform: the passport website is the home page; a category of the catalog needs its URL.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"website": "a.ru", "timezone": "Europe/Moscow"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let category = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/categories"),
+        c,
+        Some(json!({"name": "Платья"})),
+        None,
+    )
+    .await;
+    assert_eq!(category.status, StatusCode::CREATED, "{:?}", category.body);
+    let category_id = category.body["id"].as_str().unwrap().to_owned();
+    let mut platform = json!({
+        "hub_name": "Каталог",
+        "fixed": {"catalog": "https://a.ru/catalog", "contacts": "https://a.ru/contacts", "about": "https://a.ru/about",
+            "blog": "https://a.ru/blog", "delivery": "https://a.ru/delivery"},
+        "categories": {},
+        "pages": [{"id": "0193a000-0000-7000-8000-000000000001", "name": " Акция ", "group": "commercial", "page_type": "landing", "url": "/akciya"}],
+        "legal": {"processes_personal_data": true, "data_basis": "contract", "audience": "b2c", "sale_type": "shipped_goods",
+            "distance_goods": true, "site_functions": "own_shop"},
+    });
+    let put = |platform: &Value, version: &str| {
+        let body =
+            json!({"platform": platform, "infra": all("infra"), "channels": all("channels")});
+        let version = version.to_owned();
+        let app = app.clone();
+        let uri = uri.clone();
+        let cookie = cookie.clone();
+        async move {
+            call(
+                &app,
+                "PUT",
+                &uri,
+                Some(cookie.as_str()),
+                Some(body),
+                Some(&version),
+            )
+            .await
+        }
+    };
+    let r = put(&platform, "2").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let model = &r.body["platform"]["legal_model"];
+    assert_eq!(model["required"], 6, "{model:?}");
+    assert_eq!(model["unknown"], 0);
+    // privacy, offer, returns, company_details (→ contacts), delivery, payment (→ delivery).
+    assert_eq!(model["urls_total"], 6);
+    assert_eq!(model["urls_done"], 3);
+    assert_eq!(r.body["platform"]["pages"][0]["name"], "Акция");
+    assert_eq!(
+        block(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+    platform["categories"] = json!({category_id: "https://a.ru/platya"});
+    platform["fixed"]["privacy"] = json!("https://a.ru/privacy");
+    platform["fixed"]["offer"] = json!("https://a.ru/offer");
+    platform["fixed"]["returns"] = json!("https://a.ru/returns");
+    let r = put(&platform, "3").await;
+    assert_eq!(r.body["platform"]["legal_model"]["urls_done"], 6);
     assert_eq!(
         block(&call(&app, "GET", &status_uri, c, None, None).await.body),
         "ready"

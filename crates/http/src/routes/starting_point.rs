@@ -657,6 +657,13 @@ pub async fn get_status(
             guru_db::marketing::get(&state.pool, user.id, project_id)
                 .await?
                 .as_ref(),
+            profile.as_ref().and_then(|p| p.website.as_deref()),
+            &guru_db::catalog::list_categories(&state.pool, user.id, project_id)
+                .await?
+                .iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+            &products.iter().map(|p| p.id).collect::<Vec<_>>(),
         ),
     };
     let statuses = gate0::block_statuses(facts, computed);

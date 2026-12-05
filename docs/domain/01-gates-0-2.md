@@ -168,7 +168,23 @@ A list of phrases, in the order they were added. Each phrase has a **source** (`
 - **Status:** no non-empty phrase → «Не начато»; all non-empty phrases confirmed → «Готово»; otherwise «В работе».
 
 ### Текущее состояние маркетинговой системы · Компания (`marketing-system`)
-Three sections in legacy: «Платформа», «Инфраструктура», «Каналы». **«Платформа»** (the site-page URL registry tied to Gate 1 audits) is a separate slice and is not built yet; until it lands, the status below counts the other two sections only.
+Three sections: «Платформа», «Инфраструктура», «Каналы».
+
+**«Платформа»** — «Основной сайт и ассортимент задаются в Паспорте. Здесь настраиваются конкретные страницы и их назначение.» Every page has a URL field (placeholder «Вставьте ссылку», any text ≤ 2000, trimmed). An emptied URL is kept as «cleared» (no fallback).
+- **«Из названия»** (shown while the URL is empty and the name gives a slug; not for the home page): slug = lower-case name, Cyrillic transliterated (`а→a … ё→yo, ж→zh, х→kh, ц→c, ч→ch, ш→sh, щ→shch, ъ/ь→"", ы→y, э→eh, ю→yu, я→ya`), anything else but `a-z0-9` → `-`, collapsed and trimmed. Address `<origin of the passport website>/<slug>` (or `/<slug>` without a valid http(s) site), with `-2`, `-3`… while another page already has the same origin + path (trailing `/` ignored).
+- «Фундаментальные страницы»: «Главная страница» (its URL is the passport website, a link to the passport, «Указать сайт в Паспорте» when empty) and «Контакты».
+- «Коммерческие страницы» (Страница / Тип / Что это / URL): the catalog hub («Каталог (Хаб)», name editable), then every passport category followed by its positions (a position appears under each of its categories; «Что это» = its continuum), then «Без категории» positions. Names link to the passport; the catalog itself is edited there (legacy drag-and-drop and the position picker stay in the passport). Then hand-added pages: name, type «Категория» / «Товар» (with its category) / «Лендинг» / «Другая», URL, ×; category and position pages come before «Дополнительные страницы».
+- «Юридически обязательные страницы»: a disclosure «Требуется: N · Нужно уточнить: M · Обязательные URL: d из p» / «Условия проекта заполнены: x из y» with «Условия проекта для проверки по законодательству России. Ответы используются в Gate 1 и Gate 2.» and the questions («Уточнить» = unanswered):
+  - Персональные данные: «Сайт обрабатывает персональные данные?» (Да/Нет); if yes «Каково основание обработки?» (согласие / только договор / иное); if consent «Инструментам аналитики или рекламы нужно согласие?».
+  - Бизнес-модель: «Кто покупает товары или услуги?» (B2C / B2B / B2C и B2B / Продаж нет).
+  - Тип реализации (when there are sales): «Что реализует компания?» (товары с доставкой / без доставки / услуги / товары с доставкой и услуги / товары без доставки и услуги); for B2C with goods «Физлица могут купить товар дистанционно?»; unless that is a distance sale, «Как покупатель знакомится с условиями договора?» (публичная оферта / индивидуальный договор).
+  - Использование сайта: «Как пользователи используют сайт?» (9 modes → rules not required / recommended / required / unknown; never blocking); when rules are recommended or required «Где опубликованы или будут опубликованы правила?» (в оферте / отдельная страница; blocking only when required).
+  - Rows (Страница или элемент / URL страницы или раздела), each with its decision label and «Когда требуется» (legal explanation + «Источник» link): «Контакты и сведения о продавце» (B2C; URL falls back to Контакты), «Политика обработки персональных данных» (personal data), «Согласие на обработку персональных данных» (basis = consent), «Cookie-баннер с согласием» (consent and tracking consent; no URL, «Проверяется в аудите сайта»), «Публичная оферта» (distance retail or a public offer; not for no sales or an individual contract outside B2C goods), «Пользовательское соглашение» (by site mode; in the offer → «Используется адрес оферты»), «Условия возврата» (B2C services, or goods sold at a distance; services-only returns need no URL), «Доставка / гарантии» (goods with delivery), «Оплата» (B2C; URL falls back to Доставка). Rows that are not needed are dimmed. Full rules: `crates/domain/src/platform.rs`.
+  - Note: «Политика должна быть доступна публично. Для остальных сведений укажите адрес страницы, где они размещены. Согласие оформляется отдельно от других подтверждений.»
+- «Страницы, усиливающие конверсию»: «О нас / история бренда», «СТРАНИЦА БЛОГА», then hand-added pages (name, URL, «Добавлено вручную», ×).
+- «Служебные страницы»: «Страница 404», «Страница «Спасибо»».
+- At most 50 hand-added pages. Legacy «Интент» column (derived from Gate 1 report queries) and the «Карточка аудита» links arrive with Gate 1.
+
 
 Row status (shared options): «Выбрать» (empty), «Работает» `works`, «Требует улучшения» `needs_improvement`, «Не работает» `broken`, «Отсутствует» `missing`, «Не требуется» `not_needed`. «Не работает» and «Отсутствует» highlight the row.
 
@@ -181,7 +197,7 @@ Row status (shared options): «Выбрать» (empty), «Работает» `w
 - **«Каналы»** — «Что сейчас запущено — Яндекс Директ, VK, SEO, SMM, геосервисы». Table «Канал / Платформа / Тип / Материалы / Статус»: Платная реклама (Яндекс Директ Поиск / РСЯ / Мастер кампаний, Google Ads Search / Display, VK Ads Таргет, Meta Ads Feed / Reels, Telegram Ads Посевы / Ads), Органика (SEO Страницы сайта), Геосервисы (Яндекс Карты, Google Business Profile — Карточка организации), SMM (VK, Telegram, Instagram, YouTube); materials as in legacy (`crates/domain/src/marketing.rs`). Default rows: status only.
   - «+ добавить канал» appends an empty custom row whose four texts are editable (legacy rendered them read-only, which left custom rows blank; we fix that), with ×. At most 30 custom rows per section.
 - The whole block is one document saved with `If-Match` (default rows by key, custom rows in order).
-- **Status:** over every row's status — none chosen → «Не начато»; every row has a status («Не требуется» counts) → «Готово»; otherwise «В работе».
+- **Status:** items = every infrastructure and channel row's status («Не требуется» counts as chosen) plus the «Платформа» items: the home page (passport website), the catalog hub URL, every category and position URL, «Контакты», «О нас», the blog page, every required legal URL, every blocking legal question, and every hand-added page's URL. None filled → «Не начато»; all → «Готово»; otherwise «В работе». (So a passport website alone puts the block «В работе», as in legacy.)
 
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».

@@ -386,7 +386,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_marketing_system"];
-        /** Replace «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save). */
+        /** Replace «Платформа», «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save). */
         put: operations["save_marketing_system"];
         post?: never;
         delete?: never;
@@ -671,6 +671,8 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
+        Audience: "b2c" | "b2b" | "mixed" | "none";
+        /** @enum {string} */
         BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
         BrandPurpose: {
             /** @description «Функциональная цель». */
@@ -859,9 +861,29 @@ export interface components {
          * @enum {string}
          */
         Continuum: "pure_product" | "product_with_service" | "hybrid" | "service_with_product" | "pure_service";
+        /** @enum {string} */
+        ContractKind: "public" | "individual";
         CreateProjectRequest: {
             name: string;
         };
+        /** @description A page added by hand («+ Добавить страницу»). */
+        CustomPage: {
+            /**
+             * Format: uuid
+             * @description For a «Товар» page: its category.
+             */
+            category_id?: string | null;
+            group: components["schemas"]["PageGroup"];
+            /** Format: uuid */
+            id: string;
+            name?: string;
+            page_type?: components["schemas"]["PageType"];
+            url?: string;
+        };
+        /** @enum {string} */
+        DataBasis: "consent" | "contract" | "other";
+        /** @enum {string} */
+        Decision: "required" | "recommended" | "not_required" | "unknown";
         EconomicsRequest: {
             average_check?: string | null;
             target_cpa?: string | null;
@@ -983,6 +1005,58 @@ export interface components {
         KeywordRequest: {
             value: string;
         };
+        /** @description Answers to «Условия проекта» (empty = «Уточнить»). */
+        LegalAnswers: {
+            audience?: null | components["schemas"]["Audience"];
+            contract?: null | components["schemas"]["ContractKind"];
+            data_basis?: null | components["schemas"]["DataBasis"];
+            distance_goods?: boolean | null;
+            processes_personal_data?: boolean | null;
+            sale_type?: null | components["schemas"]["SaleType"];
+            site_functions?: null | components["schemas"]["SiteFunctions"];
+            site_rules_placement?: null | components["schemas"]["RulesPlacement"];
+            tracking_consent?: boolean | null;
+        };
+        /**
+         * @description Label under the row name.
+         * @enum {string}
+         */
+        LegalLabel: "required" | "not_required" | "unknown" | "recommended" | "rules_in_offer" | "rules_in_offer_required" | "rules_required" | "rules_required_no_place";
+        /** @description «Юридически обязательные страницы», derived from the answers. */
+        LegalModel: {
+            answered: number;
+            question_count: number;
+            questions: components["schemas"]["LegalQuestion"][];
+            required: number;
+            rows: components["schemas"]["LegalRow"][];
+            unknown: number;
+            urls_done: number;
+            urls_total: number;
+        };
+        /** @enum {string} */
+        LegalPage: "company_details" | "privacy" | "data_consent" | "cookie_banner" | "offer" | "user_agreement" | "returns" | "delivery" | "payment";
+        LegalQuestion: {
+            /** @description Unanswered blocking questions keep the block from «Готово». */
+            blocking: boolean;
+            filled: boolean;
+            question: components["schemas"]["Question"];
+        };
+        LegalRow: {
+            /** @description Cookie banner: no URL («Проверяется в аудите сайта»). */
+            banner: boolean;
+            decision: components["schemas"]["Decision"];
+            /** @description The user agreement lives in the offer: shows «Используется адрес оферты». */
+            in_offer: boolean;
+            label: components["schemas"]["LegalLabel"];
+            /** @description `false` dims the row. */
+            needed: boolean;
+            page: components["schemas"]["LegalPage"];
+            /** @description Own URL, or the fallback (contacts / delivery) when the row has none. */
+            url: string;
+            /** @description Fixed key whose URL this row shows and edits. */
+            url_key: string;
+            url_required: boolean;
+        };
         LoginRequest: {
             email: string;
             password: string;
@@ -990,6 +1064,7 @@ export interface components {
         MarketingSystem: {
             channels: components["schemas"]["ChannelItem"][];
             infra: components["schemas"]["InfraItem"][];
+            platform: components["schemas"]["PlatformState"];
             /** Format: date-time */
             updated_at?: string | null;
             /**
@@ -1001,6 +1076,7 @@ export interface components {
         MarketingSystemRequest: {
             channels: components["schemas"]["ChannelInput"][];
             infra: components["schemas"]["InfraInput"][];
+            platform: components["schemas"]["PlatformInput"];
         };
         Me: {
             email: string;
@@ -1018,6 +1094,45 @@ export interface components {
             segment_id?: string | null;
             social?: string | null;
             unified?: string | null;
+        };
+        /** @enum {string} */
+        PageGroup: "commercial" | "conversion";
+        /** @enum {string} */
+        PageType: "category" | "product" | "landing" | "other";
+        PlatformInput: {
+            categories?: {
+                [key: string]: string;
+            };
+            /** @description URL by fixed page key; an empty value means «cleared» (no fallback). */
+            fixed?: {
+                [key: string]: string;
+            };
+            /** @description Empty → «Каталог (Хаб)». */
+            hub_name?: string | null;
+            legal?: components["schemas"]["LegalAnswers"];
+            pages?: components["schemas"]["CustomPage"][];
+            products?: {
+                [key: string]: string;
+            };
+        };
+        PlatformState: {
+            /** @description URL by passport category id. */
+            categories: {
+                [key: string]: string;
+            };
+            /** @description URL by fixed page key (catalog, contacts, about, blog, not_found, thank_you and the legal keys). */
+            fixed: {
+                [key: string]: string;
+            };
+            /** @description Catalog hub page name («Каталог (Хаб)» by default). */
+            hub_name: string;
+            legal: components["schemas"]["LegalAnswers"];
+            legal_model: components["schemas"]["LegalModel"];
+            pages: components["schemas"]["CustomPage"][];
+            /** @description URL by passport product id. */
+            products: {
+                [key: string]: string;
+            };
         };
         PositioningRequest: {
             basis?: string | null;
@@ -1108,11 +1223,17 @@ export interface components {
             version: number;
             website?: string | null;
         };
+        /** @enum {string} */
+        Question: "processes_personal_data" | "data_basis" | "tracking_consent" | "audience" | "sale_type" | "distance_goods" | "contract" | "site_functions" | "site_rules_placement";
         RegisterRequest: {
             email: string;
             name: string;
             password: string;
         };
+        /** @enum {string} */
+        RulesPlacement: "offer" | "page";
+        /** @enum {string} */
+        SaleType: "shipped_goods" | "goods" | "services" | "shipped_goods_services" | "goods_services";
         SaveProfileRequest: {
             description?: string | null;
             geography?: string | null;
@@ -1130,6 +1251,8 @@ export interface components {
             psychographics?: string | null;
             unified?: string | null;
         };
+        /** @enum {string} */
+        SiteFunctions: "informational" | "own_shop" | "service" | "ugc" | "aggregator" | "consumer_aggregator" | "digital_platform" | "social_network" | "both";
         StartingPointStatus: {
             /** @description Blocks in display order. The `product` block is for the selected product (none selected: not started). */
             blocks: components["schemas"]["GateBlock"][];

@@ -1,4 +1,4 @@
-import { ApiError, type MarketingSystem, type ToolStatus, unwrap } from "@guru/api-client";
+import { ApiError, type LegalModel, type MarketingSystem, type ToolStatus, unwrap } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,11 +6,17 @@ import { useTranslation } from "react-i18next";
 import { Alert, Button } from "../../components/ui";
 import { api, errorMessage, marketingQuery } from "../../lib/api";
 import { isConflict, orNull, useInvalidateProject, useSerial } from "../../lib/autosave";
+import { type PlatformDoc, PlatformSection } from "./platform";
 import { SegmentationSkeleton } from "./skeletons";
 
 type Infra = MarketingSystem["infra"][number];
 type Channel = MarketingSystem["channels"][number];
-type Doc = { infra: Infra[]; channels: Channel[] };
+type Doc = { platform: PlatformDoc; infra: Infra[]; channels: Channel[] };
+
+const docOf = (m: MarketingSystem): Doc => {
+  const { hub_name, fixed, categories, products, pages, legal } = m.platform;
+  return { platform: { hub_name, fixed, categories, products, pages, legal }, infra: m.infra, channels: m.channels };
+};
 
 const STATUSES = ["works", "needs_improvement", "broken", "missing", "not_needed"] as const;
 const isBad = (s: ToolStatus | null | undefined) => s === "broken" || s === "missing";
@@ -31,10 +37,11 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
   const { t } = useTranslation();
   const serial = useSerial();
   const invalidate = useInvalidateProject(projectId);
-  const [doc, setDoc] = useState<Doc>({ infra: initial.infra, channels: initial.channels });
+  const [doc, setDoc] = useState<Doc>(() => docOf(initial));
+  const [legalModel, setLegalModel] = useState<LegalModel>(initial.platform.legal_model);
   const [error, setError] = useState<unknown>(null);
   const version = useRef(initial.version);
-  const saved = useRef(JSON.stringify({ infra: initial.infra, channels: initial.channels }));
+  const saved = useRef(JSON.stringify(docOf(initial)));
 
   const persist = (next: Doc) => {
     setDoc(next);
@@ -48,6 +55,7 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
           api.PUT("/api/projects/{id}/marketing-system", {
             params: { path: { id: projectId }, header: { "If-Match": String(version.current) } },
             body: {
+              platform: { ...next.platform, hub_name: orNull(next.platform.hub_name) },
               infra: next.infra.map((r) => ({
                 key: r.key ?? null,
                 name: r.key ? null : r.name,
@@ -70,13 +78,15 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
           }),
         );
         version.current = saved.version;
+        setLegalModel(saved.platform.legal_model);
       } catch (err) {
         if (isConflict(err) && err instanceof ApiError) {
           const current = (err.body?.error.details as { current?: MarketingSystem } | undefined)?.current;
           if (current) {
             version.current = current.version;
-            saved.current = JSON.stringify({ infra: current.infra, channels: current.channels });
-            setDoc({ infra: current.infra, channels: current.channels });
+            saved.current = JSON.stringify(docOf(current));
+            setDoc(docOf(current));
+            setLegalModel(current.platform.legal_model);
           }
         }
         setError(err);
@@ -130,10 +140,17 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
   let lastGroup: string | null | undefined;
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm text-ink-muted">{t("startingPoint.marketing.platformLater")}</p>
       {!!error && (
         <Alert>{isConflict(error) ? t("startingPoint.marketing.conflict") : errorMessage(error, t("errors.generic"))}</Alert>
       )}
+
+      <PlatformSection
+        projectId={projectId}
+        value={doc.platform}
+        model={legalModel}
+        onChange={(platform, save) => (save ? persist({ ...doc, platform }) : setDoc({ ...doc, platform }))}
+        onCommit={() => persist(doc)}
+      />
 
       <section className="flex flex-col gap-2">
         <div>

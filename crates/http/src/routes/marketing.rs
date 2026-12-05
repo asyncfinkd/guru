@@ -1,4 +1,4 @@
-//! Gate 0 «Текущее состояние маркетинговой системы · Компания»: «Инфраструктура» and «Каналы».
+//! Gate 0 «Текущее состояние маркетинговой системы · Компания»: «Платформа», «Инфраструктура» and «Каналы».
 //! Rules: docs/domain/01-gates-0-2.md «Текущее состояние маркетинговой системы · Компания».
 
 use axum::extract::{Path, State};
@@ -10,7 +10,13 @@ use guru_db::marketing::{MarketingRow, SaveOutcome};
 use guru_domain::gate0::BlockStatus;
 pub use guru_domain::marketing::ToolStatus;
 use guru_domain::marketing::{self as domain, ChannelEntry, InfraEntry, MarketingError};
+use guru_domain::platform::{self, Platform, PlatformError};
+pub use guru_domain::platform::{
+    Audience, ContractKind, CustomPage, DataBasis, Decision, LegalAnswers, LegalLabel, LegalPage,
+    PageGroup, PageType, Question, RulesPlacement, SaleType, SiteFunctions,
+};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -52,7 +58,62 @@ pub struct ChannelItem {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct LegalQuestion {
+    pub question: Question,
+    pub filled: bool,
+    /// Unanswered blocking questions keep the block from «Готово».
+    pub blocking: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LegalRow {
+    pub page: LegalPage,
+    pub decision: Decision,
+    /// Cookie banner: no URL («Проверяется в аудите сайта»).
+    pub banner: bool,
+    /// The user agreement lives in the offer: shows «Используется адрес оферты».
+    pub in_offer: bool,
+    /// Fixed key whose URL this row shows and edits.
+    pub url_key: String,
+    /// Own URL, or the fallback (contacts / delivery) when the row has none.
+    pub url: String,
+    pub url_required: bool,
+    /// `false` dims the row.
+    pub needed: bool,
+    pub label: LegalLabel,
+}
+
+/// «Юридически обязательные страницы», derived from the answers.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LegalModel {
+    pub questions: Vec<LegalQuestion>,
+    pub rows: Vec<LegalRow>,
+    pub required: usize,
+    pub unknown: usize,
+    pub urls_done: usize,
+    pub urls_total: usize,
+    pub answered: usize,
+    pub question_count: usize,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlatformState {
+    /// Catalog hub page name («Каталог (Хаб)» by default).
+    pub hub_name: String,
+    /// URL by fixed page key (catalog, contacts, about, blog, not_found, thank_you and the legal keys).
+    pub fixed: BTreeMap<String, String>,
+    /// URL by passport category id.
+    pub categories: BTreeMap<Uuid, String>,
+    /// URL by passport product id.
+    pub products: BTreeMap<Uuid, String>,
+    pub pages: Vec<CustomPage>,
+    pub legal: LegalAnswers,
+    pub legal_model: LegalModel,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct MarketingSystem {
+    pub platform: PlatformState,
     pub infra: Vec<InfraItem>,
     pub channels: Vec<ChannelItem>,
     /// 0 when never saved. Send it back in `If-Match`.
@@ -60,29 +121,83 @@ pub struct MarketingSystem {
     pub updated_at: Option<DateTime<Utc>>,
 }
 
-fn entries(r: Option<&MarketingRow>) -> (Vec<InfraEntry>, Vec<ChannelEntry>) {
+fn entries(r: Option<&MarketingRow>) -> (Vec<InfraEntry>, Vec<ChannelEntry>, Platform) {
     r.map(|r| {
         (
             serde_json::from_value(r.infra.clone()).unwrap_or_default(),
             serde_json::from_value(r.channels.clone()).unwrap_or_default(),
+            serde_json::from_value(r.platform.clone()).unwrap_or_default(),
         )
     })
     .unwrap_or_default()
 }
 
 /// Block status for the Gate 0 overview.
-pub(crate) fn status_of(r: Option<&MarketingRow>) -> BlockStatus {
-    let (infra, channels) = entries(r);
+pub(crate) fn status_of(
+    r: Option<&MarketingRow>,
+    website: Option<&str>,
+    categories: &[Uuid],
+    products: &[Uuid],
+) -> BlockStatus {
+    let (infra, channels, platform) = entries(r);
     domain::status(
         &domain::infra_rows(&infra),
         &domain::channel_rows(&channels),
+        platform::readiness(&platform, website, categories, products),
     )
+}
+
+fn platform_state(p: Platform) -> PlatformState {
+    let rows = platform::legal_rows(&p.legal, &p.fixed);
+    let questions = platform::questions(&p.legal);
+    let s = platform::legal_summary(&rows, &questions);
+    PlatformState {
+        hub_name: p
+            .hub_name
+            .unwrap_or_else(|| platform::DEFAULT_HUB_NAME.to_owned()),
+        fixed: p.fixed,
+        categories: p.categories,
+        products: p.products,
+        pages: p.pages,
+        legal: p.legal,
+        legal_model: LegalModel {
+            questions: questions
+                .into_iter()
+                .map(|q| LegalQuestion {
+                    question: q.question,
+                    filled: q.filled,
+                    blocking: q.blocking,
+                })
+                .collect(),
+            rows: rows
+                .into_iter()
+                .map(|r| LegalRow {
+                    page: r.page,
+                    decision: r.decision,
+                    banner: r.banner,
+                    in_offer: r.in_offer,
+                    url_key: r.url_key.to_owned(),
+                    url: r.url,
+                    url_required: r.url_required,
+                    needed: r.needed,
+                    label: r.label,
+                })
+                .collect(),
+            required: s.required,
+            unknown: s.unknown,
+            urls_done: s.urls_done,
+            urls_total: s.urls_total,
+            answered: s.answered,
+            question_count: s.questions,
+        },
+    }
 }
 
 impl From<Option<MarketingRow>> for MarketingSystem {
     fn from(r: Option<MarketingRow>) -> Self {
-        let (infra, channels) = entries(r.as_ref());
+        let (infra, channels, platform) = entries(r.as_ref());
         MarketingSystem {
+            platform: platform_state(platform),
             infra: domain::infra_rows(&infra)
                 .into_iter()
                 .map(|x| InfraItem {
@@ -132,7 +247,25 @@ pub struct ChannelInput {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+pub struct PlatformInput {
+    /// Empty → «Каталог (Хаб)».
+    pub hub_name: Option<String>,
+    /// URL by fixed page key; an empty value means «cleared» (no fallback).
+    #[serde(default)]
+    pub fixed: BTreeMap<String, String>,
+    #[serde(default)]
+    pub categories: BTreeMap<Uuid, String>,
+    #[serde(default)]
+    pub products: BTreeMap<Uuid, String>,
+    #[serde(default)]
+    pub pages: Vec<CustomPage>,
+    #[serde(default)]
+    pub legal: LegalAnswers,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct MarketingSystemRequest {
+    pub platform: PlatformInput,
     pub infra: Vec<InfraInput>,
     pub channels: Vec<ChannelInput>,
 }
@@ -149,7 +282,7 @@ pub async fn get_marketing_system(
     Ok(Json(row.into()))
 }
 
-/// Replace «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save).
+/// Replace «Платформа», «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save).
 #[utoipa::path(put, path = "/api/projects/{id}/marketing-system", tag = "starting-point", request_body = MarketingSystemRequest,
     params(("id" = Uuid, Path), ("If-Match" = String, Header, description = "Current version (0 if never saved)")),
     responses((status = 200, body = MarketingSystem), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody),
@@ -193,12 +326,40 @@ pub async fn save_marketing_system(
             format!("Не больше {} своих строк.", domain::MAX_CUSTOM_ROWS),
         ),
     })?;
+    let p = req.platform;
+    let platform = platform::validate(Platform {
+        hub_name: p
+            .hub_name
+            .filter(|n| n.trim() != platform::DEFAULT_HUB_NAME),
+        fixed: p.fixed,
+        categories: p.categories,
+        products: p.products,
+        pages: p.pages,
+        legal: p.legal,
+    })
+    .map_err(|e| match e {
+        PlatformError::Text { field, error } => text_error(field, error),
+        PlatformError::UnknownKey(_) => ApiError::validation("fixed", "Неизвестная страница."),
+        PlatformError::TooManyPages => ApiError::validation(
+            "pages",
+            format!("Не больше {} страниц.", platform::MAX_PAGES),
+        ),
+    })?;
     let to_json =
         |v: serde_json::Result<serde_json::Value>| v.map_err(|e| ApiError::Internal(e.to_string()));
     let infra = to_json(serde_json::to_value(infra))?;
     let channels = to_json(serde_json::to_value(channels))?;
-    match guru_db::marketing::save(&state.pool, user.id, project_id, expected, infra, channels)
-        .await?
+    let platform = to_json(serde_json::to_value(platform))?;
+    match guru_db::marketing::save(
+        &state.pool,
+        user.id,
+        project_id,
+        expected,
+        infra,
+        channels,
+        platform,
+    )
+    .await?
     {
         SaveOutcome::Saved(row) => Ok(Json(Some(row).into())),
         SaveOutcome::VersionMismatch(current) => Err(conflict(MarketingSystem::from(current))),
