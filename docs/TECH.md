@@ -30,7 +30,7 @@ guru/
 ├─ package.json            pnpm workspace root
 ├─ pnpm-workspace.yaml
 ├─ turbo.json
-├─ docker-compose.yml      postgres, minio (S3), mailpit
+├─ docker-compose.yml      postgres (minio, mailpit added when needed)
 ├─ .github/workflows/      ci.yml
 └─ justfile                task runner (just dev, just test, just migrate …)
 ```
@@ -43,7 +43,7 @@ guru/
 |---|---|---|
 | Async runtime | `tokio` (multi-thread) | standard |
 | HTTP | `axum` 0.8 + `tower` + `tower-http` (trace, cors, compression, request-id, timeout, limit) | ergonomic, tower ecosystem |
-| DB | `sqlx` 0.8 (postgres, runtime-tokio, tls-rustls, macros, migrate, chrono, uuid, json) | compile-time checked SQL, no ORM magic. `cargo sqlx prepare` output committed (`.sqlx/`) so CI builds offline |
+| DB | `sqlx` 0.8 (postgres, runtime-tokio, tls-rustls, macros, migrate, chrono, uuid, json) | plain SQL, no ORM. Runtime-checked `query_as` + `FromRow`, every query covered by `sqlx::test` (ADR 0001) |
 | Serialization | `serde`, `serde_json` | |
 | IDs | `uuid` v7 (time-ordered) | sortable, index-friendly |
 | Time | `chrono` + `chrono-tz` | project time zones (Europe/Moscow etc.) are domain data |
@@ -51,7 +51,7 @@ guru/
 | Errors | `thiserror` in libraries, `anyhow` only in `apps/api` main | typed errors map to HTTP in `crates/http` |
 | Validation | `validator` + hand-written domain invariants | |
 | OpenAPI | `utoipa` + `utoipa-axum` + `utoipa-swagger-ui` (dev only) | single source for TS client |
-| Auth | `argon2` (password), `tower-sessions` + `tower-sessions-sqlx-store` (cookie sessions), `subtle` (constant-time compare) | cookie sessions, SameSite=Lax, HttpOnly, Secure; no JWT in browsers |
+| Auth | `argon2` (password), own `sessions` table storing SHA-256 of a random token (ADR 0001) | cookie sessions, SameSite=Lax, HttpOnly, Secure; no JWT in browsers |
 | Secrets at rest | `aes-gcm` + `hkdf`; master key from env/KMS | OAuth tokens encrypted per row with AAD = account id |
 | HTTP client | `reqwest` (rustls, json, stream) | Yandex/site-check |
 | DNS pinning for site-check | `hickory-resolver` + `reqwest` `resolve()` override | port the SSRF protection exactly |
@@ -122,7 +122,7 @@ guru/
 
 ## Dev workflow
 
-- `just dev` → docker-compose (postgres, minio, mailpit) + `cargo watch -x run` + `pnpm --filter web dev`.
+- `just dev` → docker compose (postgres) + `cargo run -p guru-api -- serve` + `pnpm --filter @guru/web dev`. Without `just`: see root README.
 - `just test` → `cargo test --workspace` + `pnpm test`.
 - `just gen` → regenerate OpenAPI JSON and TS client.
 - Pre-commit: `cargo fmt`, `clippy`, `eslint`, `prettier`.
@@ -130,7 +130,7 @@ guru/
 
 ## CI (GitHub Actions)
 
-1. `rust`: fmt, clippy, `cargo sqlx prepare --check`, test with Postgres service, `cargo deny`.
+1. `rust`: fmt, clippy, test with Postgres service (`cargo deny` later).
 2. `web`: lint, typecheck, unit tests, build, bundle-size budget (initial JS < 300 KB gz).
 3. `contract`: regenerate TS client and fail on diff.
 4. `e2e` (on main and nightly): Playwright against compose stack.

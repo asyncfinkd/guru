@@ -1,0 +1,45 @@
+// Typed client for the GURU API. Types in ./schema.d.ts are generated from the Rust OpenAPI
+// document (`pnpm gen` at the repo root). Never edit schema.d.ts by hand.
+import createClient from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+export type { components, paths };
+export type Schemas = components["schemas"];
+export type Project = Schemas["Project"];
+export type GateDefinition = Schemas["GateDefinition"];
+export type GateSlug = Schemas["GateSlug"];
+export type Me = Schemas["Me"];
+export type ErrorBody = Schemas["ErrorBody"];
+
+export function createApiClient(baseUrl: string) {
+  // Resolve fetch at call time so tests can stub globalThis.fetch.
+  return createClient<paths>({ baseUrl, credentials: "include", fetch: (req) => globalThis.fetch(req) });
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** Error thrown by `unwrap` with the API's error body. */
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly body: ErrorBody | undefined,
+  ) {
+    super(body?.error.message ?? `HTTP ${status}`);
+    this.name = "ApiError";
+  }
+
+  get code(): string | undefined {
+    return this.body?.error.code;
+  }
+}
+
+/** Turn an openapi-fetch result into data or a thrown ApiError. */
+export async function unwrap<T>(
+  promise: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
+  const { data, error, response } = await promise;
+  if (!response.ok) {
+    throw new ApiError(response.status, error as ErrorBody | undefined);
+  }
+  return data as T;
+}

@@ -19,9 +19,12 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 - Rotate Supabase service-role key; export `guru_workspaces` + `guru_workspace_versions` to cold storage; then delete `guru_yandex_tokens`.
 - Revoke the OpenAI key (AI is not part of the new product). Done in an afternoon; audit demands it «within one to two days».
 
-## Phase 1 — Foundation (weeks 1–2)
+## Phase 1 — Foundation (weeks 1–2) · status: in progress
 
 **Deliverable:** empty but deployed product with auth, projects list, CI, and the legacy app importable as a blob.
+
+Done (2026-12-05): monorepo, `GateSlug` + legacy mapping, auth (register/login/logout/me, cookie sessions), organizations + memberships, projects CRUD with `If-Match`, OpenAPI → TS client, web shell (login, projects, gate navigation), CI. See ADR 0001.
+Open: invitations, legacy importer v0, deployment.
 
 - Monorepo skeleton per [TECH.md](TECH.md): Cargo workspace, pnpm workspaces, Turborepo, docker-compose, justfile, GitHub Actions.
 - `crates/domain`: `GateSlug` enum + static gate definitions (slug, display number, title) ported from `gate-order.js` and the legacy→new mapping table.

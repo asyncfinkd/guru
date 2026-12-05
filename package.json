@@ -1,0 +1,17 @@
+{
+  "name": "guru",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "gen": "cargo run -q -p guru-api -- openapi > packages/api-client/openapi.json && pnpm --filter @guru/api-client gen"
+  },
+  "devDependencies": {
+    "turbo": "^2"
+  }
+}

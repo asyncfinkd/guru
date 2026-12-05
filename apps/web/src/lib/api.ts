@@ -1,0 +1,39 @@
+import { ApiError, createApiClient, unwrap } from "@guru/api-client";
+import { queryOptions } from "@tanstack/react-query";
+
+// Same-origin API (Vite proxy in dev, reverse proxy in production).
+export const api = createApiClient(window.location.origin);
+
+export const meQuery = queryOptions({
+  queryKey: ["me"],
+  queryFn: () => unwrap(api.GET("/api/auth/me")),
+  retry: false,
+  staleTime: 5 * 60_000,
+});
+
+export const gatesQuery = queryOptions({
+  queryKey: ["gates"],
+  queryFn: () => unwrap(api.GET("/api/gates")),
+  staleTime: Infinity,
+});
+
+export const projectsQuery = (includeArchived: boolean) =>
+  queryOptions({
+    queryKey: ["projects", { includeArchived }],
+    queryFn: () =>
+      unwrap(api.GET("/api/projects", { params: { query: { include_archived: includeArchived } } })),
+  });
+
+export const projectQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["project", id],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}", { params: { path: { id } } })),
+  });
+
+export function isUnauthenticated(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError && err.body ? err.body.error.message : fallback;
+}

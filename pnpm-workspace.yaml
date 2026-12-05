@@ -1,0 +1,7 @@
+packages:
+  - apps/web
+  - packages/*
+
+# esbuild (used by Vite) needs its install script to fetch the native binary.
+allowBuilds:
+  esbuild: true

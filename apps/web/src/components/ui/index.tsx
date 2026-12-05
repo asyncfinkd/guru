@@ -1,0 +1,70 @@
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { useId } from "react";
+
+type ButtonVariant = "primary" | "secondary" | "ghost";
+
+const buttonStyles: Record<ButtonVariant, string> = {
+  primary: "bg-brand text-white hover:bg-brand-hover disabled:opacity-60",
+  secondary: "border border-line bg-surface text-ink hover:bg-canvas disabled:opacity-60",
+  ghost: "text-ink-muted hover:bg-canvas hover:text-ink",
+};
+
+export function Button({
+  variant = "primary",
+  className = "",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
+  return (
+    <button
+      type="button"
+      className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed ${buttonStyles[variant]} ${className}`}
+      {...props}
+    />
+  );
+}
+
+export function TextField({
+  label,
+  hint,
+  error,
+  className = "",
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string }) {
+  const id = useId();
+  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+      </label>
+      <input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        className="h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none aria-[invalid]:border-status-problem"
+        {...props}
+      />
+      {error ? (
+        <p id={`${id}-error`} className="text-sm text-status-problem">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={`${id}-hint`} className="text-xs text-ink-muted">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function Alert({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className="rounded-lg border border-status-problem/30 bg-status-problem/5 px-3 py-2 text-sm text-status-problem">
+      {children}
+    </div>
+  );
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-xl border border-line bg-surface ${className}`}>{children}</div>;
+}
