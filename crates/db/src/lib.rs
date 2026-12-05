@@ -10,6 +10,7 @@ pub mod marketing;
 pub mod offers;
 pub mod positioning;
 pub mod product_description;
+pub mod product_goal;
 pub mod product_offers;
 pub mod product_strategy;
 pub mod profiles;

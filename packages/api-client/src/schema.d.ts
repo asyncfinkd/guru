@@ -588,6 +588,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/foundation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_foundation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_goal"];
+        /**
+         * Save the form, valid or not (the plan says which). Requires `If-Match` (0 creates it). 422 when a number has
+         *     more than two decimals or does not fit, or «Условия цели» is longer than 2000.
+         */
+        put: operations["save_product_goal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/jtbd": {
         parameters: {
             query?: never;
@@ -1199,6 +1235,21 @@ export interface components {
             target_value?: string | null;
             value: string;
         };
+        FoundationIntent: {
+            secondary: components["schemas"]["Intent"][];
+            status: components["schemas"]["BlockStatus"];
+            /** @description The badge without «+N»; empty for «—». */
+            value: string;
+        };
+        FoundationJtbd: {
+            /** @description Final keywords linked to it (Gate 1, not built yet: 0). */
+            final_count: number;
+            /** Format: uuid */
+            id: string;
+            /** @description The first JTBD: «Основной JTBD». */
+            primary: boolean;
+            text: string;
+        };
         FoundationOffer: {
             cta_alternative: string;
             cta_primary: string;
@@ -1212,6 +1263,38 @@ export interface components {
             segment_label: string;
             status: components["schemas"]["BlockStatus"];
             value: string;
+        };
+        FoundationPositioning: {
+            /** @description No own record: the company's («Весь проект»). */
+            inherited: boolean;
+            status: components["schemas"]["BlockStatus"];
+            value: string;
+        };
+        FoundationProductOffer: {
+            cta_alternative: string;
+            cta_primary: string;
+            cta_secondary: string;
+            status: components["schemas"]["BlockStatus"];
+            value: string;
+        };
+        /** @description A chosen company segment with a unified wording. */
+        FoundationProductSegment: {
+            /** @description «Поведение». */
+            behavior: string;
+            /** @description «География». */
+            geography: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Its name, else «Основной сегмент» / «Дополнительный сегмент N». */
+            label: string;
+            /** @description «Потребность». */
+            need: string;
+            status: components["schemas"]["BlockStatus"];
+            value: string;
+            /** @description «Ценности». */
+            values: string;
+            /** @description «Кто». */
+            who: string;
         };
         FoundationSegment: {
             /** Format: uuid */
@@ -1257,6 +1340,10 @@ export interface components {
          * @enum {string}
          */
         GoalMetric: "leads" | "sales" | "revenue" | "profit" | "cpl" | "cpa" | "roi";
+        GoalPlanError: {
+            field: components["schemas"]["ProductGoalField"];
+            problem: components["schemas"]["ProductGoalProblem"];
+        };
         GoalRequest: {
             allowed_cost?: string | null;
             budget?: string | null;
@@ -1265,6 +1352,12 @@ export interface components {
             description?: string | null;
             metric?: null | components["schemas"]["GoalMetric"];
             target_value?: string | null;
+        };
+        GoalWeek: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
         };
         /** @enum {string} */
         ImportMode: "add" | "replace";
@@ -1587,6 +1680,128 @@ export interface components {
         ProductDescriptionRequest: {
             /** @description The editor text (kept as typed; may be empty). */
             text: string;
+        };
+        ProductFoundation: {
+            /** @description The approved description. */
+            description: components["schemas"]["FoundationValue"];
+            intent: components["schemas"]["FoundationIntent"];
+            /** @description JTBD with a filled sentence, in creation order. */
+            jtbd: components["schemas"]["FoundationJtbd"][];
+            /** @description The product page URL from «Платформа». */
+            landing: components["schemas"]["FoundationValue"];
+            name: components["schemas"]["FoundationValue"];
+            /** @description The first offer. */
+            offer: components["schemas"]["FoundationProductOffer"];
+            positioning: components["schemas"]["FoundationPositioning"];
+            product_name: string;
+            /** @description Chosen company segments with a unified wording, primary first. */
+            segments: components["schemas"]["FoundationProductSegment"][];
+            usp: components["schemas"]["FoundationValue"];
+        };
+        ProductGoal: {
+            allowed_cost?: string | null;
+            budget?: string | null;
+            description?: string | null;
+            details: components["schemas"]["ProductGoalDetail"][];
+            /**
+             * Format: date
+             * @description The entered end («По датам»).
+             */
+            end?: string | null;
+            metric?: null | components["schemas"]["ProductGoalMetric"];
+            mode: components["schemas"]["ProductGoalMode"];
+            plan: components["schemas"]["ProductGoalPlan"];
+            planned_sales?: string | null;
+            /** Format: uuid */
+            product_id: string;
+            /** Format: date */
+            start?: string | null;
+            /** @description The current metric's target in the current slot. */
+            target?: string | null;
+            /**
+             * Format: int64
+             * @description 0 = nothing saved yet. Send it back in `If-Match`.
+             */
+            version: number;
+            weeks?: string | null;
+        };
+        /** @description Values kept for one metric. */
+        ProductGoalDetail: {
+            allowed_cost?: string | null;
+            description?: string | null;
+            metric?: null | components["schemas"]["ProductGoalMetric"];
+            /** @description Target for the whole period (always the ROI target). Decimal string. */
+            range?: string | null;
+            /** @description Target per 7 days. Decimal string. */
+            weekly?: string | null;
+        };
+        /** @enum {string} */
+        ProductGoalField: "target" | "end" | "weeks" | "budget" | "planned_sales" | "allowed_cost";
+        /**
+         * @description «Показатель».
+         * @enum {string}
+         */
+        ProductGoalMetric: "leads" | "sales" | "revenue" | "profit" | "roi";
+        /**
+         * @description «Заполните: …».
+         * @enum {string}
+         */
+        ProductGoalMissing: "metric" | "target" | "start" | "duration" | "end";
+        /**
+         * @description «Период оценки».
+         * @enum {string}
+         */
+        ProductGoalMode: "weekly" | "range";
+        /** @description «План на период». */
+        ProductGoalPlan: {
+            /** @description Allowed cost × total when it exceeds the budget. */
+            budget_need?: string | null;
+            /** @description Count metrics: the average cost per result that fits the budget. */
+            cost_per_result?: string | null;
+            /**
+             * Format: date
+             * @description The period end (computed in weekly mode).
+             */
+            end?: string | null;
+            errors: components["schemas"]["GoalPlanError"][];
+            has_plan: boolean;
+            /** @description «Заполните: …», in order. */
+            missing: components["schemas"]["ProductGoalMissing"][];
+            /** @description The target for the whole period. */
+            total?: string | null;
+            /** @description «Сохранено» when saved and valid, else «Черновик сохранён». */
+            valid: boolean;
+            /** @description The target as entered (per week or for the period), when valid. */
+            value?: string | null;
+            /** @description The target is per 7 days. */
+            weekly_target: boolean;
+            /** @description «Цели по неделям». */
+            weeks: components["schemas"]["GoalWeek"][];
+            /** @description Show «…» before the last week. */
+            weeks_gap: boolean;
+        };
+        /**
+         * @description A plan error («Введите целое число от 1.» …); the UI words it.
+         * @enum {string}
+         */
+        ProductGoalProblem: "whole_from_one" | "two_decimals" | "end_before_start" | "weeks_dont_fit" | "amount";
+        /**
+         * @description The whole form; `target`, `description` and `allowed_cost` belong to `metric` (and the target to the weekly
+         *     slot in weekly mode for count and money metrics).
+         */
+        ProductGoalRequest: {
+            allowed_cost?: string | null;
+            budget?: string | null;
+            description?: string | null;
+            /** Format: date */
+            end?: string | null;
+            metric?: null | components["schemas"]["ProductGoalMetric"];
+            mode?: components["schemas"]["ProductGoalMode"];
+            planned_sales?: string | null;
+            /** Format: date */
+            start?: string | null;
+            target?: string | null;
+            weeks?: string | null;
         };
         ProductJtbd: {
             /** @description «Какой клиент хочет». */
@@ -3806,6 +4021,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductDescription"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_foundation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFoundation"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductGoal"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_product_goal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version (0 if none) */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductGoalRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductGoal"];
                 };
             };
             404: {

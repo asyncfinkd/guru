@@ -3040,6 +3040,224 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/foundation": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_product_foundation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFoundation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/goal": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_product_goal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductGoal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Save the form, valid or not (the plan says which). Requires `If-Match` (0 creates it). 422 when a number has\nmore than two decimals or does not fit, or «Условия цели» is longer than 2000.",
+        "operationId": "save_product_goal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version (0 if none)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductGoalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductGoal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/jtbd": {
       "get": {
         "tags": [
@@ -5906,6 +6124,56 @@
           }
         }
       },
+      "FoundationIntent": {
+        "type": "object",
+        "required": [
+          "value",
+          "secondary",
+          "status"
+        ],
+        "properties": {
+          "secondary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intent"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "value": {
+            "type": "string",
+            "description": "The badge without «+N»; empty for «—»."
+          }
+        }
+      },
+      "FoundationJtbd": {
+        "type": "object",
+        "required": [
+          "id",
+          "primary",
+          "text",
+          "final_count"
+        ],
+        "properties": {
+          "final_count": {
+            "type": "integer",
+            "description": "Final keywords linked to it (Gate 1, not built yet: 0).",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "primary": {
+            "type": "boolean",
+            "description": "The first JTBD: «Основной JTBD»."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "FoundationOffer": {
         "type": "object",
         "required": [
@@ -5940,6 +6208,104 @@
           },
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "FoundationPositioning": {
+        "type": "object",
+        "required": [
+          "value",
+          "status",
+          "inherited"
+        ],
+        "properties": {
+          "inherited": {
+            "type": "boolean",
+            "description": "No own record: the company's («Весь проект»)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "FoundationProductOffer": {
+        "type": "object",
+        "required": [
+          "value",
+          "cta_primary",
+          "cta_secondary",
+          "cta_alternative",
+          "status"
+        ],
+        "properties": {
+          "cta_alternative": {
+            "type": "string"
+          },
+          "cta_primary": {
+            "type": "string"
+          },
+          "cta_secondary": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "FoundationProductSegment": {
+        "type": "object",
+        "description": "A chosen company segment with a unified wording.",
+        "required": [
+          "id",
+          "label",
+          "value",
+          "status",
+          "who",
+          "need",
+          "geography",
+          "values",
+          "behavior"
+        ],
+        "properties": {
+          "behavior": {
+            "type": "string",
+            "description": "«Поведение»."
+          },
+          "geography": {
+            "type": "string",
+            "description": "«География»."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name, else «Основной сегмент» / «Дополнительный сегмент N»."
+          },
+          "need": {
+            "type": "string",
+            "description": "«Потребность»."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "value": {
+            "type": "string"
+          },
+          "values": {
+            "type": "string",
+            "description": "«Ценности»."
+          },
+          "who": {
+            "type": "string",
+            "description": "«Кто»."
           }
         }
       },
@@ -6065,6 +6431,21 @@
           "roi"
         ]
       },
+      "GoalPlanError": {
+        "type": "object",
+        "required": [
+          "field",
+          "problem"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/ProductGoalField"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/ProductGoalProblem"
+          }
+        }
+      },
       "GoalRequest": {
         "type": "object",
         "properties": {
@@ -6108,6 +6489,23 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "GoalWeek": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -7268,6 +7666,409 @@
           "text": {
             "type": "string",
             "description": "The editor text (kept as typed; may be empty)."
+          }
+        }
+      },
+      "ProductFoundation": {
+        "type": "object",
+        "required": [
+          "product_name",
+          "jtbd",
+          "segments",
+          "intent",
+          "usp",
+          "offer",
+          "name",
+          "description",
+          "landing",
+          "positioning"
+        ],
+        "properties": {
+          "description": {
+            "$ref": "#/components/schemas/FoundationValue",
+            "description": "The approved description."
+          },
+          "intent": {
+            "$ref": "#/components/schemas/FoundationIntent"
+          },
+          "jtbd": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundationJtbd"
+            },
+            "description": "JTBD with a filled sentence, in creation order."
+          },
+          "landing": {
+            "$ref": "#/components/schemas/FoundationValue",
+            "description": "The product page URL from «Платформа»."
+          },
+          "name": {
+            "$ref": "#/components/schemas/FoundationValue"
+          },
+          "offer": {
+            "$ref": "#/components/schemas/FoundationProductOffer",
+            "description": "The first offer."
+          },
+          "positioning": {
+            "$ref": "#/components/schemas/FoundationPositioning"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundationProductSegment"
+            },
+            "description": "Chosen company segments with a unified wording, primary first."
+          },
+          "usp": {
+            "$ref": "#/components/schemas/FoundationValue"
+          }
+        }
+      },
+      "ProductGoal": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "mode",
+          "details",
+          "plan",
+          "version"
+        ],
+        "properties": {
+          "allowed_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductGoalDetail"
+            }
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The entered end («По датам»)."
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductGoalMetric"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ProductGoalMode"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ProductGoalPlan"
+          },
+          "planned_sales": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current metric's target in the current slot."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 = nothing saved yet. Send it back in `If-Match`."
+          },
+          "weeks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProductGoalDetail": {
+        "type": "object",
+        "description": "Values kept for one metric.",
+        "properties": {
+          "allowed_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductGoalMetric",
+                "description": "`null` = typed before any metric was chosen."
+              }
+            ]
+          },
+          "range": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Target for the whole period (always the ROI target). Decimal string."
+          },
+          "weekly": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Target per 7 days. Decimal string."
+          }
+        }
+      },
+      "ProductGoalField": {
+        "type": "string",
+        "enum": [
+          "target",
+          "end",
+          "weeks",
+          "budget",
+          "planned_sales",
+          "allowed_cost"
+        ]
+      },
+      "ProductGoalMetric": {
+        "type": "string",
+        "description": "«Показатель».",
+        "enum": [
+          "leads",
+          "sales",
+          "revenue",
+          "profit",
+          "roi"
+        ]
+      },
+      "ProductGoalMissing": {
+        "type": "string",
+        "description": "«Заполните: …».",
+        "enum": [
+          "metric",
+          "target",
+          "start",
+          "duration",
+          "end"
+        ]
+      },
+      "ProductGoalMode": {
+        "type": "string",
+        "description": "«Период оценки».",
+        "enum": [
+          "weekly",
+          "range"
+        ]
+      },
+      "ProductGoalPlan": {
+        "type": "object",
+        "description": "«План на период».",
+        "required": [
+          "weekly_target",
+          "errors",
+          "missing",
+          "valid",
+          "has_plan",
+          "weeks",
+          "weeks_gap"
+        ],
+        "properties": {
+          "budget_need": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Allowed cost × total when it exceeds the budget."
+          },
+          "cost_per_result": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Count metrics: the average cost per result that fits the budget."
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The period end (computed in weekly mode)."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalPlanError"
+            }
+          },
+          "has_plan": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductGoalMissing"
+            },
+            "description": "«Заполните: …», in order."
+          },
+          "total": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The target for the whole period."
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "«Сохранено» when saved and valid, else «Черновик сохранён»."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The target as entered (per week or for the period), when valid."
+          },
+          "weekly_target": {
+            "type": "boolean",
+            "description": "The target is per 7 days."
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalWeek"
+            },
+            "description": "«Цели по неделям»."
+          },
+          "weeks_gap": {
+            "type": "boolean",
+            "description": "Show «…» before the last week."
+          }
+        }
+      },
+      "ProductGoalProblem": {
+        "type": "string",
+        "description": "A plan error («Введите целое число от 1.» …); the UI words it.",
+        "enum": [
+          "whole_from_one",
+          "two_decimals",
+          "end_before_start",
+          "weeks_dont_fit",
+          "amount"
+        ]
+      },
+      "ProductGoalRequest": {
+        "type": "object",
+        "description": "The whole form; `target`, `description` and `allowed_cost` belong to `metric` (and the target to the weekly\nslot in weekly mode for count and money metrics).",
+        "properties": {
+          "allowed_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductGoalMetric"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ProductGoalMode"
+          },
+          "planned_sales": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weeks": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -15,6 +15,8 @@ import { MarketingSystemBlock } from "./marketing";
 import { OffersBlock } from "./offers";
 import { PositioningBlock } from "./positioning";
 import { ProductBlock } from "./product";
+import { ProductFoundationPanel } from "./product-foundation";
+import { ProductGoalSection } from "./product-goal";
 import { ProjectGoalBlock } from "./project-goal";
 import { SegmentationBlock } from "./segmentation";
 import { UspBlock } from "./usp";
@@ -313,8 +315,15 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
           }
         </Card>
       }
+      {selected && (
+        <div className="mt-2 flex flex-col gap-2">
+          <ProductGoalSection key={`goal-${selected.id}`} projectId={projectId} productId={selected.id} />
+          <ProductFoundationPanel key={`foundation-${selected.id}`} projectId={projectId} productId={selected.id} />
+        </div>
+      )}
       <div className="mt-2">
         <Block
+          id={blockAnchor("product")}
           storageKey={`${projectId}:starting-point:product`}
           title={t("startingPoint.blocks.product")}
           status={selected ? statusOf(selected) : "not_started"}

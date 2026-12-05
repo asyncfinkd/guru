@@ -10,23 +10,38 @@ import { StatusPill } from "./status-pill";
 /** DOM id of a Gate 0 block, for «→ Gate 0 · …» links. */
 export const blockAnchor = (key: string) => `gate0-block-${key}`;
 
+let fallback: ((key: string) => void) | null = null;
+
+/** Set by a page other than Gate 0 (the panel on Gate 1): how to reach a block that is not on it. Returns the unset. */
+export function setJumpFallback(fn: (key: string) => void) {
+  fallback = fn;
+  return () => {
+    if (fallback === fn) fallback = null;
+  };
+}
+
 /** Open a Gate 0 block and bring it into view. */
-function jump(key: string) {
+export function jump(key: string) {
   const el = document.getElementById(blockAnchor(key));
-  if (!(el instanceof HTMLDetailsElement)) return;
+  if (!(el instanceof HTMLDetailsElement)) {
+    fallback?.(key);
+    return;
+  }
   el.open = true;
   el.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-type Extra = { label: string; value: string };
+export type Extra = { label: string; value: string };
 
-function Row(props: {
+export function Row(props: {
   label: string;
   value: string;
   status: BlockStatus;
   statusLabel?: string;
   segmentLabel?: string;
   extras?: Extra[];
+  /** «Другие характеристики»: collapsed extras. */
+  more?: { title: string; items: Extra[] };
   ctas?: Extra[];
   emptyText?: string;
   target: string;
@@ -52,6 +67,19 @@ function Row(props: {
             ))}
           </div>
         )}
+        {props.more && props.more.items.length > 0 && (
+          <details className="text-xs">
+            <summary className="cursor-pointer text-ink-muted">{props.more.title}</summary>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {props.more.items.map((x) => (
+                <span key={x.label} className="flex flex-col">
+                  <small className="text-ink-muted">{x.label}</small>
+                  <span>{x.value}</span>
+                </span>
+              ))}
+            </div>
+          </details>
+        )}
         {props.ctas?.map((x) => (
           <span key={x.label} className="flex gap-2 text-xs">
             <small className="text-ink-muted">{x.label}</small>
@@ -75,7 +103,7 @@ function Row(props: {
   );
 }
 
-function Step({ n, title, children }: { n: number; title?: string; children: ReactNode }) {
+export function Step({ n, title, children }: { n: number; title?: string; children: ReactNode }) {
   return (
     <section className="flex gap-3" aria-label={title}>
       <span

@@ -1,0 +1,404 @@
+import { ApiError, type ProductGoal, type ProductGoalMetric, type ProductGoalMode, unwrap } from "@guru/api-client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Alert, SelectField, Skeleton, TextAreaField, TextField } from "../../components/ui";
+import { api, errorMessage, productGoalQuery } from "../../lib/api";
+import { decimalOrNull, isConflict, orNull, useSerial } from "../../lib/autosave";
+import { fieldError } from "./field-error";
+
+const METRICS: ProductGoalMetric[] = ["leads", "sales", "revenue", "profit", "roi"];
+const COUNT: ProductGoalMetric[] = ["leads", "sales"];
+const MONEY: ProductGoalMetric[] = ["revenue", "profit"];
+/** Debounce of typing before a save, as legacy's autosave. */
+const SAVE_DELAY_MS = 600;
+
+type Detail = { range: string; weekly: string; description: string; allowed_cost: string };
+type Draft = {
+  metric: ProductGoalMetric | "";
+  mode: ProductGoalMode;
+  start: string;
+  end: string;
+  weeks: string;
+  budget: string;
+  planned_sales: string;
+  /** By metric key; "" = typed before any metric was chosen. */
+  details: Record<string, Detail>;
+};
+type Note = "idle" | "saving" | "saved" | "draft" | "error";
+
+const s = (v?: string | null) => v ?? "";
+const EMPTY: Detail = { range: "", weekly: "", description: "", allowed_cost: "" };
+
+function toDraft(g: ProductGoal): Draft {
+  return {
+    metric: g.metric ?? "",
+    mode: g.mode,
+    start: s(g.start),
+    end: s(g.end),
+    weeks: s(g.weeks),
+    budget: s(g.budget),
+    planned_sales: s(g.planned_sales),
+    details: Object.fromEntries(
+      g.details.map((d) => [
+        d.metric ?? "",
+        { range: s(d.range), weekly: s(d.weekly), description: s(d.description), allowed_cost: s(d.allowed_cost) },
+      ]),
+    ),
+  };
+}
+
+/** The target is per 7 days: weekly mode, except «Окупаемость». */
+const weeklySlot = (d: Draft) => d.mode === "weekly" && d.metric !== "roi";
+const detailOf = (d: Draft) => d.details[d.metric] ?? EMPTY;
+const slotOf = (d: Draft) => (weeklySlot(d) ? "weekly" : "range");
+
+function bodyOf(d: Draft) {
+  const det = detailOf(d);
+  return {
+    metric: d.metric || null,
+    mode: d.mode,
+    start: orNull(d.start),
+    end: orNull(d.end),
+    weeks: decimalOrNull(d.weeks),
+    budget: decimalOrNull(d.budget),
+    planned_sales: decimalOrNull(d.planned_sales),
+    target: decimalOrNull(det[slotOf(d)]),
+    description: orNull(det.description),
+    allowed_cost: decimalOrNull(det.allowed_cost),
+  };
+}
+
+const numbers = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+const dates = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+const num = (v: string) => numbers.format(Number(v));
+const day = (iso: string) => dates.format(new Date(`${iso}T00:00:00Z`));
+
+/** Gate 0 «Бизнес-цель · Продукт/Услуга» for the selected product (docs/domain/01-gates-0-2.md). */
+export function ProductGoalSection({ projectId, productId }: { projectId: string; productId: string }) {
+  const { t } = useTranslation();
+  const query = useQuery(productGoalQuery(projectId, productId));
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface px-5 py-4" aria-label={t("startingPoint.productGoal.title")}>
+      {query.isError ? (
+        <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>
+      ) : query.data ? (
+        <Editor projectId={projectId} productId={productId} initial={query.data} />
+      ) : (
+        <Skeleton className="h-40 w-full rounded-lg" />
+      )}
+    </section>
+  );
+}
+
+function Editor({ projectId, productId, initial }: { projectId: string; productId: string; initial: ProductGoal }) {
+  const { t } = useTranslation();
+  const k = "startingPoint.productGoal";
+  const queryClient = useQueryClient();
+  const serial = useSerial();
+  const [goal, setGoal] = useState(initial);
+  const [draft, setDraftState] = useState<Draft>(() => toDraft(initial));
+  const [note, setNote] = useState<Note>(initial.version === 0 ? "idle" : initial.plan.valid ? "saved" : "draft");
+  const [error, setError] = useState<unknown>(null);
+  const latest = useRef(initial);
+  const draftRef = useRef(draft);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const run = () =>
+    void serial(async () => {
+      setError(null);
+      try {
+        const result = await unwrap(
+          api.PUT("/api/projects/{id}/products/{product_id}/goal", {
+            params: {
+              path: { id: projectId, product_id: productId },
+              header: { "If-Match": String(latest.current.version) },
+            },
+            body: bodyOf(draftRef.current),
+          }),
+        );
+        latest.current = result;
+        setGoal(result);
+        setNote(result.plan.valid ? "saved" : "draft");
+        queryClient.setQueryData(productGoalQuery(projectId, productId).queryKey, result);
+      } catch (err) {
+        if (isConflict(err) && err instanceof ApiError) {
+          const current = (err.body?.error.details as { current?: ProductGoal } | undefined)?.current;
+          if (current) {
+            latest.current = current;
+            setGoal(current);
+            draftRef.current = toDraft(current);
+            setDraftState(draftRef.current);
+          }
+        }
+        setError(err);
+        setNote("error");
+      }
+    });
+
+  // A pending save still goes out when the product changes or the page closes.
+  useEffect(
+    () => () => {
+      if (timer.current !== undefined) {
+        clearTimeout(timer.current);
+        run();
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const update = (next: Draft, now = false) => {
+    draftRef.current = next;
+    setDraftState(next);
+    setNote("saving");
+    clearTimeout(timer.current);
+    if (now) {
+      timer.current = undefined;
+      run();
+    } else {
+      timer.current = setTimeout(() => {
+        timer.current = undefined;
+        run();
+      }, SAVE_DELAY_MS);
+    }
+  };
+  const flush = () => {
+    if (timer.current === undefined) return;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    run();
+  };
+  const set = (patch: Partial<Draft>, now = false) => update({ ...draftRef.current, ...patch }, now);
+  const setDetail = (patch: Partial<Detail>) => {
+    const d = draftRef.current;
+    set({ details: { ...d.details, [d.metric]: { ...detailOf(d), ...patch } } });
+  };
+  const chooseMetric = (metric: ProductGoalMetric | "") => {
+    const d = draftRef.current;
+    const details = { ...d.details };
+    if (metric && !details[metric] && d.metric === "" && details[""]) {
+      details[metric] = details[""];
+      delete details[""];
+    }
+    set({ metric, details }, true);
+  };
+
+  const metric = draft.metric;
+  const kind = !metric ? "none" : COUNT.includes(metric) ? "count" : MONEY.includes(metric) ? "money" : "rate";
+  const detail = detailOf(draft);
+  const weekly = draft.mode === "weekly";
+  const targetLabel = !metric
+    ? t(`${k}.target.none`)
+    : metric === "roi"
+      ? t(`${k}.target.roi`)
+      : t(`${k}.target.${metric}`) +
+        t(weeklySlot(draft) ? `${k}.target.perWeek` : `${k}.target.perPeriod`) +
+        (kind === "money" ? t(`${k}.target.rub`) : "");
+  const problem = (field: string) => {
+    const p = goal.plan.errors.find((e) => e.field === field);
+    return fieldError(error, field) ?? (p ? t(`${k}.problems.${p.problem}`) : undefined);
+  };
+
+  return (
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">{t(`${k}.title`)}</h2>
+        <span role="status" className="text-xs text-ink-muted">
+          {t(`${k}.state.${note === "saving" ? "saving" : note}`)}
+        </span>
+      </header>
+      {isConflict(error) && <Alert>{t(`${k}.conflict`)}</Alert>}
+      <form
+        noValidate
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          flush();
+        }}
+      >
+        <SelectField
+          label={t(`${k}.fields.metric`)}
+          value={metric}
+          onChange={(e) => chooseMetric(e.target.value as ProductGoalMetric | "")}
+        >
+          <option value="">{t(`${k}.chooseMetric`)}</option>
+          {METRICS.map((m) => (
+            <option key={m} value={m}>
+              {t(`${k}.metrics.${m}`)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={t(`${k}.fields.mode`)}
+          value={draft.mode}
+          onChange={(e) => set({ mode: e.target.value as ProductGoalMode }, true)}
+        >
+          <option value="weekly">{t(`${k}.modes.weekly`)}</option>
+          <option value="range">{t(`${k}.modes.range`)}</option>
+        </SelectField>
+        <TextField
+          label={targetLabel}
+          type="number"
+          inputMode={kind === "count" ? "numeric" : "decimal"}
+          step={kind === "count" ? 1 : 0.01}
+          min={kind === "rate" ? undefined : kind === "count" ? 1 : 0}
+          value={detail[slotOf(draft)]}
+          error={problem("target")}
+          onChange={(e) => setDetail({ [slotOf(draftRef.current)]: e.target.value })}
+          onBlur={flush}
+        />
+        {metric && metric !== "sales" && (
+          <TextField
+            label={t(`${k}.fields.plannedSales`)}
+            hint={t(`${k}.plannedSalesHint`)}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            value={draft.planned_sales}
+            error={problem("planned_sales")}
+            onChange={(e) => set({ planned_sales: e.target.value })}
+            onBlur={flush}
+          />
+        )}
+        <TextAreaField
+          className="sm:col-span-2"
+          label={t(`${k}.fields.description`)}
+          placeholder={t(`${k}.descriptionPlaceholder`)}
+          value={detail.description}
+          error={fieldError(error, "description")}
+          onChange={(e) => setDetail({ description: e.target.value })}
+          onBlur={flush}
+        />
+        <TextField
+          label={t(`${k}.fields.start`)}
+          type="date"
+          min="0001-01-01"
+          max="9999-12-31"
+          value={draft.start}
+          onChange={(e) => set({ start: e.target.value }, true)}
+        />
+        {weekly ? (
+          <TextField
+            label={t(`${k}.fields.weeks`)}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            value={draft.weeks}
+            error={problem("weeks")}
+            onChange={(e) => set({ weeks: e.target.value })}
+            onBlur={flush}
+          />
+        ) : (
+          <TextField
+            label={t(`${k}.fields.end`)}
+            type="date"
+            min="0001-01-01"
+            max="9999-12-31"
+            value={draft.end}
+            error={problem("end")}
+            onChange={(e) => set({ end: e.target.value }, true)}
+          />
+        )}
+        <TextField
+          label={t(`${k}.fields.budget`)}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step={0.01}
+          placeholder={t(`${k}.budgetPlaceholder`)}
+          value={draft.budget}
+          error={problem("budget")}
+          onChange={(e) => set({ budget: e.target.value })}
+          onBlur={flush}
+        />
+        <TextField
+          label={t(`${k}.fields.allowedCost`)}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step={0.01}
+          placeholder={t(`${k}.allowedCostPlaceholder`)}
+          value={detail.allowed_cost}
+          error={problem("allowed_cost")}
+          onChange={(e) => setDetail({ allowed_cost: e.target.value })}
+          onBlur={flush}
+        />
+      </form>
+      <PlanSummary goal={goal} />
+    </>
+  );
+}
+
+/** «План на период» for the saved goal; every number comes from the API. */
+function PlanSummary({ goal }: { goal: ProductGoal }) {
+  const { t } = useTranslation();
+  const k = "startingPoint.productGoal";
+  const { plan, metric } = goal;
+  const count = metric === "leads" || metric === "sales";
+  const amount = (v: string, m: ProductGoalMetric | null | undefined) =>
+    m === "leads" || m === "sales"
+      ? t(`${k}.count.${m}`, { count: Number(v), value: num(v) })
+      : m === "roi"
+        ? t(`${k}.rate`, { value: num(v) })
+        : t(`${k}.money`, { value: num(v) });
+  const money = (v: string) => t(`${k}.money`, { value: num(v) });
+  const weeksError = plan.errors.find((e) => e.field === "weeks");
+  const unit = metric === "sales" ? "Sales" : "Leads";
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1 rounded-lg bg-canvas p-3">
+        <h3 className="text-sm">{t(`${k}.plan.title`)}</h3>
+        <strong className="text-2xl font-semibold">
+          {plan.has_plan && plan.total ? amount(plan.total, metric) : t(`${k}.plan.none`)}
+        </strong>
+        <p className="text-sm">
+          {plan.has_plan && goal.start && plan.end
+            ? `${day(goal.start)} – ${day(plan.end)}${t(plan.weekly_target ? `${k}.plan.everyWeek` : `${k}.plan.wholePeriod`)}`
+            : plan.missing.length
+              ? t(`${k}.plan.fill`, { fields: plan.missing.map((m) => t(`${k}.plan.missing.${m}`)).join(", ") })
+              : weeksError
+                ? t(`${k}.problems.${weeksError.problem}`)
+                : ""}
+        </p>
+        {plan.weeks.length > 0 && plan.value && (
+          <ul aria-label={t(`${k}.plan.weeks`)} className="mt-1 flex flex-col gap-0.5 text-xs">
+            {plan.weeks.map((w, i) => (
+              <li key={w.from}>
+                {plan.weeks_gap && i === plan.weeks.length - 1 && <span className="block">…</span>}
+                {day(w.from)} – {day(w.to)} · <b>≥ {amount(plan.value!, metric)}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {count && (
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs text-ink-muted">{t(`${k}.finance.cost${unit}`)}</dt>
+            <dd>
+              {plan.cost_per_result
+                ? t(`${k}.finance.upTo`, { value: money(plan.cost_per_result) })
+                : !plan.has_plan
+                  ? t(`${k}.finance.needPlan`)
+                  : t(`${k}.finance.needBudget`)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-ink-muted">{t(`${k}.finance.limit`)}</dt>
+            <dd>{t(`${k}.finance.limit${unit}`)}</dd>
+          </div>
+        </dl>
+      )}
+      {plan.budget_need && goal.allowed_cost && (
+        <p className="rounded-lg bg-canvas p-3 text-sm">
+          {t(`${k}.budgetNote`, { cost: money(goal.allowed_cost), need: money(plan.budget_need) })}
+        </p>
+      )}
+      <p className="text-xs text-ink-muted">{t(`${k}.hint`)}</p>
+    </div>
+  );
+}

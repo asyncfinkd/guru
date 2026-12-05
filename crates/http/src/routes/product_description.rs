@@ -201,6 +201,19 @@ async fn sources(
     Ok((product.name, sources))
 }
 
+/// The description as the editor shows it (for «Стратегическая основа · Продукт/Услуга»).
+pub(crate) async fn current(
+    state: &AppState,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> ApiResult<ProductDescription> {
+    let (name, sources) = sources(state, user_id, project_id, product_id).await?;
+    let row =
+        guru_db::product_description::get(&state.pool, user_id, project_id, product_id).await?;
+    Ok(body_of(row.as_ref(), &name, &sources))
+}
+
 #[utoipa::path(get, path = "/api/projects/{id}/products/{product_id}/description", tag = "starting-point",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
     responses((status = 200, body = ProductDescription), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]

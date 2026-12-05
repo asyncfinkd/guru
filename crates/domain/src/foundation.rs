@@ -64,6 +64,39 @@ pub fn keyword_count_label(n: usize) -> String {
     }
 }
 
+/// «Стратегическая основа · Продукт/Услуга» → «Поисковый интент»: the badge without «+N» (empty for «—»), the
+/// secondary intents unless it needs checking, and whether it is complete (confidence ≥ 60 with a primary intent).
+pub fn product_intent(d: &crate::intent::Detected) -> (String, Vec<crate::intent::Intent>, bool) {
+    let label = d.label();
+    let primary = match label.as_str() {
+        "—" => String::new(),
+        l => l.split(" +").next().unwrap_or(l).to_owned(),
+    };
+    let secondary = if primary.is_empty() || primary == "Требует проверки" {
+        Vec::new()
+    } else {
+        d.secondary.clone()
+    };
+    (
+        primary,
+        secondary,
+        d.primary.is_some() && d.confidence >= 60,
+    )
+}
+
+/// A company segment's display name: its name, else «Основной сегмент» / «Дополнительный сегмент N»
+/// (`n` = its place among the additional ones, from 1).
+pub fn segment_display_name(name: &str, primary: bool, n: usize) -> String {
+    let name = name.trim();
+    if !name.is_empty() {
+        name.to_owned()
+    } else if primary {
+        "Основной сегмент".to_owned()
+    } else {
+        format!("Дополнительный сегмент {n}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +151,35 @@ mod tests {
         assert_eq!(keyword_count_label(1), "1 ключевое слово");
         assert_eq!(keyword_count_label(3), "3 ключевых слова");
         assert_eq!(keyword_count_label(11), "11 ключевых слов");
+    }
+
+    /// «Стратегическая основа · Продукт/Услуга»: intent row and segment names.
+    #[test]
+    fn product_foundation_intent_and_segment_names() {
+        use crate::intent::{Detected, Intent};
+        let d = |primary, secondary: Vec<Intent>, confidence| Detected {
+            primary,
+            secondary,
+            confidence,
+            rationale: "",
+            manual: false,
+        };
+        let commercial = Some(Intent::ALL[0]);
+        let other = Intent::ALL[1];
+        let (value, secondary, complete) = product_intent(&d(commercial, vec![other], 80));
+        assert_eq!(value, Intent::ALL[0].label());
+        assert_eq!((secondary, complete), (vec![other], true));
+        let (value, secondary, complete) = product_intent(&d(commercial, vec![other], 40));
+        assert_eq!(
+            (value.as_str(), secondary.len(), complete),
+            ("Требует проверки", 0, false)
+        );
+        assert_eq!(product_intent(&d(None, vec![], 0)).0, "");
+        assert_eq!(segment_display_name(" Мамы ", false, 2), "Мамы");
+        assert_eq!(segment_display_name("", true, 0), "Основной сегмент");
+        assert_eq!(
+            segment_display_name("", false, 2),
+            "Дополнительный сегмент 2"
+        );
     }
 }

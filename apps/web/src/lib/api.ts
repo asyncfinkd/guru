@@ -164,6 +164,28 @@ export const productDescriptionQuery = (projectId: string, productId: string) =>
       ),
   });
 
+export const productGoalQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-goal", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/goal", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
+      ),
+  });
+
+export const productFoundationQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-foundation", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/foundation", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
+      ),
+  });
+
 export const productUspQuery = (projectId: string, productId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "product-usp", productId],

@@ -3,8 +3,8 @@ use utoipa::OpenApi;
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::{
     auth, brand, foundation, gates, goals, health, jtbd, keywords, marketing, offers, positioning,
-    product_description, product_offers, product_strategy, projects, segments,
-    starting_point as sp, usp,
+    product_description, product_foundation, product_goal, product_offers, product_strategy,
+    projects, segments, starting_point as sp, usp,
 };
 
 #[derive(OpenApi)]
@@ -37,6 +37,7 @@ use crate::routes::{
         product_offers::update_product_offer, product_offers::delete_product_offer,
         product_description::get_product_description, product_description::save_product_description,
         product_description::approve_product_description,
+        product_goal::get_product_goal, product_goal::save_product_goal, product_foundation::get_product_foundation,
         segments::list_segments, segments::create_segment, segments::update_segment, segments::make_segment_primary,
         segments::archive_segment, segments::restore_segment,
     ),
@@ -63,6 +64,8 @@ use crate::routes::{
         product_strategy::ProductSegments, product_strategy::ProductSegmentsRequest, product_strategy::ProductPositioning,
         product_offers::ProductOffer, product_offers::ProductOfferRequest,
         product_description::ProductDescription, product_description::ProductDescriptionRequest,
+        product_goal::ProductGoal, product_goal::ProductGoalRequest, product_goal::ProductGoalDetail, product_goal::ProductGoalPlan, product_goal::GoalWeek, product_goal::GoalPlanError, guru_domain::product_goal::Metric, guru_domain::product_goal::Mode, guru_domain::product_goal::Field, guru_domain::product_goal::Problem, guru_domain::product_goal::Missing,
+        product_foundation::ProductFoundation, product_foundation::FoundationJtbd, product_foundation::FoundationProductSegment, product_foundation::FoundationIntent, product_foundation::FoundationProductOffer, product_foundation::FoundationPositioning,
         marketing::Decision, marketing::LegalLabel, marketing::LegalPage, marketing::Question,
         segments::CompanySegment, segments::CompanySegments, segments::SegmentRequest,
     )),

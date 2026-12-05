@@ -176,7 +176,7 @@ pub struct MarketingSystem {
     pub updated_at: Option<DateTime<Utc>>,
 }
 
-fn entries(r: Option<&MarketingRow>) -> (Vec<InfraEntry>, Vec<ChannelEntry>, Platform) {
+pub(crate) fn entries(r: Option<&MarketingRow>) -> (Vec<InfraEntry>, Vec<ChannelEntry>, Platform) {
     r.map(|r| {
         (
             serde_json::from_value(r.infra.clone()).unwrap_or_default(),

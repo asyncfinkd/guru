@@ -50,6 +50,10 @@ pub fn action_for(method: &str, route: Option<&str>) -> &'static str {
         ("POST", "/projects/{id}/segments/{segment_id}/archive") => "segment.archive",
         ("POST", "/projects/{id}/segments/{segment_id}/restore") => "segment.restore",
 
+        ("GET", "/projects/{id}/products/{product_id}/goal") => "product_goal.view",
+        ("PUT", "/projects/{id}/products/{product_id}/goal") => "product_goal.save",
+        ("GET", "/projects/{id}/products/{product_id}/foundation") => "product_foundation.view",
+
         ("GET", _) => "other.read",
         ("OPTIONS", _) => "other.preflight",
         _ => "other.write",
