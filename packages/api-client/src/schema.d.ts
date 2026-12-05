@@ -1704,6 +1704,48 @@ export interface components {
         AuditCard: "home" | "catalog-hub" | "categories" | "blog" | "about" | "delivery" | "contacts" | "legal-offer" | "legal-user-agreement" | "legal-returns" | "privacy" | "data-consent" | "cookie" | "header" | "footer" | "thank-you" | "not-found" | "landing";
         /** @enum {string} */
         BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
+        BlogAudit: {
+            /** @description Texts and settings by key (docs «Страница блога · Компания»). */
+            fields: {
+                [key: string]: string;
+            };
+            options: components["schemas"]["BlogOptions"];
+            page_needed: components["schemas"]["PageNeeded"];
+            page_status: components["schemas"]["BlockStatus"];
+            sections: components["schemas"]["BlogSectionState"][];
+            /** @description The blog URL from «Платформа». */
+            url: string;
+        };
+        /** @description The page settings as legacy reads them. */
+        BlogOptions: {
+            /** @description «Хлебные крошки»; until chosen, on when the path is filled. */
+            breadcrumbs: boolean;
+            /** @description «Обложка»; until chosen, on when a cover link exists. */
+            cover: boolean;
+            dates: boolean;
+            /** @description «Компонент списка»: IX01 / IX02. */
+            index_code: string;
+            method: components["schemas"]["FeedMethod"];
+            /** @description «Показать ещё · IX» (never with FD). */
+            navigation: boolean;
+            /**
+             * Format: int32
+             * @description «Публикаций за один раз».
+             */
+            page_size: number;
+            rubrics: boolean;
+        };
+        /**
+         * @description Sections of the blog page, then the two settings sections.
+         * @enum {string}
+         */
+        BlogSection: "hero" | "rubrics" | "feed" | "navigation" | "page_heading" | "seo";
+        BlogSectionState: {
+            /** @description Switched off («Не используется»; pill «Не нужна»). */
+            off: boolean;
+            section: components["schemas"]["BlogSection"];
+            status: components["schemas"]["BlockStatus"];
+        };
         BrandPurpose: {
             /** @description «Функциональная цель». */
             functional?: string | null;
@@ -2203,6 +2245,11 @@ export interface components {
             /** @description Human-readable message in Russian, safe to show to users. */
             message: string;
         };
+        /**
+         * @description «Способ вывода».
+         * @enum {string}
+         */
+        FeedMethod: "ix" | "fd";
         /**
          * @description Text fields of a competitor the user edits one by one.
          * @enum {string}
@@ -3132,6 +3179,7 @@ export interface components {
             unified?: string | null;
         };
         SiteAudit: {
+            blog: components["schemas"]["BlogAudit"];
             /** @description Every page card in live order. */
             cards: components["schemas"]["SiteAuditCard"][];
             categories: components["schemas"]["CategoriesAudit"];

@@ -456,6 +456,19 @@ Header «N из M блоков готово · K не учитывается» a
 - **Card status** from its pages: all «Не нужна» → not required; none started → «Не начато»; all ready → «Готово»; else «В работе». The decision overrides it.
 - Not ported yet: photo upload (links only; review photos too), drag of positions (↑ / ↓ only), the CTA picker, ✎ Tilda codes, «Показать инструкцию», «Семантика страницы», URL slug suggestion.
 
+**«Страница блога · Компания»** (`card-25`, rewrite; legacy `gate1-blog-system.js` `guruBlogHubOptionsV2`, `guruBlogHubStatusV2`, `guruBlogHubPageStatusV2`, `guruBlogHubModelV2`):
+- One page (the blog hub). URL = «Платформа» fixed page «Блог» (read only). «Использование страницы» Нужна / Не нужна / Под вопросом. «Первый экран» = 1, «Контент ниже по скроллу» = 2–4, «Заголовок и описание страницы», «SEO-сниппет», footer «Шапка и подвал наследуются от компании. Точное соответствие Tilda зависит от шаблона и его настроек.»
+- Every section shows its task, a help link (1 «Обложка · CR01» → help-ru.tilda.cc/mobile-version; 2–4 the list component «Список страниц · IX01/IX02» → /index or «Потоки и CMS · FD101N» → /feeds) and its settings below. A switched-off section reads «Не используется. При необходимости включите этот блок ниже.», pill «Не нужна», and counts as ready.
+- **Settings** (stored as page values; any stored value counts as work): Обложка Нет / Да (until chosen: on when a cover URL exists; on → URL обложки, ALT обложки, Пропорции обложки); Хлебные крошки Нет / Да (until chosen: on when the path is filled); Использовать рубрики (default Нет); Способ вывода Список страниц · IX / Потоки и CMS · FD101N; Компонент списка IX01 / IX02 (IX only); Даты публикаций (default Нет); Навигация Не требуется / Показать ещё · IX (FD: only «Штатная навигация выбранного FD в Tilda», always off); Публикаций за один раз 3 / 6 / 12 (default 6, when navigation is on).
+- **Sections**:
+  - 1 Герой: «Главная → Блог» (when breadcrumbs are on), Главный заголовок блога (H1), Описание блога, cover preview. Checks: H1, description, + cover URL when cover is on, + path when breadcrumbs are on.
+  - 2 Рубрики публикаций: «Все» + rubric filters of the publications («В существующих публикациях рубрики не указаны.»). Check: a publication with a link has a rubric.
+  - 3 Лента публикаций: Заголовок ленты публикаций + publication cards («Публикаций пока нет. Создайте статью в Gate 3 → Компания → Инструменты компании → Блог.»). Checks: title, at least one publication with a public link, and for each title, summary, image, link (+ date when dates are on).
+  - 4 Навигация по публикациям: «Показать ещё» + «Размер порции: N. Модель списка IX; опубликованное поведение настраивается в Tilda.» Check: a publication with a link exists.
+  - Section status from its checks: all → «Готово», some → «В работе», none → «Не начато».
+- **Page status**: Не нужна → not required; Под вопросом → «В работе»; sections 1–4 ready, URL and SEO ready → «Готово» (no CWV here); else «В работе» when H1, SEO texts or any page value is filled, else «Не начато». The decision overrides it.
+- Publications come from Gate 3 «Блог» (not ported): the feed is empty, so the page reaches «Готово» only through «Реализовано» for now. Not ported yet: cover upload, the Gate 3 article links («Открыть статьи в Gate 3 →», «Редактировать в Gate 3»), preview mode, ✎ Tilda codes, «Семантика страницы».
+
 **Common parts of a page card** (most cards):
 - «Использование страницы»: Нужна / Не нужна / Под вопросом (some cards only Нужна / Не нужна).
 - URL from Gate 0 «Платформа» («URL не указан · из Платформы»).

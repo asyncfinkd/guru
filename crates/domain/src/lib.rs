@@ -26,6 +26,7 @@ pub mod profile;
 pub mod project;
 pub mod segment;
 pub mod site_audit;
+pub mod site_audit_blog;
 pub mod site_audit_categories;
 pub mod text;
 pub mod usp;

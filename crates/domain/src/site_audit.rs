@@ -222,6 +222,7 @@ pub fn valid_key(card: AuditCard, key: &str) -> bool {
                 || uuid_suffix(key, SHOWCASE_CTA)
                 || uuid_suffix(key, SHOWCASE_IMAGE)
         }
+        AuditCard::Blog => crate::site_audit_blog::valid_key(key),
         _ => false,
     }
 }

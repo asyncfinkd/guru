@@ -81,6 +81,27 @@ pub struct SiteAudit {
     pub home: HomeAudit,
     pub hub: HubAudit,
     pub categories: CategoriesAudit,
+    pub blog: BlogAudit,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BlogAudit {
+    pub page_needed: PageNeeded,
+    pub page_status: BlockStatus,
+    /// The blog URL from «Платформа».
+    pub url: String,
+    /// Texts and settings by key (docs «Страница блога · Компания»).
+    pub fields: BTreeMap<String, String>,
+    pub options: guru_domain::site_audit_blog::BlogOptions,
+    pub sections: Vec<BlogSectionState>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BlogSectionState {
+    pub section: guru_domain::site_audit_blog::BlogSection,
+    pub status: BlockStatus,
+    /// Switched off («Не используется»; pill «Не нужна»).
+    pub off: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -448,6 +469,30 @@ impl Loaded {
             sources: sources.clone(),
         };
 
+        // «Страница блога». Publications come with Gate 3 «Блог» (not ported): the feed is empty.
+        let blog_row = self.page(AuditCard::Blog);
+        let blog_fields = page_fields(blog_row);
+        let blog_needed = usage(blog_row);
+        let blog_url = self.platform.fixed.get("blog").cloned().unwrap_or_default();
+        let blog_status =
+            guru_domain::site_audit_blog::page_status(blog_needed, &blog_url, &blog_fields, &[]);
+        let blog = BlogAudit {
+            page_needed: blog_needed,
+            page_status: blog_status.into(),
+            url: blog_url,
+            options: guru_domain::site_audit_blog::options(&blog_fields),
+            sections: guru_domain::site_audit_blog::BlogSection::ALL
+                .into_iter()
+                .map(|s| BlogSectionState {
+                    section: s,
+                    status: guru_domain::site_audit_blog::section_status(s, &blog_fields, &[])
+                        .into(),
+                    off: guru_domain::site_audit_blog::section_off(s, &blog_fields),
+                })
+                .collect(),
+            fields: blog_fields,
+        };
+
         let statuses: Vec<(AuditCard, guru_domain::gate0::BlockStatus)> = AuditCard::ALL
             .into_iter()
             .map(|card| {
@@ -456,6 +501,7 @@ impl Loaded {
                     AuditCard::Home => home_status,
                     AuditCard::CatalogHub => hub_status,
                     AuditCard::Categories => categories_status,
+                    AuditCard::Blog => blog_status,
                     _ => guru_domain::gate0::BlockStatus::NotStarted,
                 };
                 (
@@ -489,6 +535,7 @@ impl Loaded {
             },
             hub,
             categories: category_audit,
+            blog,
         }
     }
 }
@@ -531,7 +578,10 @@ fn found(ok: bool) -> ApiResult<()> {
 
 /// Cards whose page model is ported.
 fn with_page(card: AuditCard) -> ApiResult<()> {
-    if matches!(card, AuditCard::Home | AuditCard::CatalogHub) {
+    if matches!(
+        card,
+        AuditCard::Home | AuditCard::CatalogHub | AuditCard::Blog
+    ) {
         Ok(())
     } else {
         Err(ApiError::validation(
@@ -653,6 +703,10 @@ pub async fn set_site_audit_field(
             "value",
             "Выберите «Да», «Нет» или «Не указано».",
         ));
+    }
+    if card == AuditCard::Blog {
+        guru_domain::site_audit_blog::check_value(&input.key, &input.value)
+            .map_err(|m| ApiError::validation("value", m))?;
     }
     found(
         guru_db::site_audit::set_field(

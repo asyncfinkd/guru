@@ -17,6 +17,7 @@ import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { useSerial } from "../../lib/autosave";
 import { LazyDetails } from "../starting-point/lazy-details";
+import { BlogCard } from "./site-audit-blog";
 import { CategoriesCard } from "./site-audit-categories";
 import { HubCard } from "./site-audit-hub";
 import {
@@ -77,6 +78,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
   const home = data.cards.find((c) => c.card === "home");
   const hub = data.cards.find((c) => c.card === "catalog-hub");
   const categories = data.cards.find((c) => c.card === "categories");
+  const blog = data.cards.find((c) => c.card === "blog");
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -102,6 +104,9 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
           sources={data.hub.sources}
           save={save}
         />
+      )}
+      {blog && (
+        <BlogCard projectId={projectId} status={blog.status} decision={blog.decision ?? null} blog={data.blog} save={save} />
       )}
     </div>
   );

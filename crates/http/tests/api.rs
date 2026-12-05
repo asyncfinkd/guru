@@ -4341,3 +4341,69 @@ async fn site_audit_categories(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_blog(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let blog = format!("{base}/cards/blog");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = &r.body["blog"];
+    assert_eq!(b["page_status"], "not_started");
+    assert_eq!(b["options"]["page_size"], 6);
+    assert_eq!(b["sections"][1]["off"], true);
+    assert_eq!(b["sections"][1]["status"], "ready");
+
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{blog}/fields"),
+        c,
+        Some(json!({"key": "h1", "value": "Блог"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["blog"]["page_status"], "in_progress");
+    assert_eq!(r.body["blog"]["sections"][0]["status"], "in_progress");
+    assert_eq!(r.body["cards"][3]["card"], "blog");
+    assert_eq!(r.body["cards"][3]["status"], "in_progress");
+
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{blog}/fields"),
+        c,
+        Some(json!({"key": "opt_rubrics", "value": "yes"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["blog"]["sections"][1]["status"], "not_started");
+    for (key, value) in [("opt_page_size", "7"), ("opt_method", "x"), ("nope", "1")] {
+        let r = call(
+            &app,
+            "PATCH",
+            &format!("{blog}/fields"),
+            c,
+            Some(json!({"key": key, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{blog}/page-needed"),
+        c,
+        Some(json!({"page_needed": "not_needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["cards"][3]["status"], "not_required");
+}

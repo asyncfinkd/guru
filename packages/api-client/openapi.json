@@ -8190,6 +8190,127 @@
           "not_required"
         ]
       },
+      "BlogAudit": {
+        "type": "object",
+        "required": [
+          "page_needed",
+          "page_status",
+          "url",
+          "fields",
+          "options",
+          "sections"
+        ],
+        "properties": {
+          "fields": {
+            "type": "object",
+            "description": "Texts and settings by key (docs «Страница блога · Компания»).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "$ref": "#/components/schemas/BlogOptions"
+          },
+          "page_needed": {
+            "$ref": "#/components/schemas/PageNeeded"
+          },
+          "page_status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogSectionState"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "The blog URL from «Платформа»."
+          }
+        }
+      },
+      "BlogOptions": {
+        "type": "object",
+        "description": "The page settings as legacy reads them.",
+        "required": [
+          "cover",
+          "breadcrumbs",
+          "rubrics",
+          "method",
+          "index_code",
+          "dates",
+          "navigation",
+          "page_size"
+        ],
+        "properties": {
+          "breadcrumbs": {
+            "type": "boolean",
+            "description": "«Хлебные крошки»; until chosen, on when the path is filled."
+          },
+          "cover": {
+            "type": "boolean",
+            "description": "«Обложка»; until chosen, on when a cover link exists."
+          },
+          "dates": {
+            "type": "boolean"
+          },
+          "index_code": {
+            "type": "string",
+            "description": "«Компонент списка»: IX01 / IX02."
+          },
+          "method": {
+            "$ref": "#/components/schemas/FeedMethod"
+          },
+          "navigation": {
+            "type": "boolean",
+            "description": "«Показать ещё · IX» (never with FD)."
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Публикаций за один раз».",
+            "minimum": 0
+          },
+          "rubrics": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BlogSection": {
+        "type": "string",
+        "description": "Sections of the blog page, then the two settings sections.",
+        "enum": [
+          "hero",
+          "rubrics",
+          "feed",
+          "navigation",
+          "page_heading",
+          "seo"
+        ]
+      },
+      "BlogSectionState": {
+        "type": "object",
+        "required": [
+          "section",
+          "status",
+          "off"
+        ],
+        "properties": {
+          "off": {
+            "type": "boolean",
+            "description": "Switched off («Не используется»; pill «Не нужна»)."
+          },
+          "section": {
+            "$ref": "#/components/schemas/BlogSection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
       "BrandPurpose": {
         "type": "object",
         "required": [
@@ -9811,6 +9932,14 @@
             "description": "Human-readable message in Russian, safe to show to users."
           }
         }
+      },
+      "FeedMethod": {
+        "type": "string",
+        "description": "«Способ вывода».",
+        "enum": [
+          "ix",
+          "fd"
+        ]
       },
       "Field": {
         "type": "string",
@@ -12936,9 +13065,13 @@
           "cards",
           "home",
           "hub",
-          "categories"
+          "categories",
+          "blog"
         ],
         "properties": {
+          "blog": {
+            "$ref": "#/components/schemas/BlogAudit"
+          },
           "cards": {
             "type": "array",
             "items": {
