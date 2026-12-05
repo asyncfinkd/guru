@@ -3121,7 +3121,6 @@
         "title": "Карточка товара · Продукт/Услуга",
         "empty": "У позиции «{{name}}» пока нет содержимого в блоке «КАРТОЧКА ТОВАРА».",
         "add": "+ Добавить содержимое",
-        "serviceNotBuilt": "«Страница услуги · Продукт/Услуга» появится в следующих шагах переноса.",
         "sections": {
           "hero": "Герой товара",
           "gallery": "Галерея изделия",
@@ -3290,6 +3289,164 @@
           "text": "Текст отзыва",
           "textHint": "Реальный отзыв своими словами покупателя",
           "textEmpty": "Текст отзыва не заполнен"
+        }
+      },
+      "service": {
+        "title": "Страница услуги · Продукт/Услуга",
+        "empty": "У позиции «{{name}}» пока нет содержимого в блоке «СТРАНИЦА УСЛУГИ».",
+        "add": "+ Добавить содержимое",
+        "sections": {
+          "service_hero": "1. Герой",
+          "service_pain_solution": "2. Боли → Решение",
+          "service_cases": "3. Кейсы",
+          "service_process": "4. Как работаем",
+          "service_packages": "5. Вариации / Пакеты",
+          "service_price": "6. Цена",
+          "service_faq": "7. FAQ",
+          "service_contacts": "8. Контакты / Связаться",
+          "service_cross": "9. Финальный экран + другие услуги"
+        },
+        "fields": {
+          "h1": {
+            "label": "H1",
+            "hint": "УТП под конкретную услугу"
+          },
+          "service_subhead": {
+            "label": "Подзаголовок",
+            "hint": "1–2 ключевые выгоды"
+          },
+          "service_social_proof": {
+            "label": "Соцдок",
+            "hint": "Рейтинг / логотипы / кейс"
+          },
+          "service_mini_block": {
+            "label": "Мини-блок",
+            "hint": "Доставка / сроки / гарантия / оплата"
+          },
+          "service_hero_button": {
+            "label": "Кнопка",
+            "hint": "Основное действие"
+          },
+          "service_pain_title": {
+            "label": "H2: Заголовок секции",
+            "hint": "Боль клиента"
+          },
+          "service_pain_solutions": {
+            "label": "2–3 формулы",
+            "hint": "H3: боль → решение + доказательство"
+          },
+          "service_pain_button": {
+            "label": "Кнопка",
+            "hint": "Следующее действие"
+          },
+          "service_cases": {
+            "label": "2–4 кейса",
+            "hint": "До / после / результат"
+          },
+          "service_reviews": {
+            "label": "Отзывы клиентов",
+            "hint": "Фото + цитата"
+          },
+          "service_cases_format": {
+            "label": "Формат",
+            "hint": "Слайдер или сетка"
+          },
+          "service_process_title": {
+            "label": "H2",
+            "hint": "Как работаем"
+          },
+          "service_process_steps": {
+            "label": "3–5 шагов",
+            "hint": "Шаг → результат → срок"
+          },
+          "service_video": {
+            "label": "Видео-демо",
+            "hint": "15–30 сек, если применимо"
+          },
+          "service_process_buttons": {
+            "label": "Кнопки",
+            "hint": "Оформить заявку / консультация"
+          },
+          "service_packages_title": {
+            "label": "Общий заголовок блока",
+            "hint": "H2: общий заголовок секции"
+          },
+          "service_packages_subtitle": {
+            "label": "Общий подзаголовок",
+            "hint": "Подзаголовок под H2"
+          },
+          "service_packages": {
+            "label": "Общий текст",
+            "hint": "Общий текст секции"
+          },
+          "service_package_cards": {
+            "label": "Карточка",
+            "hint": "Заголовок + Что мы сделаем (3–7 карточек)"
+          },
+          "service_price_title": {
+            "label": "H2",
+            "hint": "Про ценность"
+          },
+          "service_price": {
+            "label": "Цена + что входит",
+            "hint": "Цена, состав, условия"
+          },
+          "service_bonus": {
+            "label": "Бонус / спецпредложение",
+            "hint": "Если есть"
+          },
+          "service_payment": {
+            "label": "Гарантия + условия оплаты",
+            "hint": "Оплата / возврат / безопасность"
+          },
+          "service_calculator": {
+            "label": "Калькулятор",
+            "hint": "Если применимо"
+          },
+          "service_price_buttons": {
+            "label": "Кнопки",
+            "hint": "Оформить заявку / консультация"
+          },
+          "service_faq": {
+            "label": "6–10 вопросов",
+            "hint": "Вопрос + ответ"
+          },
+          "service_faq_button": {
+            "label": "Кнопка",
+            "hint": "Не нашли ответ? Задать вопрос"
+          },
+          "service_contact_form": {
+            "label": "Форма",
+            "hint": "Имя + телефон + опционально сообщение"
+          },
+          "service_contact_phone": {
+            "label": "Телефон",
+            "hint": "Кликабельный"
+          },
+          "service_contact_messengers": {
+            "label": "Мессенджеры",
+            "hint": "WhatsApp / Telegram"
+          },
+          "service_contact_hours": {
+            "label": "Часы работы",
+            "hint": "Время ответа"
+          },
+          "service_final_offer": {
+            "label": "Заголовок",
+            "hint": "1 фраза"
+          },
+          "service_final_trust": {
+            "label": "Доверие",
+            "hint": "Гарантия / сроки (коротко)"
+          },
+          "service_final_button": {
+            "label": "Кнопка",
+            "hint": "Текст кнопки"
+          },
+          "service_other_services": {
+            "label": "3–6 карточек с лаконичными УТП",
+            "hint": "Заголовок"
+          }
         }
       }
     }

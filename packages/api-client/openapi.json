@@ -7509,6 +7509,76 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/product-cards/{kind}/decision": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Реализовано» / «Не учитывать» at the end of «Карточка товара» or «Страница услуги»: one per card.",
+        "operationId": "set_product_card_decision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProductCardKind"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditDecisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/site-audit/product-pages/{product}": {
       "post": {
         "tags": [
@@ -8532,6 +8602,216 @@
             }
           },
           "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/service-pages/{product}": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_service_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/service-pages/{product}/fields": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_service_page_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/service-pages/{product}/page-needed": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_service_page_needed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditNeededInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -15272,6 +15552,14 @@
           }
         }
       },
+      "ProductCardKind": {
+        "type": "string",
+        "description": "The card-level decision of «Карточка товара» and «Страница услуги» (`G1_SITE_AUDIT_DECISION_IDS_V631`: one\n«Реализовано» / «Не учитывать» per card, for every product), kept with the company cards' decisions.",
+        "enum": [
+          "product-card",
+          "service-page"
+        ]
+      },
       "ProductDescription": {
         "type": "object",
         "required": [
@@ -16771,6 +17059,61 @@
           }
         }
       },
+      "ServicePageAudit": {
+        "type": "object",
+        "description": "A service's «Страница услуги» (only services whose page was added).",
+        "required": [
+          "product_id",
+          "name",
+          "url",
+          "page_needed",
+          "page_status",
+          "status",
+          "fields",
+          "sections"
+        ],
+        "properties": {
+          "fields": {
+            "type": "object",
+            "description": "Texts, flags (`<key>__flag`) and notes (`<key>__flagNote`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "The catalog name («из Платформы», read-only)."
+          },
+          "page_needed": {
+            "$ref": "#/components/schemas/PageNeeded"
+          },
+          "page_status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenericSectionState"
+            },
+            "description": "The nine template sections, then «page_heading» and «seo»."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The page status after the card-level decision."
+          },
+          "url": {
+            "type": "string",
+            "description": "The product URL from «Платформа»."
+          }
+        }
+      },
       "SiteAudit": {
         "type": "object",
         "required": [
@@ -16790,6 +17133,8 @@
           "landing",
           "products",
           "product_card_products",
+          "services",
+          "service_page_products",
           "cta_choices",
           "tilda",
           "semantics",
@@ -16854,6 +17199,17 @@
             },
             "description": "Cards on the shared page model, in live order."
           },
+          "product_card_decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Decision",
+                "description": "The card-level decision of «Карточка товара»."
+              }
+            ]
+          },
           "product_card_products": {
             "type": "array",
             "items": {
@@ -16881,6 +17237,32 @@
               "$ref": "#/components/schemas/PageSemantics"
             },
             "description": "«Семантика страницы» of every page that has queries."
+          },
+          "service_page_decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Decision",
+                "description": "The card-level decision of «Страница услуги»."
+              }
+            ]
+          },
+          "service_page_products": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Products that get «Страница услуги» (services or no continuum)."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicePageAudit"
+            },
+            "description": "«Страница услуги · Продукт/Услуга» of the services whose page was added."
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"

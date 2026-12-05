@@ -5776,6 +5776,153 @@ async fn site_audit_product_page(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_service_page(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let products = format!("{base}/products");
+    let product = |body: Value| call(&app, "POST", &products, c, Some(body), None);
+    let service = product(json!({"name": "Ремонт", "continuum": "pure_service"})).await;
+    let service = service.body["id"].as_str().unwrap().to_owned();
+    let pizza = product(json!({"name": "Маргарита", "continuum": "pure_product"})).await;
+    let pizza = pizza.body["id"].as_str().unwrap().to_owned();
+    let open = product(json!({"name": "Набор"})).await;
+    let open = open.body["id"].as_str().unwrap().to_owned();
+    let audit = format!("{base}/site-audit");
+    let page = format!("{audit}/service-pages/{service}");
+    let fields_uri = format!("{page}/fields");
+
+    // Services and products without a continuum get the page; goods do not.
+    let r = call(&app, "GET", &audit, c, None, None).await;
+    assert_eq!(r.body["services"], json!([]));
+    assert_eq!(r.body["service_page_products"], json!([service, open]));
+    assert_eq!(r.body["product_card_products"], json!([pizza, open]));
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/service-pages/{pizza}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let field = |key: &str, value: &str| json!({"key": key, "value": value});
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{page}/fields"),
+        c,
+        Some(field("h1", "x")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    let r = call(&app, "POST", &page, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let p = &r.body["services"][0];
+    assert_eq!(p["name"], "Ремонт");
+    assert_eq!(p["page_needed"], "needed");
+    assert_eq!(p["page_status"], "not_started");
+    let sections = p["sections"].as_array().unwrap();
+    assert_eq!(sections.len(), 11);
+    assert_eq!(sections[0]["key"], "service_hero");
+    assert_eq!(sections[0]["fields"][0], "h1");
+    assert_eq!(sections[10]["key"], "seo");
+
+    // Texts, flags with their notes; other pages' keys refused.
+    let patch = |body: Value| call(&app, "PATCH", &fields_uri, c, Some(body), None);
+    let r = patch(field("service_faq", "Сколько стоит?")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["services"][0]["fields"]["service_faq"],
+        "Сколько стоит?"
+    );
+    let r = patch(field("landing_faq", "x")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = patch(field("service_faq__flag", "broken")).await;
+    assert_eq!(
+        r.body["services"][0]["fields"]["service_faq__flag"],
+        "broken"
+    );
+    let r = patch(field("service_faq__flagNote", "Переписать")).await;
+    assert_eq!(
+        r.body["services"][0]["fields"]["service_faq__flagNote"],
+        "Переписать"
+    );
+
+    // «Использование страницы»: not needed → not required.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{page}/page-needed"),
+        c,
+        Some(json!({"page_needed": "not_needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["services"][0]["page_status"], "not_required");
+    assert_eq!(r.body["services"][0]["status"], "not_required");
+    call(
+        &app,
+        "PUT",
+        &format!("{page}/page-needed"),
+        c,
+        Some(json!({"page_needed": "needed"})),
+        None,
+    )
+    .await;
+
+    // The card-level decision: «Реализовано» → ready for every service, then cleared.
+    let decide = |kind: &str, d: Value| {
+        let (app, uri) = (&app, format!("{audit}/product-cards/{kind}/decision"));
+        async move { call(app, "PUT", &uri, c, Some(json!({"decision": d})), None).await }
+    };
+    let r = decide("service-page", json!("implemented")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["service_page_decision"], "implemented");
+    assert_eq!(r.body["services"][0]["status"], "ready");
+    assert_eq!(r.body["product_card_decision"], Value::Null);
+    let r = decide("service-page", Value::Null).await;
+    assert_eq!(r.body["services"][0]["status"], "not_started");
+    assert_eq!(
+        decide("nope", Value::Null).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    call(
+        &app,
+        "POST",
+        &format!("{audit}/product-pages/{open}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let r = decide("product-card", json!("excluded")).await;
+    assert_eq!(r.body["products"][0]["status"], "not_required");
+
+    // «Семантика страницы» of the service page.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{audit}/semantics"),
+        c,
+        Some(json!({"page": format!("service:{service}"), "keywords": ["ремонт квартир"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["services"][0]["fields"]["seo_keywords"],
+        "ремонт квартир"
+    );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn site_audit_product_page_lists(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

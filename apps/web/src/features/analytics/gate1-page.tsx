@@ -14,6 +14,7 @@ import { CompanyComparisonBlock, companyComparisonQuery } from "./company-compar
 import { CompanyDemandBlock, companyDemandQuery } from "./company-demand";
 import { AuditPill, SiteAuditBlock, siteAuditQuery } from "./site-audit";
 import { ProductCardBlock } from "./site-audit-product";
+import { ServicePageBlock } from "./site-audit-service";
 import { AUDIENCE_ANCHOR, TargetAudienceBlock, targetAudienceQuery } from "./target-audience";
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
@@ -74,6 +75,12 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
             selected && (
               <div className="mt-2 flex flex-col gap-2">
                 <ProductFoundationPanel key={selected.id} projectId={projectId} productId={selected.id} />
+                <ServicePageBlock
+                  key={`service-${selected.id}`}
+                  projectId={projectId}
+                  productId={selected.id}
+                  name={selected.name}
+                />
                 <ProductCardBlock
                   key={`card-${selected.id}`}
                   projectId={projectId}

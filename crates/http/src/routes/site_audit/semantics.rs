@@ -103,6 +103,8 @@ enum PageRef {
     Landing(Uuid),
     /// «Карточка товара» of a product.
     Product(Uuid),
+    /// «Страница услуги» of a service.
+    Service(Uuid),
 }
 
 impl PageRef {
@@ -115,6 +117,9 @@ impl PageRef {
         }
         if let Some(id) = page.strip_prefix("product:") {
             return id.parse().ok().map(PageRef::Product);
+        }
+        if let Some(id) = page.strip_prefix("service:") {
+            return id.parse().ok().map(PageRef::Service);
         }
         let card = AuditCard::from_key(page)?;
         (matches!(
@@ -171,6 +176,13 @@ fn pages(audit: &SiteAudit) -> Vec<Page<'_>> {
     }));
     out.extend(audit.products.iter().map(|p| Page {
         key: format!("product:{}", p.product_id),
+        name: Some(&p.name),
+        fields: &p.fields,
+        items: None,
+        category_description: None,
+    }));
+    out.extend(audit.services.iter().map(|p| Page {
+        key: format!("service:{}", p.product_id),
         name: Some(&p.name),
         fields: &p.fields,
         items: None,
@@ -308,6 +320,13 @@ async fn save(
         }
         PageRef::Product(product) => {
             if !guru_db::site_product_pages::set_field(pool, pid, product, semantics::FIELD, &text)
+                .await?
+            {
+                return Err(ApiError::NotFound);
+            }
+        }
+        PageRef::Service(product) => {
+            if !guru_db::site_service_pages::set_field(pool, pid, product, semantics::FIELD, &text)
                 .await?
             {
                 return Err(ApiError::NotFound);

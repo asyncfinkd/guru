@@ -20,19 +20,14 @@ export function ProductCardBlock({ projectId, productId, name }: { projectId: st
   if (audit.isError) return <Alert>{errorMessage(audit.error, t("errors.generic"))}</Alert>;
   if (!audit.data) return <Skeleton className="h-24 w-full rounded-xl" />;
   const data = audit.data;
-  if (!data.product_card_products.includes(productId))
-    return (
-      <Card className="px-6 py-6">
-        <p className="text-sm text-ink-muted">{t(`${pk}.serviceNotBuilt`)}</p>
-      </Card>
-    );
+  if (!data.product_card_products.includes(productId)) return null;
   const page = data.products.find((p) => p.product_id === productId);
   return (
     <Card className="p-0">
       <details open className="group">
         <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
           <span className="font-semibold">{t(`${pk}.title`)}</span>
-          <StatusPill status={page?.status ?? "not_started"} />
+          <StatusPill status={page?.status ?? (data.product_card_decision === "implemented" ? "ready" : "not_started")} />
         </summary>
         <div className="flex flex-col gap-3 border-t border-line p-4 text-sm">
           {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
@@ -62,6 +57,20 @@ export function ProductCardBlock({ projectId, productId, name }: { projectId: st
               </button>
             </>
           )}
+          <Decisions
+            title={t(`${pk}.title`)}
+            decision={data.product_card_decision ?? null}
+            onChange={(decision) =>
+              void save(() =>
+                unwrap(
+                  api.PUT("/api/projects/{id}/site-audit/product-cards/{kind}/decision", {
+                    params: { path: { id: projectId, kind: "product-card" } },
+                    body: { decision },
+                  }),
+                ),
+              )
+            }
+          />
         </div>
       </details>
     </Card>

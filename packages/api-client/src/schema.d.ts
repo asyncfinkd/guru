@@ -1487,6 +1487,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/product-cards/{kind}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Реализовано» / «Не учитывать» at the end of «Карточка товара» or «Страница услуги»: one per card. */
+        put: operations["set_product_card_decision"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/site-audit/product-pages/{product}": {
         parameters: {
             query?: never;
@@ -1713,6 +1730,54 @@ export interface paths {
         put?: never;
         /** What an import would apply, for «Семантика страницы · как применить N фраз?». */
         post: operations["preview_page_semantics_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/service-pages/{product}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_service_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/service-pages/{product}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["set_service_page_field"];
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/service-pages/{product}/page-needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_service_page_needed"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3644,6 +3709,12 @@ export interface components {
             /** @description Status of the «Продукт, сегмент и задача клиента» block for this product. */
             status: components["schemas"]["BlockStatus"];
         };
+        /**
+         * @description The card-level decision of «Карточка товара» and «Страница услуги» (`G1_SITE_AUDIT_DECISION_IDS_V631`: one
+         *     «Реализовано» / «Не учитывать» per card, for every product), kept with the company cards' decisions.
+         * @enum {string}
+         */
+        ProductCardKind: "product-card" | "service-page";
         ProductDescription: {
             /** @description The approved text («Утверждено для всех каналов»), if any. */
             approved?: string | null;
@@ -4090,6 +4161,25 @@ export interface components {
             /** @description `phrase,source,status` (ГУРУ format) rather than a first-column list. */
             guru_format: boolean;
         };
+        /** @description A service's «Страница услуги» (only services whose page was added). */
+        ServicePageAudit: {
+            /** @description Texts, flags (`<key>__flag`) and notes (`<key>__flagNote`). */
+            fields: {
+                [key: string]: string;
+            };
+            /** @description The catalog name («из Платформы», read-only). */
+            name: string;
+            page_needed: components["schemas"]["PageNeeded"];
+            page_status: components["schemas"]["BlockStatus"];
+            /** Format: uuid */
+            product_id: string;
+            /** @description The nine template sections, then «page_heading» and «seo». */
+            sections: components["schemas"]["GenericSectionState"][];
+            /** @description The page status after the card-level decision. */
+            status: components["schemas"]["BlockStatus"];
+            /** @description The product URL from «Платформа». */
+            url: string;
+        };
         SiteAudit: {
             blog: components["schemas"]["BlogAudit"];
             /** @description Every page card in live order. */
@@ -4110,6 +4200,7 @@ export interface components {
             landing: components["schemas"]["LandingAudit"];
             /** @description Cards on the shared page model, in live order. */
             pages: components["schemas"]["GenericPageAudit"][];
+            product_card_decision?: null | components["schemas"]["Decision"];
             /** @description Products that get «Карточка товара» (goods or no continuum); services get «Страница услуги». */
             product_card_products: string[];
             /** @description «Карточка товара · Продукт/Услуга» of the products whose page was added. */
@@ -4121,6 +4212,11 @@ export interface components {
             ready: number;
             /** @description «Семантика страницы» of every page that has queries. */
             semantics: components["schemas"]["PageSemantics"][];
+            service_page_decision?: null | components["schemas"]["Decision"];
+            /** @description Products that get «Страница услуги» (services or no continuum). */
+            service_page_products: string[];
+            /** @description «Страница услуги · Продукт/Услуга» of the services whose page was added. */
+            services: components["schemas"]["ServicePageAudit"][];
             status: components["schemas"]["BlockStatus"];
             /** @description Saved Tilda codes per site block (blocks without a row show the template's codes). */
             tilda: components["schemas"]["TildaBlock"][];
@@ -9144,6 +9240,48 @@ export interface operations {
             };
         };
     };
+    set_product_card_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: components["schemas"]["ProductCardKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditDecisionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     add_product_page: {
         parameters: {
             query?: never;
@@ -9782,6 +9920,136 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_service_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_service_page_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_service_page_needed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditNeededInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

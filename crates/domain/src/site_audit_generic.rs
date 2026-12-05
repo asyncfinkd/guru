@@ -237,6 +237,93 @@ pub const LANDING: &[Section] = &[
     },
 ];
 
+/// «Страница услуги · Продукт/Услуга» (`card-23`, template `service`): one page per service product (docs
+/// «Страница услуги»), so it is not in `template`.
+pub const SERVICE: &[Section] = &[
+    Section {
+        key: "service_hero",
+        fields: &[
+            "h1",
+            "service_subhead",
+            "service_social_proof",
+            "service_mini_block",
+            "service_hero_button",
+        ],
+    },
+    Section {
+        key: "service_pain_solution",
+        fields: &[
+            "service_pain_title",
+            "service_pain_solutions",
+            "service_pain_button",
+        ],
+    },
+    Section {
+        key: "service_cases",
+        fields: &["service_cases", "service_reviews", "service_cases_format"],
+    },
+    Section {
+        key: "service_process",
+        fields: &[
+            "service_process_title",
+            "service_process_steps",
+            "service_video",
+            "service_process_buttons",
+        ],
+    },
+    Section {
+        key: "service_packages",
+        fields: &[
+            "service_packages_title",
+            "service_packages_subtitle",
+            "service_packages",
+            "service_package_cards",
+        ],
+    },
+    Section {
+        key: "service_price",
+        fields: &[
+            "service_price_title",
+            "service_price",
+            "service_bonus",
+            "service_payment",
+            "service_calculator",
+            "service_price_buttons",
+        ],
+    },
+    Section {
+        key: "service_faq",
+        fields: &["service_faq", "service_faq_button"],
+    },
+    Section {
+        key: "service_contacts",
+        fields: &[
+            "service_contact_form",
+            "service_contact_phone",
+            "service_contact_messengers",
+            "service_contact_hours",
+        ],
+    },
+    Section {
+        key: "service_cross",
+        fields: &[
+            "service_final_offer",
+            "service_final_trust",
+            "service_final_button",
+            "service_other_services",
+        ],
+    },
+];
+
+/// A key of a service page: a text, its flag or its note, or a page setting.
+pub fn valid_service_key(key: &str) -> bool {
+    let base = key
+        .strip_suffix(FLAG)
+        .or_else(|| key.strip_suffix(NOTE))
+        .unwrap_or(key);
+    SETTINGS.contains(&key) || SERVICE.iter().any(|s| s.fields.contains(&base))
+}
+
 /// A key of a landing page: a text, its flag or its note, or a page setting.
 pub fn valid_landing_key(key: &str) -> bool {
     let base = key
@@ -668,6 +755,10 @@ mod tests {
                 && valid_landing_key("landing_final_cta_alt")
         );
         assert!(valid_landing_key("seo_title") && valid_landing_key("h1__flag"));
+        assert!(valid_service_key("service_faq__flag") && valid_service_key("seo_title"));
+        assert!(valid_service_key("h1") && valid_service_key("service_other_services__flagNote"));
+        assert!(!valid_service_key("landing_faq") && !valid_service_key("service_faq__mode"));
+        assert_eq!(SERVICE.len(), 9);
         let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
         assert_eq!(landing_pages(&[], &[]), vec![LandingSource::Default]);
         assert_eq!(

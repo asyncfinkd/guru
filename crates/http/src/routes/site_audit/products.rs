@@ -199,7 +199,13 @@ impl Loaded {
                     meaning_sources: sources(CopyBlock::Meaning),
                     product_id: product.id,
                     name: product.name.clone(),
-                    status: page::card_status(Some(&decisions)).into(),
+                    status: guru_domain::site_audit::card_status(
+                        page::card_status(Some(&decisions)),
+                        self.decisions
+                            .get(page::CardKind::ProductCard.key())
+                            .copied(),
+                    )
+                    .into(),
                     fields: page::resolve_fields(
                         &stored,
                         &product.name,

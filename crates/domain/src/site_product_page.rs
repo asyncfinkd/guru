@@ -135,6 +135,37 @@ pub fn has_product_card(continuum: Option<Continuum>) -> bool {
     )
 }
 
+/// docs «Страница услуги · which products»: services («Гибрид», «Сервис с продуктом», «Чистый сервис») and
+/// products without a continuum (legacy shows both cards when there is no preferred kind).
+pub fn has_service_page(continuum: Option<Continuum>) -> bool {
+    !matches!(
+        continuum,
+        Some(Continuum::PureProduct | Continuum::ProductWithService)
+    )
+}
+
+/// The card-level decision of «Карточка товара» and «Страница услуги» (`G1_SITE_AUDIT_DECISION_IDS_V631`: one
+/// «Реализовано» / «Не учитывать» per card, for every product), kept with the company cards' decisions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schema(as = ProductCardKind)]
+pub enum CardKind {
+    /// «Карточка товара» (`card-24`).
+    ProductCard,
+    /// «Страница услуги» (`card-23`).
+    ServicePage,
+}
+
+impl CardKind {
+    /// The key in the card decisions.
+    pub fn key(self) -> &'static str {
+        match self {
+            CardKind::ProductCard => "product-card",
+            CardKind::ServicePage => "service-page",
+        }
+    }
+}
+
 /// A text key of the page: a section text or a page setting.
 pub fn valid_key(key: &str) -> bool {
     FIELDS.contains(&key) || SETTINGS.contains(&key) || key == MEANING_PHOTO || review_key(key)
@@ -537,6 +568,9 @@ mod tests {
 
     #[test]
     fn which_products() {
+        assert!(has_service_page(None) && has_service_page(Some(Continuum::Hybrid)));
+        assert!(!has_service_page(Some(Continuum::PureProduct)));
+        assert_eq!(CardKind::ServicePage.key(), "service-page");
         assert!(has_product_card(None) && has_product_card(Some(Continuum::ProductWithService)));
         assert!(
             !has_product_card(Some(Continuum::Hybrid))

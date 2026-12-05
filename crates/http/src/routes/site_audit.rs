@@ -25,11 +25,13 @@ mod categories;
 mod landing;
 mod products;
 mod semantics;
+mod services;
 mod tilda;
 pub use categories::*;
 pub use landing::*;
 pub use products::*;
 pub use semantics::*;
+pub use services::*;
 pub use tilda::*;
 
 pub fn router() -> Router<AppState> {
@@ -37,6 +39,7 @@ pub fn router() -> Router<AppState> {
         .merge(landing::router())
         .merge(products::router())
         .merge(semantics::router())
+        .merge(services::router())
         .merge(tilda::router())
         .route("/projects/{id}/site-audit", get(get_site_audit))
         .route(
@@ -107,6 +110,14 @@ pub struct SiteAudit {
     pub products: Vec<ProductPageAudit>,
     /// Products that get «Карточка товара» (goods or no continuum); services get «Страница услуги».
     pub product_card_products: Vec<Uuid>,
+    /// «Страница услуги · Продукт/Услуга» of the services whose page was added.
+    pub services: Vec<ServicePageAudit>,
+    /// Products that get «Страница услуги» (services or no continuum).
+    pub service_page_products: Vec<Uuid>,
+    /// The card-level decision of «Карточка товара».
+    pub product_card_decision: Option<Decision>,
+    /// The card-level decision of «Страница услуги».
+    pub service_page_decision: Option<Decision>,
     /// CTAs of «Стратегическая основа · Компания» for the CTA and button fields.
     pub cta_choices: Vec<domain::CtaChoice>,
     /// Saved Tilda codes per site block (blocks without a row show the template's codes).
@@ -492,6 +503,7 @@ struct Loaded {
     category_pages: Vec<guru_db::site_audit_categories::CategoryPageRow>,
     landing_pages: Vec<guru_db::site_audit_landing::LandingPageRow>,
     product_pages: Vec<guru_db::site_product_pages::ProductPageRow>,
+    service_pages: Vec<guru_db::site_service_pages::ServicePageRow>,
     offers: Vec<guru_db::offers::OfferRow>,
     /// Product offers (creation order), for the product-level CTA picker.
     product_offers: Vec<guru_db::product_offers::ProductOfferRow>,
@@ -526,6 +538,7 @@ impl Loaded {
             category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
             landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
             product_pages: guru_db::site_product_pages::list(pool, user.id, pid).await?,
+            service_pages: guru_db::site_service_pages::list(pool, user.id, pid).await?,
             offers: guru_db::offers::list(pool, user.id, pid).await?,
             product_offers: guru_db::product_offers::list_for_project(pool, user.id, pid).await?,
             tilda: guru_db::site_tilda::list(pool, user.id, pid).await?,
@@ -1049,6 +1062,16 @@ impl Loaded {
             landing,
             products: self.product_pages_view(),
             product_card_products: self.product_card_products(),
+            services: self.service_pages_view(),
+            service_page_products: self.service_page_products(),
+            product_card_decision: self
+                .decisions
+                .get(guru_domain::site_product_page::CardKind::ProductCard.key())
+                .copied(),
+            service_page_decision: self
+                .decisions
+                .get(guru_domain::site_product_page::CardKind::ServicePage.key())
+                .copied(),
             cta_choices: domain::cta_choices(self.offers.iter().map(|o| {
                 [
                     o.cta_primary.as_deref(),
