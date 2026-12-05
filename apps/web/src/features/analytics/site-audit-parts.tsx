@@ -8,15 +8,17 @@ import {
   type PageNeeded,
   type SiteAudit,
   type SiteDecision,
+  type TildaBlock,
   unwrap,
 } from "@guru/api-client";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
 import { jump } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
-import { charCount, pagination } from "./site-audit-view";
+import { charCount, pagination, tildaCodes } from "./site-audit-view";
 
 /** Shared parts of the «Структура сайта — аудит» page cards (docs/domain/01-gates-0-2.md). */
 export const k = "analytics.siteAudit";
@@ -76,12 +78,19 @@ export function PageTop({ value, url, onChange }: { value?: PageNeeded; url: str
 }
 
 /** A page section: title, Tilda label, status (or a custom label). */
+/** Saved Tilda codes of the block and how to save a block's rows (docs «Tilda codes»). */
+export const TildaBlocks = createContext<{ blocks: TildaBlock[]; save: (block: string, rows: string[]) => Promise<unknown> }>({
+  blocks: [],
+  save: async () => null,
+});
+
 export function SectionFrame({
   title,
   tilda,
   status,
   label,
   open = false,
+  block,
   children,
 }: {
   title: string;
@@ -89,14 +98,37 @@ export function SectionFrame({
   status: BlockStatus;
   label?: string;
   open?: boolean;
+  /** `<card>:<section>` of a site block: shows «✎» («Изменить коды Tilda»). */
+  block?: string;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const { blocks } = useContext(TildaBlocks);
+  const [editing, setEditing] = useState(false);
+  const siteBlock = block && !/^не блок Tilda/i.test(tilda) ? block : undefined;
+  const saved = siteBlock ? blocks.find((b) => b.block === siteBlock) : undefined;
+  const shown = saved?.codes ? (saved.codes.length ? `Tilda: ${saved.codes.join(" / ")}` : t(`${k}.tildaEditor.none`)) : tilda;
   return (
     <details open={open} className="rounded-lg border border-line">
       <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
         <span className="font-medium">{title}</span>
-        <small className="text-xs text-ink-faint">{tilda}</small>
-        <span className="ml-auto">
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {shown && <small className="text-xs text-ink-faint">{shown}</small>}
+          {siteBlock && (
+            <button
+              type="button"
+              className="rounded border border-line px-1.5 text-xs text-ink-muted hover:text-ink"
+              title={t(`${k}.tildaEditor.edit`)}
+              aria-label={t(`${k}.tildaEditor.edit`)}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setEditing(true);
+              }}
+            >
+              ✎
+            </button>
+          )}
           {label ? (
             <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
               {label}
@@ -106,8 +138,196 @@ export function SectionFrame({
           )}
         </span>
       </summary>
+      {editing &&
+        siteBlock &&
+        createPortal(
+          <TildaDialog
+            block={siteBlock}
+            title={title}
+            initial={saved?.draft ?? saved?.codes ?? tildaCodes(tilda)}
+            onClose={() => setEditing(false)}
+          />,
+          document.body,
+        )}
       <div className="flex flex-col gap-3 border-t border-line p-3">{children}</div>
     </details>
+  );
+}
+
+/** «Блоки Tilda · <block>» (legacy `guruTildaOpenV528`): rows of codes saved as they change, reordered by the
+ * handle (drag or ↑ / ↓), «+ Добавить код», ×, «Закрыть». */
+function TildaDialog({
+  block,
+  title,
+  initial,
+  onClose,
+}: {
+  block: string;
+  title: string;
+  initial: string[];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { blocks, save } = useContext(TildaBlocks);
+  const [rows, setRows] = useState(() => (initial.length ? initial : [""]).map((value, i) => ({ id: i, value })));
+  const [nextId, setNextId] = useState(rows.length);
+  const [written, setWritten] = useState(false);
+  const [drag, setDrag] = useState<number | null>(null);
+  const last = useRef(JSON.stringify(initial));
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const invalid = blocks.find((b) => b.block === block)?.invalid;
+
+  const commit = (next = rows) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const values = next.map((r) => r.value);
+    const key = JSON.stringify(values);
+    if (key === last.current) return;
+    last.current = key;
+    void save(block, values).then(() => setWritten(true));
+  };
+  const change = (next: typeof rows, now = false) => {
+    setRows(next);
+    setWritten(false);
+    if (now) commit(next);
+    else {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => commit(next), 800);
+    }
+  };
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= rows.length || from === to) return;
+    const next = [...rows];
+    const [row] = next.splice(from, 1);
+    if (row) next.splice(to, 0, row);
+    change(next, true);
+  };
+  const close = () => {
+    commit();
+    onClose();
+  };
+
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => e.stopPropagation()}
+      aria-labelledby={`tilda-${block}`}
+      className="m-auto w-full max-w-md cursor-default rounded-xl border border-line bg-surface p-5 text-ink backdrop:bg-black/30"
+    >
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <small className="text-xs font-medium tracking-wide text-ink-muted uppercase">{t(`${k}.tildaEditor.eyebrow`)}</small>
+          <h2 id={`tilda-${block}`} className="text-base font-semibold">
+            {title}
+          </h2>
+        </div>
+        <button
+          type="button"
+          className="px-1 text-ink-muted hover:text-ink"
+          aria-label={t(`${k}.tildaEditor.close`)}
+          onClick={close}
+        >
+          ×
+        </button>
+      </header>
+      <p className="mt-2 text-xs text-ink-muted">{t(`${k}.tildaEditor.note`)}</p>
+      <div className="mt-3 flex flex-col gap-2">
+        {rows.map((row, i) => (
+          <div
+            key={row.id}
+            className={`flex items-center gap-2 ${drag === i ? "opacity-60" : ""}`}
+            onDragOver={(e) => {
+              if (drag === null || drag === i) return;
+              e.preventDefault();
+              const next = [...rows];
+              const [moved] = next.splice(drag, 1);
+              if (moved) next.splice(i, 0, moved);
+              setRows(next);
+              setDrag(i);
+            }}
+            onDrop={(e) => e.preventDefault()}
+          >
+            <button
+              type="button"
+              draggable={rows.length > 1}
+              className="cursor-grab px-1 text-ink-faint"
+              aria-label={t(`${k}.tildaEditor.reorder`, { code: row.value || "Tilda" })}
+              title={t(`${k}.tildaEditor.reorderHint`)}
+              onDragStart={() => setDrag(i)}
+              onDragEnd={() => {
+                setDrag(null);
+                commit();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  move(i, e.key === "ArrowUp" ? i - 1 : i + 1);
+                }
+              }}
+            >
+              <svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true" fill="currentColor">
+                {[3, 9, 15].flatMap((cy) => [3, 9].map((cx) => <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="1.25" />))}
+              </svg>
+            </button>
+            <input
+              type="text"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5"
+              aria-label={t(`${k}.tildaEditor.code`)}
+              placeholder={t(`${k}.tildaEditor.placeholder`)}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={32}
+              autoFocus={i === 0}
+              value={row.value}
+              onChange={(e) => change(rows.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)))}
+              onBlur={() => commit()}
+            />
+            <button
+              type="button"
+              className="rounded border border-line px-1.5 text-ink-muted hover:text-ink"
+              aria-label={t(`${k}.tildaEditor.remove`)}
+              title={t(`${k}.tildaEditor.remove`)}
+              onClick={() => {
+                const next = rows.filter((r) => r.id !== row.id);
+                change(next.length ? next : [{ id: nextId, value: "" }], true);
+                if (!next.length) setNextId(nextId + 1);
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+      <span role="status" aria-live="polite" className="mt-2 block text-xs text-ink-muted">
+        {written && !invalid ? t(`${k}.tildaEditor.written`) : ""}
+      </span>
+      <button
+        type="button"
+        className="mt-2 rounded border border-line px-2 py-1 text-xs"
+        onClick={() => {
+          setRows([...rows, { id: nextId, value: "" }]);
+          setNextId(nextId + 1);
+        }}
+      >
+        {t(`${k}.tildaEditor.add`)}
+      </button>
+      {invalid && (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {t(`${k}.tildaEditor.invalid`, { code: invalid })}
+        </p>
+      )}
+      <footer className="mt-4 flex justify-end">
+        <button type="button" className="rounded border border-line px-3 py-1 text-sm" onClick={close}>
+          {t(`${k}.tildaEditor.close`)}
+        </button>
+      </footer>
+    </dialog>
   );
 }
 

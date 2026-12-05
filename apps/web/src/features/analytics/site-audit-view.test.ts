@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { charCount, facts, firstOpen, joinFacts, pagination } from "./site-audit-view";
+import { charCount, facts, firstOpen, joinFacts, pagination, tildaCodes } from "./site-audit-view";
 
 describe("Структура сайта — аудит · Главная «3 фактоида»", () => {
   it("splits three lines into three inputs", () => {
@@ -33,5 +33,14 @@ describe("Структура сайта — аудит · «Пагинация +
     expect(pagination(30, { page: 1, shown: 20, more: true })).toMatchObject({ start: 1, end: 20 });
     expect(pagination(5, { page: 1, shown: 0, more: false })).toMatchObject({ pages: 1, start: 1, end: 5 });
     expect(pagination(0, { page: 1, shown: 0, more: false })).toMatchObject({ pages: 1, start: 0, end: 0 });
+  });
+});
+
+describe("Структура сайта — аудит · Tilda codes · defaults", () => {
+  it("reads the codes of a template label", () => {
+    expect(tildaCodes("Tilda: BF504 + T183/T188")).toEqual(["BF504", "T183", "T188"]);
+    expect(tildaCodes("ST305N / ST340 · альт. SV402 / TE210")).toEqual(["ST305N", "ST340", "SV402", "TE210"]);
+    expect(tildaCodes("CN102+BF310N+CR12")).toEqual(["CN102", "BF310N", "CR12"]);
+    expect(tildaCodes("код Tilda требует уточнения")).toEqual([]);
   });
 });

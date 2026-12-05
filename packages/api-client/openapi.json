@@ -7509,6 +7509,77 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/tilda": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_site_tilda_codes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TildaInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/starting-point/status": {
       "get": {
         "tags": [
@@ -15064,6 +15135,7 @@
           "footer",
           "landing",
           "cta_choices",
+          "tilda",
           "pages"
         ],
         "properties": {
@@ -15133,6 +15205,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
+          },
+          "tilda": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TildaBlock"
+            },
+            "description": "Saved Tilda codes per site block (blocks without a row show the template's codes)."
           }
         }
       },
@@ -15350,6 +15429,65 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "TildaBlock": {
+        "type": "object",
+        "description": "The codes of one site block.",
+        "required": [
+          "block"
+        ],
+        "properties": {
+          "block": {
+            "type": "string",
+            "description": "`<card>:<section>`."
+          },
+          "codes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Saved codes; `None` → the template's codes."
+          },
+          "draft": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What was typed while a code is invalid («сохранено как черновик»)."
+          },
+          "invalid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first invalid code of the draft."
+          }
+        }
+      },
+      "TildaInput": {
+        "type": "object",
+        "required": [
+          "block",
+          "rows"
+        ],
+        "properties": {
+          "block": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rows of «Блоки Tilda» in order, as typed."
           }
         }
       },

@@ -5295,3 +5295,40 @@ async fn site_audit_cta_choices(pool: PgPool) {
         json!([{"role": "primary", "value": "Заказать уборку"}, {"role": "alternative", "value": "Позвонить"}])
     );
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_tilda_codes(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let uri = format!("{base}/tilda");
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["tilda"], json!([]));
+    let put = |body: Value| call(&app, "PUT", &uri, c, Some(body), None);
+    let r = put(json!({"block": "home:hero", "rows": ["st340 / st340a", "TS201"]})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["tilda"],
+        json!([{"block": "home:hero", "codes": ["ST340", "ST340A", "TS201"], "draft": null, "invalid": null}])
+    );
+    // An invalid code keeps the typed rows as a draft; the saved codes stay.
+    let r = put(json!({"block": "home:hero", "rows": ["ST340", "Т183"]})).await;
+    assert_eq!(
+        r.body["tilda"][0]["codes"],
+        json!(["ST340", "ST340A", "TS201"])
+    );
+    assert_eq!(r.body["tilda"][0]["draft"], json!(["ST340", "Т183"]));
+    assert_eq!(r.body["tilda"][0]["invalid"], "Т183");
+    // A valid save drops the draft; an empty list is «Коды Tilda не указаны».
+    let r = put(json!({"block": "home:hero", "rows": [""]})).await;
+    assert_eq!(r.body["tilda"][0]["codes"], json!([]));
+    assert_eq!(r.body["tilda"][0]["draft"], Value::Null);
+    for body in [
+        json!({"block": "nope:hero", "rows": []}),
+        json!({"block": "home:hero", "rows": ["A".repeat(33)]}),
+    ] {
+        assert_eq!(put(body).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}

@@ -31,3 +31,21 @@ export function pagination(total: number, current: { page: number; shown: number
   const end = total ? (current.more ? shown : Math.min(total, page * size)) : 0;
   return { pages, size, page, shown, start, end };
 }
+
+/** docs «Tilda codes · defaults» (`guruTildaParseCodesV528`): the codes of a template label such as
+ * «Tilda: BF504 + T183/T188» or «ST340 / ST340A / ST340B»; a bare number takes the previous code's letters. */
+export function tildaCodes(label: string): string[] {
+  const source = label.replace(/^Tilda\s*:\s*/i, "");
+  const tokens = source.match(/(?:[A-Za-z]{1,5})?\d{2,5}[A-Za-z]?/g) ?? [];
+  let prefix = "";
+  return [
+    ...new Set(
+      tokens.map((token) => {
+        const value = token.toUpperCase();
+        const letters = /^[A-Z]+/.exec(value)?.[0];
+        if (letters) prefix = letters;
+        return letters ? value : `${prefix}${value}`;
+      }),
+    ),
+  ];
+}

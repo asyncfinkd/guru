@@ -1487,6 +1487,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/tilda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_site_tilda_codes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/starting-point/status": {
         parameters: {
             query?: never;
@@ -3704,6 +3720,8 @@ export interface components {
              */
             ready: number;
             status: components["schemas"]["BlockStatus"];
+            /** @description Saved Tilda codes per site block (blocks without a row show the template's codes). */
+            tilda: components["schemas"]["TildaBlock"][];
         };
         SiteAuditCard: {
             card: components["schemas"]["AuditCard"];
@@ -3763,6 +3781,22 @@ export interface components {
             status: components["schemas"]["BlockStatus"];
             /** Format: int32 */
             total: number;
+        };
+        /** @description The codes of one site block. */
+        TildaBlock: {
+            /** @description `<card>:<section>`. */
+            block: string;
+            /** @description Saved codes; `None` → the template's codes. */
+            codes?: string[] | null;
+            /** @description What was typed while a code is invalid («сохранено как черновик»). */
+            draft?: string[] | null;
+            /** @description The first invalid code of the draft. */
+            invalid?: string | null;
+        };
+        TildaInput: {
+            block: string;
+            /** @description The rows of «Блоки Tilda» in order, as typed. */
+            rows: string[];
         };
         /**
          * @description Row status (`GURU_STATUS_OPTIONS`). Empty means «Выбрать».
@@ -8669,6 +8703,55 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_site_tilda_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TildaInput"];
+            };
+        };
         responses: {
             200: {
                 headers: {

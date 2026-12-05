@@ -142,7 +142,13 @@ function LandingPage({
           {page.sections
             .filter((s) => s.key !== "page_heading" && s.key !== "seo")
             .map((s) => (
-              <SectionFrame key={s.key} title={t(`${lk}.sections.${s.key}`)} tilda="" status={s.status}>
+              <SectionFrame
+                key={s.key}
+                title={t(`${lk}.sections.${s.key}`)}
+                tilda=""
+                status={s.status}
+                block={`landing:${s.key}`}
+              >
                 {s.fields.map((f) => (
                   <Flagged
                     key={f}

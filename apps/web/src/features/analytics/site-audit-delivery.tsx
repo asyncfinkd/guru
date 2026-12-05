@@ -74,7 +74,7 @@ export function DeliveryCard({
     const hero = s.key === "hero";
     const refs = t(`${dl}.refs.${s.key}`, { returnObjects: true, defaultValue: [] }) as Ref[];
     return (
-      <SectionFrame key={s.key} title={t(`${dl}.sections.${s.key}`)} tilda="" status={s.status}>
+      <SectionFrame key={s.key} title={t(`${dl}.sections.${s.key}`)} tilda="" status={s.status} block={`delivery:${s.key}`}>
         <button
           type="button"
           className="self-end rounded border border-line px-2 py-0.5 text-xs"

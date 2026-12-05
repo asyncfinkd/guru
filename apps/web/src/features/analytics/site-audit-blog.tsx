@@ -73,6 +73,7 @@ export function BlogCard({
       <SectionFrame
         title={t(`${bl}.sections.${s}`)}
         tilda=""
+        block={`blog:${s}`}
         status={st?.status ?? "not_started"}
         label={st?.off ? t(`${k}.notNeededSection`) : undefined}
       >

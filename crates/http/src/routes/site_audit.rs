@@ -23,12 +23,15 @@ use crate::routes::starting_point::{BlockStatus, require_project};
 
 mod categories;
 mod landing;
+mod tilda;
 pub use categories::*;
 pub use landing::*;
+pub use tilda::*;
 
 pub fn router() -> Router<AppState> {
     categories::router()
         .merge(landing::router())
+        .merge(tilda::router())
         .route("/projects/{id}/site-audit", get(get_site_audit))
         .route(
             "/projects/{id}/site-audit/cards/{card}/decision",
@@ -96,6 +99,8 @@ pub struct SiteAudit {
     pub landing: LandingAudit,
     /// CTAs of «Стратегическая основа · Компания» for the CTA and button fields.
     pub cta_choices: Vec<domain::CtaChoice>,
+    /// Saved Tilda codes per site block (blocks without a row show the template's codes).
+    pub tilda: Vec<TildaBlock>,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -475,6 +480,7 @@ struct Loaded {
     category_pages: Vec<guru_db::site_audit_categories::CategoryPageRow>,
     landing_pages: Vec<guru_db::site_audit_landing::LandingPageRow>,
     offers: Vec<guru_db::offers::OfferRow>,
+    tilda: Vec<guru_db::site_tilda::TildaRow>,
     /// (category, product) in the category's order.
     category_products: Vec<(Uuid, Uuid)>,
     /// Approved product descriptions.
@@ -504,6 +510,7 @@ impl Loaded {
             category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
             landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
             offers: guru_db::offers::list(pool, user.id, pid).await?,
+            tilda: guru_db::site_tilda::list(pool, user.id, pid).await?,
             category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,
             approved: guru_db::product_description::list_for_project(pool, user.id, pid)
                 .await?
@@ -1028,6 +1035,7 @@ impl Loaded {
                     o.cta_alternative.as_deref(),
                 ]
             })),
+            tilda: self.tilda_view(),
             pages,
         }
     }

@@ -121,7 +121,13 @@ function CategoryPage({
     <LocField base={`${k}.home.fields`} name={name} fields={page.fields} setField={setField} multiline={name !== "page_title"} />
   );
   const section = (s: PageSection, body: ReactNode, label?: string) => (
-    <SectionFrame title={t(`${ct}.sections.${s}`)} tilda={t(`${ct}.tilda.${s}`)} status={statusOf(s)} label={label}>
+    <SectionFrame
+      title={t(`${ct}.sections.${s}`)}
+      tilda={t(`${ct}.tilda.${s}`)}
+      status={statusOf(s)}
+      label={label}
+      block={`categories:${s}`}
+    >
       {body}
     </SectionFrame>
   );

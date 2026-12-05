@@ -94,6 +94,7 @@ export function GenericPageCard({
         tilda=""
         status={s.status}
         label={s.off ? t(`${k}.notNeededSection`) : undefined}
+        block={`${page.card}:${s.key}`}
       >
         <CopyAll texts={s.fields.map(value)} />
         {!hero && <h4 className="font-medium">{t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, "")}</h4>}
@@ -207,7 +208,13 @@ export function GenericPageCard({
                   legal ? (
                     legalSection(s, i)
                   ) : (
-                    <SectionFrame key={s.key} title={t(`${c}.sections.${s.key}`)} tilda="" status={s.status}>
+                    <SectionFrame
+                      key={s.key}
+                      title={t(`${c}.sections.${s.key}`)}
+                      tilda=""
+                      status={s.status}
+                      block={`${page.card}:${s.key}`}
+                    >
                       {s.fields.map((f) => flagged(f, t(`${c}.fields.${f}.label`), t(`${c}.fields.${f}.hint`), f !== "h1"))}
                     </SectionFrame>
                   ),

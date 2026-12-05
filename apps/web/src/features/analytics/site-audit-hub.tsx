@@ -48,7 +48,13 @@ export function HubCard({
     <LocField base={`${k}.home.fields`} name={name} fields={hub.fields} setField={setField} multiline={name !== "page_title"} />
   );
   const section = (s: Exclude<HubSection, "page_heading" | "seo">, body: ReactNode, label?: string) => (
-    <SectionFrame title={t(`${hb}.sections.${s}`)} tilda={t(`${hb}.tilda.${s}`)} status={statusOf(s)} label={label}>
+    <SectionFrame
+      title={t(`${hb}.sections.${s}`)}
+      tilda={t(`${hb}.tilda.${s}`)}
+      status={statusOf(s)}
+      label={label}
+      block={`catalog-hub:${s}`}
+    >
       {body}
     </SectionFrame>
   );
