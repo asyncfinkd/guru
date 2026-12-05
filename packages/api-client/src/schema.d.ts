@@ -765,6 +765,127 @@ export interface paths {
         patch: operations["update_product"];
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_demand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * «JTBD» select: move a phrase. «Компания» adds it to the company keyword foundation (confirmed) and fills the
+         *     company metrics it lacks (`guruGate1TransferKeywordToCompanyV555`).
+         */
+        put: operations["set_product_demand_assignment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/metric": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** One metric of a phrase; a phrase not yet in the analysis is stored first. */
+        put: operations["set_product_demand_metric"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/phrases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Добавить запрос в анализ». */
+        post: operations["add_product_demand_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/phrases/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Удалить из анализа»: the stored row and its choices; the phrase's sources stay. */
+        post: operations["remove_product_demand_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/phrases/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retype a phrase stored in the analysis. */
+        post: operations["rename_product_demand_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/relevance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»). */
+        put: operations["set_product_demand_relevance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/description": {
         parameters: {
             query?: never;
@@ -2146,6 +2267,14 @@ export interface components {
          * @enum {string}
          */
         AuditCard: "home" | "catalog-hub" | "categories" | "blog" | "about" | "delivery" | "contacts" | "legal-offer" | "legal-user-agreement" | "legal-returns" | "privacy" | "data-consent" | "cookie" | "header" | "footer" | "thank-you" | "not-found" | "landing";
+        /** @description One benchmark line under the totals. */
+        Benchmark: {
+            kind: string;
+            level: components["schemas"]["Level"];
+            /** @description Smaller explanation lines. */
+            notes: string[];
+            title: string;
+        };
         /** @enum {string} */
         BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
         BlogAudit: {
@@ -3480,6 +3609,11 @@ export interface components {
             url_required: boolean;
         };
         /**
+         * @description The CTR benchmark (`guruGate1GroupBenchmarksV277`).
+         * @enum {string}
+         */
+        Level: "insufficient" | "ready" | "attention" | "problem" | "info";
+        /**
          * @description The picker group of a page.
          * @enum {string}
          */
@@ -3715,6 +3849,102 @@ export interface components {
          * @enum {string}
          */
         ProductCardKind: "product-card" | "service-page";
+        ProductDemand: {
+            /** @description Phrases per tab key (`all`, `primary`, `additional:<id>`, `outside`, `pending`, `company`). */
+            counts: {
+                [key: string]: number;
+            };
+            /** @description The product's Gate 0 JTBD; the first is JTBD №1. */
+            jtbd: components["schemas"]["ProductDemandJtbd"][];
+            name: string;
+            phrases: components["schemas"]["ProductDemandPhrase"][];
+            /** Format: uuid */
+            product_id: string;
+            /** @description «Товар: X · N из 3 блоков готово». */
+            progress: string;
+            selections: components["schemas"]["ProductDemandSelection"][];
+            status: components["schemas"]["BlockStatus"];
+            /** @description «N фраз · N в JTBD · N вне JTBD · N без оценки релевантности». */
+            summary: string;
+        };
+        ProductDemandAssignmentInput: {
+            /**
+             * @description `primary`, `additional:<jtbd id>`, `pending` («Вне JTBD»), `company`; `null` restores the automatic choice
+             *     («Отменить» of a move from it).
+             */
+            bucket?: string | null;
+            key: string;
+        };
+        ProductDemandJtbd: {
+            desired_action: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description 1 = the main JTBD.
+             */
+            number: number;
+            result: string;
+            /** @description «Единая формулировка JTBD» (with «…» for missing parts). */
+            sentence: string;
+            situation: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ProductDemandKeyInput: {
+            key: string;
+        };
+        ProductDemandMetricInput: {
+            /** @description A phrase's `key`. */
+            key: string;
+            metric: components["schemas"]["Metric"];
+            value: string;
+        };
+        ProductDemandPhrase: {
+            /** @description Queries without impressions. */
+            anomaly: boolean;
+            /** @description `primary`, `additional:<jtbd id>`, `pending` («Вне JTBD») or `company`. */
+            bucket: string;
+            /** @description Normalized phrase; identifies the row. */
+            key: string;
+            /** @description «Семантика страницы · Показы: 120 · …» for a stored phrase that has page metrics. */
+            page_metrics?: string | null;
+            phrase: string;
+            relevance?: null | components["schemas"]["Relevance"];
+            sources: components["schemas"]["ProductDemandSource"][];
+            /** @description Stored in the analysis (its text can be edited and it can be removed from the analysis). */
+            stored: boolean;
+            /** @description Metrics in [`Metric`] order; an empty stored value shows the page semantics' value. */
+            values: string[];
+        };
+        ProductDemandPhraseInput: {
+            value: string;
+        };
+        ProductDemandRelevanceInput: {
+            key: string;
+            relevance?: null | components["schemas"]["Relevance"];
+        };
+        ProductDemandRenameInput: {
+            key: string;
+            value: string;
+        };
+        /** @description Totals and benchmarks of one JTBD tab. */
+        ProductDemandSelection: {
+            benchmarks: components["schemas"]["Benchmark"][];
+            /** @description `all`, `primary`, `additional:<id>`, `outside`. */
+            filter: string;
+            totals: components["schemas"]["ProductDemandTotal"][];
+        };
+        /**
+         * @description Where a phrase comes from («↗» links).
+         * @enum {string}
+         */
+        ProductDemandSource: "gate0" | "product_page" | "service_page";
+        ProductDemandTotal: {
+            /** @description «—» when there is no total. */
+            label: string;
+            metric: components["schemas"]["Metric"];
+        };
         ProductDescription: {
             /** @description The approved text («Утверждено для всех каналов»), if any. */
             approved?: string | null;
@@ -6763,6 +6993,288 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_demand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_demand_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandAssignmentInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_demand_metric: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandMetricInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_product_demand_phrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandPhraseInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_product_demand_phrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandKeyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rename_product_demand_phrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandRenameInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_demand_relevance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandRelevanceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

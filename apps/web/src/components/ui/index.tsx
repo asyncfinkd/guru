@@ -114,8 +114,12 @@ export function Alert({ children }: { children: ReactNode }) {
   );
 }
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-line bg-surface ${className}`}>{children}</div>;
+export function Card({ children, className = "", id }: { children: ReactNode; className?: string; id?: string }) {
+  return (
+    <div id={id} className={`rounded-xl border border-line bg-surface ${className}`}>
+      {children}
+    </div>
+  );
 }
 
 /** One line tall when short (the height of a one-line input), taller as the text wraps. */

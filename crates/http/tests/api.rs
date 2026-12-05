@@ -5776,6 +5776,261 @@ async fn site_audit_product_page(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_demand_workspace(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let pizza = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(
+            json!({"name": "Маргарита", "continuum": "pure_product", "primary_category_id": pizza}),
+        ),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    let uri = format!("{base}/products/{product}/demand");
+
+    // Nothing yet.
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(
+        r.body["progress"],
+        "Товар: Маргарита · 0 из 3 блоков готово"
+    );
+    assert_eq!(
+        r.body["summary"],
+        "0 фраз · 0 в JTBD · 0 вне JTBD · 0 без оценки релевантности"
+    );
+    assert_eq!(r.body["selections"][0]["totals"][3]["label"], "—");
+    assert_eq!(
+        r.body["selections"][0]["benchmarks"][0]["title"],
+        "Недостаточно данных для CTR"
+    );
+
+    // A confirmed Gate 0 phrase and the main JTBD; the phrase shares «маргарит» with the product name → JTBD №1.
+    let keywords = format!("{base}/products/{product}/keywords");
+    for value in ["маргарита с доставкой", "пицца москва"] {
+        let r = call(&app, "POST", &keywords, c, None, None).await;
+        let id = r.body["id"].as_str().unwrap().to_owned();
+        let r = call(
+            &app,
+            "PATCH",
+            &format!("{base}/keywords/{id}"),
+            c,
+            Some(json!({"value": value})),
+            Some("1"),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let jtbd = format!("{base}/products/{product}/jtbd");
+    let r = call(&app, "POST", &jtbd, c, None, None).await;
+    let main = r.body["id"].as_str().unwrap().to_owned();
+    call(
+        &app,
+        "PATCH",
+        &format!("{base}/jtbd/{main}"),
+        c,
+        Some(
+            json!({"situation": "вечером", "desired_action": "поужинать", "result": "не готовить"}),
+        ),
+        Some("1"),
+    )
+    .await;
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    let phrases = r.body["phrases"].as_array().unwrap();
+    assert_eq!(phrases.len(), 2);
+    assert_eq!(phrases[0]["sources"], json!(["gate0"]));
+    assert_eq!(phrases[0]["bucket"], "primary");
+    assert_eq!(phrases[1]["bucket"], "pending");
+    assert_eq!(phrases[0]["stored"], false);
+    assert_eq!(r.body["status"], "in_progress");
+    assert_eq!(
+        r.body["progress"],
+        "Товар: Маргарита · 2 из 3 блоков готово"
+    );
+    assert_eq!(r.body["counts"]["primary"], 1);
+    assert_eq!(r.body["jtbd"][0]["number"], 1);
+
+    // A metric stores the phrase; all six → the third block is ready.
+    let key = "пицца москва";
+    for (metric, value) in [
+        ("vol", "100"),
+        ("query_count", "40"),
+        ("forecast_clicks", "12"),
+        ("click_price", "20"),
+        ("bid", "25"),
+        ("forecast_budget", "240"),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{uri}/metric"),
+            c,
+            Some(json!({"key": key, "metric": metric, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["phrases"][1]["stored"], true);
+    assert_eq!(r.body["status"], "ready");
+    let all = &r.body["selections"][0];
+    assert_eq!(all["filter"], "all");
+    assert_eq!(all["totals"][0]["label"], "100");
+    assert_eq!(all["benchmarks"][0]["title"], "CTR группы: 12%");
+
+    // «+ Добавить запрос в анализ», duplicates refused; retype; remove.
+    let phrases_uri = format!("{uri}/phrases");
+    let add = |value: &str| {
+        call(
+            &app,
+            "POST",
+            &phrases_uri,
+            c,
+            Some(json!({"value": value})),
+            None,
+        )
+    };
+    let r = add("пицца на дом").await;
+    assert_eq!(r.body["phrases"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        add("Пицца  на дом").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{uri}/phrases/rename"),
+        c,
+        Some(json!({"key": "пицца на дом", "value": "пицца в офис"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"][2]["phrase"], "пицца в офис");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{uri}/phrases/remove"),
+        c,
+        Some(json!({"key": "пицца в офис"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"].as_array().unwrap().len(), 2);
+
+    // JTBD moves: an additional JTBD, «Вне JTBD», back to automatic; relevance.
+    let r = call(&app, "POST", &jtbd, c, None, None).await;
+    let extra = r.body["id"].as_str().unwrap().to_owned();
+    let assign = |key: &str, bucket: Value| {
+        let (app, uri) = (&app, format!("{uri}/assignment"));
+        let key = key.to_owned();
+        async move {
+            call(
+                app,
+                "PUT",
+                &uri,
+                c,
+                Some(json!({"key": key, "bucket": bucket})),
+                None,
+            )
+            .await
+        }
+    };
+    let r = assign(key, json!(format!("additional:{extra}"))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["phrases"][1]["bucket"],
+        format!("additional:{extra}")
+    );
+    assert_eq!(r.body["counts"][format!("additional:{extra}")], 1);
+    assert_eq!(
+        assign(
+            key,
+            json!("additional:00000000-0000-0000-0000-000000000000")
+        )
+        .await
+        .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let r = assign("маргарита с доставкой", json!("pending")).await;
+    assert_eq!(r.body["phrases"][0]["bucket"], "pending");
+    let r = assign("маргарита с доставкой", Value::Null).await;
+    assert_eq!(r.body["phrases"][0]["bucket"], "primary");
+    // Removing the JTBD sends its phrases out of JTBD.
+    call(
+        &app,
+        "DELETE",
+        &format!("{base}/jtbd/{extra}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["phrases"][1]["bucket"], "pending");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{uri}/relevance"),
+        c,
+        Some(json!({"key": key, "relevance": "high"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"][1]["relevance"], "high");
+    assert_eq!(
+        r.body["summary"],
+        "2 фразы · 1 в JTBD · 1 вне JTBD · 1 без оценки релевантности"
+    );
+
+    // «Компания»: a confirmed company keyword with the product's metrics.
+    let r = assign(key, json!("company")).await;
+    assert_eq!(r.body["phrases"][1]["bucket"], "company");
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}/company-demand"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["rows"][0]["phrase"], "пицца москва");
+    assert_eq!(r.body["rows"][0]["values"][0], "100");
+
+    let other = "00000000-0000-0000-0000-000000000001";
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}/products/{other}/demand"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn site_audit_service_page(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

@@ -59,7 +59,7 @@ impl Metrics {
     }
 
     /// Values of `other` replace these (legacy `{ ...metrics[key], ...entry.importedMetricsV1 }`).
-    fn merge(&mut self, mut other: Metrics) {
+    pub fn merge(&mut self, mut other: Metrics) {
         for (mine, theirs) in self.slots().into_iter().zip(other.slots()) {
             if let Some(v) = theirs.take() {
                 *mine = Some(v);

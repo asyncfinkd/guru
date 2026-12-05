@@ -3608,6 +3608,482 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/demand": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_product_demand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/assignment": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«JTBD» select: move a phrase. «Компания» adds it to the company keyword foundation (confirmed) and fills the\ncompany metrics it lacks (`guruGate1TransferKeywordToCompanyV555`).",
+        "operationId": "set_product_demand_assignment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandAssignmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/metric": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "One metric of a phrase; a phrase not yet in the analysis is stored first.",
+        "operationId": "set_product_demand_metric",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandMetricInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/phrases": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«+ Добавить запрос в анализ».",
+        "operationId": "add_product_demand_phrase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandPhraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/phrases/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Удалить из анализа»: the stored row and its choices; the phrase's sources stay.",
+        "operationId": "remove_product_demand_phrase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandKeyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/phrases/rename": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Retype a phrase stored in the analysis.",
+        "operationId": "rename_product_demand_phrase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandRenameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/relevance": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»).",
+        "operationId": "set_product_demand_relevance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandRelevanceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/description": {
       "get": {
         "tags": [
@@ -10141,6 +10617,34 @@
           "landing"
         ]
       },
+      "Benchmark": {
+        "type": "object",
+        "description": "One benchmark line under the totals.",
+        "required": [
+          "kind",
+          "level",
+          "title",
+          "notes"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Smaller explanation lines."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "BlockStatus": {
         "type": "string",
         "enum": [
@@ -14740,6 +15244,17 @@
           }
         }
       },
+      "Level": {
+        "type": "string",
+        "description": "The CTR benchmark (`guruGate1GroupBenchmarksV277`).",
+        "enum": [
+          "insufficient",
+          "ready",
+          "attention",
+          "problem",
+          "info"
+        ]
+      },
       "LinkGroup": {
         "type": "string",
         "description": "The picker group of a page.",
@@ -15559,6 +16074,324 @@
           "product-card",
           "service-page"
         ]
+      },
+      "ProductDemand": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "status",
+          "progress",
+          "summary",
+          "phrases",
+          "jtbd",
+          "counts",
+          "selections"
+        ],
+        "properties": {
+          "counts": {
+            "type": "object",
+            "description": "Phrases per tab key (`all`, `primary`, `additional:<id>`, `outside`, `pending`, `company`).",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "jtbd": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandJtbd"
+            },
+            "description": "The product's Gate 0 JTBD; the first is JTBD №1."
+          },
+          "name": {
+            "type": "string"
+          },
+          "phrases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandPhrase"
+            }
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "progress": {
+            "type": "string",
+            "description": "«Товар: X · N из 3 блоков готово»."
+          },
+          "selections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandSelection"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "summary": {
+            "type": "string",
+            "description": "«N фраз · N в JTBD · N вне JTBD · N без оценки релевантности»."
+          }
+        }
+      },
+      "ProductDemandAssignmentInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "bucket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`primary`, `additional:<jtbd id>`, `pending` («Вне JTBD»), `company`; `null` restores the automatic choice\n(«Отменить» of a move from it)."
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductDemandJtbd": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "situation",
+          "desired_action",
+          "result",
+          "sentence",
+          "version"
+        ],
+        "properties": {
+          "desired_action": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 = the main JTBD.",
+            "minimum": 0
+          },
+          "result": {
+            "type": "string"
+          },
+          "sentence": {
+            "type": "string",
+            "description": "«Единая формулировка JTBD» (with «…» for missing parts)."
+          },
+          "situation": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProductDemandKeyInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductDemandMetricInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "metric",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A phrase's `key`."
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductDemandPhrase": {
+        "type": "object",
+        "required": [
+          "key",
+          "phrase",
+          "stored",
+          "values",
+          "sources",
+          "bucket",
+          "anomaly"
+        ],
+        "properties": {
+          "anomaly": {
+            "type": "boolean",
+            "description": "Queries without impressions."
+          },
+          "bucket": {
+            "type": "string",
+            "description": "`primary`, `additional:<jtbd id>`, `pending` («Вне JTBD») or `company`."
+          },
+          "key": {
+            "type": "string",
+            "description": "Normalized phrase; identifies the row."
+          },
+          "page_metrics": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Семантика страницы · Показы: 120 · …» for a stored phrase that has page metrics."
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relevance"
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandSource"
+            }
+          },
+          "stored": {
+            "type": "boolean",
+            "description": "Stored in the analysis (its text can be edited and it can be removed from the analysis)."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Metrics in [`Metric`] order; an empty stored value shows the page semantics' value."
+          }
+        }
+      },
+      "ProductDemandPhraseInput": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductDemandRelevanceInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relevance",
+                "description": "`null` = «Не оценено»."
+              }
+            ]
+          }
+        }
+      },
+      "ProductDemandRenameInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductDemandSelection": {
+        "type": "object",
+        "description": "Totals and benchmarks of one JTBD tab.",
+        "required": [
+          "filter",
+          "totals",
+          "benchmarks"
+        ],
+        "properties": {
+          "benchmarks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Benchmark"
+            }
+          },
+          "filter": {
+            "type": "string",
+            "description": "`all`, `primary`, `additional:<id>`, `outside`."
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandTotal"
+            }
+          }
+        }
+      },
+      "ProductDemandSource": {
+        "type": "string",
+        "description": "Where a phrase comes from («↗» links).",
+        "enum": [
+          "gate0",
+          "product_page",
+          "service_page"
+        ]
+      },
+      "ProductDemandTotal": {
+        "type": "object",
+        "required": [
+          "metric",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "«—» when there is no total."
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        }
       },
       "ProductDescription": {
         "type": "object",

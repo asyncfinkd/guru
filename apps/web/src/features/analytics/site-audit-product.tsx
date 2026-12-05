@@ -23,7 +23,7 @@ export function ProductCardBlock({ projectId, productId, name }: { projectId: st
   if (!data.product_card_products.includes(productId)) return null;
   const page = data.products.find((p) => p.product_id === productId);
   return (
-    <Card className="p-0">
+    <Card className="p-0" id="product-card-block">
       <details open className="group">
         <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
           <span className="font-semibold">{t(`${pk}.title`)}</span>

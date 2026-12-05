@@ -49,7 +49,7 @@ export function ServicePageBlock({ projectId, productId, name }: { projectId: st
   const page = data.services.find((p) => p.product_id === productId);
   const title = t(`${sk}.title`);
   return (
-    <Card className="p-0">
+    <Card className="p-0" id="service-page-block">
       <details open className="group">
         <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
           <span className="font-semibold">{title}</span>
