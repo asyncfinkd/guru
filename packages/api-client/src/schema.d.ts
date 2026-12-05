@@ -191,6 +191,22 @@ export interface paths {
         patch: operations["rename_category"];
         trace?: never;
     };
+    "/api/projects/{id}/company-foundation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_foundation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/economics": {
         parameters: {
             query?: never;
@@ -986,6 +1002,23 @@ export interface components {
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
         };
+        CompanyFoundation: {
+            brand_purpose: components["schemas"]["FoundationValue"];
+            /** @description Active goals, the primary first. */
+            goals: components["schemas"]["FoundationGoal"][];
+            /** @description «0 ключевых слов». */
+            keyword_count: string;
+            /** @description Confirmed company phrases. */
+            keywords: string[];
+            /** @description Primary segment's offers first, then other active segments', then the rest; by creation. */
+            offers: components["schemas"]["FoundationOffer"][];
+            positioning: components["schemas"]["FoundationValue"];
+            /** @description Active segments, the primary first. */
+            segments: components["schemas"]["FoundationSegment"][];
+            status: components["schemas"]["BlockStatus"];
+            /** @description `not_required` → «Необязательно». */
+            usp: components["schemas"]["FoundationValue"];
+        };
         CompanyGoal: {
             /** @description Rubles per result, decimal string. */
             allowed_cost?: string | null;
@@ -1152,6 +1185,45 @@ export interface components {
             details?: Record<string, never> | null;
             /** @description Human-readable message in Russian, safe to show to users. */
             message: string;
+        };
+        FoundationGoal: {
+            allowed_cost?: string | null;
+            budget?: string | null;
+            /** Format: date */
+            deadline?: string | null;
+            /** Format: uuid */
+            id: string;
+            metric?: null | components["schemas"]["GoalMetric"];
+            primary: boolean;
+            status: components["schemas"]["BlockStatus"];
+            target_value?: string | null;
+            value: string;
+        };
+        FoundationOffer: {
+            cta_alternative: string;
+            cta_primary: string;
+            cta_secondary: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The linked segment's name, «Основной сегмент», «Дополнительный сегмент N», «Сегмент архивирован» or
+             *     «Сегмент не выбран».
+             */
+            segment_label: string;
+            status: components["schemas"]["BlockStatus"];
+            value: string;
+        };
+        FoundationSegment: {
+            /** Format: uuid */
+            id: string;
+            primary: boolean;
+            status: components["schemas"]["BlockStatus"];
+            value: string;
+        };
+        /** @description A single-value row («Цель бренда», «Позиционирование», «УТП · Компания»). */
+        FoundationValue: {
+            status: components["schemas"]["BlockStatus"];
+            value: string;
         };
         GateBlock: {
             /** @description Counts towards the gate progress (the USP block does not). */
@@ -2259,6 +2331,43 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_foundation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyFoundation"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

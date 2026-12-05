@@ -9,6 +9,7 @@ import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointSt
 import { productsInCategory } from "../passport/catalog-groups";
 import { LazyDetails } from "./lazy-details";
 import { BrandPurposeBlock } from "./brand-purpose";
+import { blockAnchor, CompanyFoundationPanel } from "./company-foundation";
 import { KeywordFoundationBlock } from "./keywords";
 import { MarketingSystemBlock } from "./marketing";
 import { OffersBlock } from "./offers";
@@ -21,11 +22,13 @@ import { BasicInfoSkeleton, CompanyBlocksSkeleton, ProductPickerSkeleton } from 
 import { StatusPill } from "./status-pill";
 
 function Block({
+  id,
   title,
   status,
   storageKey,
   children,
 }: {
+  id?: string;
   title: string;
   status: BlockStatus;
   storageKey: string;
@@ -33,6 +36,7 @@ function Block({
 }) {
   return (
     <LazyDetails
+      id={id}
       storageKey={storageKey}
       className="rounded-xl border border-line bg-surface"
       bodyClassName="border-t border-line px-5 py-4"
@@ -104,11 +108,13 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
     <section>
       <SectionHeader title={t("startingPoint.gate.company")} lead={t("startingPoint.gate.companyLead")} />
       <div className="flex flex-col gap-2">
+        <CompanyFoundationPanel projectId={projectId} />
         {status.blocks
           .filter((b) => b.scope === "company")
           .map((b) => (
             <Block
               key={b.key}
+              id={blockAnchor(b.key)}
               storageKey={`${projectId}:starting-point:${b.key}`}
               title={t(`startingPoint.blocks.${b.key}`)}
               status={b.status}

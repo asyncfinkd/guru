@@ -31,7 +31,7 @@ impl SegmentFields {
         ]
     }
 
-    fn filled(&self) -> usize {
+    pub fn filled(&self) -> usize {
         self.values()
             .into_iter()
             .filter(|v| v.as_deref().is_some_and(|s| !s.trim().is_empty()))

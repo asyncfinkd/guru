@@ -61,7 +61,7 @@ pub fn can_add(count: usize) -> bool {
     count < MAX_OFFERS
 }
 
-fn touched(o: &Offer) -> bool {
+pub fn touched(o: &Offer) -> bool {
     let f = &o.fields;
     o.segment_id.is_some()
         || [
@@ -77,7 +77,7 @@ fn touched(o: &Offer) -> bool {
         .any(filled)
 }
 
-fn complete(o: &Offer, active_segments: &HashSet<Uuid>) -> bool {
+pub fn complete(o: &Offer, active_segments: &HashSet<Uuid>) -> bool {
     let f = &o.fields;
     [
         &f.rational,

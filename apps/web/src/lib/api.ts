@@ -110,6 +110,12 @@ export const keywordsQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/keywords", { params: { path: { id: projectId } } })),
   });
 
+export const companyFoundationQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "company-foundation"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/company-foundation", { params: { path: { id: projectId } } })),
+  });
+
 export const marketingQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "marketing-system"],

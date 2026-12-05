@@ -42,6 +42,18 @@ Above the blocks: a read-only summary «Стратегическая основ�
 - Gate 0 only **selects** products; the catalog is edited in the Passport (and later in the platform tree).
 - One counted block: **Продукт, сегмент и задача клиента · Продукт/Услуга** (`product`) for the selected product — JTBD ≤4, segments (picked from company segments), positioning 1, USP 1, offers ≤3 (rational / irrational / social + unified offer + CTA primary/secondary/alternative), keyword foundation, product description. Values inherit project → category → product with `draft | needs_confirmation | confirmed`.
 
+### Стратегическая основа · Компания (read-only, not counted)
+At the top of the company section (legacy `guruStrategicFoundationCompanyHtmlV310`; the same panel opens Gate 1). Header «Стратегическая основа · Компания» with a status pill, a preview of the filled values among «Цель проекта» (primary goal), «Сегмент» (primary segment's unified wording), «Позиционирование», «УТП», and «Показать подробности» / «Свернуть подробности» around seven numbered steps (`crates/domain/src/foundation.rs`, `GET /projects/{id}/company-foundation`):
+1. «Цель бренда · Компания» — row «Цель бренда» (unified wording), → «Gate 0 · Цель бренда».
+2. «Цели проекта · Компания» — a row per active goal, primary first («Основная цель», «Дополнительная цель N»), with «Основной показатель», «Целевое значение», «Срок», «Допустимый бюджет, ₽», «Допустимая стоимость результата, ₽» («Не заполнено»); without goals one empty «Основная цель». → «Открыть цель в Gate 0».
+3. «Сегменты · Компания» — a row per active segment, primary first («Основной сегмент», «Дополнительный сегмент N»), value = unified wording, → «Открыть сегмент в Gate 0»; none → an empty «Основной сегмент» → «Gate 0 · Сегментация · Компания».
+4. «Позиционирование · Компания» — row «Позиционирование».
+5. (no heading) row «УТП · Компания»; untouched → «Необязательно».
+6. «Оффер и CTA · Компания» — a row «Единый оффер» per offer (primary segment's first, then other active segments', then unlinked; by creation) with the segment label above (name, else «Основной сегмент» / «Дополнительный сегмент N»; «Сегмент архивирован»; «Сегмент не выбран») and «Основной / Вторичный / Альтернативный CTA»; empty wording → «Оффер не заполнен в источнике». None → empty «Оффер 1».
+7. «Фундамент ключевых слов · Компания» — a collapsible «Подтверждённые фразы» / «Подтверждённых фраз пока нет» with «N ключевых слов» (1 ключевое слово, 2–4 ключевых слова), → the block.
+
+Empty values read «Не заполнено в источнике». Row status: complete → «Готово» (brand purpose / positioning: unified filled; goal: all six fields; segment: all seven; offer: the offer block's completeness), anything entered → «В работе», else «Не начато». Each «→ …» opens the block and scrolls to it. Panel status: ready when there is an active segment and an offer with a wording and a primary CTA linked to an active segment; otherwise in progress when brand purpose, segmentation, positioning, offers or the goal has started or any company keyword phrase exists (USP excluded); else not started.
+
 ### Цель проекта и ограничения (`project-goal`)
 Company-wide; the single source of the project goal used later by Forecasting (gate-8).
 - **Goals:** up to **3 active** goals, exactly one of them «Основная цель» while any is active; the others «Дополнительная цель 1/2» (primary first, then creation order). Each goal has:

@@ -809,6 +809,57 @@
         }
       }
     },
+    "/api/projects/{id}/company-foundation": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_company_foundation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyFoundation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/economics": {
       "get": {
         "tags": [
@@ -5209,6 +5260,67 @@
           }
         }
       },
+      "CompanyFoundation": {
+        "type": "object",
+        "required": [
+          "status",
+          "brand_purpose",
+          "goals",
+          "segments",
+          "positioning",
+          "usp",
+          "offers",
+          "keywords",
+          "keyword_count"
+        ],
+        "properties": {
+          "brand_purpose": {
+            "$ref": "#/components/schemas/FoundationValue"
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundationGoal"
+            },
+            "description": "Active goals, the primary first."
+          },
+          "keyword_count": {
+            "type": "string",
+            "description": "«0 ключевых слов»."
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Confirmed company phrases."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundationOffer"
+            },
+            "description": "Primary segment's offers first, then other active segments', then the rest; by creation."
+          },
+          "positioning": {
+            "$ref": "#/components/schemas/FoundationValue"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundationSegment"
+            },
+            "description": "Active segments, the primary first."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "usp": {
+            "$ref": "#/components/schemas/FoundationValue",
+            "description": "`not_required` → «Необязательно»."
+          }
+        }
+      },
       "CompanyGoal": {
         "type": "object",
         "required": [
@@ -5732,6 +5844,142 @@
           "message": {
             "type": "string",
             "description": "Human-readable message in Russian, safe to show to users."
+          }
+        }
+      },
+      "FoundationGoal": {
+        "type": "object",
+        "required": [
+          "id",
+          "primary",
+          "value",
+          "status"
+        ],
+        "properties": {
+          "allowed_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoalMetric"
+              }
+            ]
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "target_value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "FoundationOffer": {
+        "type": "object",
+        "required": [
+          "id",
+          "segment_label",
+          "value",
+          "cta_primary",
+          "cta_secondary",
+          "cta_alternative",
+          "status"
+        ],
+        "properties": {
+          "cta_alternative": {
+            "type": "string"
+          },
+          "cta_primary": {
+            "type": "string"
+          },
+          "cta_secondary": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "segment_label": {
+            "type": "string",
+            "description": "The linked segment's name, «Основной сегмент», «Дополнительный сегмент N», «Сегмент архивирован» or\n«Сегмент не выбран»."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "FoundationSegment": {
+        "type": "object",
+        "required": [
+          "id",
+          "primary",
+          "value",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "FoundationValue": {
+        "type": "object",
+        "description": "A single-value row («Цель бренда», «Позиционирование», «УТП · Компания»).",
+        "required": [
+          "value",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "value": {
+            "type": "string"
           }
         }
       },

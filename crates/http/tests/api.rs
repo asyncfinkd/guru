@@ -2811,3 +2811,74 @@ async fn product_description_draft_and_approval(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+#[sqlx::test(migrations = "../../db/migrations")]
+async fn company_foundation_summary(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/company-foundation");
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["usp"]["status"], "not_required");
+    assert_eq!(r.body["keyword_count"], "0 ключевых слов");
+    assert_eq!(r.body["goals"], json!([]));
+
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/brand-purpose"),
+        c,
+        Some(json!({"unified": " Помогать выбирать "})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["status"], "in_progress");
+    assert_eq!(
+        r.body["brand_purpose"],
+        json!({"value": "Помогать выбирать", "status": "ready"})
+    );
+
+    // Segment → offer → primary CTA makes the summary ready.
+    let seg = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/segments"),
+        c,
+        Some(json!({})),
+        None,
+    )
+    .await;
+    let seg_id = seg.body["id"].as_str().unwrap().to_string();
+    let offer = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/offers"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let offer_id = offer.body["id"].as_str().unwrap().to_string();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("/api/projects/{project}/offers/{offer_id}"),
+        c,
+        Some(json!({"segment_id": seg_id, "unified": "Гарантия", "cta_primary": "Купить"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["status"], "ready");
+    assert_eq!(r.body["segments"][0]["primary"], true);
+    assert_eq!(r.body["offers"][0]["segment_label"], "Основной сегмент");
+    assert_eq!(r.body["offers"][0]["cta_primary"], "Купить");
+    assert_eq!(r.body["offers"][0]["status"], "in_progress");
+}

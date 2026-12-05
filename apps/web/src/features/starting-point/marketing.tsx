@@ -257,7 +257,7 @@ function EditCell(props: { value: string; placeholder: string; onChange: (v: str
 
 const statusTone: Record<ToolStatus | "unselected", string> = {
   works: "border-status-ready/40 bg-status-ready/10 text-status-ready",
-  needs_improvement: "border-status-progress/40 bg-status-progress/10 text-status-progress",
+  needs_improvement: "border-status-work/40 bg-status-work/10 text-status-work",
   broken: "border-status-problem/40 bg-status-problem/10 text-status-problem",
   missing: "border-status-problem/40 bg-status-problem/10 text-status-problem",
   not_needed: "border-line bg-canvas text-ink-muted",

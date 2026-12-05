@@ -26,12 +26,14 @@ function writeOpen(storageKey: string, open: boolean) {
  * With `storageKey`, whether it is open is remembered in this browser across reloads and visits.
  */
 export function LazyDetails({
+  id,
   className,
   summary,
   bodyClassName,
   storageKey,
   children,
 }: {
+  id?: string;
   className: string;
   summary: ReactNode;
   bodyClassName: string;
@@ -42,6 +44,7 @@ export function LazyDetails({
   const [opened, setOpened] = useState(initiallyOpen);
   return (
     <details
+      id={id}
       className={className}
       open={initiallyOpen}
       onToggle={(e) => {

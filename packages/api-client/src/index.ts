@@ -9,6 +9,7 @@ export type Project = Schemas["Project"];
 export type GateDefinition = Schemas["GateDefinition"];
 export type GateSlug = Schemas["GateSlug"];
 export type RowSource = Schemas["RowSource"];
+export type CompanyFoundation = Schemas["CompanyFoundation"];
 export type Me = Schemas["Me"];
 export type ErrorBody = Schemas["ErrorBody"];
 export type ProjectProfile = Schemas["ProjectProfile"];

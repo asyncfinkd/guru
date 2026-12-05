@@ -2,7 +2,7 @@ use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::{
-    auth, brand, gates, goals, health, jtbd, keywords, marketing, offers, positioning,
+    auth, brand, foundation, gates, goals, health, jtbd, keywords, marketing, offers, positioning,
     product_description, product_offers, product_strategy, projects, segments,
     starting_point as sp, usp,
 };
@@ -28,7 +28,7 @@ use crate::routes::{
         keywords::confirm_keyword, keywords::delete_keyword, keywords::import_keywords,
         keywords::get_product_keywords, keywords::generate_product_keywords, keywords::add_product_keyword,
         keywords::import_product_keywords, keywords::set_keyword_owner,
-        marketing::get_marketing_system, marketing::save_marketing_system,
+        marketing::get_marketing_system, marketing::save_marketing_system, foundation::get_company_foundation,
         jtbd::list_jtbd, jtbd::create_jtbd, jtbd::update_jtbd, jtbd::delete_jtbd,
         product_strategy::get_product_segments, product_strategy::save_product_segments,
         product_strategy::get_product_positioning, product_strategy::save_product_positioning, product_strategy::delete_product_positioning,
@@ -54,7 +54,7 @@ use crate::routes::{
         offers::CompanyOffer, offers::OfferRequest,
         keywords::Keyword, keywords::KeywordOverlap, keywords::KeywordOwnerRequest, keywords::KeywordFoundation, keywords::KeywordRequest, keywords::ImportRow,
         keywords::ImportMode, keywords::ImportRequest, keywords::ImportResult,
-        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, marketing::MarketingSystem,
+        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, foundation::CompanyFoundation, foundation::FoundationValue, foundation::FoundationGoal, foundation::FoundationSegment, foundation::FoundationOffer, marketing::MarketingSystem,
         marketing::InfraInput, marketing::ChannelInput, marketing::MarketingSystemRequest,
         marketing::PlatformState, marketing::PlatformInput, marketing::LegalModel, marketing::LegalQuestion, marketing::LegalRow,
         marketing::CustomPage, marketing::PageGroup, marketing::PageType, marketing::LegalAnswers, marketing::DataBasis,

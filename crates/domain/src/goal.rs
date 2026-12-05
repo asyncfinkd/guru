@@ -63,7 +63,7 @@ pub struct GoalFields {
 }
 
 impl GoalFields {
-    fn filled(&self) -> usize {
+    pub fn filled(&self) -> usize {
         [
             self.description.is_some(),
             self.metric.is_some(),
