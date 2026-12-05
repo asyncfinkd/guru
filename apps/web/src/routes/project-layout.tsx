@@ -18,30 +18,32 @@ export function ProjectLayout() {
     <div className="flex min-h-screen flex-col">
       <AppHeader />
       <div className="flex flex-1">
-        <aside className="w-72 shrink-0 border-r border-line bg-surface px-4 py-6">
-          <Link to="/" className="mb-4 block px-2 text-xs text-ink-muted hover:text-ink">
-            ← {t("projects.back")}
-          </Link>
-          <p className="mb-4 truncate px-2 text-lg font-semibold">{project.data?.name ?? " "}</p>
-          <Link
-            to="/projects/$projectId/passport"
-            params={{ projectId }}
-            className="mb-6 block rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
-            activeProps={{
-              className: "bg-brand-soft !text-brand font-medium",
-              "aria-current": "page",
-            }}
-          >
-            {t("startingPoint.passport.nav")}
-          </Link>
-          <p className="mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase">{t("gates.navTitle")}</p>
-          <nav aria-label={t("gates.navTitle")}>
-            <ul className="flex flex-col gap-0.5">
-              {navGates.map((g) => (
-                <GateLink key={g.slug} gate={g} projectId={projectId} />
-              ))}
-            </ul>
-          </nav>
+        <aside className="w-72 shrink-0 border-r border-line bg-surface">
+          <div className="sticky top-0 max-h-screen overflow-y-auto px-4 py-6">
+            <Link to="/" className="mb-4 block px-2 text-xs text-ink-muted hover:text-ink">
+              ← {t("projects.back")}
+            </Link>
+            <p className="mb-4 truncate px-2 text-lg font-semibold">{project.data?.name ?? " "}</p>
+            <Link
+              to="/projects/$projectId/passport"
+              params={{ projectId }}
+              className="mb-6 block rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
+              activeProps={{
+                className: "bg-brand-soft !text-brand font-medium",
+                "aria-current": "page",
+              }}
+            >
+              {t("startingPoint.passport.nav")}
+            </Link>
+            <p className="mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase">{t("gates.navTitle")}</p>
+            <nav aria-label={t("gates.navTitle")}>
+              <ul className="flex flex-col gap-0.5">
+                {navGates.map((g) => (
+                  <GateLink key={g.slug} gate={g} projectId={projectId} />
+                ))}
+              </ul>
+            </nav>
+          </div>
         </aside>
         <main className="min-w-0 flex-1 px-10 py-8">
           {project.isError ? <Alert>{errorMessage(project.error, t("errors.notFound"))}</Alert> : <Outlet />}
