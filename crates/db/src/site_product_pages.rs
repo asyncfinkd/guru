@@ -12,6 +12,11 @@ pub struct ProductPageRow {
     pub product_id: Uuid,
     pub fields: JsonValue,
     pub decisions: JsonValue,
+    /// Uploaded image values in order.
+    pub photos: JsonValue,
+    pub main_photo: String,
+    /// `[{id, title, description}]`.
+    pub conditions: JsonValue,
 }
 
 pub async fn list(
@@ -20,7 +25,7 @@ pub async fn list(
     project_id: Uuid,
 ) -> Result<Vec<ProductPageRow>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select p.product_id, p.fields, p.decisions from site_product_pages p
+        "select p.product_id, p.fields, p.decisions, p.photos, p.main_photo, p.conditions from site_product_pages p
           where p.project_id = $1 and {} order by p.created_at, p.product_id",
         project_access("p.project_id", "$2")
     ))
@@ -36,15 +41,17 @@ pub async fn add(
     project_id: Uuid,
     product_id: Uuid,
     fields: JsonValue,
+    conditions: JsonValue,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into site_product_pages (product_id, project_id, fields)
-         select id, project_id, $3 from products where id = $2 and project_id = $1
+        "insert into site_product_pages (product_id, project_id, fields, conditions)
+         select id, project_id, $3, $4 from products where id = $2 and project_id = $1
          on conflict (product_id) do nothing",
     )
     .bind(project_id)
     .bind(product_id)
     .bind(fields)
+    .bind(conditions)
     .execute(pool)
     .await?;
     Ok(())
@@ -91,6 +98,66 @@ pub async fn set_decision(
     .bind(product_id)
     .bind(section)
     .bind(decision)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Merges texts into the page («Скопировать из карточки»). False when the product has no page.
+pub async fn merge_fields(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    fields: JsonValue,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "update site_product_pages set fields = fields || $3, updated_at = now() where product_id = $2 and project_id = $1",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(fields)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Replaces the gallery. False when the product has no page.
+pub async fn set_photos(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    photos: JsonValue,
+    main_photo: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "update site_product_pages set photos = $3, main_photo = $4, updated_at = now()
+          where product_id = $2 and project_id = $1",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(photos)
+    .bind(main_photo)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Replaces the conditions. False when the product has no page.
+pub async fn set_conditions(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    conditions: JsonValue,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "update site_product_pages set conditions = $3, updated_at = now() where product_id = $2 and project_id = $1",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(conditions)
     .execute(pool)
     .await?
     .rows_affected()

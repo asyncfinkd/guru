@@ -137,12 +137,160 @@ pub fn has_product_card(continuum: Option<Continuum>) -> bool {
 
 /// A text key of the page: a section text or a page setting.
 pub fn valid_key(key: &str) -> bool {
-    FIELDS.contains(&key) || SETTINGS.contains(&key)
+    FIELDS.contains(&key) || SETTINGS.contains(&key) || key == MEANING_PHOTO || review_key(key)
 }
 
 /// A value the key accepts.
 pub fn valid_value(key: &str, value: &str) -> bool {
     key != REVIEWS_HAS_CASES || ["", "yes", "no"].contains(&value)
+}
+
+/// Photos of «Галерея изделия» (also the hero's main photo and thumbnails; `V22_PRODUCT_GALLERY_MAX_PHOTOS`).
+pub const MAX_PHOTOS: usize = 4;
+/// Conditions of «Доставка / оплата / гарантия».
+pub const MAX_CONDITIONS: usize = 20;
+/// Review cards of «Отзывы» (`goatProductCardMigrateRowV514` keeps at least three; there is no add).
+pub const REVIEWS: usize = 3;
+/// «Фото · Иллюстрация смысла товара».
+pub const MEANING_PHOTO: &str = "meaning_photo";
+/// The parts of a review card: `review_<1..3>_<part>`.
+pub const REVIEW_PARTS: [&str; 4] = ["photo", "name", "caption", "text"];
+
+/// A key that holds an uploaded image: «Смысл товара» and the review photos.
+pub fn is_photo_key(key: &str) -> bool {
+    key == MEANING_PHOTO || (key.starts_with("review_") && key.ends_with("_photo"))
+}
+
+fn review_key(key: &str) -> bool {
+    key.strip_prefix("review_")
+        .and_then(|rest| rest.split_once('_'))
+        .is_some_and(|(n, part)| {
+            n.parse::<usize>().is_ok_and(|n| (1..=REVIEWS).contains(&n))
+                && REVIEW_PARTS.contains(&part)
+        })
+}
+
+/// A condition of «Доставка / оплата / гарантия».
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = DeliveryCondition)]
+pub struct Condition {
+    pub id: uuid::Uuid,
+    pub title: String,
+    pub description: String,
+}
+
+impl Condition {
+    pub fn filled(&self) -> bool {
+        !self.title.trim().is_empty() || !self.description.trim().is_empty()
+    }
+}
+
+/// docs «Галерея · photo names» (`guruMediaNormalizeNameV490`): a file named only by a UUID or a 32-digit hex id is
+/// renamed «<product> — фото N<ext>», N the smallest number not used by the page's photos; other names are kept.
+pub fn photo_name(original: &str, product: &str, used: &[String]) -> String {
+    let stem = original.rsplit_once('.').map_or(original, |(s, _)| s);
+    let hex = |s: &str| s.chars().all(|c| c.is_ascii_hexdigit());
+    let opaque = (stem.len() == 32 && hex(stem))
+        || (stem.len() == 36
+            && stem.split('-').map(str::len).eq([8, 4, 4, 4, 12])
+            && stem.split('-').all(hex));
+    if !original.trim().is_empty() && !opaque {
+        return original.to_owned();
+    }
+    let ext = original
+        .rsplit_once('.')
+        .map(|(_, e)| e)
+        .filter(|e| (2..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))
+        .map_or(".webp".to_owned(), |e| format!(".{e}"));
+    let label = if product.trim().is_empty() {
+        "Товар"
+    } else {
+        product.trim()
+    };
+    let prefix = format!("{label} — фото ");
+    let taken: Vec<u32> = used
+        .iter()
+        .filter_map(|n| n.strip_prefix(&prefix))
+        .filter_map(|r| {
+            r.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+                .parse()
+                .ok()
+        })
+        .collect();
+    let n = (1..).find(|n| !taken.contains(n)).unwrap_or(1);
+    format!("{prefix}{n}{ext}")
+}
+
+/// docs «Галерея» (`v22ProductGalleryPhotos`): the main photo is the chosen one while it is in the list, else the
+/// first.
+pub fn main_photo<'a>(photos: &'a [String], chosen: &str) -> Option<&'a String> {
+    photos.iter().find(|p| *p == chosen).or(photos.first())
+}
+
+/// A block «Скопировать из карточки» copies (`goatProductDeliveryCopyV550`, `goatProductMeaningCopyV560`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ProductPageCopyBlock)]
+pub enum CopyBlock {
+    Delivery,
+    Meaning,
+}
+
+impl CopyBlock {
+    /// The text keys copied.
+    pub fn keys(self) -> &'static [&'static str] {
+        match self {
+            CopyBlock::Delivery => &["delivery_title", "delivery_description"],
+            CopyBlock::Meaning => &[
+                "meaning_title",
+                "meaning_text",
+                "meaning_button",
+                MEANING_PHOTO,
+            ],
+        }
+    }
+
+    /// The page has something in the block: a source to offer, or a target to confirm replacing.
+    pub fn has_content(self, fields: &BTreeMap<String, String>, conditions: &[Condition]) -> bool {
+        self.keys()
+            .iter()
+            .any(|k| fields.get(*k).is_some_and(|v| !v.trim().is_empty()))
+            || (self == CopyBlock::Delivery && conditions.iter().any(Condition::filled))
+    }
+}
+
+/// The conditions a copy writes: the source's filled ones, or two empty ones when it has none.
+pub fn copied_conditions(
+    source: &[Condition],
+    new_id: impl FnMut() -> uuid::Uuid,
+) -> Vec<Condition> {
+    let mut new_id = new_id;
+    let filled: Vec<Condition> = source
+        .iter()
+        .filter(|c| c.filled())
+        .map(|c| Condition {
+            id: new_id(),
+            ..c.clone()
+        })
+        .collect();
+    if filled.is_empty() {
+        new_conditions(new_id)
+    } else {
+        filled
+    }
+}
+
+/// A new page's two empty conditions (`productCardEnsureDeliveryStructureV255`).
+pub fn new_conditions(mut new_id: impl FnMut() -> uuid::Uuid) -> Vec<Condition> {
+    (0..2)
+        .map(|_| Condition {
+            id: new_id(),
+            title: String::new(),
+            description: String::new(),
+        })
+        .collect()
 }
 
 /// What a new page starts with (`goatProductCardMigrateRowV514`). The `final_cta_*` keys (not the heading) are CTA
@@ -315,6 +463,76 @@ mod tests {
             decisions.insert(s, Decision::Excluded);
         }
         assert_eq!(card_status(Some(&decisions)), BlockStatus::NotRequired);
+    }
+
+    #[test]
+    fn photo_names() {
+        let used = vec![
+            "Маргарита — фото 1.webp".to_owned(),
+            "Маргарита — фото 3.webp".to_owned(),
+        ];
+        assert_eq!(photo_name("pizza.jpg", "Маргарита", &used), "pizza.jpg");
+        assert_eq!(
+            photo_name("0123456789abcdef0123456789ABCDEF.png", "Маргарита", &used),
+            "Маргарита — фото 2.png"
+        );
+        assert_eq!(
+            photo_name("123e4567-e89b-12d3-a456-426614174000", "", &[]),
+            "Товар — фото 1.webp"
+        );
+    }
+
+    #[test]
+    fn gallery_main() {
+        let photos = vec!["a".to_owned(), "b".to_owned()];
+        assert_eq!(main_photo(&photos, "b").map(String::as_str), Some("b"));
+        assert_eq!(main_photo(&photos, "gone").map(String::as_str), Some("a"));
+        assert_eq!(main_photo(&[], "a"), None);
+    }
+
+    #[test]
+    fn copy_from_card() {
+        let mut n = 0u128;
+        let mut id = || {
+            n += 1;
+            uuid::Uuid::from_u128(n)
+        };
+        let empty = new_conditions(&mut id);
+        assert_eq!(empty.len(), 2);
+        assert!(!CopyBlock::Delivery.has_content(&BTreeMap::new(), &empty));
+        let filled = vec![
+            Condition {
+                id: id(),
+                title: "Курьер".into(),
+                description: String::new(),
+            },
+            empty[0].clone(),
+        ];
+        assert!(CopyBlock::Delivery.has_content(&BTreeMap::new(), &filled));
+        let copied = copied_conditions(&filled, &mut id);
+        assert_eq!(copied.len(), 1);
+        assert_eq!(copied[0].title, "Курьер");
+        assert_ne!(copied[0].id, filled[0].id);
+        assert_eq!(copied_conditions(&empty, &mut id).len(), 2);
+        assert!(CopyBlock::Meaning.has_content(&map(&[("meaning_photo", "/x")]), &[]));
+        assert!(!CopyBlock::Meaning.has_content(&map(&[("delivery_title", "x")]), &[]));
+    }
+
+    #[test]
+    fn photo_and_review_keys() {
+        assert!(
+            valid_key("review_1_photo") && valid_key("review_3_text") && valid_key("meaning_photo")
+        );
+        assert!(
+            !valid_key("review_4_text")
+                && !valid_key("review_1_rating")
+                && !valid_key("review_x_name")
+        );
+        assert!(
+            is_photo_key("review_2_photo")
+                && is_photo_key("meaning_photo")
+                && !is_photo_key("review_2_name")
+        );
     }
 
     #[test]

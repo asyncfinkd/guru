@@ -54,9 +54,48 @@ pub fn field_value(project: &str, image: &str, name: &str) -> String {
     }
 }
 
+fn decode(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// An image field value of this project (`field_value`): the image id and its file name.
+pub fn parse_value(project: &str, value: &str) -> Option<(uuid::Uuid, String)> {
+    let rest = value
+        .strip_prefix("/api/projects/")?
+        .strip_prefix(project)?
+        .strip_prefix("/site-images/")?;
+    let (id, name) = rest.split_once('#').unwrap_or((rest, ""));
+    Some((id.parse().ok()?, decode(name)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn value_round_trip() {
+        let id = uuid::Uuid::nil();
+        let value = field_value("p1", &id.to_string(), "Фото 1.webp");
+        assert_eq!(
+            parse_value("p1", &value),
+            Some((id, "Фото 1.webp".to_owned()))
+        );
+        assert_eq!(parse_value("p2", &value), None);
+        assert_eq!(parse_value("p1", "https://x.ru/a.png"), None);
+    }
 
     /// «Image upload»: type, name and the stored value.
     #[test]

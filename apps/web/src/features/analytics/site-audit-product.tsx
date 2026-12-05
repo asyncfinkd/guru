@@ -7,6 +7,7 @@ import { api, errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
 import { SiteAuditContext, useSiteAudit } from "./site-audit";
 import { Decisions, isCtaKey, k, ProductCtaChoices, type Save, SectionFrame, Text } from "./site-audit-parts";
+import { Conditions, CopyFromCard, Gallery, Reviews, SinglePhoto } from "./site-audit-product-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
 import { phoneMask } from "./site-audit-view";
 
@@ -91,6 +92,30 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
       />
     );
   };
+  const pages = "/api/projects/{id}/site-audit/product-pages/{product}";
+  const photos = {
+    add: (values: string[]) => void save(() => unwrap(api.POST(`${pages}/photos`, { ...path, body: { values } }))),
+    remove: (value: string) => void save(() => unwrap(api.POST(`${pages}/photos/remove`, { ...path, body: { value } }))),
+    main: (value: string) => void save(() => unwrap(api.PUT(`${pages}/photos/main`, { ...path, body: { value } }))),
+  };
+  const conditions = {
+    add: () => void save(() => unwrap(api.POST(`${pages}/conditions`, path))),
+    change: (condition: string, key: "title" | "description", value: string) =>
+      void save(() =>
+        unwrap(
+          api.PATCH(`${pages}/conditions/{condition}`, {
+            params: { path: { ...path.params.path, condition } },
+            body: { key, value },
+          }),
+        ),
+      ),
+    remove: (condition: string) =>
+      void save(() =>
+        unwrap(api.POST(`${pages}/conditions/{condition}/remove`, { params: { path: { ...path.params.path, condition } } })),
+      ),
+  };
+  const copy = (block: "delivery" | "meaning", from: string) =>
+    void save(() => unwrap(api.POST(`${pages}/copy`, { ...path, body: { block, from } })));
   const state = (s: ProductPageSection) => page.sections.find((x) => x.section === s);
   const decide = (s: ProductPageSection, decision: SiteDecision | null) =>
     void save(() =>
@@ -165,12 +190,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
             </nav>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <span className="text-xs text-ink-muted">{t(`${pk}.photos.main`)}</span>
-              {placeholder(t(`${pk}.photos.mainEmpty`), t(`${pk}.photos.mainEmptyHint`))}
-              <span className="text-xs text-ink-faint">{t(`${pk}.photos.thumbs`)}</span>
-              <small className="text-xs text-ink-faint">{t(`${pk}.photos.later`)}</small>
-            </div>
+            <Gallery page={page} hero onAdd={photos.add} onRemove={photos.remove} onMain={photos.main} />
             <div className="flex flex-col gap-3">
               {field("h1")}
               {field("price")}
@@ -200,8 +220,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         sec("gallery"),
         <>
           <span className="text-xs text-ink-muted">{t(`${pk}.photos.galleryCaption`)}</span>
-          {placeholder(t(`${pk}.photos.galleryEmpty`), t(`${pk}.photos.galleryEmptyHint`))}
-          <small className="text-xs text-ink-faint">{t(`${pk}.photos.later`)}</small>
+          <Gallery page={page} onAdd={photos.add} onRemove={photos.remove} onMain={photos.main} />
         </>,
       )}
       {section(
@@ -209,9 +228,15 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         3,
         sec("delivery"),
         <>
+          <CopyFromCard
+            sources={page.delivery_sources}
+            block="delivery"
+            filled={page.delivery_filled}
+            onCopy={(from) => copy("delivery", from)}
+          />
           {field("delivery_title")}
           {field("delivery_description", { multiline: true })}
-          <small className="text-xs text-ink-faint">{t(`${pk}.deliveryLater`)}</small>
+          <Conditions page={page} onAdd={conditions.add} onChange={conditions.change} onRemove={conditions.remove} />
         </>,
       )}
       {section(
@@ -219,10 +244,21 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         4,
         sec("meaning"),
         <>
+          <CopyFromCard
+            sources={page.meaning_sources}
+            block="meaning"
+            filled={page.meaning_filled}
+            onCopy={(from) => copy("meaning", from)}
+          />
           {field("meaning_title")}
           {field("meaning_text", { multiline: true })}
-          <span className="text-xs text-ink-muted">{t(`${pk}.photos.meaning`)}</span>
-          {placeholder(`▧ ${t(`${pk}.photos.meaningEmpty`)}`)}
+          <SinglePhoto
+            value={value("meaning_photo")}
+            label={t(`${pk}.photos.meaning`)}
+            empty={`▧ ${t(`${pk}.photos.meaningEmpty`)}`}
+            removeLabel={t(`${pk}.photos.meaningRemove`)}
+            onChange={(v) => setField("meaning_photo", v)}
+          />
           {field("meaning_button")}
         </>,
       )}
@@ -233,7 +269,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         sec("reviews"),
         <>
           {field("reviews_title", { placeholder: t(`${pk}.reviewsTitlePlaceholder`) })}
-          <small className="text-xs text-ink-faint">{t(`${pk}.reviewsLater`)}</small>
+          <Reviews page={page} setField={setField} />
           <HasCases value={value("reviews_has_cases")} onChange={(v) => setField("reviews_has_cases", v)} />
         </>,
       )}
@@ -290,7 +326,7 @@ function HasCases({ value, onChange }: { value: string; onChange: (value: string
           key={v}
           type="button"
           aria-pressed={value === v}
-          onClick={() => onChange(value === v ? "" : v)}
+          onClick={() => onChange(v)}
           className="rounded-full border border-line px-3 py-0.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand"
         >
           {t(`${pk}.${v}`)}

@@ -82,6 +82,7 @@ export type SemanticsPreview = Schemas["SemanticsPreview"];
 export type LandingPageAudit = Schemas["LandingPageAudit"];
 export type ProductPageAudit = Schemas["ProductPageAudit"];
 export type ProductPageSection = Schemas["ProductPageSection"];
+export type DeliveryCondition = Schemas["DeliveryCondition"];
 export type Intent = Schemas["Intent"];
 export type ManualIntent = Schemas["ManualIntent"];
 export type PageIntent = Schemas["PageIntent"];

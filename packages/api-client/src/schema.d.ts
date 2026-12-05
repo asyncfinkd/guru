@@ -1503,6 +1503,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/product-pages/{product}/conditions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_product_page_condition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/conditions/{condition}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["set_product_page_condition"];
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/conditions/{condition}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remove_product_page_condition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Скопировать из карточки» (`goatProductDeliveryCopyV550`, `goatProductMeaningCopyV560`): the block's texts (and
+         *     the conditions, or the «Смысл товара» photo) of another product replace this page's.
+         */
+        post: operations["copy_product_page_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/site-audit/product-pages/{product}/fields": {
         parameters: {
             query?: never;
@@ -1517,6 +1585,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["set_product_page_field"];
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_product_page_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/photos/main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_product_page_main_photo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/photos/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remove_product_page_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/projects/{id}/site-audit/product-pages/{product}/sections/{section}/decision": {
@@ -2602,6 +2718,13 @@ export interface components {
             sections: components["schemas"]["GenericSectionState"][];
             /** @description URL from «Платформа» (`delivery`). */
             url: string;
+        };
+        /** @description A condition of «Доставка / оплата / гарантия». */
+        DeliveryCondition: {
+            description: string;
+            /** Format: uuid */
+            id: string;
+            title: string;
         };
         DeliveryDocument: {
             page: components["schemas"]["LegalPage"];
@@ -3724,6 +3847,8 @@ export interface components {
         };
         /** @description A product's «Карточка товара» (only products whose page was added). */
         ProductPageAudit: {
+            /** @description «Доставка / оплата / гарантия» conditions. */
+            conditions: components["schemas"]["DeliveryCondition"][];
             /** @description «Согласие на обработку ПД» URL from «Платформа» (empty → «URL согласия не указан в Платформе»). */
             consent_url: string;
             /** @description The product's own offer CTAs (`Стратегическая основа · Продукт/Услуга`). */
@@ -3732,18 +3857,40 @@ export interface components {
             defaults: {
                 [key: string]: string;
             };
+            /** @description This page's block has content: copying asks «Заменить содержимое блока …?» first. */
+            delivery_filled: boolean;
+            /** @description «Скопировать из карточки»: other products whose block has content. */
+            delivery_sources: components["schemas"]["ProductPageSource"][];
             /** @description Texts; an empty H1 and «Краткое описание» show the catalog name and approved description. */
             fields: {
                 [key: string]: string;
             };
+            main_photo?: string | null;
+            meaning_filled: boolean;
+            meaning_sources: components["schemas"]["ProductPageSource"][];
             name: string;
             /** @description «Текст пути»: Главная → Каталог → Категория → Товар. */
             path: components["schemas"]["ProductPageCrumb"][];
+            /** @description «Галерея изделия» (at most four uploaded images); the hero shows `main_photo` and the rest as thumbnails. */
+            photos: string[];
             /** Format: uuid */
             product_id: string;
             /** @description The eleven counted sections in live order. */
             sections: components["schemas"]["ProductPageSectionState"][];
             status: components["schemas"]["BlockStatus"];
+        };
+        /**
+         * @description A block «Скопировать из карточки» copies (`goatProductDeliveryCopyV550`, `goatProductMeaningCopyV560`).
+         * @enum {string}
+         */
+        ProductPageCopyBlock: "delivery" | "meaning";
+        ProductPageCopyInput: {
+            block: components["schemas"]["ProductPageCopyBlock"];
+            /**
+             * Format: uuid
+             * @description The product whose block is copied.
+             */
+            from: string;
         };
         ProductPageCrumb: {
             href?: string | null;
@@ -3761,6 +3908,18 @@ export interface components {
             status: components["schemas"]["BlockStatus"];
             /** @description The template's Tilda codes (empty for «не блок Tilda»). */
             tilda: string;
+        };
+        ProductPageSource: {
+            name: string;
+            /** Format: uuid */
+            product_id: string;
+        };
+        ProductPhotoInput: {
+            value: string;
+        };
+        ProductPhotosInput: {
+            /** @description Uploaded image values (`POST …/site-images`), in the order picked. */
+            values: string[];
         };
         ProductPositioning: {
             /** @description The company positioning, shown when inherited and copied by «Переопределить для продукта». */
@@ -9023,6 +9182,192 @@ export interface operations {
             };
         };
     };
+    add_product_page_condition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_page_condition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+                condition: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_product_page_condition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+                condition: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    copy_product_page_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductPageCopyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_product_page_field: {
         parameters: {
             query?: never;
@@ -9064,6 +9409,140 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_product_page_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductPhotosInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_page_main_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductPhotoInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_product_page_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductPhotoInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

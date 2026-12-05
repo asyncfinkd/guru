@@ -7569,6 +7569,315 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/product-pages/{product}/conditions": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_product_page_condition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/conditions/{condition}": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_product_page_condition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "condition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/conditions/{condition}/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "remove_product_page_condition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "condition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/copy": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Скопировать из карточки» (`goatProductDeliveryCopyV550`, `goatProductMeaningCopyV560`): the block's texts (and\nthe conditions, or the «Смысл товара» photo) of another product replace this page's.",
+        "operationId": "copy_product_page_block",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductPageCopyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/site-audit/product-pages/{product}/fields": {
       "patch": {
         "tags": [
@@ -7637,6 +7946,226 @@
             }
           },
           "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/photos": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_product_page_photos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductPhotosInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/photos/main": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_product_page_main_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductPhotoInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/photos/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "remove_product_page_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductPhotoInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -11459,6 +11988,27 @@
           "url": {
             "type": "string",
             "description": "URL from «Платформа» (`delivery`)."
+          }
+        }
+      },
+      "DeliveryCondition": {
+        "type": "object",
+        "description": "A condition of «Доставка / оплата / гарантия».",
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -15379,9 +15929,22 @@
           "sections",
           "path",
           "consent_url",
-          "cta_choices"
+          "cta_choices",
+          "photos",
+          "conditions",
+          "delivery_sources",
+          "meaning_sources",
+          "delivery_filled",
+          "meaning_filled"
         ],
         "properties": {
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryCondition"
+            },
+            "description": "«Доставка / оплата / гарантия» conditions."
+          },
           "consent_url": {
             "type": "string",
             "description": "«Согласие на обработку ПД» URL from «Платформа» (empty → «URL согласия не указан в Платформе»)."
@@ -15403,6 +15966,17 @@
               "type": "string"
             }
           },
+          "delivery_filled": {
+            "type": "boolean",
+            "description": "This page's block has content: copying asks «Заменить содержимое блока …?» first."
+          },
+          "delivery_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPageSource"
+            },
+            "description": "«Скопировать из карточки»: other products whose block has content."
+          },
           "fields": {
             "type": "object",
             "description": "Texts; an empty H1 and «Краткое описание» show the catalog name and approved description.",
@@ -15411,6 +15985,21 @@
             },
             "propertyNames": {
               "type": "string"
+            }
+          },
+          "main_photo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meaning_filled": {
+            "type": "boolean"
+          },
+          "meaning_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPageSource"
             }
           },
           "name": {
@@ -15422,6 +16011,13 @@
               "$ref": "#/components/schemas/ProductPageCrumb"
             },
             "description": "«Текст пути»: Главная → Каталог → Категория → Товар."
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Галерея изделия» (at most four uploaded images); the hero shows `main_photo` and the rest as thumbnails."
           },
           "product_id": {
             "type": "string",
@@ -15436,6 +16032,31 @@
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "ProductPageCopyBlock": {
+        "type": "string",
+        "description": "A block «Скопировать из карточки» copies (`goatProductDeliveryCopyV550`, `goatProductMeaningCopyV560`).",
+        "enum": [
+          "delivery",
+          "meaning"
+        ]
+      },
+      "ProductPageCopyInput": {
+        "type": "object",
+        "required": [
+          "block",
+          "from"
+        ],
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/ProductPageCopyBlock"
+          },
+          "from": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product whose block is copied."
           }
         }
       },
@@ -15501,6 +16122,48 @@
           "tilda": {
             "type": "string",
             "description": "The template's Tilda codes (empty for «не блок Tilda»)."
+          }
+        }
+      },
+      "ProductPageSource": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ProductPhotoInput": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductPhotosInput": {
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Uploaded image values (`POST …/site-images`), in the order picked."
           }
         }
       },

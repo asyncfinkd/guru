@@ -5774,3 +5774,257 @@ async fn site_audit_product_page(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_product_page_lists(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let mut ids = Vec::new();
+    for name in ["Маргарита", "Пепперони"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{base}/products"),
+            c,
+            Some(json!({"name": name})),
+            None,
+        )
+        .await;
+        ids.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let (marg, pep) = (&ids[0], &ids[1]);
+    let audit = format!("{base}/site-audit/product-pages");
+    for p in &ids {
+        call(&app, "POST", &format!("{audit}/{p}"), c, None, None).await;
+    }
+    let page = |body: &Value| {
+        body["products"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["product_id"] == marg.as_str())
+            .cloned()
+            .unwrap()
+    };
+    let image = |n: u128, name: &str| {
+        format!(
+            "/api/projects/{project}/site-images/{}#{name}",
+            uuid::Uuid::from_u128(n)
+        )
+    };
+
+    // Two empty conditions to start; add, edit, remove.
+    let r = call(&app, "GET", &format!("{base}/site-audit"), c, None, None).await;
+    let conditions = page(&r.body)["conditions"].as_array().unwrap().clone();
+    assert_eq!(conditions.len(), 2);
+    let first = conditions[0]["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{marg}/conditions"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(page(&r.body)["conditions"].as_array().unwrap().len(), 3);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{audit}/{marg}/conditions/{first}"),
+        c,
+        Some(json!({"key": "title", "value": "Курьер за 30 минут"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        page(&r.body)["conditions"][0]["title"],
+        "Курьер за 30 минут"
+    );
+    let second = page(&r.body)["conditions"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{marg}/conditions/{second}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(page(&r.body)["conditions"].as_array().unwrap().len(), 2);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{audit}/{marg}/conditions/{first}"),
+        c,
+        Some(json!({"key": "x", "value": ""})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Gallery: opaque names renamed, the first photo is the main one, at most four.
+    let opaque = "0123456789abcdef0123456789abcdef.webp";
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{marg}/photos"),
+        c,
+        Some(json!({"values": [image(1, opaque), image(2, "side.webp")]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let p = page(&r.body);
+    let named = image(
+        1,
+        "%D0%9C%D0%B0%D1%80%D0%B3%D0%B0%D1%80%D0%B8%D1%82%D0%B0%20%E2%80%94%20%D1%84%D0%BE%D1%82%D0%BE%201.webp",
+    );
+    assert_eq!(p["photos"], json!([named, image(2, "side.webp")]));
+    assert_eq!(p["main_photo"], named.as_str());
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{audit}/{marg}/photos/main"),
+        c,
+        Some(json!({"value": image(2, "side.webp")})),
+        None,
+    )
+    .await;
+    assert_eq!(page(&r.body)["main_photo"], image(2, "side.webp").as_str());
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{marg}/photos"),
+        c,
+        Some(json!({"values": [image(3, "a"), image(4, "b"), image(5, "c")]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{marg}/photos"),
+        c,
+        Some(json!({"values": ["https://x.ru/a.png"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{marg}/photos/remove"),
+        c,
+        Some(json!({"value": image(2, "side.webp")})),
+        None,
+    )
+    .await;
+    assert_eq!(page(&r.body)["main_photo"], named.as_str());
+
+    // Meaning photo and reviews are page texts; photos must be uploads of this project.
+    let field = |key: &str, value: String| json!({"key": key, "value": value});
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{audit}/{marg}/fields"),
+        c,
+        Some(field("review_1_photo", "https://x.ru/a.png".into())),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{audit}/{marg}/fields"),
+        c,
+        Some(field("review_1_photo", image(6, "client.webp"))),
+        None,
+    )
+    .await;
+    assert_eq!(
+        page(&r.body)["fields"]["review_1_photo"],
+        image(6, "client.webp").as_str()
+    );
+    call(
+        &app,
+        "PATCH",
+        &format!("{audit}/{marg}/fields"),
+        c,
+        Some(field("meaning_title", "Тесто 72 часа".into())),
+        None,
+    )
+    .await;
+
+    // «Скопировать из карточки»: Маргарита is offered to Пепперони for both blocks.
+    let r = call(&app, "GET", &format!("{base}/site-audit"), c, None, None).await;
+    let pepperoni = r.body["products"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["product_id"] == pep.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(
+        pepperoni["delivery_sources"],
+        json!([{"product_id": marg, "name": "Маргарита"}])
+    );
+    assert_eq!(pepperoni["meaning_sources"][0]["name"], "Маргарита");
+    assert_eq!(page(&r.body)["delivery_sources"], json!([]));
+    let copy = |block: &str, from: &str| json!({"block": block, "from": from});
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{pep}/copy"),
+        c,
+        Some(copy("delivery", marg)),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let copied = r.body["products"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["product_id"] == pep.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(copied["conditions"].as_array().unwrap().len(), 1);
+    assert_eq!(copied["conditions"][0]["title"], "Курьер за 30 минут");
+    assert_ne!(copied["conditions"][0]["id"], json!(first));
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{pep}/copy"),
+        c,
+        Some(copy("meaning", marg)),
+        None,
+    )
+    .await;
+    let copied = r.body["products"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["product_id"] == pep.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(copied["fields"]["meaning_title"], "Тесто 72 часа");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/{marg}/copy"),
+        c,
+        Some(copy("meaning", marg)),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
