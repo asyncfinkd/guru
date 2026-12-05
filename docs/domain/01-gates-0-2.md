@@ -150,10 +150,27 @@ Lead: «Сформулируйте предложение, укажите осн
 - **Versions:** each save that changes the unified offer or a CTA appends a version (field, new value, time; offer versions also keep the three lenses at that moment). They are shown later in Gate 1 («История оффера»); Gate 0 only records them.
 - **Status:** no offers, or nothing filled in any (segment, lenses, unified, CTAs) → «Не начато»; every offer has all three lenses, the unified offer, the primary CTA and an **active** segment → «Готово»; otherwise «В работе».
 
+### Фундамент ключевых слов · Компания (`keyword-foundation`)
+Lead: «Соберите кандидатов из четырёх единых формулировок стратегии компании. Подтвердите только те фразы, которые должны стать источником компанийной таблицы спроса в Gate 1.» Head «Весь проект», then «Фундамент ключевых слов · Компания» with «Кандидаты из единых формулировок сегментации, позиционирования, цели бренда и оффера компании. Только 2–4 слова; в Gate 1 попадают только подтверждённые фразы.» Summary «N предложено · M подтверждено» (non-empty phrases only).
+
+A list of phrases, in the order they were added. Each phrase has a **source** (`manual` «Вручную», `generated` «Сгенерировано», `imported` «Импортировано») and a **status** (`draft` «Черновик», `confirmed` «Подтверждено»). Phrases are ≤ 200 chars, trimmed; empty rows are allowed while typing and are not counted.
+
+- **«Сгенерировать кандидатов»** (disabled, with «Сначала заполните хотя бы одну единую формулировку стратегии компании.», when every source is empty). Sources, in this order: the unified line of every active segment, of positioning, of brand purpose and of every offer.
+  - Tokens: lower-case, `ё`→`е`, words of letters/digits (inner hyphens or dashes kept), dropping one-letter non-numbers and the stop words (prepositions, pronouns, auxiliaries and «клиент», «клиента», «клиенты», «хочет», «хотят», «нужно», «становится», «получить», «получает», «благодаря»; full list in `crates/domain/src/keyword.rs`).
+  - Candidates: every run of 2–4 consecutive tokens of each text, minus phrases already in the list (normalised: lower-case, `ё`→`е`, punctuation → space). Ranked by: number of distinct sources containing it (desc), occurrences (desc), closeness of length to 3 words, first appearance.
+  - Selection, at most **15** per run: first up to `min(2, ⌊15 / k⌋)` rounds where each of the `k` sources that has a text of ≥ 2 tokens takes its best unselected candidate, then the rest by rank.
+  - New phrases are `generated` / `draft` and remember the strategy fingerprint (FNV-1a of the four sources' texts). A generated draft whose fingerprint differs from the current one shows «Стратегия изменилась с момента генерации». After a run: «Последний запуск: добавлено N».
+- **«+ Добавить вручную»** adds an empty `manual` / `confirmed` row and focuses it. Rows are edited in place (placeholder «Введите ключевую фразу»), autosaved on blur.
+- **«✓ Подтвердить»** on a draft; **×** removes a phrase.
+- **«Экспорт CSV»**: `keyword-foundation-company-<project-slug>.csv` with columns `phrase,source,status` (non-empty phrases).
+- **«Импорт CSV»**: our format (`phrase,source,status` header keeps source and status) or any table whose first column holds phrases (an optional header «phrase», «keyword», «keywords», «query», «фраза», «запрос», «ключевая фраза», «ключевое слово»; rows from «Итого» on are ignored) → `imported` / `draft`. Delimiter `,` `;` or tab, detected from the first line. Empty rows and in-file duplicates are dropped. Then a dialog «как применить N фраз?»: «Добавить к существующим» (case-insensitive duplicates skipped) or «Заменить полностью» (asks «Заменить удалит N уже подтверждённых слов — продолжить?» when there are confirmed phrases).
+  - Legacy also reads XLS/XLSX and keeps Wordstat metric columns for the Gate 1 demand table; that arrives with Gate 1.
+- **Status:** no non-empty phrase → «Не начато»; all non-empty phrases confirmed → «Готово»; otherwise «В работе».
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
-- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**, **УТП · Компания**, **Оффер и CTA · Компания**: see their sections above.
+- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**, **УТП · Компания**, **Оффер и CTA · Компания**, **Фундамент ключевых слов · Компания**: see their sections above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

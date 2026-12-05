@@ -118,6 +118,7 @@ pub struct Computed {
     pub positioning: BlockStatus,
     pub usp: BlockStatus,
     pub offer: BlockStatus,
+    pub keyword_foundation: BlockStatus,
 }
 
 impl Default for Computed {
@@ -129,6 +130,7 @@ impl Default for Computed {
             positioning: BlockStatus::NotStarted,
             usp: BlockStatus::NotRequired,
             offer: BlockStatus::NotStarted,
+            keyword_foundation: BlockStatus::NotStarted,
         }
     }
 }
@@ -146,6 +148,7 @@ pub fn block_statuses(basic: BasicFacts, computed: Computed) -> Vec<(Block, Bloc
                 Block::Positioning => computed.positioning,
                 Block::Usp => computed.usp,
                 Block::Offer => computed.offer,
+                Block::KeywordFoundation => computed.keyword_foundation,
                 _ => BlockStatus::NotStarted,
             };
             (b, s)

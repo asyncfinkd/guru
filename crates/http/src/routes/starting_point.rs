@@ -650,6 +650,9 @@ pub async fn get_status(
         )),
         usp: guru_domain::usp::status(&crate::routes::usp::domain_of(usp.as_ref())),
         offer: guru_domain::offer::status(&offers, &active_segment_ids),
+        keyword_foundation: guru_domain::keyword::status(&crate::routes::keywords::phrases_of(
+            &guru_db::keywords::list(&state.pool, user.id, project_id).await?,
+        )),
     };
     let statuses = gate0::block_statuses(facts, computed);
     Ok(Json(StartingPointStatus {

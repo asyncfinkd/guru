@@ -104,6 +104,12 @@ export const offersQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/offers", { params: { path: { id: projectId } } })),
   });
 
+export const keywordsQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "keywords"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/keywords", { params: { path: { id: projectId } } })),
+  });
+
 export const segmentsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "segments"],

@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod gate;
 pub mod gate0;
 pub mod goal;
+pub mod keyword;
 pub mod money;
 pub mod offer;
 pub mod positioning;

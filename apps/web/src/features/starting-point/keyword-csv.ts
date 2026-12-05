@@ -1,0 +1,114 @@
+/** CSV export/import for «Фундамент ключевых слов» (docs/domain/01-gates-0-2.md). Pure, no IO. */
+
+export type KeywordRowOut = { value: string; source: string; status: string };
+export type ParsedKeyword = { value: string; source?: string; status?: string };
+export type ParsedKeywords = { format: "guru" | "external"; entries: ParsedKeyword[] };
+
+const cell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+
+/** `phrase,source,status`, non-empty phrases only. */
+export function keywordsCsv(rows: KeywordRowOut[]): string {
+  const lines = [["phrase", "source", "status"]];
+  rows.filter((r) => r.value.trim()).forEach((r) => lines.push([r.value.trim(), r.source, r.status]));
+  return lines.map((line) => line.map(cell).join(",")).join("\r\n");
+}
+
+/** `keyword-foundation-company-<slug>.csv`. */
+export function keywordsFileName(projectName: string, projectId: string): string {
+  const slug =
+    projectName
+      .toLocaleLowerCase("ru-RU")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "") || projectId;
+  return `keyword-foundation-company-${slug}.csv`;
+}
+
+/** The delimiter used most often (outside quotes) in the first line: `,` `;` or tab. */
+export function csvDelimiter(text: string): string {
+  const first = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
+  const counts: Record<string, number> = { ",": 0, ";": 0, "\t": 0 };
+  let quoted = false;
+  for (let i = 0; i < first.length; i += 1) {
+    const ch = first.charAt(i);
+    if (ch === '"' && quoted && first[i + 1] === '"') {
+      i += 1;
+    } else if (ch === '"') {
+      quoted = !quoted;
+    } else if (!quoted && ch in counts) {
+      counts[ch] = (counts[ch] ?? 0) + 1;
+    }
+  }
+  const [best, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] ?? [",", 0];
+  return n ? best : ",";
+}
+
+/** RFC 4180-ish rows; blank rows dropped. */
+export function csvRows(text: string, delimiter = csvDelimiter(text)): string[][] {
+  const source = text.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let value = "";
+  let quoted = false;
+  const push = () => {
+    row.push(value);
+    if (row.some((v) => v.trim())) rows.push(row);
+    row = [];
+    value = "";
+  };
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '"' && quoted && next === '"') {
+      value += '"';
+      i += 1;
+    } else if (ch === '"') {
+      quoted = !quoted;
+    } else if (ch === delimiter && !quoted) {
+      row.push(value);
+      value = "";
+    } else if ((ch === "\n" || ch === "\r") && !quoted) {
+      if (ch === "\r" && next === "\n") i += 1;
+      push();
+    } else {
+      value += ch;
+    }
+  }
+  push();
+  return rows;
+}
+
+const HEADERS = new Set(["phrase", "keyword", "keywords", "query", "фраза", "запрос", "ключевая фраза", "ключевое слово"]);
+
+/** Same key as the server's duplicate check: lower-case, ё→е, punctuation → space. */
+export function normalizeKeyword(value: string): string {
+  return value
+    .toLocaleLowerCase("ru-RU")
+    .replace(/ё/g, "е")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+/** Our `phrase,source,status` format keeps source and status; any other table: first column, imported/draft. */
+export function parseKeywordCsv(text: string): ParsedKeywords {
+  const rows = csvRows(text);
+  const headerIndex = rows.findIndex((r) => HEADERS.has((r[0] ?? "").trim().toLocaleLowerCase("ru-RU")));
+  const heading = headerIndex >= 0 ? (rows[headerIndex] ?? []).map((v) => v.trim().toLocaleLowerCase("ru-RU")) : [];
+  const own = heading[0] === "phrase" && heading[1] === "source" && heading[2] === "status";
+  const start = headerIndex >= 0 ? headerIndex + 1 : 0;
+  const total = rows.findIndex((r, i) => i >= start && /^итого(?:\s|$)/iu.test((r[0] ?? "").trim()));
+  const seen = new Set<string>();
+  const entries: ParsedKeyword[] = [];
+  rows.slice(start, total >= 0 ? total : rows.length).forEach((r) => {
+    const value = (r[0] ?? "").trim();
+    const key = normalizeKeyword(value);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    const rawSource = (r[1] ?? "").trim();
+    const rawStatus = (r[2] ?? "").trim();
+    const source = own && ["manual", "generated", "imported"].includes(rawSource) ? rawSource : undefined;
+    const status = own && ["draft", "confirmed"].includes(rawStatus) ? rawStatus : undefined;
+    entries.push({ value, source, status });
+  });
+  return { format: own ? "guru" : "external", entries };
+}

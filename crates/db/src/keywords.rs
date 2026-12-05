@@ -1,0 +1,281 @@
+//! Gate 0 «Фундамент ключевых слов · Компания». Scoped by membership in every query.
+
+use chrono::{DateTime, Utc};
+use sqlx::{FromRow, PgConnection, PgPool};
+use uuid::Uuid;
+
+use crate::{new_id, project_access};
+
+#[derive(Debug, Clone, FromRow)]
+pub struct KeywordRow {
+    pub id: Uuid,
+    pub value: String,
+    pub source: String,
+    pub status: String,
+    pub strategy_fingerprint: Option<String>,
+    pub version: i64,
+    pub updated_at: DateTime<Utc>,
+}
+
+const COLUMNS: &str =
+    "k.id, k.value, k.source, k.status, k.strategy_fingerprint, k.version, k.updated_at";
+
+/// A phrase to insert.
+pub struct NewKeyword {
+    pub value: String,
+    pub source: &'static str,
+    pub status: &'static str,
+    pub strategy_fingerprint: Option<String>,
+    pub strategy_source_field: Option<&'static str>,
+    pub strategy_source_fields: Option<Vec<&'static str>>,
+}
+
+pub enum UpdateOutcome {
+    Updated(KeywordRow),
+    VersionMismatch(KeywordRow),
+    NotFound,
+}
+
+/// All phrases of the project, in the order they were added.
+pub async fn list(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<KeywordRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select {COLUMNS} from company_keywords k where k.project_id = $1 and {} order by k.position",
+        project_access("k.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// «Последний запуск: добавлено N».
+pub async fn last_generation_added(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(&format!(
+        "select f.last_generation_added from project_keyword_foundation f where f.project_id = $1 and {}",
+        project_access("f.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
+async fn lock_project(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+        "select p.id from projects p where p.id = $1 and {} for update",
+        project_access("p.id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(found.is_some())
+}
+
+async fn insert(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    k: &NewKeyword,
+) -> Result<KeywordRow, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "insert into company_keywords as k (id, project_id, value, source, status, strategy_fingerprint,
+             strategy_source_field, strategy_source_fields, confirmed_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, case when $5 = 'confirmed' then now() end)
+         returning {COLUMNS}"
+    ))
+    .bind(new_id())
+    .bind(project_id)
+    .bind(&k.value)
+    .bind(k.source)
+    .bind(k.status)
+    .bind(&k.strategy_fingerprint)
+    .bind(k.strategy_source_field)
+    .bind(&k.strategy_source_fields)
+    .fetch_one(conn)
+    .await
+}
+
+/// «Сгенерировать кандидатов»: under a project lock, `pick` gets the current phrases and returns the new ones.
+/// Returns `None` when the project is not accessible, else the number added.
+pub async fn generate(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    pick: impl FnOnce(&[String]) -> Vec<NewKeyword>,
+) -> Result<Option<usize>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_project(&mut tx, user_id, project_id).await? {
+        return Ok(None);
+    }
+    let existing: Vec<String> =
+        sqlx::query_scalar("select value from company_keywords where project_id = $1")
+            .bind(project_id)
+            .fetch_all(&mut *tx)
+            .await?;
+    let new = pick(&existing);
+    for k in &new {
+        insert(&mut tx, project_id, k).await?;
+    }
+    sqlx::query(
+        "insert into project_keyword_foundation (project_id, last_generation_added, last_generation_at)
+         values ($1, $2, now())
+         on conflict (project_id) do update set last_generation_added = $2, last_generation_at = now()",
+    )
+    .bind(project_id)
+    .bind(i32::try_from(new.len()).unwrap_or(i32::MAX))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Some(new.len()))
+}
+
+/// «+ Добавить вручную» and other single inserts. `None` when the project is not accessible.
+pub async fn create(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    k: NewKeyword,
+) -> Result<Option<KeywordRow>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_project(&mut tx, user_id, project_id).await? {
+        return Ok(None);
+    }
+    let row = insert(&mut tx, project_id, &k).await?;
+    tx.commit().await?;
+    Ok(Some(row))
+}
+
+/// Import: under a project lock, `pick` gets the current phrases and returns what to insert.
+/// `replace` deletes every phrase first. Returns `None` when the project is not accessible, else the number added.
+pub async fn import(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    replace: bool,
+    pick: impl FnOnce(&[String]) -> Vec<NewKeyword>,
+) -> Result<Option<usize>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_project(&mut tx, user_id, project_id).await? {
+        return Ok(None);
+    }
+    let existing: Vec<String> = if replace {
+        sqlx::query("delete from company_keywords where project_id = $1")
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("delete from project_keyword_foundation where project_id = $1")
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?;
+        Vec::new()
+    } else {
+        sqlx::query_scalar("select value from company_keywords where project_id = $1")
+            .bind(project_id)
+            .fetch_all(&mut *tx)
+            .await?
+    };
+    let new = pick(&existing);
+    for k in &new {
+        insert(&mut tx, project_id, k).await?;
+    }
+    tx.commit().await?;
+    Ok(Some(new.len()))
+}
+
+/// Edit a phrase (compare-and-swap on `version`).
+pub async fn update_value(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    id: Uuid,
+    expected_version: i64,
+    value: &str,
+) -> Result<UpdateOutcome, sqlx::Error> {
+    let updated: Option<KeywordRow> = sqlx::query_as(&format!(
+        "update company_keywords k set value = $5, version = k.version + 1, updated_at = now()
+          where k.id = $3 and k.project_id = $1 and k.version = $4 and {} returning {COLUMNS}",
+        project_access("k.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(id)
+    .bind(expected_version)
+    .bind(value)
+    .fetch_optional(pool)
+    .await?;
+    if let Some(row) = updated {
+        return Ok(UpdateOutcome::Updated(row));
+    }
+    Ok(match get(pool, user_id, project_id, id).await? {
+        Some(row) => UpdateOutcome::VersionMismatch(row),
+        None => UpdateOutcome::NotFound,
+    })
+}
+
+async fn get(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    id: Uuid,
+) -> Result<Option<KeywordRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select {COLUMNS} from company_keywords k where k.id = $3 and k.project_id = $1 and {}",
+        project_access("k.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// «✓ Подтвердить». `None` when not found.
+pub async fn confirm(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    id: Uuid,
+) -> Result<Option<KeywordRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "update company_keywords k set status = 'confirmed', confirmed_at = now(), version = k.version + 1,
+             updated_at = now()
+          where k.id = $3 and k.project_id = $1 and {} returning {COLUMNS}",
+        project_access("k.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// «×». `false` when not found.
+pub async fn delete(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(&format!(
+        "delete from company_keywords k where k.id = $3 and k.project_id = $1 and {}",
+        project_access("k.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}

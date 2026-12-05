@@ -292,6 +292,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/keywords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_keywords"];
+        put?: never;
+        /** «+ Добавить вручную»: an empty `manual` / `confirmed` phrase. */
+        post: operations["add_keyword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/keywords/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Сгенерировать кандидатов»: up to 15 new `generated` drafts. 422 `strategy` when every source is empty. */
+        post: operations["generate_keywords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/keywords/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import parsed rows. Empty rows and repeats are dropped; phrases over 200 chars are cut. */
+        post: operations["import_keywords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/keywords/{keyword_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «×»: remove a phrase. */
+        delete: operations["delete_keyword"];
+        options?: never;
+        head?: never;
+        /** Edit a phrase. Requires `If-Match`. */
+        patch: operations["update_keyword"];
+        trace?: never;
+    };
+    "/api/projects/{id}/keywords/{keyword_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «✓ Подтвердить». */
+        post: operations["confirm_keyword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/offers": {
         parameters: {
             query?: never;
@@ -794,6 +880,54 @@ export interface components {
             description?: string | null;
             metric?: null | components["schemas"]["GoalMetric"];
             target_value?: string | null;
+        };
+        /** @enum {string} */
+        ImportMode: "add" | "replace";
+        ImportRequest: {
+            /** @description Rows parsed from the file, in order. */
+            entries: components["schemas"]["ImportRow"][];
+            mode: components["schemas"]["ImportMode"];
+        };
+        ImportResult: {
+            added: number;
+            foundation: components["schemas"]["KeywordFoundation"];
+        };
+        ImportRow: {
+            /** @description Kept only for our own `phrase,source,status` format; otherwise `imported`. */
+            source?: string | null;
+            /** @description Kept only for our own format; otherwise `draft`. */
+            status?: string | null;
+            value: string;
+        };
+        Keyword: {
+            /** Format: uuid */
+            id: string;
+            /** @description `manual` | `generated` | `imported`. */
+            source: string;
+            /** @description A generated draft made from an older strategy («Стратегия изменилась с момента генерации»). */
+            stale: boolean;
+            /** @description `draft` | `confirmed`. */
+            status: string;
+            value: string;
+            /** Format: int64 */
+            version: number;
+        };
+        KeywordFoundation: {
+            /** @description Some strategy source has a unified text («Сгенерировать кандидатов» is enabled). */
+            can_generate: boolean;
+            /** @description Confirmed non-empty phrases («M подтверждено»). */
+            confirmed: number;
+            keywords: components["schemas"]["Keyword"][];
+            /**
+             * Format: int32
+             * @description «Последний запуск: добавлено N».
+             */
+            last_generation_added?: number | null;
+            /** @description Non-empty phrases («N предложено»). */
+            total: number;
+        };
+        KeywordRequest: {
+            value: string;
         };
         LoginRequest: {
             email: string;
@@ -1864,6 +1998,269 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_keywords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeywordFoundation"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_keyword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Keyword"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    generate_keywords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeywordFoundation"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_keywords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_keyword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                keyword_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_keyword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current phrase version */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                keyword_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeywordRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Keyword"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirm_keyword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                keyword_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Keyword"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

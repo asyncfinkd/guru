@@ -1796,3 +1796,204 @@ async fn company_offers_lifecycle(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/01-gates-0-2.md «Фундамент ключевых слов · Компания».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_keyword_foundation(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/keywords");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let status = |body: &Value| {
+        assert_eq!(body["blocks"][7]["key"], "keyword-foundation");
+        body["blocks"][7]["status"].clone()
+    };
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["can_generate"], false);
+    assert_eq!(r.body["keywords"], json!([]));
+    let r = call(&app, "POST", &format!("{base}/generate"), c, None, None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "strategy");
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "not_started"
+    );
+
+    let pos = format!("/api/projects/{project}/positioning");
+    call(
+        &app,
+        "PUT",
+        &pos,
+        c,
+        Some(json!({"unified": "Авторская одежда для детей из винтажных тканей"})),
+        Some("0"),
+    )
+    .await;
+    let r = call(&app, "POST", &format!("{base}/generate"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let n = r.body["keywords"].as_array().unwrap().len();
+    assert!(n > 0 && n <= 15, "{n}");
+    assert_eq!(r.body["last_generation_added"], n);
+    assert_eq!(r.body["keywords"][0]["source"], "generated");
+    assert_eq!(r.body["keywords"][0]["status"], "draft");
+    assert_eq!(r.body["keywords"][0]["stale"], false);
+    assert_eq!(r.body["total"], n);
+    assert_eq!(r.body["confirmed"], 0);
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+    // A second run adds nothing new from the same text.
+    let r = call(&app, "POST", &format!("{base}/generate"), c, None, None).await;
+    assert_eq!(r.body["last_generation_added"], 0);
+    assert_eq!(r.body["keywords"].as_array().unwrap().len(), n);
+
+    // The strategy changed: drafts become stale.
+    call(
+        &app,
+        "PUT",
+        &pos,
+        c,
+        Some(json!({"unified": "Другая формулировка"})),
+        Some("1"),
+    )
+    .await;
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["keywords"][0]["stale"], true);
+
+    // Confirm all, remove one, add a manual row and edit it.
+    let ids: Vec<String> = r.body["keywords"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["id"].as_str().unwrap().to_string())
+        .collect();
+    for id in &ids[1..] {
+        assert_eq!(
+            call(&app, "POST", &format!("{base}/{id}/confirm"), c, None, None)
+                .await
+                .status,
+            StatusCode::OK
+        );
+    }
+    assert_eq!(
+        call(&app, "DELETE", &format!("{base}/{}", ids[0]), c, None, None)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "ready"
+    );
+    let r = call(&app, "POST", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    assert_eq!(
+        (r.body["source"].clone(), r.body["status"].clone()),
+        (json!("manual"), json!("confirmed"))
+    );
+    let manual = format!("{base}/{}", r.body["id"].as_str().unwrap());
+    assert_eq!(
+        call(&app, "PATCH", &manual, c, Some(json!({"value": "x"})), None)
+            .await
+            .status,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &manual,
+        c,
+        Some(json!({"value": "  купить платье "})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["value"], "купить платье");
+    assert_eq!(
+        call(
+            &app,
+            "PATCH",
+            &manual,
+            c,
+            Some(json!({"value": "y"})),
+            Some("1")
+        )
+        .await
+        .status,
+        StatusCode::CONFLICT
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &manual,
+        c,
+        Some(json!({"value": "я".repeat(201)})),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "value");
+
+    // Import «add»: duplicates (case-insensitive) and empty rows are skipped; our format keeps source/status.
+    let r = call(&app, "POST", &format!("{base}/import"), c, Some(json!({"mode": "add", "entries": [
+        {"value": "Купить  ПЛАТЬЕ"}, {"value": " "}, {"value": "новая фраза"}, {"value": "Новая фраза"},
+        {"value": "своя", "source": "manual", "status": "confirmed"}
+    ]})), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["added"], 2);
+    let ks = r.body["foundation"]["keywords"].as_array().unwrap();
+    let last = &ks[ks.len() - 1];
+    assert_eq!(
+        (
+            last["value"].clone(),
+            last["source"].clone(),
+            last["status"].clone()
+        ),
+        (json!("своя"), json!("manual"), json!("confirmed"))
+    );
+    assert_eq!(ks[ks.len() - 2]["source"], "imported");
+    assert_eq!(ks[ks.len() - 2]["status"], "draft");
+    // «replace».
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/import"),
+        c,
+        Some(json!({"mode": "replace", "entries": [{"value": "одна"}]})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["foundation"]["keywords"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(r.body["foundation"]["last_generation_added"], Value::Null);
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let s = Some(stranger.as_str());
+    assert_eq!(
+        call(&app, "GET", &base, s, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "POST", &base, s, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "POST", &format!("{base}/generate"), s, None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/import"),
+        s,
+        Some(json!({"mode": "add", "entries": []})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
