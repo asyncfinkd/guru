@@ -3,9 +3,7 @@ import {
   type BlockStatus,
   type CaseField,
   type HomeAudit,
-  type HomeCategory,
   type HomeSection,
-  type PageNeeded,
   type SiteAudit,
   type SiteCase,
   type SiteDecision,
@@ -18,10 +16,23 @@ import { useTranslation } from "react-i18next";
 import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { useSerial } from "../../lib/autosave";
-import { jump } from "../starting-point/company-foundation";
 import { LazyDetails } from "../starting-point/lazy-details";
-import { StatusPill } from "../starting-point/status-pill";
-import { charCount, facts, firstOpen, joinFacts } from "./site-audit-view";
+import { HubCard } from "./site-audit-hub";
+import {
+  AuditPill,
+  CategoryCard,
+  Decisions,
+  Group,
+  Image,
+  k,
+  LocField,
+  PageTop,
+  type Save,
+  SectionFrame,
+  type SetField,
+  Text,
+} from "./site-audit-parts";
+import { facts, firstOpen, joinFacts } from "./site-audit-view";
 
 export const siteAuditQuery = (projectId: string) =>
   queryOptions({
@@ -29,21 +40,9 @@ export const siteAuditQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/site-audit", { params: { path: { id: projectId } } })),
   });
 
-const k = "analytics.siteAudit";
 const h = `${k}.home`;
 
-/** Card pill: an excluded card reads «Не учитывается». */
-export function AuditPill({ status }: { status: BlockStatus }) {
-  const { t } = useTranslation();
-  if (status !== "not_required") return <StatusPill status={status} />;
-  return (
-    <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
-      {t(`${k}.notCounted`)}
-    </span>
-  );
-}
-
-type Save = (task: () => Promise<SiteAudit>) => Promise<SiteAudit | null>;
+export { AuditPill };
 
 /** Gate 1 «Структура сайта — аудит · Компания» (docs/domain/01-gates-0-2.md). */
 export function SiteAuditBlock({ projectId }: { projectId: string }) {
@@ -75,6 +74,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
       }
     }) as Promise<SiteAudit | null>;
   const home = data.cards.find((c) => c.card === "home");
+  const hub = data.cards.find((c) => c.card === "catalog-hub");
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -90,6 +90,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
       {home && (
         <HomeCard projectId={projectId} status={home.status} decision={home.decision ?? null} home={data.home} save={save} />
       )}
+      {hub && <HubCard projectId={projectId} status={hub.status} decision={hub.decision ?? null} hub={data.hub} save={save} />}
     </div>
   );
 }
@@ -129,46 +130,15 @@ function HomeCard({
         </summary>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-ink-muted">{t(`${k}.usage`)}</span>
-          <select
-            className="rounded-lg border border-line bg-surface px-2 py-1.5"
-            value={home.page_needed}
-            onChange={(e) =>
-              void save(() =>
-                unwrap(
-                  api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", {
-                    ...params,
-                    body: { page_needed: e.target.value as PageNeeded },
-                  }),
-                ),
-              )
-            }
-          >
-            {(["needed", "not_needed", "undecided"] as const).map((v) => (
-              <option key={v} value={v}>
-                {t(`${k}.needed.${v}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-ink-muted">{t(`${k}.url`)}</span>
-          <span className="flex flex-wrap items-baseline gap-2 py-1.5">
-            {home.url ? (
-              <a className="break-all underline" href={home.url} target="_blank" rel="noopener noreferrer">
-                {home.url}
-              </a>
-            ) : (
-              <span className="text-ink-faint">{t(`${k}.noUrl`)}</span>
-            )}
-            <button type="button" className="text-xs text-ink-muted hover:underline" onClick={() => jump("marketing-system")}>
-              {t(`${k}.fromPlatform`)}
-            </button>
-          </span>
-        </div>
-      </div>
+      <PageTop
+        value={home.page_needed}
+        url={home.url}
+        onChange={(page_needed) =>
+          void save(() =>
+            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } })),
+          )
+        }
+      />
 
       {home.page_needed === "needed" && (
         <div className="flex flex-col gap-4">
@@ -219,42 +189,6 @@ function HomeCard({
   );
 }
 
-function Decisions({
-  title,
-  decision,
-  onChange,
-}: {
-  title: string;
-  decision: SiteDecision | null;
-  onChange: (next: SiteDecision | null) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div role="group" aria-label={t(`${k}.decisionGroup`, { title })} className="flex flex-wrap gap-4 border-t border-line pt-3">
-      {(
-        [
-          ["implemented", t(`${k}.implemented`)],
-          ["excluded", t(`${k}.exclude`)],
-        ] as const
-      ).map(([value, label]) => (
-        <label key={value} className="flex items-center gap-2">
-          <input type="checkbox" checked={decision === value} onChange={(e) => onChange(e.target.checked ? value : null)} />
-          <span>{label}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
 const TILDA: Partial<Record<HomeSection, true>> = {
   segments: true,
   reviews: true,
@@ -276,139 +210,20 @@ function Section({
 }) {
   const { t } = useTranslation();
   return (
-    <details open={open} className="rounded-lg border border-line">
-      <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-        <span className="font-medium">{t(`${h}.sections.${section}`)}</span>
-        <small className="text-xs text-ink-faint">{TILDA[section] ? t(`${h}.tilda.${section}`) : t(`${k}.tildaUnknown`)}</small>
-        <span className="ml-auto">
-          <StatusPill status={status} />
-        </span>
-      </summary>
-      <div className="flex flex-col gap-3 border-t border-line p-3">{children}</div>
-    </details>
+    <SectionFrame
+      title={t(`${h}.sections.${section}`)}
+      tilda={TILDA[section] ? t(`${h}.tilda.${section}`) : t(`${k}.tildaUnknown`)}
+      status={status}
+      open={open}
+    >
+      {children}
+    </SectionFrame>
   );
 }
 
-type SetField = (key: string, value: string) => void;
-
-/** An inline text of the page model; saves on blur when changed. */
-function Text({
-  label,
-  hint,
-  title,
-  value,
-  placeholder,
-  multiline = false,
-  rows = 2,
-  onSave,
-}: {
-  label: string;
-  hint?: string;
-  title?: string;
-  value: string;
-  placeholder?: string;
-  multiline?: boolean;
-  rows?: number;
-  onSave: (value: string) => void;
-}) {
-  const cls = "w-full rounded-lg border border-line bg-surface px-2 py-1.5";
-  const blur = (next: string) => {
-    if (next !== value) onSave(next);
-  };
-  return (
-    <label className="flex flex-col gap-1" title={title}>
-      <span className="text-xs text-ink-muted">
-        <span className="font-medium text-ink">{label}</span>
-        {hint && ` · ${hint}`}
-      </span>
-      {multiline ? (
-        <textarea
-          key={value}
-          className={cls}
-          rows={rows}
-          aria-label={label}
-          placeholder={placeholder || label}
-          defaultValue={value}
-          onBlur={(e) => blur(e.target.value)}
-        />
-      ) : (
-        <input
-          key={value}
-          className={cls}
-          aria-label={label}
-          placeholder={placeholder || label}
-          defaultValue={value}
-          onBlur={(e) => blur(e.target.value)}
-        />
-      )}
-    </label>
-  );
-}
-
-/** A page text by key, labelled from the locale. `cta` renders the button label «CTA» with the full name as a tooltip. */
-function Field({
-  name,
-  home,
-  setField,
-  multiline,
-  cta = false,
-  rows,
-}: {
-  name: string;
-  home: HomeAudit;
-  setField: SetField;
-  multiline?: boolean;
-  cta?: boolean;
-  rows?: number;
-}) {
-  const { t } = useTranslation();
-  const f = `${h}.fields.${name}`;
-  const label = t(`${f}.label`);
-  const hint = t(`${f}.hint`);
-  return (
-    <Text
-      label={cta ? t(`${k}.cta`) : label}
-      hint={cta ? undefined : hint}
-      title={cta ? `${label} · ${hint}` : undefined}
-      value={home.fields[name] ?? ""}
-      placeholder={t(`${f}.placeholder`)}
-      multiline={multiline}
-      rows={rows}
-      onSave={(v) => setField(name, v)}
-    />
-  );
-}
-
-/** «Добавить изображение · по желанию» with a direct link («Вставить URL» / «Ссылка на фото»). Upload is not ported. */
-function Image({ value, summary, onSave }: { value: string; summary: string; onSave: (value: string) => void }) {
-  const { t } = useTranslation();
-  const [broken, setBroken] = useState(false);
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint">
-        {value && !broken ? (
-          <img src={value} alt="" className="max-h-40 rounded-lg object-contain" onError={() => setBroken(true)} />
-        ) : (
-          t(`${k}.image.add`)
-        )}
-      </div>
-      <details>
-        <summary className="cursor-pointer text-xs text-ink-muted">{summary}</summary>
-        <div className="pt-1">
-          <Text
-            label={t(`${k}.image.label`)}
-            hint={t(`${k}.image.hint`)}
-            value={value}
-            placeholder="https://..."
-            onSave={(v) => {
-              setBroken(false);
-              onSave(v);
-            }}
-          />
-        </div>
-      </details>
-    </div>
-  );
+function Field(props: { name: string; home: HomeAudit; setField: SetField; multiline?: boolean; cta?: boolean; rows?: number }) {
+  const { home, ...rest } = props;
+  return <LocField base={`${h}.fields`} fields={home.fields} {...rest} />;
 }
 
 function Hero({ home, setField }: { home: HomeAudit; setField: SetField }) {
@@ -451,109 +266,16 @@ function Segments({ projectId, home, setField, save }: { projectId: string; home
               key={c.id}
               projectId={projectId}
               category={c}
-              first={i === 0}
-              last={i === home.categories.length - 1}
-              setField={setField}
+              move={{ first: i === 0, last: i === home.categories.length - 1 }}
+              imageSummary={t(`${k}.image.photo`)}
+              ctaTitle={t(`${h}.ctaTitle`)}
+              onImage={(v) => setField(`segment_image:${c.id}`, v)}
               save={save}
             />
           ))}
         </div>
       )}
     </>
-  );
-}
-
-function CategoryCard({
-  projectId,
-  category: c,
-  first,
-  last,
-  setField,
-  save,
-}: {
-  projectId: string;
-  category: HomeCategory;
-  first: boolean;
-  last: boolean;
-  setField: SetField;
-  save: Save;
-}) {
-  const { t } = useTranslation();
-  const [count, setCount] = useState(charCount(c.description));
-  const path = { params: { path: { id: projectId, category_id: c.id } } };
-  const move = (direction: "up" | "down") =>
-    void save(() =>
-      unwrap(api.POST("/api/projects/{id}/site-audit/categories/{category_id}/move", { ...path, body: { direction } })),
-    );
-  const hub = { params: { path: { id: projectId, card: "catalog-hub" as const } } };
-  return (
-    <article className="flex flex-col gap-2 rounded-lg border border-line p-3">
-      <Image value={c.image} summary={t(`${k}.image.photo`)} onSave={(v) => setField(`segment_image:${c.id}`, v)} />
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h4 className="font-semibold">{c.name}</h4>
-          <span className="text-xs text-ink-faint">{t(`${h}.categoryName`)}</span>
-        </div>
-        <div className="flex gap-1">
-          <button
-            type="button"
-            className="rounded border border-line px-1.5 text-xs disabled:opacity-40"
-            title={t(`${h}.up`)}
-            aria-label={t(`${h}.moveUp`, { name: c.name })}
-            disabled={first}
-            onClick={() => move("up")}
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            className="rounded border border-line px-1.5 text-xs disabled:opacity-40"
-            title={t(`${h}.down`)}
-            aria-label={t(`${h}.moveDown`, { name: c.name })}
-            disabled={last}
-            onClick={() => move("down")}
-          >
-            ↓
-          </button>
-        </div>
-      </div>
-      <label className="flex flex-col gap-1">
-        <span className="flex justify-between gap-2 text-xs text-ink-muted">
-          <span className="font-medium text-ink">{t(`${h}.categoryDescription`)}</span>
-          <small aria-hidden="true">{t(`${h}.meter`, { count })}</small>
-        </span>
-        <textarea
-          key={c.description}
-          className="w-full rounded-lg border border-line bg-surface px-2 py-1.5"
-          rows={2}
-          placeholder={t(`${h}.categoryPlaceholder`)}
-          defaultValue={c.description}
-          onChange={(e) => setCount(charCount(e.target.value))}
-          onBlur={(e) => {
-            const value = e.target.value;
-            if (value !== c.description)
-              void save(() =>
-                unwrap(
-                  api.PUT("/api/projects/{id}/site-audit/categories/{category_id}/description", { ...path, body: { value } }),
-                ),
-              );
-          }}
-        />
-      </label>
-      <Text
-        label={t(`${k}.cta`)}
-        title={t(`${h}.ctaTitle`)}
-        value={c.cta}
-        placeholder={t(`${h}.ctaPlaceholder`)}
-        onSave={(value) =>
-          void save(() =>
-            unwrap(
-              api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...hub, body: { key: `cta:${c.id}`, value } }),
-            ),
-          )
-        }
-      />
-    </article>
   );
 }
 

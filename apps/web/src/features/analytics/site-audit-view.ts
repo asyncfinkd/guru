@@ -20,3 +20,14 @@ export const charCount = (value: string) => [...value].length;
 export function firstOpen(statuses: readonly string[]): number {
   return statuses.findIndex((s) => s !== "ready");
 }
+
+/** «Товары 1-12 из 30» preview of «Пагинация + перелинковка»: up to 12 per page, the rest split evenly. */
+export function pagination(total: number, current: { page: number; shown: number; more: boolean }) {
+  const pages = Math.max(1, Math.ceil(total / 12));
+  const size = Math.ceil(total / pages);
+  const page = Math.min(pages, Math.max(1, current.page));
+  const shown = Math.min(total, Math.max(size, current.shown));
+  const start = total ? (current.more ? 1 : (page - 1) * size + 1) : 0;
+  const end = total ? (current.more ? shown : Math.min(total, page * size)) : 0;
+  return { pages, size, page, shown, start, end };
+}

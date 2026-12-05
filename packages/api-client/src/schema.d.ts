@@ -1198,6 +1198,38 @@ export interface paths {
         patch: operations["set_site_audit_field"];
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/cards/{card}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_site_audit_links"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/cards/{card}/links/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approve_site_audit_links"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/site-audit/cards/{card}/page-needed": {
         parameters: {
             query?: never;
@@ -2157,9 +2189,11 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
-            /** @description Photo link on «Главная». */
+            /** @description Photo link on this card's page. */
             image: string;
             name: string;
+            /** @description The CTA as stored on «Каталог (хаб)» (empty when never edited). */
+            stored_cta: string;
             /** @description URL from «Платформа». */
             url: string;
         };
@@ -2170,6 +2204,56 @@ export interface components {
         HomeSection: "hero" | "segments" | "about" | "cases" | "process" | "benefits" | "reviews" | "final_cta" | "page_heading" | "seo";
         HomeSectionState: {
             section: components["schemas"]["HomeSection"];
+            status: components["schemas"]["BlockStatus"];
+        };
+        HubAudit: {
+            /** @description «Витрина категорий»: the category registry in order (image = the hub's own). */
+            categories: components["schemas"]["HomeCategory"][];
+            /** @description Page texts by key (docs «Каталог (хаб) · fields»). */
+            fields: {
+                [key: string]: string;
+            };
+            /** @description Pages linking to the hub. */
+            incoming: string[];
+            /** @description Chosen pages of «Пагинация + перелинковка», in order. */
+            links: components["schemas"]["HubLink"][];
+            /** @description The current selection is confirmed («Готовность подтверждена»). */
+            links_approved: boolean;
+            /** @description The hub name from «Платформа» («Каталог (Хаб)» by default). */
+            name: string;
+            page_needed: components["schemas"]["PageNeeded"];
+            page_status: components["schemas"]["BlockStatus"];
+            /**
+             * Format: int32
+             * @description Positions of the catalog (the pagination preview).
+             */
+            products_total: number;
+            sections: components["schemas"]["HubSectionState"][];
+            /** @description Every project page that can be chosen, ranked for the picker. */
+            sources: components["schemas"]["LinkSource"][];
+            /** @description «Предлагаемые страницы» (keys). */
+            suggestions: string[];
+            /** @description The hub URL from «Платформа». */
+            url: string;
+        };
+        HubLink: {
+            /** @description The page still exists. */
+            available: boolean;
+            /** @description Pages linking to this one («ссылаются: …»). */
+            incoming: string[];
+            key: string;
+            /** @description The page's name; empty when the page no longer exists. */
+            name: string;
+            /** @description URL path from «Платформа»; empty without a usable URL. */
+            path: string;
+        };
+        /**
+         * @description Sections of the «Каталог (хаб)» page model, in page order, then the two settings sections.
+         * @enum {string}
+         */
+        HubSection: "hero" | "showcase" | "lead_magnet" | "trust" | "links" | "final_cta" | "page_heading" | "seo";
+        HubSectionState: {
+            section: components["schemas"]["HubSection"];
             status: components["schemas"]["BlockStatus"];
         };
         /** @enum {string} */
@@ -2332,6 +2416,20 @@ export interface components {
             /** @description Fixed key whose URL this row shows and edits. */
             url_key: string;
             url_required: boolean;
+        };
+        /**
+         * @description The picker group of a page.
+         * @enum {string}
+         */
+        LinkGroup: "categories" | "hub" | "products" | "company" | "other";
+        /** @description A project page that «Пагинация + перелинковка» can link to. */
+        LinkSource: {
+            group: components["schemas"]["LinkGroup"];
+            /** @description `group:id`, e.g. `fixed:about`, `categories:<uuid>`. */
+            key: string;
+            name: string;
+            /** @description URL path from «Платформа»; empty when the page has no usable URL. */
+            path: string;
         };
         LoginRequest: {
             email: string;
@@ -2850,6 +2948,7 @@ export interface components {
             /** Format: int32 */
             excluded: number;
             home: components["schemas"]["HomeAudit"];
+            hub: components["schemas"]["HubAudit"];
             /** Format: int32 */
             included: number;
             /**
@@ -2874,6 +2973,10 @@ export interface components {
         SiteAuditFieldInput: {
             key: string;
             value: string;
+        };
+        SiteAuditLinksInput: {
+            /** @description Page keys in order (`LinkSource.key`). */
+            links: string[];
         };
         SiteAuditNeededInput: {
             page_needed: components["schemas"]["PageNeeded"];
@@ -6975,6 +7078,102 @@ export interface operations {
                 "application/json": components["schemas"]["SiteAuditFieldInput"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_site_audit_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditLinksInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_site_audit_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

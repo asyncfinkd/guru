@@ -3593,7 +3593,7 @@ async fn site_audit_home(pool: PgPool) {
             r.body["included"].clone(),
             r.body["status"].clone()
         ),
-        (json!(0), json!(18), json!("not_started"))
+        (json!(0), json!(18), json!("in_progress"))
     );
     assert_eq!(r.body["home"]["page_needed"], "needed");
     assert_eq!(r.body["home"]["page_status"], "not_started");
@@ -3889,4 +3889,174 @@ async fn spreadsheet_rows_reads_xlsx(pool: PgPool) {
 
     let bad = post(Some(cookie), b"phrase,vol\n".to_vec()).await.unwrap();
     assert_eq!(bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_hub(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/site-audit");
+    let hub = format!("{base}/cards/catalog-hub");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let h = &r.body["hub"];
+    assert_eq!(h["name"], "Каталог (Хаб)");
+    // The empty «Пагинация + перелинковка» is «Не нужна», so the hub is already in progress (as on live).
+    assert_eq!(h["sections"][4]["status"], "not_required");
+    assert_eq!(h["page_status"], "in_progress");
+    assert_eq!(r.body["cards"][1]["status"], "in_progress");
+    assert_eq!(h["sources"][0]["key"], "fixed:catalog");
+
+    // A category with a URL in «Платформа» becomes a suggested page.
+    let cat = call(
+        &app,
+        "POST",
+        &format!("{p}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let cat_id = cat.body["id"].as_str().unwrap().to_owned();
+    let platform = json!({"fixed": {"catalog": "https://a.ru/catalog/"}, "categories": {cat_id.clone(): "https://a.ru/pizza"}});
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": platform, "infra": [], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let h = &r.body["hub"];
+    let key = format!("categories:{cat_id}");
+    assert_eq!(h["url"], "https://a.ru/catalog/");
+    assert_eq!(h["suggestions"], json!([key]));
+    assert_eq!(h["sources"][0]["path"], "/pizza");
+    // URL, default CTA and a generated-empty description: the showcase is in progress.
+    assert_eq!(h["sections"][1]["status"], "in_progress");
+
+    // Links: unknown pages and the hub itself are refused; a chosen page is listed.
+    for links in [
+        json!(["fixed:nope"]),
+        json!(["fixed:catalog"]),
+        json!([key, key]),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{hub}/links"),
+            c,
+            Some(json!({"links": links})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{links}");
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{hub}/links"),
+        c,
+        Some(json!({"links": [key, "fixed:about"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let h = &r.body["hub"];
+    assert_eq!(h["links"][0]["name"], "Пицца");
+    assert_eq!(h["links"][1]["path"], "");
+    assert_eq!(h["sections"][4]["status"], "in_progress");
+    assert_eq!(h["suggestions"], json!([]));
+    // «Подтвердить готовность» needs a URL for every chosen page.
+    let r = call(&app, "POST", &format!("{hub}/links/approve"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{hub}/links"),
+        c,
+        Some(json!({"links": [key]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["hub"]["links_approved"], false);
+    let r = call(&app, "POST", &format!("{hub}/links/approve"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["hub"]["links_approved"], true);
+    assert_eq!(r.body["hub"]["sections"][4]["status"], "ready");
+    // Another selection drops the confirmation.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{hub}/links"),
+        c,
+        Some(json!({"links": [key, "fixed:home"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["hub"]["links_approved"], false);
+
+    // Fields: «Есть отзывы/кейсы» takes Да / Нет / Не указано only.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{hub}/fields"),
+        c,
+        Some(json!({"key": "trust_has_reviews", "value": "maybe"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{hub}/fields"),
+        c,
+        Some(json!({"key": "trust_has_reviews", "value": "no"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["hub"]["sections"][3]["status"], "not_required");
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{hub}/fields"),
+        c,
+        Some(json!({"key": format!("image:{cat_id}"), "value": "https://a.ru/p.jpg"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["hub"]["categories"][0]["image"],
+        "https://a.ru/p.jpg"
+    );
+    assert_eq!(r.body["home"]["categories"][0]["image"], "");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{hub}/page-needed"),
+        c,
+        Some(json!({"page_needed": "not_needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["cards"][1]["status"], "not_required");
+    assert_eq!(r.body["excluded"], 1);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/cards/about/links"),
+        c,
+        Some(json!({"links": []})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }

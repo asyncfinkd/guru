@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { charCount, facts, firstOpen, joinFacts } from "./site-audit-view";
+import { charCount, facts, firstOpen, joinFacts, pagination } from "./site-audit-view";
 
 describe("Структура сайта — аудит · Главная «3 фактоида»", () => {
   it("splits three lines into three inputs", () => {
@@ -23,5 +23,15 @@ describe("Структура сайта — аудит · view", () => {
   it("opens the first section that is not ready", () => {
     expect(firstOpen(["ready", "in_progress", "not_started"])).toBe(1);
     expect(firstOpen(["ready"])).toBe(-1);
+  });
+});
+
+describe("Структура сайта — аудит · «Пагинация + перелинковка» preview", () => {
+  it("splits up to 12 per page evenly", () => {
+    expect(pagination(30, { page: 1, shown: 0, more: false })).toMatchObject({ pages: 3, size: 10, start: 1, end: 10 });
+    expect(pagination(30, { page: 3, shown: 0, more: false })).toMatchObject({ start: 21, end: 30 });
+    expect(pagination(30, { page: 1, shown: 20, more: true })).toMatchObject({ start: 1, end: 20 });
+    expect(pagination(5, { page: 1, shown: 0, more: false })).toMatchObject({ pages: 1, start: 1, end: 5 });
+    expect(pagination(0, { page: 1, shown: 0, more: false })).toMatchObject({ pages: 1, start: 0, end: 0 });
   });
 });

@@ -147,6 +147,8 @@ pub const DEFAULT_CTA: &str = "Смотреть все";
 pub const SEGMENT_IMAGE: &str = "segment_image:";
 /// Prefix of the per-category CTA key on «Каталог (хаб)» (shared with «Главная»).
 pub const SHOWCASE_CTA: &str = "cta:";
+/// Prefix of the per-category image key on «Каталог (хаб)».
+pub const SHOWCASE_IMAGE: &str = "image:";
 
 /// Sections of the «Главная» page model, in page order, then the two settings sections.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -214,7 +216,12 @@ pub fn valid_key(card: AuditCard, key: &str) -> bool {
                 || HomeSection::ALL.iter().any(|s| s.fields().contains(&key))
                 || uuid_suffix(key, SEGMENT_IMAGE)
         }
-        AuditCard::CatalogHub => uuid_suffix(key, SHOWCASE_CTA),
+        AuditCard::CatalogHub => {
+            HUB_OPTIONAL.contains(&key)
+                || HubSection::ALL.iter().any(|s| s.fields().contains(&key))
+                || uuid_suffix(key, SHOWCASE_CTA)
+                || uuid_suffix(key, SHOWCASE_IMAGE)
+        }
         _ => false,
     }
 }
@@ -267,7 +274,10 @@ pub struct CategoryCard<'a> {
     /// URL from «Платформа».
     pub url: &'a str,
     pub description: &'a str,
+    /// The CTA shown (the stored one or «Смотреть все»).
     pub cta: &'a str,
+    /// The CTA as stored (empty when never edited).
+    pub stored_cta: &'a str,
     pub image: &'a str,
 }
 
@@ -430,6 +440,349 @@ pub fn category_description(stored: Option<&str>, names: &[&str]) -> String {
         String::new()
     };
     format!("В категории представлены {}{tail}.", visible.join(", "))
+}
+
+/// Sections of the «Каталог (хаб)» page model, in page order, then the two settings sections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HubSection {
+    Hero,
+    Showcase,
+    LeadMagnet,
+    Trust,
+    Links,
+    FinalCta,
+    PageHeading,
+    Seo,
+}
+
+impl HubSection {
+    pub const ALL: [HubSection; 8] = [
+        HubSection::Hero,
+        HubSection::Showcase,
+        HubSection::LeadMagnet,
+        HubSection::Trust,
+        HubSection::Links,
+        HubSection::FinalCta,
+        HubSection::PageHeading,
+        HubSection::Seo,
+    ];
+
+    /// The six page sections (the page status needs each ready or not required).
+    pub const PAGE: [HubSection; 6] = [
+        HubSection::Hero,
+        HubSection::Showcase,
+        HubSection::LeadMagnet,
+        HubSection::Trust,
+        HubSection::Links,
+        HubSection::FinalCta,
+    ];
+
+    /// Text keys of the section that count for its status.
+    pub fn fields(self) -> &'static [&'static str] {
+        match self {
+            HubSection::Hero => &["h1", "intro"],
+            HubSection::Showcase | HubSection::Links => &[],
+            HubSection::LeadMagnet => &["lead_title", "lead_button"],
+            HubSection::Trust => &["trust_has_reviews", "trust_reference"],
+            HubSection::FinalCta => &["final_cta", "final_target"],
+            HubSection::PageHeading => &["page_title", "page_description"],
+            HubSection::Seo => &["seo_title", "seo_description", "seo_keywords"],
+        }
+    }
+}
+
+/// Texts of «Каталог (хаб)» that never affect a status.
+const HUB_OPTIONAL: [&str; 2] = ["breadcrumbs_path", "lead_body"];
+
+/// «Пагинация + перелинковка» of «Каталог (хаб)».
+#[derive(Debug, Clone, Default)]
+pub struct HubLinks<'a> {
+    pub refs: &'a [String],
+    /// The selection confirmed by «Подтвердить готовность».
+    pub approved: Option<&'a [String]>,
+}
+
+/// The «Каталог (хаб)» page as the statuses see it.
+#[derive(Debug, Clone)]
+pub struct HubPage<'a> {
+    pub fields: &'a BTreeMap<String, String>,
+    pub categories: &'a [CategoryCard<'a>],
+    pub links: HubLinks<'a>,
+    pub sources: &'a [LinkSource],
+}
+
+/// Links needed for «Готово» without a confirmation.
+pub const LINKS_TARGET: usize = 6;
+/// Suggested pages offered while nothing is chosen.
+pub const SUGGESTIONS: usize = 5;
+/// Page key of «Каталог (хаб)» itself.
+pub const HUB_KEY: &str = "fixed:catalog";
+
+/// docs «Hub section status».
+pub fn hub_section_status(section: HubSection, page: &HubPage) -> BlockStatus {
+    let has = |k: &str| page.fields.get(k).is_some_and(|v| filled(v));
+    match section {
+        HubSection::Showcase => {
+            if page.categories.is_empty() {
+                BlockStatus::NotStarted
+            } else if page
+                .categories
+                .iter()
+                .all(|c| !url_path(c.url).is_empty() && filled(c.description) && filled(c.cta))
+            {
+                BlockStatus::Ready
+            } else if page.categories.iter().any(|c| {
+                filled(c.url) || filled(c.description) || filled(c.stored_cta) || filled(c.image)
+            }) {
+                BlockStatus::InProgress
+            } else {
+                BlockStatus::NotStarted
+            }
+        }
+        HubSection::Trust => match page.fields.get("trust_has_reviews").map(String::as_str) {
+            Some("no") => BlockStatus::NotRequired,
+            Some("yes") if has("trust_reference") => BlockStatus::Ready,
+            _ => BlockStatus::NotStarted,
+        },
+        HubSection::FinalCta => {
+            if has("final_cta") && has("final_target") {
+                BlockStatus::Ready
+            } else {
+                BlockStatus::NotStarted
+            }
+        }
+        HubSection::Links => links_status(&page.links, page.sources),
+        _ => {
+            let keys = section.fields();
+            count_status(keys.iter().filter(|k| has(k)).count(), keys.len())
+        }
+    }
+}
+
+/// docs «Пагинация + перелинковка»: nothing chosen → not required; every chosen page with a URL and
+/// six of them (or the selection confirmed) → ready; else in progress.
+pub fn links_status(links: &HubLinks, sources: &[LinkSource]) -> BlockStatus {
+    if links.refs.is_empty() {
+        return BlockStatus::NotRequired;
+    }
+    let source = |key: &String| sources.iter().find(|s| &s.key == key);
+    let valid = links
+        .refs
+        .iter()
+        .all(|k| source(k).is_some_and(|s| !s.path.is_empty()));
+    let mut selected: Vec<&String> = links.refs.iter().filter(|k| source(k).is_some()).collect();
+    selected.dedup();
+    let approved = links.approved == Some(links.refs);
+    if valid && (selected.len() >= LINKS_TARGET || approved) {
+        BlockStatus::Ready
+    } else {
+        BlockStatus::InProgress
+    }
+}
+
+/// docs «Hub page status». CWV moved to Gate 2: until it reports, `cwv_ready` is false and the page
+/// reaches «Готово» only through «Реализовано» (as on live).
+pub fn hub_page_status(
+    needed: PageNeeded,
+    url: &str,
+    page: &HubPage,
+    cwv_ready: bool,
+) -> BlockStatus {
+    match needed {
+        PageNeeded::NotNeeded => return BlockStatus::NotRequired,
+        PageNeeded::Undecided => return BlockStatus::InProgress,
+        PageNeeded::Needed => {}
+    }
+    let statuses: Vec<BlockStatus> = HubSection::PAGE
+        .iter()
+        .map(|s| hub_section_status(*s, page))
+        .collect();
+    let seo = hub_section_status(HubSection::Seo, page);
+    let has_url = filled(url);
+    if has_url
+        && cwv_ready
+        && seo == BlockStatus::Ready
+        && statuses
+            .iter()
+            .all(|s| matches!(s, BlockStatus::Ready | BlockStatus::NotRequired))
+    {
+        return BlockStatus::Ready;
+    }
+    let work = has_url
+        || page.fields.values().any(|v| filled(v))
+        || statuses.iter().any(|s| *s != BlockStatus::NotStarted);
+    if work {
+        BlockStatus::InProgress
+    } else {
+        BlockStatus::NotStarted
+    }
+}
+
+/// A project page that «Пагинация + перелинковка» can link to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct LinkSource {
+    /// `group:id`, e.g. `fixed:about`, `categories:<uuid>`.
+    pub key: String,
+    pub name: String,
+    pub group: LinkGroup,
+    /// URL path from «Платформа»; empty when the page has no usable URL.
+    pub path: String,
+}
+
+/// The picker group of a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkGroup {
+    /// «Категории».
+    Categories,
+    /// «Каталог (Хаб)».
+    Hub,
+    /// «Товары».
+    Products,
+    /// «Страницы компании».
+    Company,
+    /// «Другие страницы».
+    Other,
+}
+
+impl LinkGroup {
+    fn rank(self) -> u8 {
+        match self {
+            LinkGroup::Categories => 0,
+            LinkGroup::Hub => 1,
+            LinkGroup::Products => 3,
+            LinkGroup::Company | LinkGroup::Other => 4,
+        }
+    }
+}
+
+/// Fixed pages offered for links, in legacy order (`megaPlatformAllPages`); the hub's name comes from «Платформа».
+pub const LINK_FIXED: [(&str, &str); 14] = [
+    ("home", "Главная страница"),
+    ("catalog", ""),
+    ("contacts", "Контакты"),
+    ("delivery", "Доставка и оплата"),
+    ("about", "О нас / история бренда"),
+    ("blog", "СТРАНИЦА БЛОГА"),
+    ("not_found", "Страница 404"),
+    ("thank_you", "Страница «Спасибо»"),
+    ("company_details", "Реквизиты компании"),
+    ("privacy", "Политика конфиденциальности"),
+    ("data_consent", "Согласие на обработку данных"),
+    ("offer", "Публичная оферта"),
+    ("user_agreement", "Пользовательское соглашение"),
+    ("returns", "Условия возврата"),
+];
+
+/// A page before ranking: (group key, id, name, url, picker group).
+pub struct RawPage {
+    pub group: &'static str,
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub kind: LinkGroup,
+}
+
+/// Ranks the pages: categories, the hub, products, the rest; source order within a rank.
+pub fn link_sources(pages: Vec<RawPage>) -> Vec<LinkSource> {
+    let mut out: Vec<LinkSource> = pages
+        .into_iter()
+        .map(|p| LinkSource {
+            key: format!("{}:{}", p.group, p.id),
+            name: p.name,
+            group: p.kind,
+            path: url_path(&p.url),
+        })
+        .collect();
+    out.sort_by_key(|s| s.group.rank());
+    out
+}
+
+/// «Предлагаемые страницы» while nothing is chosen: the first categories not yet used.
+pub fn suggestions<'a>(sources: &'a [LinkSource], refs: &[String]) -> Vec<&'a LinkSource> {
+    if !refs.is_empty() {
+        return Vec::new();
+    }
+    sources
+        .iter()
+        .filter(|s| s.group == LinkGroup::Categories && s.key != HUB_KEY)
+        .take(SUGGESTIONS)
+        .collect()
+}
+
+/// The path of a page URL (`guruCatalogUrlPathV3`): absolute URLs and «/path» keep their path, query and
+/// fragment; a bare slug «a/b» becomes «/a/b»; anything else (spaces, placeholders) is no URL.
+pub fn url_path(value: &str) -> String {
+    let text = value.trim();
+    if text.is_empty() || text.chars().any(char::is_whitespace) {
+        return String::new();
+    }
+    let lower = text.to_lowercase();
+    if [
+        "todo",
+        "tbd",
+        "placeholder",
+        "url",
+        "slug",
+        "уточнить",
+        "позже",
+    ]
+    .contains(&lower.as_str())
+        || lower.contains("example.com")
+    {
+        return String::new();
+    }
+    let base = url::Url::parse("https://guru-local.invalid/").expect("static base");
+    let parsed = if lower.starts_with("http://") || lower.starts_with("https://") {
+        url::Url::parse(text)
+    } else if text.starts_with('/') && !text.starts_with("//") {
+        base.join(text)
+    } else if text.split('/').filter(|p| !p.is_empty()).all(|p| {
+        p.chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    }) && !text.starts_with('/')
+    {
+        base.join(&format!("/{text}"))
+    } else {
+        return String::new();
+    };
+    let Ok(u) = parsed else {
+        return String::new();
+    };
+    let path = u.path().trim_end_matches('/');
+    let path = if path.is_empty() { "/" } else { path };
+    let decoded = percent_decode(path);
+    let mut out = decoded;
+    if let Some(q) = u.query() {
+        out.push('?');
+        out.push_str(q);
+    }
+    if let Some(f) = u.fragment() {
+        out.push('#');
+        out.push_str(f);
+    }
+    out
+}
+
+fn percent_decode(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        if let (b'%', Some(b)) = (bytes[i], hex) {
+            out.push(b);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| path.to_owned())
 }
 
 #[cfg(test)]
@@ -618,7 +971,199 @@ mod tests {
         assert!(valid_key(AuditCard::Home, &format!("segment_image:{id}")));
         assert!(!valid_key(AuditCard::Home, "segment_image:x"));
         assert!(valid_key(AuditCard::CatalogHub, &format!("cta:{id}")));
-        assert!(!valid_key(AuditCard::CatalogHub, "h1"));
+        assert!(valid_key(AuditCard::CatalogHub, &format!("image:{id}")));
+        assert!(valid_key(AuditCard::CatalogHub, "trust_has_reviews"));
+        assert!(!valid_key(AuditCard::CatalogHub, "hero_usp"));
         assert_eq!(AuditCard::from_key("thank-you"), Some(AuditCard::ThankYou));
+    }
+
+    fn hub<'a>(
+        fields: &'a BTreeMap<String, String>,
+        categories: &'a [CategoryCard<'a>],
+        refs: &'a [String],
+        sources: &'a [LinkSource],
+    ) -> HubPage<'a> {
+        HubPage {
+            fields,
+            categories,
+            links: HubLinks {
+                refs,
+                approved: None,
+            },
+            sources,
+        }
+    }
+
+    fn source(key: &str, path: &str) -> LinkSource {
+        LinkSource {
+            key: key.into(),
+            name: key.into(),
+            group: LinkGroup::Categories,
+            path: path.into(),
+        }
+    }
+
+    #[test]
+    fn site_audit_hub_sections() {
+        let f = map(&[("trust_has_reviews", "no"), ("final_cta", "Написать")]);
+        let p = hub(&f, &[], &[], &[]);
+        assert_eq!(
+            hub_section_status(HubSection::Trust, &p),
+            BlockStatus::NotRequired
+        );
+        // Final CTA is all or nothing.
+        assert_eq!(
+            hub_section_status(HubSection::FinalCta, &p),
+            BlockStatus::NotStarted
+        );
+        assert_eq!(
+            hub_section_status(HubSection::Showcase, &p),
+            BlockStatus::NotStarted
+        );
+        let f = map(&[("trust_has_reviews", "yes"), ("trust_reference", "Отзыв")]);
+        assert_eq!(
+            hub_section_status(HubSection::Trust, &hub(&f, &[], &[], &[])),
+            BlockStatus::Ready
+        );
+        // A category with a description only: in progress; with a URL path: ready.
+        let described = [CategoryCard {
+            description: "a",
+            cta: DEFAULT_CTA,
+            ..Default::default()
+        }];
+        assert_eq!(
+            hub_section_status(HubSection::Showcase, &hub(&f, &described, &[], &[])),
+            BlockStatus::InProgress
+        );
+        let ready = [CategoryCard {
+            url: "https://a.ru/pizza",
+            ..described[0].clone()
+        }];
+        assert_eq!(
+            hub_section_status(HubSection::Showcase, &hub(&f, &ready, &[], &[])),
+            BlockStatus::Ready
+        );
+    }
+
+    #[test]
+    fn site_audit_hub_links() {
+        let sources = vec![source("categories:a", "/a"), source("fixed:about", "")];
+        assert_eq!(
+            links_status(&HubLinks::default(), &sources),
+            BlockStatus::NotRequired
+        );
+        let refs = vec!["categories:a".to_string()];
+        let mut links = HubLinks {
+            refs: &refs,
+            approved: None,
+        };
+        assert_eq!(links_status(&links, &sources), BlockStatus::InProgress);
+        links.approved = Some(&refs);
+        assert_eq!(links_status(&links, &sources), BlockStatus::Ready);
+        // A chosen page without a URL keeps it in progress even when confirmed.
+        let refs = vec!["categories:a".to_string(), "fixed:about".to_string()];
+        let links = HubLinks {
+            refs: &refs,
+            approved: Some(&refs),
+        };
+        assert_eq!(links_status(&links, &sources), BlockStatus::InProgress);
+        let six: Vec<LinkSource> = (0..6)
+            .map(|i| source(&format!("categories:{i}"), "/x"))
+            .collect();
+        let refs: Vec<String> = six.iter().map(|s| s.key.clone()).collect();
+        let links = HubLinks {
+            refs: &refs,
+            approved: None,
+        };
+        assert_eq!(links_status(&links, &six), BlockStatus::Ready);
+        assert_eq!(suggestions(&six, &[]).len(), 5);
+        assert!(suggestions(&six, &refs).is_empty());
+    }
+
+    #[test]
+    fn site_audit_hub_page_status() {
+        let none = map(&[]);
+        // «Пагинация + перелинковка» is «Не нужна» when empty, which already counts as work.
+        let p = hub(&none, &[], &[], &[]);
+        assert_eq!(
+            hub_page_status(PageNeeded::Needed, "", &p, false),
+            BlockStatus::InProgress
+        );
+        assert_eq!(
+            hub_page_status(PageNeeded::NotNeeded, "", &p, false),
+            BlockStatus::NotRequired
+        );
+        let f = map(&[
+            ("h1", "a"),
+            ("intro", "b"),
+            ("lead_title", "c"),
+            ("lead_button", "d"),
+            ("trust_has_reviews", "no"),
+            ("final_cta", "e"),
+            ("final_target", "f"),
+            ("seo_title", "g"),
+            ("seo_description", "h"),
+            ("seo_keywords", "i"),
+        ]);
+        let cats = [CategoryCard {
+            url: "https://a.ru/c",
+            description: "x",
+            cta: DEFAULT_CTA,
+            ..Default::default()
+        }];
+        let p = hub(&f, &cats, &[], &[]);
+        // Without a CWV result the page stays in progress; with it, ready.
+        assert_eq!(
+            hub_page_status(PageNeeded::Needed, "https://a.ru/catalog", &p, false),
+            BlockStatus::InProgress
+        );
+        assert_eq!(
+            hub_page_status(PageNeeded::Needed, "https://a.ru/catalog", &p, true),
+            BlockStatus::Ready
+        );
+    }
+
+    #[test]
+    fn site_audit_url_path() {
+        assert_eq!(url_path("https://a.ru/catalog/"), "/catalog");
+        assert_eq!(url_path("https://a.ru"), "/");
+        assert_eq!(url_path("/pizza?x=1"), "/pizza?x=1");
+        assert_eq!(url_path("pizza/hot"), "/pizza/hot");
+        assert_eq!(
+            url_path("https://пицца.рф/%D0%BF%D0%B8%D1%86%D1%86%D0%B0"),
+            "/пицца"
+        );
+        assert_eq!(url_path("url не указан"), "");
+        assert_eq!(url_path("todo"), "");
+        assert_eq!(url_path(""), "");
+    }
+
+    #[test]
+    fn site_audit_link_sources_order() {
+        let raw = |group: &'static str, id: &str, kind| RawPage {
+            group,
+            id: id.into(),
+            name: id.into(),
+            url: String::new(),
+            kind,
+        };
+        let s = link_sources(vec![
+            raw("fixed", "home", LinkGroup::Company),
+            raw("fixed", "catalog", LinkGroup::Hub),
+            raw("categories", "c1", LinkGroup::Categories),
+            raw("products", "p1", LinkGroup::Products),
+            raw("categories", "c2", LinkGroup::Categories),
+        ]);
+        let keys: Vec<&str> = s.iter().map(|x| x.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "categories:c1",
+                "categories:c2",
+                "fixed:catalog",
+                "products:p1",
+                "fixed:home"
+            ]
+        );
     }
 }

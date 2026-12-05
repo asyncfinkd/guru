@@ -20,6 +20,10 @@ pub struct PageRow {
     pub fields: JsonValue,
     /// Domain `Case` list.
     pub cases: JsonValue,
+    /// Chosen page keys of «Пагинация + перелинковка».
+    pub links: JsonValue,
+    /// The selection confirmed by «Подтвердить готовность».
+    pub links_approved: Option<JsonValue>,
 }
 
 pub async fn decisions(
@@ -43,7 +47,7 @@ pub async fn pages(
     project_id: Uuid,
 ) -> Result<Vec<PageRow>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select p.card, p.page_needed, p.fields, p.cases from site_audit_pages p where p.project_id = $1 and {}",
+        "select p.card, p.page_needed, p.fields, p.cases, p.links, p.links_approved from site_audit_pages p where p.project_id = $1 and {}",
         project_access("p.project_id", "$2")
     ))
     .bind(project_id)
@@ -160,6 +164,46 @@ pub async fn set_cases(
         ("cases", "$4"),
         "cases = excluded.cases",
         cases,
+    )
+    .await
+}
+
+/// Replaces the chosen links; a confirmation of another selection no longer applies and is dropped.
+pub async fn set_links(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    links: JsonValue,
+) -> Result<bool, sqlx::Error> {
+    upsert(
+        pool,
+        user_id,
+        project_id,
+        card,
+        ("links", "$4"),
+        "links = excluded.links,
+         links_approved = case when p.links_approved = excluded.links then p.links_approved end",
+        links,
+    )
+    .await
+}
+
+/// «Подтвердить готовность»: confirms the current selection.
+pub async fn approve_links(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+) -> Result<bool, sqlx::Error> {
+    upsert(
+        pool,
+        user_id,
+        project_id,
+        card,
+        ("links_approved", "$4"),
+        "links_approved = p.links",
+        JsonValue::Array(Vec::new()),
     )
     .await
 }

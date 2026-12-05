@@ -7,10 +7,10 @@ use axum::extract::{Path, State};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use guru_db::site_audit::PageRow;
-use guru_domain::platform::Platform;
+use guru_domain::platform::{self, Platform};
 use guru_domain::site_audit::{
     self as domain, AuditCard, Case, CaseField, CategoryCard, Decision, HomePage, HomeSection,
-    PageNeeded,
+    HubLinks, HubPage, HubSection, LinkGroup, LinkSource, PageNeeded, RawPage,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -49,6 +49,14 @@ pub fn router() -> Router<AppState> {
             post(remove_site_audit_case),
         )
         .route(
+            "/projects/{id}/site-audit/cards/{card}/links",
+            put(set_site_audit_links),
+        )
+        .route(
+            "/projects/{id}/site-audit/cards/{card}/links/approve",
+            post(approve_site_audit_links),
+        )
+        .route(
             "/projects/{id}/site-audit/categories/{category_id}/description",
             put(set_site_audit_category_description),
         )
@@ -68,6 +76,7 @@ pub struct SiteAudit {
     /// Every page card in live order.
     pub cards: Vec<SiteAuditCard>,
     pub home: HomeAudit,
+    pub hub: HubAudit,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -91,7 +100,7 @@ pub struct HomeAudit {
     pub sections: Vec<HomeSectionState>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct HomeCategory {
     pub id: Uuid,
     pub name: String,
@@ -101,7 +110,9 @@ pub struct HomeCategory {
     pub description: String,
     /// CTA, shared with «Каталог (хаб)».
     pub cta: String,
-    /// Photo link on «Главная».
+    /// The CTA as stored on «Каталог (хаб)» (empty when never edited).
+    pub stored_cta: String,
+    /// Photo link on this card's page.
     pub image: String,
 }
 
@@ -109,6 +120,52 @@ pub struct HomeCategory {
 pub struct HomeSectionState {
     pub section: HomeSection,
     pub status: BlockStatus,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HubAudit {
+    pub page_needed: PageNeeded,
+    pub page_status: BlockStatus,
+    /// The hub URL from «Платформа».
+    pub url: String,
+    /// The hub name from «Платформа» («Каталог (Хаб)» by default).
+    pub name: String,
+    /// Page texts by key (docs «Каталог (хаб) · fields»).
+    pub fields: BTreeMap<String, String>,
+    /// «Витрина категорий»: the category registry in order (image = the hub's own).
+    pub categories: Vec<HomeCategory>,
+    pub sections: Vec<HubSectionState>,
+    /// Chosen pages of «Пагинация + перелинковка», in order.
+    pub links: Vec<HubLink>,
+    /// The current selection is confirmed («Готовность подтверждена»).
+    pub links_approved: bool,
+    /// Every project page that can be chosen, ranked for the picker.
+    pub sources: Vec<LinkSource>,
+    /// «Предлагаемые страницы» (keys).
+    pub suggestions: Vec<String>,
+    /// Pages linking to the hub.
+    pub incoming: Vec<String>,
+    /// Positions of the catalog (the pagination preview).
+    pub products_total: u32,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HubSectionState {
+    pub section: HubSection,
+    pub status: BlockStatus,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HubLink {
+    pub key: String,
+    /// The page's name; empty when the page no longer exists.
+    pub name: String,
+    /// URL path from «Платформа»; empty without a usable URL.
+    pub path: String,
+    /// The page still exists.
+    pub available: bool,
+    /// Pages linking to this one («ссылаются: …»).
+    pub incoming: Vec<String>,
 }
 
 fn page_fields(row: Option<&PageRow>) -> BTreeMap<String, String> {
@@ -121,121 +178,316 @@ fn page_cases(row: Option<&PageRow>) -> Vec<Case> {
         .unwrap_or_default()
 }
 
-async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<SiteAudit> {
-    let pool = &state.pool;
-    let decisions: HashMap<String, Decision> = guru_db::site_audit::decisions(pool, user.id, pid)
-        .await?
-        .into_iter()
-        .filter_map(|d| Some((d.card, Decision::from_key(d.decision.as_deref()?)?)))
-        .collect();
-    let pages = guru_db::site_audit::pages(pool, user.id, pid).await?;
-    let page = |card: AuditCard| pages.iter().find(|p| p.card == card.key());
-    let platform: Platform = guru_db::marketing::get(pool, user.id, pid)
-        .await?
-        .and_then(|m| serde_json::from_value(m.platform).ok())
-        .unwrap_or_default();
-    let website = guru_db::profiles::get(pool, user.id, pid)
-        .await?
-        .and_then(|p| p.website)
-        .unwrap_or_default();
-    let categories = guru_db::catalog::list_categories(pool, user.id, pid).await?;
-    let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
+fn page_links(row: Option<&PageRow>) -> Vec<String> {
+    row.and_then(|r| serde_json::from_value(r.links.clone()).ok())
+        .unwrap_or_default()
+}
 
-    let home_row = page(AuditCard::Home);
-    let fields = page_fields(home_row);
-    let cases = page_cases(home_row);
-    let hub = page_fields(page(AuditCard::CatalogHub));
-    let categories: Vec<HomeCategory> = categories
-        .into_iter()
-        .map(|c| {
-            let names: Vec<&str> = products
-                .iter()
-                .filter(|p| {
-                    p.primary_category_id == Some(c.id) || p.additional_category_ids.contains(&c.id)
-                })
-                .map(|p| p.name.as_str())
-                .collect();
-            HomeCategory {
-                url: platform.categories.get(&c.id).cloned().unwrap_or_default(),
-                description: domain::category_description(c.description.as_deref(), &names),
-                cta: hub
-                    .get(&format!("{}{}", domain::SHOWCASE_CTA, c.id))
-                    .cloned()
-                    .unwrap_or_else(|| domain::DEFAULT_CTA.to_owned()),
-                image: fields
-                    .get(&format!("{}{}", domain::SEGMENT_IMAGE, c.id))
-                    .cloned()
-                    .unwrap_or_default(),
-                id: c.id,
-                name: c.name,
-            }
+fn page_approved(row: Option<&PageRow>) -> Option<Vec<String>> {
+    row.and_then(|r| r.links_approved.clone())
+        .and_then(|v| serde_json::from_value(v).ok())
+}
+
+/// Everything the block reads.
+struct Loaded {
+    decisions: HashMap<String, Decision>,
+    pages: Vec<PageRow>,
+    platform: Platform,
+    website: String,
+    categories: Vec<guru_db::catalog::CategoryRow>,
+    products: Vec<guru_db::catalog::ProductRow>,
+}
+
+impl Loaded {
+    async fn load(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Loaded> {
+        let pool = &state.pool;
+        Ok(Loaded {
+            decisions: guru_db::site_audit::decisions(pool, user.id, pid)
+                .await?
+                .into_iter()
+                .filter_map(|d| Some((d.card, Decision::from_key(d.decision.as_deref()?)?)))
+                .collect(),
+            pages: guru_db::site_audit::pages(pool, user.id, pid).await?,
+            platform: guru_db::marketing::get(pool, user.id, pid)
+                .await?
+                .and_then(|m| serde_json::from_value(m.platform).ok())
+                .unwrap_or_default(),
+            website: guru_db::profiles::get(pool, user.id, pid)
+                .await?
+                .and_then(|p| p.website)
+                .unwrap_or_default(),
+            categories: guru_db::catalog::list_categories(pool, user.id, pid).await?,
+            products: guru_db::catalog::list_products(pool, user.id, pid).await?,
         })
-        .collect();
-    let cards: Vec<CategoryCard> = categories
+    }
+
+    fn page(&self, card: AuditCard) -> Option<&PageRow> {
+        self.pages.iter().find(|p| p.card == card.key())
+    }
+
+    fn hub_name(&self) -> String {
+        self.platform
+            .hub_name
+            .clone()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| platform::DEFAULT_HUB_NAME.to_owned())
+    }
+
+    /// Categories with their resolved values; `image` is the key prefix of the page's own photo.
+    fn categories(&self, image: &str) -> Vec<HomeCategory> {
+        let home = page_fields(self.page(AuditCard::Home));
+        let hub = page_fields(self.page(AuditCard::CatalogHub));
+        let images = if image == domain::SEGMENT_IMAGE {
+            &home
+        } else {
+            &hub
+        };
+        self.categories
+            .iter()
+            .map(|c| {
+                let names: Vec<&str> = self
+                    .products
+                    .iter()
+                    .filter(|p| {
+                        p.primary_category_id == Some(c.id)
+                            || p.additional_category_ids.contains(&c.id)
+                    })
+                    .map(|p| p.name.as_str())
+                    .collect();
+                let stored = hub.get(&format!("{}{}", domain::SHOWCASE_CTA, c.id));
+                HomeCategory {
+                    id: c.id,
+                    name: c.name.clone(),
+                    url: self
+                        .platform
+                        .categories
+                        .get(&c.id)
+                        .cloned()
+                        .unwrap_or_default(),
+                    description: domain::category_description(c.description.as_deref(), &names),
+                    cta: stored
+                        .cloned()
+                        .unwrap_or_else(|| domain::DEFAULT_CTA.to_owned()),
+                    stored_cta: stored.cloned().unwrap_or_default(),
+                    image: images
+                        .get(&format!("{image}{}", c.id))
+                        .cloned()
+                        .unwrap_or_default(),
+                }
+            })
+            .collect()
+    }
+
+    /// Project pages for links (`megaPlatformAllPages`).
+    fn sources(&self) -> Vec<LinkSource> {
+        let p = &self.platform;
+        let agreement_in_offer = platform::legal_rows(&p.legal, &p.fixed)
+            .iter()
+            .any(|r| r.page == platform::LegalPage::UserAgreement && r.in_offer);
+        let mut raw: Vec<RawPage> = domain::LINK_FIXED
+            .iter()
+            .filter(|(id, _)| !(*id == "user_agreement" && agreement_in_offer))
+            .map(|(id, name)| RawPage {
+                group: "fixed",
+                id: (*id).to_owned(),
+                name: if *id == "catalog" {
+                    self.hub_name()
+                } else {
+                    (*name).to_owned()
+                },
+                url: if *id == "home" {
+                    self.website.clone()
+                } else {
+                    p.fixed.get(*id).cloned().unwrap_or_default()
+                },
+                kind: if *id == "catalog" {
+                    LinkGroup::Hub
+                } else {
+                    LinkGroup::Company
+                },
+            })
+            .collect();
+        raw.extend(self.categories.iter().map(|c| RawPage {
+            group: "categories",
+            id: c.id.to_string(),
+            name: c.name.clone(),
+            url: p.categories.get(&c.id).cloned().unwrap_or_default(),
+            kind: LinkGroup::Categories,
+        }));
+        raw.extend(self.products.iter().map(|x| RawPage {
+            group: "products",
+            id: x.id.to_string(),
+            name: x.name.clone(),
+            url: p.products.get(&x.id).cloned().unwrap_or_default(),
+            kind: LinkGroup::Products,
+        }));
+        raw.extend(
+            p.pages
+                .iter()
+                .filter(|x| !x.name.trim().is_empty())
+                .map(|x| RawPage {
+                    group: "custom",
+                    id: x.id.to_string(),
+                    name: x.name.clone(),
+                    url: x.url.clone(),
+                    kind: LinkGroup::Other,
+                }),
+        );
+        domain::link_sources(raw)
+    }
+
+    fn view(&self) -> SiteAudit {
+        // «Главная».
+        let home_row = self.page(AuditCard::Home);
+        let fields = page_fields(home_row);
+        let cases = page_cases(home_row);
+        let categories = self.categories(domain::SEGMENT_IMAGE);
+        let cards = category_cards(&categories);
+        let home_page = HomePage {
+            fields: &fields,
+            cases: &cases,
+            categories: &cards,
+        };
+        let sections = HomeSection::ALL
+            .into_iter()
+            .map(|s| HomeSectionState {
+                section: s,
+                status: domain::section_status(s, &home_page).into(),
+            })
+            .collect();
+        let needed = usage(home_row);
+        let home_status = domain::page_status(needed, &self.website, &fields);
+
+        // «Каталог (хаб)».
+        let hub_row = self.page(AuditCard::CatalogHub);
+        let hub_fields = page_fields(hub_row);
+        let hub_categories = self.categories(domain::SHOWCASE_IMAGE);
+        let hub_cards = category_cards(&hub_categories);
+        let refs = page_links(hub_row);
+        let approved = page_approved(hub_row);
+        let sources = self.sources();
+        let hub_page = HubPage {
+            fields: &hub_fields,
+            categories: &hub_cards,
+            links: HubLinks {
+                refs: &refs,
+                approved: approved.as_deref(),
+            },
+            sources: &sources,
+        };
+        let hub_needed = usage(hub_row);
+        let hub_url = self
+            .platform
+            .fixed
+            .get("catalog")
+            .cloned()
+            .unwrap_or_default();
+        // CWV moved to Gate 2 and does not report here yet (docs «Hub page status»).
+        let hub_status = domain::hub_page_status(hub_needed, &hub_url, &hub_page, false);
+        let hub_sections = HubSection::ALL
+            .into_iter()
+            .map(|s| HubSectionState {
+                section: s,
+                status: domain::hub_section_status(s, &hub_page).into(),
+            })
+            .collect();
+        let hub_name = self.hub_name();
+        let links = refs
+            .iter()
+            .map(|key| {
+                let source = sources.iter().find(|s| &s.key == key);
+                HubLink {
+                    key: key.clone(),
+                    name: source.map(|s| s.name.clone()).unwrap_or_default(),
+                    path: source.map(|s| s.path.clone()).unwrap_or_default(),
+                    available: source.is_some(),
+                    incoming: vec![hub_name.clone()],
+                }
+            })
+            .collect();
+        let hub = HubAudit {
+            page_needed: hub_needed,
+            page_status: hub_status.into(),
+            url: hub_url,
+            name: hub_name,
+            sections: hub_sections,
+            links,
+            links_approved: !refs.is_empty() && approved.as_deref() == Some(&refs[..]),
+            suggestions: domain::suggestions(&sources, &refs)
+                .into_iter()
+                .map(|s| s.key.clone())
+                .collect(),
+            // Only the hub links yet; it never links to itself.
+            incoming: Vec::new(),
+            products_total: self.products.len() as u32,
+            fields: hub_fields.clone(),
+            categories: hub_categories.clone(),
+            sources: sources.clone(),
+        };
+
+        let statuses: Vec<(AuditCard, guru_domain::gate0::BlockStatus)> = AuditCard::ALL
+            .into_iter()
+            .map(|card| {
+                // Cards not ported yet count by their decision only (docs «Interim»).
+                let page = match card {
+                    AuditCard::Home => home_status,
+                    AuditCard::CatalogHub => hub_status,
+                    _ => guru_domain::gate0::BlockStatus::NotStarted,
+                };
+                (
+                    card,
+                    domain::card_status(page, self.decisions.get(card.key()).copied()),
+                )
+            })
+            .collect();
+        let summary = domain::summary(&statuses.iter().map(|(_, s)| *s).collect::<Vec<_>>());
+        SiteAudit {
+            status: summary.status.into(),
+            ready: summary.ready,
+            included: summary.included,
+            excluded: summary.excluded,
+            cards: statuses
+                .into_iter()
+                .map(|(card, status)| SiteAuditCard {
+                    card,
+                    status: status.into(),
+                    decision: self.decisions.get(card.key()).copied(),
+                })
+                .collect(),
+            home: HomeAudit {
+                page_needed: needed,
+                page_status: home_status.into(),
+                url: self.website.clone(),
+                sections,
+                categories,
+                fields,
+                cases,
+            },
+            hub,
+        }
+    }
+}
+
+fn usage(row: Option<&PageRow>) -> PageNeeded {
+    row.map(|r| PageNeeded::from_key(&r.page_needed))
+        .unwrap_or_default()
+}
+
+fn category_cards(categories: &[HomeCategory]) -> Vec<CategoryCard<'_>> {
+    categories
         .iter()
         .map(|c| CategoryCard {
             url: &c.url,
             description: &c.description,
             cta: &c.cta,
+            stored_cta: &c.stored_cta,
             image: &c.image,
         })
-        .collect();
-    let home_page = HomePage {
-        fields: &fields,
-        cases: &cases,
-        categories: &cards,
-    };
-    let sections = HomeSection::ALL
-        .into_iter()
-        .map(|s| HomeSectionState {
-            section: s,
-            status: domain::section_status(s, &home_page).into(),
-        })
-        .collect();
-    let needed = home_row
-        .map(|r| PageNeeded::from_key(&r.page_needed))
-        .unwrap_or_default();
-    let home_status = domain::page_status(needed, &website, &fields);
+        .collect()
+}
 
-    let statuses: Vec<(AuditCard, guru_domain::gate0::BlockStatus)> = AuditCard::ALL
-        .into_iter()
-        .map(|card| {
-            // Cards not ported yet count by their decision only (docs «Interim»).
-            let page = if card == AuditCard::Home {
-                home_status
-            } else {
-                guru_domain::gate0::BlockStatus::NotStarted
-            };
-            (
-                card,
-                domain::card_status(page, decisions.get(card.key()).copied()),
-            )
-        })
-        .collect();
-    let summary = domain::summary(&statuses.iter().map(|(_, s)| *s).collect::<Vec<_>>());
-    Ok(SiteAudit {
-        status: summary.status.into(),
-        ready: summary.ready,
-        included: summary.included,
-        excluded: summary.excluded,
-        cards: statuses
-            .into_iter()
-            .map(|(card, status)| SiteAuditCard {
-                card,
-                status: status.into(),
-                decision: decisions.get(card.key()).copied(),
-            })
-            .collect(),
-        home: HomeAudit {
-            page_needed: needed,
-            page_status: home_status.into(),
-            url: website,
-            sections,
-            categories,
-            fields,
-            cases,
-        },
-    })
+async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<SiteAudit> {
+    Ok(Loaded::load(state, user, pid).await?.view())
 }
 
 fn too_long(field: &'static str, value: &str) -> ApiResult<()> {
@@ -250,6 +502,29 @@ fn too_long(field: &'static str, value: &str) -> ApiResult<()> {
 
 fn found(ok: bool) -> ApiResult<()> {
     if ok { Ok(()) } else { Err(ApiError::NotFound) }
+}
+
+/// Cards whose page model is ported.
+fn with_page(card: AuditCard) -> ApiResult<()> {
+    if matches!(card, AuditCard::Home | AuditCard::CatalogHub) {
+        Ok(())
+    } else {
+        Err(ApiError::validation(
+            "card",
+            "Страница этой карточки пока не поддерживается.",
+        ))
+    }
+}
+
+fn hub_only(card: AuditCard) -> ApiResult<()> {
+    if card == AuditCard::CatalogHub {
+        Ok(())
+    } else {
+        Err(ApiError::validation(
+            "card",
+            "Перелинковка этой карточки пока не поддерживается.",
+        ))
+    }
 }
 
 fn home_only(card: AuditCard) -> ApiResult<()> {
@@ -313,7 +588,7 @@ pub async fn set_site_audit_page_needed(
     Json(input): Json<SiteAuditNeededInput>,
 ) -> ApiResult<Json<SiteAudit>> {
     require_project(&state, &user, id).await?;
-    home_only(card)?;
+    with_page(card)?;
     found(
         guru_db::site_audit::set_needed(
             &state.pool,
@@ -348,6 +623,12 @@ pub async fn set_site_audit_field(
         return Err(ApiError::validation("key", "Неизвестное поле страницы."));
     }
     too_long("value", &input.value)?;
+    if input.key == "trust_has_reviews" && !["", "yes", "no"].contains(&input.value.as_str()) {
+        return Err(ApiError::validation(
+            "value",
+            "Выберите «Да», «Нет» или «Не указано».",
+        ));
+    }
     found(
         guru_db::site_audit::set_field(
             &state.pool,
@@ -520,5 +801,82 @@ pub async fn move_site_audit_category(
     {
         return Err(ApiError::NotFound);
     }
+    Ok(Json(build(&state, &user, id).await?))
+}
+
+/// Max chosen pages of «Пагинация + перелинковка».
+const MAX_LINKS: usize = 50;
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SiteAuditLinksInput {
+    /// Page keys in order (`LinkSource.key`).
+    pub links: Vec<String>,
+}
+
+#[utoipa::path(put, path = "/api/projects/{id}/site-audit/cards/{card}/links", tag = "analytics",
+    params(("id" = Uuid, Path), ("card" = AuditCard, Path)), request_body = SiteAuditLinksInput,
+    responses((status = 200, body = SiteAudit), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody)))]
+pub async fn set_site_audit_links(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, card)): Path<(Uuid, AuditCard)>,
+    Json(input): Json<SiteAuditLinksInput>,
+) -> ApiResult<Json<SiteAudit>> {
+    require_project(&state, &user, id).await?;
+    hub_only(card)?;
+    let loaded = Loaded::load(&state, &user, id).await?;
+    let sources = loaded.sources();
+    // Pages already chosen stay valid even after they were removed from «Платформа».
+    let kept = page_links(loaded.page(card));
+    let mut seen = std::collections::HashSet::new();
+    for key in &input.links {
+        let known = sources.iter().any(|s| &s.key == key) || kept.contains(key);
+        if !known || key == domain::HUB_KEY || !seen.insert(key) {
+            return Err(ApiError::validation("links", "Выберите страницу проекта."));
+        }
+    }
+    if input.links.len() > MAX_LINKS {
+        return Err(ApiError::validation(
+            "links",
+            format!("Не больше {MAX_LINKS} страниц."),
+        ));
+    }
+    let value =
+        serde_json::to_value(&input.links).map_err(|e| ApiError::Internal(e.to_string()))?;
+    found(guru_db::site_audit::set_links(&state.pool, user.id, id, card.key(), value).await?)?;
+    Ok(Json(build(&state, &user, id).await?))
+}
+
+#[utoipa::path(post, path = "/api/projects/{id}/site-audit/cards/{card}/links/approve", tag = "analytics",
+    params(("id" = Uuid, Path), ("card" = AuditCard, Path)),
+    responses((status = 200, body = SiteAudit), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody)))]
+pub async fn approve_site_audit_links(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, card)): Path<(Uuid, AuditCard)>,
+) -> ApiResult<Json<SiteAudit>> {
+    require_project(&state, &user, id).await?;
+    hub_only(card)?;
+    let loaded = Loaded::load(&state, &user, id).await?;
+    let sources = loaded.sources();
+    let refs = page_links(loaded.page(card));
+    if refs.is_empty() {
+        return Err(ApiError::validation(
+            "links",
+            "Добавьте страницу в перелинковку.",
+        ));
+    }
+    let valid = refs
+        .iter()
+        .all(|k| sources.iter().any(|s| &s.key == k && !s.path.is_empty()));
+    if !valid {
+        return Err(ApiError::validation(
+            "links",
+            "Укажите URL для всех выбранных страниц",
+        ));
+    }
+    found(guru_db::site_audit::approve_links(&state.pool, user.id, id, card.key()).await?)?;
     Ok(Json(build(&state, &user, id).await?))
 }

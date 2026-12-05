@@ -6199,6 +6199,154 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/cards/{card}/links": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_site_audit_links",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditLinksInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/cards/{card}/links/approve": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "approve_site_audit_links",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/site-audit/cards/{card}/page-needed": {
       "put": {
         "tags": [
@@ -9479,6 +9627,7 @@
           "url",
           "description",
           "cta",
+          "stored_cta",
           "image"
         ],
         "properties": {
@@ -9496,10 +9645,14 @@
           },
           "image": {
             "type": "string",
-            "description": "Photo link on «Главная»."
+            "description": "Photo link on this card's page."
           },
           "name": {
             "type": "string"
+          },
+          "stored_cta": {
+            "type": "string",
+            "description": "The CTA as stored on «Каталог (хаб)» (empty when never edited)."
           },
           "url": {
             "type": "string",
@@ -9532,6 +9685,164 @@
         "properties": {
           "section": {
             "$ref": "#/components/schemas/HomeSection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "HubAudit": {
+        "type": "object",
+        "required": [
+          "page_needed",
+          "page_status",
+          "url",
+          "name",
+          "fields",
+          "categories",
+          "sections",
+          "links",
+          "links_approved",
+          "sources",
+          "suggestions",
+          "incoming",
+          "products_total"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeCategory"
+            },
+            "description": "«Витрина категорий»: the category registry in order (image = the hub's own)."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Page texts by key (docs «Каталог (хаб) · fields»).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pages linking to the hub."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HubLink"
+            },
+            "description": "Chosen pages of «Пагинация + перелинковка», in order."
+          },
+          "links_approved": {
+            "type": "boolean",
+            "description": "The current selection is confirmed («Готовность подтверждена»)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The hub name from «Платформа» («Каталог (Хаб)» by default)."
+          },
+          "page_needed": {
+            "$ref": "#/components/schemas/PageNeeded"
+          },
+          "page_status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "products_total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Positions of the catalog (the pagination preview).",
+            "minimum": 0
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HubSectionState"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkSource"
+            },
+            "description": "Every project page that can be chosen, ranked for the picker."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Предлагаемые страницы» (keys)."
+          },
+          "url": {
+            "type": "string",
+            "description": "The hub URL from «Платформа»."
+          }
+        }
+      },
+      "HubLink": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "path",
+          "available",
+          "incoming"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "The page still exists."
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pages linking to this one («ссылаются: …»)."
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The page's name; empty when the page no longer exists."
+          },
+          "path": {
+            "type": "string",
+            "description": "URL path from «Платформа»; empty without a usable URL."
+          }
+        }
+      },
+      "HubSection": {
+        "type": "string",
+        "description": "Sections of the «Каталог (хаб)» page model, in page order, then the two settings sections.",
+        "enum": [
+          "hero",
+          "showcase",
+          "lead_magnet",
+          "trust",
+          "links",
+          "final_cta",
+          "page_heading",
+          "seo"
+        ]
+      },
+      "HubSectionState": {
+        "type": "object",
+        "required": [
+          "section",
+          "status"
+        ],
+        "properties": {
+          "section": {
+            "$ref": "#/components/schemas/HubSection"
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
@@ -10128,6 +10439,43 @@
           },
           "url_required": {
             "type": "boolean"
+          }
+        }
+      },
+      "LinkGroup": {
+        "type": "string",
+        "description": "The picker group of a page.",
+        "enum": [
+          "categories",
+          "hub",
+          "products",
+          "company",
+          "other"
+        ]
+      },
+      "LinkSource": {
+        "type": "object",
+        "description": "A project page that «Пагинация + перелинковка» can link to.",
+        "required": [
+          "key",
+          "name",
+          "group",
+          "path"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/LinkGroup"
+          },
+          "key": {
+            "type": "string",
+            "description": "`group:id`, e.g. `fixed:about`, `categories:<uuid>`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "URL path from «Платформа»; empty when the page has no usable URL."
           }
         }
       },
@@ -11839,7 +12187,8 @@
           "included",
           "excluded",
           "cards",
-          "home"
+          "home",
+          "hub"
         ],
         "properties": {
           "cards": {
@@ -11856,6 +12205,9 @@
           },
           "home": {
             "$ref": "#/components/schemas/HomeAudit"
+          },
+          "hub": {
+            "$ref": "#/components/schemas/HubAudit"
           },
           "included": {
             "type": "integer",
@@ -11941,6 +12293,21 @@
           },
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "SiteAuditLinksInput": {
+        "type": "object",
+        "required": [
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Page keys in order (`LinkSource.key`)."
           }
         }
       },
