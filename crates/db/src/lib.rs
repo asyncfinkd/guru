@@ -20,6 +20,7 @@ pub mod profiles;
 pub mod projects;
 pub mod segments;
 pub mod sessions;
+pub mod site_audit;
 pub mod users;
 pub mod usp;
 

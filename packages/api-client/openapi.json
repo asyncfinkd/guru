@@ -5765,6 +5765,669 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_site_audit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/cards/{card}/cases": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_site_audit_case",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "update_site_audit_case",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          },
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditCaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "remove_site_audit_case",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          },
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/cards/{card}/decision": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_site_audit_decision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditDecisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/cards/{card}/fields": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_site_audit_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/cards/{card}/page-needed": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_site_audit_page_needed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuditCard"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditNeededInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/categories/{category_id}/description": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_site_audit_category_description",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryDescriptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/categories/{category_id}/move": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "move_site_audit_category",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryMoveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/starting-point/status": {
       "get": {
         "tags": [
@@ -6779,6 +7442,30 @@
           }
         }
       },
+      "AuditCard": {
+        "type": "string",
+        "description": "The page cards of the block, in live order.",
+        "enum": [
+          "home",
+          "catalog-hub",
+          "categories",
+          "blog",
+          "about",
+          "delivery",
+          "contacts",
+          "legal-offer",
+          "legal-user-agreement",
+          "legal-returns",
+          "privacy",
+          "data-consent",
+          "cookie",
+          "header",
+          "footer",
+          "thank-you",
+          "not-found",
+          "landing"
+        ]
+      },
       "BlockStatus": {
         "type": "string",
         "enum": [
@@ -6853,6 +7540,37 @@
           }
         }
       },
+      "Case": {
+        "type": "object",
+        "description": "A case card of «Кейсы».",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "result": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseField": {
+        "type": "string",
+        "description": "A case field.",
+        "enum": [
+          "title",
+          "category",
+          "result"
+        ]
+      },
       "Catalog": {
         "type": "object",
         "required": [
@@ -6902,6 +7620,28 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CategoryDescriptionInput": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryMoveInput": {
+        "type": "object",
+        "required": [
+          "direction"
+        ],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/MoveDirection"
           }
         }
       },
@@ -7920,11 +8660,10 @@
       },
       "Decision": {
         "type": "string",
+        "description": "«Реализовано» / «Не учитывать».",
         "enum": [
-          "required",
-          "recommended",
-          "not_required",
-          "unknown"
+          "implemented",
+          "excluded"
         ]
       },
       "DemandImport": {
@@ -8620,6 +9359,126 @@
           "to": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "HomeAudit": {
+        "type": "object",
+        "required": [
+          "page_needed",
+          "page_status",
+          "url",
+          "fields",
+          "cases",
+          "categories",
+          "sections"
+        ],
+        "properties": {
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Case"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeCategory"
+            },
+            "description": "«Навигация по сегментам»: the category registry in order."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Page texts by key (docs «Главная · fields»).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "page_needed": {
+            "$ref": "#/components/schemas/PageNeeded"
+          },
+          "page_status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSectionState"
+            }
+          },
+          "url": {
+            "type": "string",
+            "description": "The home page URL from «Платформа» (the passport website)."
+          }
+        }
+      },
+      "HomeCategory": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "description",
+          "cta",
+          "image"
+        ],
+        "properties": {
+          "cta": {
+            "type": "string",
+            "description": "CTA, shared with «Каталог (хаб)»."
+          },
+          "description": {
+            "type": "string",
+            "description": "The registry description (hand-written or generated)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "image": {
+            "type": "string",
+            "description": "Photo link on «Главная»."
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "URL from «Платформа»."
+          }
+        }
+      },
+      "HomeSection": {
+        "type": "string",
+        "description": "Sections of the «Главная» page model, in page order, then the two settings sections.",
+        "enum": [
+          "hero",
+          "segments",
+          "about",
+          "cases",
+          "process",
+          "benefits",
+          "reviews",
+          "final_cta",
+          "page_heading",
+          "seo"
+        ]
+      },
+      "HomeSectionState": {
+        "type": "object",
+        "required": [
+          "section",
+          "status"
+        ],
+        "properties": {
+          "section": {
+            "$ref": "#/components/schemas/HomeSection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
           }
         }
       },
@@ -9344,6 +10203,13 @@
           "forecast_budget"
         ]
       },
+      "MoveDirection": {
+        "type": "string",
+        "enum": [
+          "up",
+          "down"
+        ]
+      },
       "OfferRequest": {
         "type": "object",
         "properties": {
@@ -9546,6 +10412,15 @@
             }
           }
         }
+      },
+      "PageNeeded": {
+        "type": "string",
+        "description": "«Использование страницы»: Нужна / Не нужна / Под вопросом.",
+        "enum": [
+          "needed",
+          "not_needed",
+          "undecided"
+        ]
       },
       "PageType": {
         "type": "string",
@@ -10897,6 +11772,130 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SiteAudit": {
+        "type": "object",
+        "required": [
+          "status",
+          "ready",
+          "included",
+          "excluded",
+          "cards",
+          "home"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteAuditCard"
+            },
+            "description": "Every page card in live order."
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "home": {
+            "$ref": "#/components/schemas/HomeAudit"
+          },
+          "included": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«N из M блоков готово · K не учитывается».",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "SiteAuditCard": {
+        "type": "object",
+        "required": [
+          "card",
+          "status"
+        ],
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/AuditCard"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Decision"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "SiteAuditCaseInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/CaseField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteAuditDecisionInput": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Decision",
+                "description": "`null` clears «Реализовано» / «Не учитывать»."
+              }
+            ]
+          }
+        }
+      },
+      "SiteAuditFieldInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteAuditNeededInput": {
+        "type": "object",
+        "required": [
+          "page_needed"
+        ],
+        "properties": {
+          "page_needed": {
+            "$ref": "#/components/schemas/PageNeeded"
           }
         }
       },

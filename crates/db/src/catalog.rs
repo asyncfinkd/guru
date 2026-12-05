@@ -14,6 +14,8 @@ pub struct CategoryRow {
     pub id: Uuid,
     pub project_id: Uuid,
     pub name: String,
+    /// Hand-written description; `None` → generated from the category's positions.
+    pub description: Option<String>,
     pub version: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -39,7 +41,8 @@ pub enum UpdateOutcome<T> {
     NotFound,
 }
 
-const CATEGORY_COLUMNS: &str = "c.id, c.project_id, c.name, c.version, c.created_at, c.updated_at";
+const CATEGORY_COLUMNS: &str =
+    "c.id, c.project_id, c.name, c.description, c.version, c.created_at, c.updated_at";
 
 const PRODUCT_SELECT: &str = "select p.id, p.project_id, p.name, p.continuum, p.description,
         (select pc.category_id from product_categories pc where pc.product_id = p.id and pc.is_primary) as primary_category_id,
@@ -54,7 +57,7 @@ pub async fn list_categories(
     project_id: Uuid,
 ) -> Result<Vec<CategoryRow>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select {CATEGORY_COLUMNS} from categories c where c.project_id = $1 and {} order by c.created_at, c.id",
+        "select {CATEGORY_COLUMNS} from categories c where c.project_id = $1 and {} order by c.position, c.created_at, c.id",
         project_access("c.project_id", "$2")
     ))
     .bind(project_id)
@@ -88,7 +91,9 @@ pub async fn create_category(
     name: &str,
 ) -> Result<Option<CategoryRow>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "insert into categories as c (id, project_id, name) select $3, $1, $4 where {} returning {CATEGORY_COLUMNS}",
+        "insert into categories as c (id, project_id, name, position)
+         select $3, $1, $4, coalesce((select max(x.position) + 1 from categories x where x.project_id = $1), 0)
+          where {} returning {CATEGORY_COLUMNS}",
         project_access("$1", "$2")
     ))
     .bind(project_id)
@@ -127,6 +132,73 @@ pub async fn rename_category(
         Some(current) => UpdateOutcome::VersionMismatch(current),
         None => UpdateOutcome::NotFound,
     })
+}
+
+/// «↑ / ↓» of the registry: swaps the category with its neighbour. False when not found or already at the edge.
+pub async fn move_category(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    id: Uuid,
+    up: bool,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let ids: Vec<(Uuid,)> = sqlx::query_as(&format!(
+        "select c.id from categories c where c.project_id = $1 and {}
+          order by c.position, c.created_at, c.id for update",
+        project_access("c.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut ids: Vec<Uuid> = ids.into_iter().map(|(id,)| id).collect();
+    let Some(at) = ids.iter().position(|c| *c == id) else {
+        return Ok(false);
+    };
+    let other = if up {
+        at.checked_sub(1)
+    } else {
+        Some(at + 1).filter(|i| *i < ids.len())
+    };
+    let Some(other) = other else {
+        return Ok(false);
+    };
+    ids.swap(at, other);
+    sqlx::query(
+        "update categories c set position = o.ord::int
+           from unnest($2::uuid[]) with ordinality as o(id, ord)
+          where c.id = o.id and c.project_id = $1",
+    )
+    .bind(project_id)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Stores the hand-written description (an empty text stays empty). False when not found.
+pub async fn set_category_description(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    id: Uuid,
+    description: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(&format!(
+        "update categories c set description = $4, updated_at = now()
+          where c.id = $3 and c.project_id = $1 and {}",
+        project_access("c.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(id)
+    .bind(description)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
 }
 
 /// Deleting a category unlinks it from products (cascade). False when not found.

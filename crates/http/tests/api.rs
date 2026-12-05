@@ -3573,3 +3573,281 @@ async fn target_audience_portraits(pool: PgPool) {
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_home(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/site-audit");
+    let home = format!("{base}/cards/home");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["cards"].as_array().unwrap().len(), 18);
+    assert_eq!(
+        (
+            r.body["ready"].clone(),
+            r.body["included"].clone(),
+            r.body["status"].clone()
+        ),
+        (json!(0), json!(18), json!("not_started"))
+    );
+    assert_eq!(r.body["home"]["page_needed"], "needed");
+    assert_eq!(r.body["home"]["page_status"], "not_started");
+
+    // Two categories with a position each; the description is generated from the positions.
+    let mut ids = Vec::new();
+    for name in ["Пицца", "Роллы"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{p}/categories"),
+            c,
+            Some(json!({"name": name})),
+            None,
+        )
+        .await;
+        ids.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Маргарита", "primary_category_id": ids[0]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let cats = &r.body["home"]["categories"];
+    assert_eq!(cats[0]["name"], "Пицца");
+    assert_eq!(
+        cats[0]["description"],
+        "В категории представлены Маргарита."
+    );
+    assert_eq!(cats[0]["cta"], "Смотреть все");
+    assert_eq!(cats[1]["description"], "");
+    let segments = |b: &Value| b["home"]["sections"][1]["status"].clone();
+    assert_eq!(segments(&r.body), json!("in_progress"));
+
+    // ↓ moves «Пицца» after «Роллы»; at the edge nothing moves.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories/{}/move", ids[0]),
+        c,
+        Some(json!({"direction": "down"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["home"]["categories"][0]["name"], "Роллы");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories/{}/move", ids[0]),
+        c,
+        Some(json!({"direction": "down"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["home"]["categories"][1]["name"], "Пицца");
+    let missing = "00000000-0000-0000-0000-000000000000";
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories/{missing}/move"),
+        c,
+        Some(json!({"direction": "up"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // A hand-written description, an emptied CTA (shared with the hub) and a photo link.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/categories/{}/description", ids[1]),
+        c,
+        Some(json!({"value": ""})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/cards/catalog-hub/fields"),
+        c,
+        Some(json!({"key": format!("cta:{}", ids[0]), "value": "Заказать"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["home"]["categories"][1]["cta"], "Заказать");
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{home}/fields"),
+        c,
+        Some(json!({"key": format!("segment_image:{}", ids[0]), "value": "https://a.ru/p.jpg"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["home"]["categories"][1]["image"],
+        "https://a.ru/p.jpg"
+    );
+
+    // Fields: unknown keys and over-long texts are refused.
+    for (key, value) in [("nope", "x".to_owned()), ("h1", "я".repeat(2001))] {
+        let r = call(
+            &app,
+            "PATCH",
+            &format!("{home}/fields"),
+            c,
+            Some(json!({"key": key, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
+    }
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{home}/fields"),
+        c,
+        Some(json!({"key": "h1", "value": "Пицца за 30 минут"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["home"]["fields"]["h1"], "Пицца за 30 минут");
+    // No website: the page is not started whatever is filled.
+    assert_eq!(r.body["home"]["page_status"], "not_started");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/profile"),
+        c,
+        Some(json!({"website": "pizza.ru"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["home"]["url"], "https://pizza.ru");
+    assert_eq!(r.body["home"]["page_status"], "in_progress");
+    assert_eq!(r.body["cards"][0]["status"], "in_progress");
+    assert_eq!(r.body["status"], "in_progress");
+
+    // Cases: add, fill, remove.
+    let r = call(&app, "POST", &format!("{home}/cases"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let case_id = r.body["home"]["cases"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{home}/cases/{case_id}"),
+        c,
+        Some(json!({"field": "result", "value": "+30% заказов"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["home"]["cases"][0]["result"], "+30% заказов");
+    assert_eq!(r.body["home"]["sections"][3]["status"], "in_progress");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{home}/cases/{case_id}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["home"]["cases"], json!([]));
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/cards/about/cases"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Usage and decisions: «Не учитывать» excludes the card, «Реализовано» makes it ready.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{home}/page-needed"),
+        c,
+        Some(json!({"page_needed": "undecided"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["home"]["page_status"], "in_progress");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/cards/about/decision"),
+        c,
+        Some(json!({"decision": "excluded"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["included"].clone(), r.body["excluded"].clone()),
+        (json!(17), json!(1))
+    );
+    assert_eq!(r.body["cards"][4]["status"], "not_required");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{home}/decision"),
+        c,
+        Some(json!({"decision": "implemented"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (
+            r.body["ready"].clone(),
+            r.body["cards"][0]["decision"].clone()
+        ),
+        (json!(1), json!("implemented"))
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{home}/decision"),
+        c,
+        Some(json!({"decision": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["cards"][0]["decision"], Value::Null);
+
+    // Another user's project is not found.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{home}/decision"),
+        Some(other.as_str()),
+        Some(json!({"decision": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

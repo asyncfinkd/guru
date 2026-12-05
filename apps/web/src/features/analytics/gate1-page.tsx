@@ -10,6 +10,7 @@ import { LazyDetails } from "../starting-point/lazy-details";
 import { StatusPill } from "../starting-point/status-pill";
 import { CompanyComparisonBlock, companyComparisonQuery } from "./company-comparison";
 import { CompanyDemandBlock, companyDemandQuery } from "./company-demand";
+import { AuditPill, SiteAuditBlock, siteAuditQuery } from "./site-audit";
 import { AUDIENCE_ANCHOR, TargetAudienceBlock, targetAudienceQuery } from "./target-audience";
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
@@ -53,6 +54,7 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
           <DemandBlock projectId={projectId} />
           <ComparisonBlock projectId={projectId} />
           <AudienceBlock projectId={projectId} />
+          <AuditBlock projectId={projectId} />
         </div>
       </section>
       <section>
@@ -151,6 +153,36 @@ function AudienceBlock({ projectId }: { projectId: string }) {
       }
     >
       <TargetAudienceBlock projectId={projectId} />
+    </LazyDetails>
+  );
+}
+
+function AuditBlock({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const audit = useQuery(siteAuditQuery(projectId));
+  const data = audit.data;
+  const k = "analytics.siteAudit";
+  return (
+    <LazyDetails
+      storageKey={`${projectId}:analytics:site-audit`}
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="border-t border-line px-5 py-4"
+      summary={
+        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium">{t("analytics.blocks.site-audit")}</span>
+            {data && (
+              <small className="text-xs text-ink-muted">
+                {t(`${k}.progress`, { ready: data.ready, included: data.included })}
+                {data.excluded > 0 && t(`${k}.excluded`, { excluded: data.excluded })}
+              </small>
+            )}
+          </span>
+          {data && <AuditPill status={data.status} />}
+        </summary>
+      }
+    >
+      <SiteAuditBlock projectId={projectId} />
     </LazyDetails>
   );
 }

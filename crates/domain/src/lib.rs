@@ -25,6 +25,7 @@ pub mod product_goal;
 pub mod profile;
 pub mod project;
 pub mod segment;
+pub mod site_audit;
 pub mod text;
 pub mod usp;
 

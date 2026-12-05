@@ -1,0 +1,165 @@
+//! Gate 1 «Структура сайта — аудит · Компания»: card decisions and audited pages. Scoped by membership in every query.
+
+use sqlx::types::JsonValue;
+use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
+
+use crate::project_access;
+
+#[derive(Debug, Clone, FromRow)]
+pub struct DecisionRow {
+    pub card: String,
+    pub decision: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct PageRow {
+    pub card: String,
+    pub page_needed: String,
+    /// Text by domain-validated key.
+    pub fields: JsonValue,
+    /// Domain `Case` list.
+    pub cases: JsonValue,
+}
+
+pub async fn decisions(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<DecisionRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select c.card, c.decision from site_audit_cards c where c.project_id = $1 and {}",
+        project_access("c.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn pages(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<PageRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select p.card, p.page_needed, p.fields, p.cases from site_audit_pages p where p.project_id = $1 and {}",
+        project_access("p.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// `None` clears the decision. False when the user has no access.
+pub async fn set_decision(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    decision: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(&format!(
+        "insert into site_audit_cards as c (project_id, card, decision) select $1, $3, $4 where {}
+         on conflict (project_id, card) do update set decision = excluded.decision, updated_at = now()",
+        project_access("$1", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(card)
+    .bind(decision)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Upserts the page row and applies `set` (an SQL assignment over `$4`).
+async fn upsert(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    insert: (&str, &str),
+    set: &str,
+    value: JsonValue,
+) -> Result<bool, sqlx::Error> {
+    let (column, expr) = insert;
+    Ok(sqlx::query(&format!(
+        "insert into site_audit_pages as p (project_id, card, {column}) select $1, $3, {expr} where {}
+         on conflict (project_id, card) do update set {set}, updated_at = now()",
+        project_access("$1", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(card)
+    .bind(value)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+pub async fn set_needed(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    needed: &str,
+) -> Result<bool, sqlx::Error> {
+    upsert(
+        pool,
+        user_id,
+        project_id,
+        card,
+        ("page_needed", "$4 #>> '{}'"),
+        "page_needed = excluded.page_needed",
+        JsonValue::String(needed.to_owned()),
+    )
+    .await
+}
+
+pub async fn set_field(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    key: &str,
+    value: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(&format!(
+        "insert into site_audit_pages as p (project_id, card, fields) select $1, $3, jsonb_build_object($4::text, $5::text)
+          where {}
+         on conflict (project_id, card) do update set fields = p.fields || excluded.fields, updated_at = now()",
+        project_access("$1", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(card)
+    .bind(key)
+    .bind(value)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+pub async fn set_cases(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    cases: JsonValue,
+) -> Result<bool, sqlx::Error> {
+    upsert(
+        pool,
+        user_id,
+        project_id,
+        card,
+        ("cases", "$4"),
+        "cases = excluded.cases",
+        cases,
+    )
+    .await
+}

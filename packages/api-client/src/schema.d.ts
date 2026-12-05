@@ -1102,6 +1102,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_site_audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/cards/{card}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_site_audit_case"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_site_audit_case"];
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remove_site_audit_case"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/cards/{card}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_site_audit_decision"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/cards/{card}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["set_site_audit_field"];
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/cards/{card}/page-needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_site_audit_page_needed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/categories/{category_id}/description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_site_audit_category_description"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/categories/{category_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["move_site_audit_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/starting-point/status": {
         parameters: {
             query?: never;
@@ -1392,6 +1536,11 @@ export interface components {
             field: components["schemas"]["AudienceField"];
             value: string;
         };
+        /**
+         * @description The page cards of the block, in live order.
+         * @enum {string}
+         */
+        AuditCard: "home" | "catalog-hub" | "categories" | "blog" | "about" | "delivery" | "contacts" | "legal-offer" | "legal-user-agreement" | "legal-returns" | "privacy" | "data-consent" | "cookie" | "header" | "footer" | "thank-you" | "not-found" | "landing";
         /** @enum {string} */
         BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
         BrandPurpose: {
@@ -1414,6 +1563,19 @@ export interface components {
             higher?: string | null;
             unified?: string | null;
         };
+        /** @description A case card of «Кейсы». */
+        Case: {
+            category?: string;
+            /** Format: uuid */
+            id: string;
+            result?: string;
+            title?: string;
+        };
+        /**
+         * @description A case field.
+         * @enum {string}
+         */
+        CaseField: "title" | "category" | "result";
         Catalog: {
             categories: components["schemas"]["Category"][];
             products: components["schemas"]["Product"][];
@@ -1428,6 +1590,12 @@ export interface components {
             updated_at: string;
             /** Format: int64 */
             version: number;
+        };
+        CategoryDescriptionInput: {
+            value: string;
+        };
+        CategoryMoveInput: {
+            direction: components["schemas"]["MoveDirection"];
         };
         CategoryRequest: {
             name: string;
@@ -1733,8 +1901,11 @@ export interface components {
         };
         /** @enum {string} */
         DataBasis: "consent" | "contract" | "other";
-        /** @enum {string} */
-        Decision: "required" | "recommended" | "not_required" | "unknown";
+        /**
+         * @description «Реализовано» / «Не учитывать».
+         * @enum {string}
+         */
+        Decision: "implemented" | "excluded";
         DemandImport: {
             /**
              * Format: int32
@@ -1948,6 +2119,42 @@ export interface components {
             /** Format: date */
             to: string;
         };
+        HomeAudit: {
+            cases: components["schemas"]["Case"][];
+            /** @description «Навигация по сегментам»: the category registry in order. */
+            categories: components["schemas"]["HomeCategory"][];
+            /** @description Page texts by key (docs «Главная · fields»). */
+            fields: {
+                [key: string]: string;
+            };
+            page_needed: components["schemas"]["PageNeeded"];
+            page_status: components["schemas"]["BlockStatus"];
+            sections: components["schemas"]["HomeSectionState"][];
+            /** @description The home page URL from «Платформа» (the passport website). */
+            url: string;
+        };
+        HomeCategory: {
+            /** @description CTA, shared with «Каталог (хаб)». */
+            cta: string;
+            /** @description The registry description (hand-written or generated). */
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Photo link on «Главная». */
+            image: string;
+            name: string;
+            /** @description URL from «Платформа». */
+            url: string;
+        };
+        /**
+         * @description Sections of the «Главная» page model, in page order, then the two settings sections.
+         * @enum {string}
+         */
+        HomeSection: "hero" | "segments" | "about" | "cases" | "process" | "benefits" | "reviews" | "final_cta" | "page_heading" | "seo";
+        HomeSectionState: {
+            section: components["schemas"]["HomeSection"];
+            status: components["schemas"]["BlockStatus"];
+        };
         /** @enum {string} */
         ImportMode: "add" | "replace";
         ImportRequest: {
@@ -2146,6 +2353,8 @@ export interface components {
          * @enum {string}
          */
         Metric: "vol" | "query_count" | "forecast_clicks" | "click_price" | "bid" | "forecast_budget";
+        /** @enum {string} */
+        MoveDirection: "up" | "down";
         OfferRequest: {
             cta_alternative?: string | null;
             cta_primary?: string | null;
@@ -2201,6 +2410,11 @@ export interface components {
             rationale: string;
             secondary: components["schemas"]["Intent"][];
         };
+        /**
+         * @description «Использование страницы»: Нужна / Не нужна / Под вопросом.
+         * @enum {string}
+         */
+        PageNeeded: "needed" | "not_needed" | "undecided";
         /** @enum {string} */
         PageType: "category" | "product" | "landing" | "other";
         PhraseInput: {
@@ -2612,6 +2826,40 @@ export interface components {
             need_response?: string | null;
             psychographics?: string | null;
             unified?: string | null;
+        };
+        SiteAudit: {
+            /** @description Every page card in live order. */
+            cards: components["schemas"]["SiteAuditCard"][];
+            /** Format: int32 */
+            excluded: number;
+            home: components["schemas"]["HomeAudit"];
+            /** Format: int32 */
+            included: number;
+            /**
+             * Format: int32
+             * @description «N из M блоков готово · K не учитывается».
+             */
+            ready: number;
+            status: components["schemas"]["BlockStatus"];
+        };
+        SiteAuditCard: {
+            card: components["schemas"]["AuditCard"];
+            decision?: null | components["schemas"]["Decision"];
+            status: components["schemas"]["BlockStatus"];
+        };
+        SiteAuditCaseInput: {
+            field: components["schemas"]["CaseField"];
+            value: string;
+        };
+        SiteAuditDecisionInput: {
+            decision?: null | components["schemas"]["Decision"];
+        };
+        SiteAuditFieldInput: {
+            key: string;
+            value: string;
+        };
+        SiteAuditNeededInput: {
+            page_needed: components["schemas"]["PageNeeded"];
         };
         /** @enum {string} */
         SiteFunctions: "informational" | "own_shop" | "service" | "ugc" | "aggregator" | "consumer_aggregator" | "digital_platform" | "social_network" | "both";
@@ -6459,6 +6707,421 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_site_audit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_site_audit_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_site_audit_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditCaseInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_site_audit_case: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_site_audit_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditDecisionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_site_audit_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_site_audit_page_needed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                card: components["schemas"]["AuditCard"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditNeededInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_site_audit_category_description: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryDescriptionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_site_audit_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryMoveInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

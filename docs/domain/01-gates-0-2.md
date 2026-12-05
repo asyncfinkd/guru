@@ -398,7 +398,33 @@ Live 2.3.526: `gate1-company-target-audience.js`, model in `app.js` (`TARGET_AUD
 Not stored per user: open/closed state and expanded rows stay in the browser.
 
 ### Структура сайта — аудит · Компания
-Header «N из 17 блоков готово · K не учитывается» and a status. Intro: «Служебные страницы — не формальность, а сигналы доверия: есть ли адрес, реквизиты, условия гарантии, кто автор материала. По ним и поисковик, и человек решают, можно ли верить сайту. Задача — закрыть эти страницы реальным содержанием, а не пустыми заглушками.» Link «← Gate 1 · структура сайта».
+Header «N из M блоков готово · K не учитывается» and a status (live shows «0 из 17 блоков готово · 1 не учитывается» because one of its 18 cards is excluded). Intro: «Служебные страницы — не формальность, а сигналы доверия: есть ли адрес, реквизиты, условия гарантии, кто автор материала. По ним и поисковик, и человек решают, можно ли верить сайту. Задача — закрыть эти страницы реальным содержанием, а не пустыми заглушками.» Link «← Gate 1 · структура сайта».
+
+**Block header and card status** (rewrite; legacy `gate1-site-audit-decisions.js`, `pageStructureStatus`):
+- The block has 18 cards (`AuditCard`, live order below). K = cards whose status is «Не учитывается» (`not_required`); M = 18 − K; N = cards that are ready. Block status: M = 0 → not required; N = M → ready; any card not «Не начато» → «В работе»; else «Не начато».
+- **Card decision** «Реализовано» / «Не учитывать» (two checkboxes, at most one ticked; unticking clears). It overrides the page status: Реализовано → «Готово», Не учитывать → «Не учитывается» (pill text for `not_required` on a card). Legal-rule overrides (cards whose Gate 0 legal row is required / unknown) come with the legal cards.
+- **Page status** of a page card: «Использование страницы» Не нужна → not required; Под вопросом → «В работе»; no URL → «Не начато»; SEO Title and Description both filled → «Готово»; any of SEO Title, SEO Description, H1 → «В работе»; else «Не начато». Page sections do **not** feed the card status. The CWV branch of legacy (`problem` / `needs_attention`) moved to Gate 2 and is dropped.
+- Interim (until each card is ported): a card without a page model counts by its decision only (else «Не начато»), so the header reads «0 из 18» where live reads «0 из 17 · 1 не учитывается».
+- Usage «Не нужна» / «Под вопросом» hide the page model; the decision stays.
+
+**«Главная · Компания»** (`card-21`, rewrite):
+- URL = the passport website (the home URL of «Платформа»), read only: «URL не указан» + «из Платформы» (opens the Gate 0 platform).
+- «Страница «Главная»» / «Текст и изображения редактируются прямо в макете.»; group «Первый экран» = section 1, «Контент ниже по скроллу» = sections 2–7, Финальный CTA, «Заголовок и описание страницы», «SEO-сниппет». The first section of 1–Финальный CTA that is not ready opens initially.
+- Tilda labels: 2 «Tilda: ST305N / ST340», 7 «Tilda: TS201 / TS207», Финальный CTA «Tilda: CN102 + BF310N + CR12», others «код Tilda требует уточнения»; «Заголовок и описание страницы» «не блок Tilda: Настройки страницы → Главное»; SEO-сниппет «не блок Tilda — поля Title/Description в настройках страницы».
+- **Fields** (label · hint; every listed text is required for its section; a section is «Не начато» with none filled, «Готово» with all, else «В работе»):
+  - 1 Герой-экран: H1 · 10–90 знаков; УТП · 1 ясное обещание результата; Соцдоказательство · Рейтинг / логотипы / кейс / цифра; Мини-блок: доставка / сроки / гарантия / оплата · Коротко по пунктам; CTA (Основная кнопка · Главное действие); CTA (Альтернативная кнопка · Мягкое действие); Визуал · Что показываем на первом экране. Image «Добавить изображение · по желанию» (optional; «Вставить URL» → «Изображение · прямая ссылка на файл»).
+  - 2 Навигация по сегментам: H2: Заголовок секции · Объясняет логику выбора; Описание контента · Коротко объясняет, что можно выбрать в этом разделе; one card per category of the registry, in registry order: photo («Ссылка на фото», optional), name («Название — из раздела «Категории»»), ↑ / ↓ (moves the category in the registry — every list of categories follows), «Описание · Продукт/Услуга» with «N симв. · ориентир 100–180» (the registry description, see below), CTA (default «Смотреть все», shared with «Каталог (хаб)»). Empty: «Категории пока не добавлены». Status: ready when title, description and every category has a URL (Платформа), a description and a CTA (no categories → never ready); «В работе» when title, description, any category description or any photo is present.
+  - 3 О компании: H2 · Смысл доверия; «Факт 1–3» · Цифры / опыт / масштаб (stored as three lines; any other line count shows one «3 фактоида» area); Короткий текст · 2–4 предложения.
+  - 4 Кейсы: H2 · Реальные результаты / Наши работы; cards «Кейс N» (Название кейса · Что было создано или сделано, Категория · К какому направлению относится кейс, Результат · Что получил клиент; «Убрать кейс»); «+ Добавить кейс» (≤ 50); CTA (CTA на портфолио · Кнопка или ссылка). Status: ready when title, CTA and at least one case with all three fields (all cases complete); «В работе» when title, CTA or any case is present.
+  - 5 Процесс работы: H2 · Процесс простым языком; 3–5 шагов · H3: название шага + что происходит + срок; CTA под схемой · Следующее действие.
+  - 6 Выгоды: H2 · Почему выбирают нас / Что вы получите; 3 конкретные выгоды · H3: формулировка выгоды.
+  - 7 Отзывы: H2 · Отзывы клиентов / Что говорят о нас; Отзывы · Виджет или 3 цитаты; CTA читать все отзывы · Кнопка или ссылка.
+  - Финальный CTA: Заголовок · Повтор главного оффера; CTA (Основная кнопка · Максимально конкретное действие); CTA (Альтернативное действие · WhatsApp / Telegram / звонок, если нужно).
+  - Заголовок и описание страницы: Заголовок · 40-60 знаков, максимум 65. Смысл в первых 2 словах.; Описание · 1 предложение максимум. Смысл в первых 2 словах.
+  - SEO-сниппет: Title · 20–90 знаков. SEO-заголовок страницы.; Description · 70–155 знаков. SEO-описание страницы.; Ключевые слова · Основные ключевые слова для страницы.
+- Texts ≤ 2000 characters; saved on leaving the field.
+- **Category description** (registry, `guruCategoryDescriptionV1`): a hand-written text (an emptied one stays empty) or, until edited, «В категории представлены A, B, C, D и ещё N позиций.» from the distinct names of the category's positions (first four; empty without positions).
+- Not ported yet: image upload (links only), the «⌄ Выбрать CTA из стратегической основы» picker, ✎ «Изменить коды Tilda», «Показать инструкцию», «Семантика страницы».
 
 **Common parts of a page card** (most cards):
 - «Использование страницы»: Нужна / Не нужна / Под вопросом (some cards only Нужна / Не нужна).

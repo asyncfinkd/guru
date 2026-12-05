@@ -20,5 +20,6 @@ pub mod product_selection;
 pub mod product_strategy;
 pub mod projects;
 pub mod segments;
+pub mod site_audit;
 pub mod starting_point;
 pub mod usp;
