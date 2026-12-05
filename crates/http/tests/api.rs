@@ -789,3 +789,221 @@ async fn starting_point_status_follows_basic_facts(pool: PgPool) {
     let r = call(&app, "GET", &status_uri, Some(&stranger), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/01-gates-0-2.md «Цель проекта и ограничения».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn project_goals_lifecycle(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/goals");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let goal_status = |body: &Value| body["blocks"][1]["status"].clone();
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body, json!({"active": [], "archived": []}));
+    assert_eq!(
+        goal_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "not_started"
+    );
+
+    // First goal is primary and created with a field.
+    let first = call(
+        &app,
+        "POST",
+        &base,
+        c,
+        Some(json!({"metric": "leads"})),
+        None,
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::CREATED, "{:?}", first.body);
+    assert_eq!(first.body["is_primary"], true);
+    let first_id = first.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        goal_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+
+    let full = json!({"description": "155 заявок", "metric": "leads", "target_value": "155", "deadline": "2027-03-31",
+        "budget": "300000", "allowed_cost": "1935.5"});
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{first_id}"),
+        c,
+        Some(full.clone()),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{first_id}"),
+        c,
+        Some(full.clone()),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["allowed_cost"], "1935.50");
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{first_id}"),
+        c,
+        Some(full.clone()),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{first_id}"),
+        c,
+        Some(json!({"budget": "-1"})),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["details"]["field"], "budget");
+    let s = call(&app, "GET", &status_uri, c, None, None).await;
+    assert_eq!(goal_status(&s.body), "ready");
+    assert_eq!(
+        s.body["progress"], 17,
+        "basic-info in progress (0.5) + goal ready (1) of 9"
+    );
+
+    // Up to 3 active goals; additional ones are not primary.
+    let second = call(&app, "POST", &base, c, Some(json!({})), None).await;
+    assert_eq!(second.body["is_primary"], false);
+    let second_id = second.body["id"].as_str().unwrap().to_owned();
+    call(&app, "POST", &base, c, Some(json!({})), None).await;
+    let r = call(&app, "POST", &base, c, Some(json!({})), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["details"]["field"], "goals");
+
+    // Make the second primary: status follows the primary goal.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/primary"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let list = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(list.body["active"][0]["id"], second_id.as_str());
+    assert_eq!(
+        goal_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+
+    // Archiving the primary hands primary to the oldest active goal (the first one).
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/archive"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let list = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(list.body["active"][0]["id"], first_id.as_str());
+    assert_eq!(list.body["active"][0]["is_primary"], true);
+    assert_eq!(list.body["archived"][0]["id"], second_id.as_str());
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/{second_id}"),
+        c,
+        Some(json!({})),
+        Some("9"),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::NOT_FOUND,
+        "archived goals are read-only"
+    );
+
+    // Restore works below the limit and does not steal primary.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["is_primary"], false);
+    call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/archive"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    call(&app, "POST", &base, c, Some(json!({})), None).await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/{second_id}/restore"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Economics.
+    let eco = format!("/api/projects/{project}/economics");
+    let r = call(&app, "GET", &eco, c, None, None).await;
+    assert_eq!(r.body["version"], 0);
+    let r = call(
+        &app,
+        "PUT",
+        &eco,
+        c,
+        Some(json!({"average_check": "1500.5", "target_cpa": "900"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["average_check"], "1500.50");
+    let r = call(
+        &app,
+        "PUT",
+        &eco,
+        c,
+        Some(json!({"average_check": "-1"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "average_check");
+    let r = call(&app, "PUT", &eco, c, Some(json!({})), Some("0")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    let stranger = register(&app, "stranger@example.com").await;
+    for (method, uri) in [
+        ("GET", base.clone()),
+        ("POST", base.clone()),
+        ("POST", format!("{base}/{first_id}/archive")),
+        ("GET", eco.clone()),
+    ] {
+        let body = (method == "POST" && uri == base).then(|| json!({}));
+        let r = call(&app, method, &uri, Some(&stranger), body, None).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{method} {uri}");
+    }
+}

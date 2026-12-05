@@ -1,4 +1,4 @@
-import { ApiError, type Category, type Continuum, type Product, type ProjectProfile, unwrap } from "@guru/api-client";
+import { type Category, type Continuum, type Product, type ProjectProfile, unwrap } from "@guru/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
@@ -6,28 +6,12 @@ import { useTranslation } from "react-i18next";
 
 import { Alert, Button, Card, SelectField, TextAreaField, TextField } from "../../components/ui";
 import { api, catalogQuery, errorMessage, profileQuery, projectQuery } from "../../lib/api";
+import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "../starting-point/field-error";
 import { type CatalogGroup, catalogGroups, memberships, toggleMembership } from "./catalog-groups";
 
 const CONTINUUMS: Continuum[] = ["pure_product", "product_with_service", "hybrid", "service_with_product", "pure_service"];
-type SaveState = { kind: "idle" | "saving" | "saved" } | { kind: "error"; error: unknown };
 
-/** Runs saves one after another so each one sends the version the previous one returned. */
-function useSerial() {
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
-  return (task: () => Promise<unknown>) => {
-    chain.current = chain.current.then(task, task);
-    return chain.current;
-  };
-}
-
-function useInvalidateProject(projectId: string) {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ["project", projectId] });
-}
-
-const isConflict = (e: unknown) => e instanceof ApiError && e.status === 409;
-const orNull = (v: string) => (v.trim() === "" ? null : v);
 
 export function PassportPage() {
   const { t } = useTranslation();
@@ -213,9 +197,6 @@ function CompanyForm({
   );
 }
 
-function isFieldError(e: unknown) {
-  return e instanceof ApiError && e.body?.error.code === "validation_failed";
-}
 
 // ---------- Ассортимент ----------
 

@@ -72,7 +72,21 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 const fieldClass =
   "rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none aria-[invalid]:border-status-problem";
 
-function FieldShell({ id, label, error, children, className = "" }: { id: string; label: string; error?: string; children: ReactNode; className?: string }) {
+function FieldShell({
+  id,
+  label,
+  error,
+  hint,
+  children,
+  className = "",
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
       <label htmlFor={id} className="text-sm font-medium text-ink">
@@ -83,25 +97,32 @@ function FieldShell({ id, label, error, children, className = "" }: { id: string
         <p id={`${id}-error`} className="text-sm text-status-problem">
           {error}
         </p>
+      ) : hint ? (
+        <p id={`${id}-hint`} className="text-xs text-ink-muted">
+          {hint}
+        </p>
       ) : null}
     </div>
   );
 }
 
+const describedBy = (id: string, error?: string, hint?: string) => (error ? `${id}-error` : hint ? `${id}-hint` : undefined);
+
 export function TextAreaField({
   label,
   error,
+  hint,
   className = "",
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string }) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} error={error} className={className}>
+    <FieldShell id={id} label={label} error={error} hint={hint} className={className}>
       <textarea
         id={id}
         rows={3}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={describedBy(id, error, hint)}
         className={`${fieldClass} py-2`}
         {...props}
       />
@@ -112,17 +133,18 @@ export function TextAreaField({
 export function SelectField({
   label,
   error,
+  hint,
   className = "",
   children,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string }) {
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string; hint?: string }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} error={error} className={className}>
+    <FieldShell id={id} label={label} error={error} hint={hint} className={className}>
       <select
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={describedBy(id, error, hint)}
         className={`${fieldClass} h-10`}
         {...props}
       >

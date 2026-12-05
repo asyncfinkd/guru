@@ -42,9 +42,30 @@ Above the blocks: a read-only summary «Стратегическая основ�
 - Gate 0 only **selects** products; the catalog is edited in the Passport (and later in the platform tree).
 - One counted block: **Продукт, сегмент и задача клиента · Продукт/Услуга** (`product`) for the selected product — JTBD ≤4, segments (picked from company segments), positioning 1, USP 1, offers ≤3 (rational / irrational / social + unified offer + CTA primary/secondary/alternative), keyword foundation, product description. Values inherit project → category → product with `draft | needs_confirmation | confirmed`.
 
+### Цель проекта и ограничения (`project-goal`)
+Company-wide; the single source of the project goal used later by Forecasting (gate-8).
+- **Goals:** up to **3 active** goals, exactly one of them «Основная цель» while any is active; the others «Дополнительная цель 1/2» (primary first, then creation order). Each goal has:
+
+| Field | Label | Type | Hint |
+|---|---|---|---|
+| `description` | Какой результат нужно получить | text ≤ 2000 | Определите критерий зачёта результата (например, заявка с действующим контактом) и дату начала периода. |
+| `metric` | Основной показатель | one of Заявки `leads`, Продажи `sales`, Выручка `revenue`, Прибыль после рекламы `profit`, CPL `cpl`, CPA `cpa`, Окупаемость рекламы `roi` | Выберите один итоговый показатель… |
+| `target_value` | Целевое значение | number ≥ 0, ≤ 2 decimals | Цель за весь период в единицах показателя. |
+| `deadline` | Срок | date | Последний день периода; начальную дату укажите в описании. |
+| `budget` | Допустимый бюджет, ₽ | money | Максимальный рекламный расход за тот же период. |
+| `allowed_cost` | Допустимая стоимость результата, ₽ | money | Максимум за один засчитанный результат. |
+
+- Actions: «+ Добавить цель» (disabled as «Максимум 3 активные цели»; a new goal is primary only when no goal is active), «Сделать основной», «Архивировать» (archiving the primary makes the oldest remaining active goal primary), «Архив целей · N» with «Восстановить» (only while fewer than 3 are active; restored goal is primary only when none is active). Archived goals without a description show «Цель без формулировки».
+- A project with no goals at all shows one empty «Основная цель»; it is created on the first saved field.
+- Fields save automatically; each goal is versioned (`If-Match`).
+- Note under the block: only the primary goal drives Forecasting KPIs; additional goals change neither forecast nor budget.
+- **Экономические параметры компании** (collapsible): «Средний чек», «Целевой CPA» — money, project-level, versioned separately.
+- **Status:** no active goal has any field filled → «Не начато»; all 6 fields of the primary goal filled → «Готово»; otherwise «В работе». Economics do not affect the status.
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
+- **Цель проекта и ограничения**: see its section above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

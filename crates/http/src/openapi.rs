@@ -1,7 +1,7 @@
 use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
-use crate::routes::{auth, gates, health, projects, starting_point as sp};
+use crate::routes::{auth, gates, goals, health, projects, starting_point as sp};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -14,6 +14,8 @@ use crate::routes::{auth, gates, health, projects, starting_point as sp};
         sp::get_profile, sp::save_profile, sp::get_catalog, sp::get_status,
         sp::create_category, sp::rename_category, sp::delete_category,
         sp::create_product, sp::update_product, sp::delete_product,
+        goals::list_goals, goals::create_goal, goals::update_goal, goals::make_primary, goals::archive_goal,
+        goals::restore_goal, goals::get_economics, goals::save_economics,
     ),
     components(schemas(
         ErrorBody, ErrorDetail,
@@ -22,6 +24,8 @@ use crate::routes::{auth, gates, health, projects, starting_point as sp};
         projects::Project, projects::ProjectLifecycle, projects::CreateProjectRequest, projects::UpdateProjectRequest,
         sp::ProjectProfile, sp::SaveProfileRequest, sp::Catalog, sp::Category, sp::Product,
         sp::CategoryRequest, sp::ProductRequest, sp::Continuum, sp::BlockStatus, sp::GateBlock, sp::ProductBlockStatus, sp::StartingPointStatus,
+        goals::GoalMetric, goals::CompanyGoal, goals::CompanyGoals, goals::GoalRequest, goals::ProjectEconomics,
+        goals::EconomicsRequest,
     )),
     tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point")),
 )]

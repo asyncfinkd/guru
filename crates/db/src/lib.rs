@@ -1,6 +1,7 @@
 //! Database access. Every query scopes by organization membership where tenancy applies.
 
 pub mod catalog;
+pub mod goals;
 pub mod profiles;
 pub mod projects;
 pub mod sessions;

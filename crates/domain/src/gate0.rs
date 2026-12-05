@@ -109,13 +109,28 @@ pub fn basic_info_status(f: BasicFacts) -> BlockStatus {
     }
 }
 
+/// Statuses computed by other modules (e.g. `goal::status`).
+#[derive(Debug, Clone, Copy)]
+pub struct Computed {
+    pub project_goal: BlockStatus,
+}
+
+impl Default for Computed {
+    fn default() -> Self {
+        Computed {
+            project_goal: BlockStatus::NotStarted,
+        }
+    }
+}
+
 /// Status of every block. Blocks whose rules are not built yet are «Не начато»; the optional USP is «Не требуется».
-pub fn block_statuses(basic: BasicFacts) -> Vec<(Block, BlockStatus)> {
+pub fn block_statuses(basic: BasicFacts, computed: Computed) -> Vec<(Block, BlockStatus)> {
     Block::ALL
         .into_iter()
         .map(|b| {
             let s = match b {
                 Block::BasicInfo => basic_info_status(basic),
+                Block::ProjectGoal => computed.project_goal,
                 Block::Usp => BlockStatus::NotRequired,
                 _ => BlockStatus::NotStarted,
             };
@@ -191,7 +206,7 @@ mod tests {
             ..Default::default()
         };
         // one in-progress block of 9 → 0.5/9 = 5.6% → 6
-        assert_eq!(progress(&block_statuses(only_name)), 6);
+        assert_eq!(progress(&block_statuses(only_name, Computed::default())), 6);
         let all = BasicFacts {
             name: true,
             niche: true,
@@ -199,8 +214,13 @@ mod tests {
             geography: true,
         };
         // one ready of 9 → 11.1% → 11
-        assert_eq!(progress(&block_statuses(all)), 11);
+        assert_eq!(progress(&block_statuses(all, Computed::default())), 11);
         assert_eq!(progress(&[]), 0);
+        let goal_ready = Computed {
+            project_goal: BlockStatus::Ready,
+        };
+        // two ready of 9 → 22.2% → 22
+        assert_eq!(progress(&block_statuses(all, goal_ready)), 22);
         let every_ready: Vec<_> = Block::ALL
             .iter()
             .map(|b| (*b, BlockStatus::Ready))

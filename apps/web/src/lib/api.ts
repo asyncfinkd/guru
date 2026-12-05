@@ -68,6 +68,18 @@ export const startingPointStatusQuery = (projectId: string) =>
       ),
   });
 
+export const goalsQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "goals"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/goals", { params: { path: { id: projectId } } })),
+  });
+
+export const economicsQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "economics"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/economics", { params: { path: { id: projectId } } })),
+  });
+
 export function isUnauthenticated(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }

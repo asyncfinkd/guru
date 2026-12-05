@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Card, SelectField } from "../../components/ui";
 import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointStatusQuery } from "../../lib/api";
 import { productsInCategory } from "../passport/catalog-groups";
+import { ProjectGoalBlock } from "./project-goal";
 
 const pillStyles: Record<BlockStatus, string> = {
   not_started: "border-line text-ink-muted",
@@ -86,6 +87,8 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
             <Block key={b.key} title={t(`startingPoint.blocks.${b.key}`)} status={b.status}>
               {b.key === "basic-info" ? (
                 <BasicInfo projectId={projectId} />
+              ) : b.key === "project-goal" ? (
+                <ProjectGoalBlock projectId={projectId} />
               ) : (
                 <p className="text-sm text-ink-muted">{t("startingPoint.gate.notBuilt")}</p>
               )}

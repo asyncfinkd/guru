@@ -47,7 +47,7 @@ pub fn router() -> Router<AppState> {
 
 // ---------- errors ----------
 
-fn text_error(field: &'static str, e: TextError) -> ApiError {
+pub(crate) fn text_error(field: &'static str, e: TextError) -> ApiError {
     let message = match e {
         TextError::Empty => "Заполните поле.".to_owned(),
         TextError::TooLong(n) => format!("Не длиннее {n} символов."),
@@ -65,14 +65,18 @@ fn profile_error(e: profile::ProfileError) -> ApiError {
     }
 }
 
-fn conflict<T: Serialize>(current: T) -> ApiError {
+pub(crate) fn conflict<T: Serialize>(current: T) -> ApiError {
     match serde_json::to_value(current) {
         Ok(v) => ApiError::Conflict(v),
         Err(e) => ApiError::Internal(e.to_string()),
     }
 }
 
-async fn require_project(state: &AppState, user: &CurrentUser, project_id: Uuid) -> ApiResult<()> {
+pub(crate) async fn require_project(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<()> {
     guru_db::projects::get_for_user(&state.pool, user.id, project_id)
         .await?
         .map(|_| ())
@@ -601,7 +605,23 @@ pub async fn get_status(
         website: has(profile.as_ref().and_then(|p| p.website.as_ref())),
         geography: has(profile.as_ref().and_then(|p| p.geography.as_ref())),
     };
-    let statuses = gate0::block_statuses(facts);
+    let goals = guru_db::goals::list(&state.pool, user.id, project_id).await?;
+    let goal_fields: Vec<(guru_domain::goal::GoalFields, bool)> = goals
+        .iter()
+        .filter(|g| g.archived_at.is_none())
+        .map(|g| (crate::routes::goals::fields_of(g), g.is_primary))
+        .collect();
+    let active: Vec<guru_domain::goal::ActiveGoal<'_>> = goal_fields
+        .iter()
+        .map(|(fields, is_primary)| guru_domain::goal::ActiveGoal {
+            fields,
+            is_primary: *is_primary,
+        })
+        .collect();
+    let computed = gate0::Computed {
+        project_goal: guru_domain::goal::status(&active),
+    };
+    let statuses = gate0::block_statuses(facts, computed);
     Ok(Json(StartingPointStatus {
         progress: gate0::progress(&statuses),
         blocks: statuses
