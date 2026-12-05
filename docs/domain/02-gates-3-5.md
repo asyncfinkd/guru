@@ -1,0 +1,138 @@
+# Gates 3–5: Implementation, Evaluation, Forecasting
+
+Displayed 3 = storage `gate-4`; displayed 4 = storage `gate-5`; displayed 5 = storage `gate-3` (+ alias `gate-8`). See [00-gates-overview.md](00-gates-overview.md).
+
+---
+
+## Gate 3 · Реализация (Implementation) — storage `gate-4`
+
+**Question answered:** turn the strategy into launch-ready messages, content and campaigns per 5A stage, then confirm «can we go to paid traffic».
+
+### Company section
+1. **Коммуникация / сообщение** (message model). Review questions, each with status `confirmed | hypothesis | missing | conflict` derived from source facts: client problem, ideal client + choice situation, end result, benefit, value vs client cost, positioning vs competitors, LTV, marketing hypothesis + measurable result, repeat sales, forecast factors. User writes a main thesis + ≥2 supporting messages → message lines for three stages Знакомство / Выбор / Удержание (limits 110 chars / 14 words). Approved versions store evidence fingerprints and flag «changes» when sources change. AI: `marketing_audit` (exactly 10 questions), `message_copy`.
+2. **Company 5A tools:** PR publications; articles/cases (Tilda Потоки); org cards Яндекс Бизнес / Google Business; JivoChat; online payment (ЮKassa / CloudPayments / Т-Банк / Робокасса); abandoned-cart email; Unisender; review collection; Tilda promo-code referral; loyalty. Grouped by platform.
+3. **SMM strategy + content system:** format × platform matrix (VK Клипы, RUTUBE/YouTube Shorts, Reels, TikTok, posts, carousels, Дзен articles, stories, long video) with aspect ratios; formats ordered by 5A; weekly targets blog ×3, video ×2; idea pipeline (James Webb Young 5 stages: collection → digestion → incubation → insight → verification); publications calendar with quarterly totals vs targets; promotion plan rows grouped discover / consider / return. AI: `company_content_idea`.
+4. **Blog as a system.**
+
+### Product section
+- Product message + content plan.
+- **Campaigns:** Яндекс Директ Поиск, РСЯ, Мастер кампаний, VK таргет. Required fields: decision, product, name, objective, landing URL, budget, UTM, launch status. `hold` → not_required; `launched` + URL → ready.
+- **Search build:** semantic core, negative phrases, ad groups, ads, sitelinks. Per group: impressions forecast (Wordstat / Директ budget forecast), clicks ≈ impressions × CTR (5–10% norm), budget ≈ clicks × CPC. Totals compared with allowed CPL/CPA from Gate 1 unit economics. **«Утвердить план» (approve plan)** snapshots the forecast (period, currency, tz, conversion definition, impressions, clicks, conversions, spend) into `gate4Production.campaigns[key].planHistoryV1` — Evaluation compares facts against this.
+- **РСЯ build:** groups (audience type), ads with images/video (currently base64 inside the workspace, up to 10 MB each — move to object storage), exclusions, conversion volume check.
+- **Product SMM** (`product_content_idea` AI; media in IndexedDB `guru-smm-media-v1`).
+- **Paid social:** VK / Telegram / Meta staged forms (goal → audience with Gate 0 segment → placements → format → creative with Gate 0 JTBD / positioning / USP / offer / CTA refs).
+- **Upstream links:** saved Search groups, phrases and JTBDs (`vol`, `forecastClicks`, `forecastBudget`) projected read-only back into earlier gates; conflicts reported.
+
+### Launch readiness (seed checks, now 5A-framed)
+Product & offer fixed, priority segment chosen, target action chosen, landing built for the segment, page meaning-frame, psycho-layer architecture on landing, forms work, mobile OK, Metrika goals, UTM, lead/status transfer; creative frame, **3×3 creative matrix** (creatives per psychological layer), minimum creative pack, creatives↔page link; ad entities assembled, landings matched to demand type, **budget & stop criterion**, pre-launch QA, sales-manager processing → «Запусковая готовность подтверждена».
+
+### Embedded calendar
+The marketing calendar (storage `gate-6`) renders at the bottom of this page. See [03-calendar-reports-tools.md](03-calendar-reports-tools.md).
+
+### Inputs / outputs
+In: Gate 0 strategy, Gate 1 phrases + economics, Gate 2 Metrika/goal statuses. Out: campaigns + approved plans → Evaluation and Forecasting.
+
+---
+
+## Gate 4 · Оценка и оптимизация (Evaluation & optimization) — storage `gate-5`
+
+**Question answered:** the working cycle кампания → период → метрики → изменение → сравнение → решение. **History is never overwritten.** Scoped per product; company-only spend counted only at company level.
+
+### Tool catalogue
+Яндекс Метрика, GA4, Директ (Поиск/РСЯ), organic, Google Ads, YouTube, Meta, VK, Telegram, email, site, PR, Яндекс Бизнес, CRM, … (`G5_EVAL_TOOLS`).
+
+### Methodology (seed)
+- Daily: report №1 (overall campaign slice), №5 (does the strategy have enough data); today/yesterday + 7 days.
+- Weekly: №2 search queries, №3 search targetings, №4 ads; 7 days (14 if low volume).
+- Every 2–3 weeks: №6 before/after with equal-length periods, №7 lead quality / business result. Evidence: Расход, Конверсии, CPA, Ценность конверсий, Было/Стало CPA, Лиды, Клиенты, CAC, Выручка.
+
+### Nine blocks
+| # | Block | Content |
+|---|---|---|
+| 0 | Реестр кампаний | Campaign passport: GURU id, cabinet id, platform, type (Поиск/РСЯ/ЕПК/Медийная/Ретаргетинг/PMax), objective, landing, status, launch/stop dates, parent; version links old → replacement. Registry key = `[toolFamily, account, externalId]`. |
+| 1 | Настройка отчётности | Cabinet structure (campaigns, groups, ads, phrases) imported from Direct structure XLSX («Тексты» sheet). |
+| 2 | Импорт данных и снимки периодов | Each upload = snapshot of one campaign for one period (below). |
+| 3 | Рекламная оценка | Query / condition / placement evaluation. Decisions: Оставить / Минусовать / Проверить / Отключить / Усилить. |
+| 4 | Связка с бизнесом | Lead → order → revenue from a CRM/business file («links»). |
+| 5 | Финансовая оценка | CPA = spend/leads; CAC = spend/orders; ROAS = revenue/spend; ДРР = spend/revenue; ROI = (revenue·margin − spend)/spend; ROI is `null` when margin is missing. |
+| 6 | Журнал изменений (iterations) | Было → стало → гипотеза → дата проверки → итог. Levels Кампания … Оффер. Statuses Запланировано … Зафиксировано. |
+| 7 | Сравнение до / после | Automatic per campaign (below). |
+| 8 | Финальное решение | Rule-based recommendation (below). |
+
+### Import pipeline (the most valuable logic to re-implement)
+**File reading:** CSV or XLSX (single sheet with metrics, else fail). All cells pass UTF-8 integrity check.
+
+**Header detection:** within first 40 rows via alias table RU/EN (`G5_EVAL_ALIASES`). **Direct preamble** detection requires «Отчёт:» and «Клиент:»; reads login «(login)», «Период:» dates, currency (₽ → RUB), Часовой пояс, Атрибуция, Цель, НДС, «Фильтры отчёта/Отбор» (coverage). Tool inferred: `yandex_search` if query column or «Размещение в поиске»; `yandex_rsya` if РСЯ. Extra Direct metrics: directRevenue, directOrders, directProfit, ROI, ДРР, Отказы, CR, CPA, CPC — **Direct-attributed revenue/orders are discarded as payment evidence.**
+
+**Report types:** payload `type ∈ business | query | placement | perf` (+ legacy `search_placement`); Direct `kind ∈ queries | search | sites | rsya | summary`, each with Yandex setup instructions.
+
+**Validation** requires: known tool + account id; 3-letter ISO currency if money present; IANA time zone; valid period with row dates inside it; conversion definition; Direct header matches confirmed metadata; product ownership via `product_id` in file or existing registry link (**selecting a product is not evidence**); explicit `confirmed`. Entity sets may not partially overlap a previous import.
+
+**Snapshot model:**
+- Import axis = [tool, account, type, periodStart, periodEnd, currency, tz, conversionDefinition, conversionKind] + attribution/VAT/coverage/kind/dimensions for Direct. Import key = axis + sorted entity ids.
+- Duplicate with identical rows → `unchanged`. Otherwise skipped unless mode `update`; on update old doc gets `supersededBy`, status «Заменён после подтверждения», old rows copied to `previousData`.
+- Row identity = (campaign, date, group, ad, query, condition, dimensions); two different rows with same identity = error.
+- Import refuses to merge ambiguous ids, change attribution of an existing campaign, or mix tools for one campaign.
+- Per campaign writes one `periodSnapshot {campaignId, importId, periodStart, periodEnd, reportType, metric sums}` — a sum is `null` if any row's value is null; reach kept only for single-row files.
+- Business files write `links {orders, actualRevenue, margin (single value only), leads}`.
+
+**Canonical snapshots:** one per (campaign, start, end). Priority perf 4 > search_placement 3 > placement 2 > query 1; ties → newest `updatedAt`.
+
+**Granularity:** 1 day = day; ≤7 = week; ≤31 = month; else period.
+
+**Before/after (block 7):** snapshots of one campaign filtered by selected period; latest per (reportType, start, end); bucketed by (reportType, granularity); greedy chain of non-overlapping snapshots within bucket; needs ≥2; prefer finest granularity, then more snapshots, then latest end. Compare last two on CPA → «Лучше / Хуже / Без изменений»; <2 → «Недостаточно данных для сравнения».
+
+**Decision rule (block 8)** on latest canonical snapshot + link with same periodEnd: no spend or no leads → Проверить; weak queries (spend>0, 0 conversions) → Минусовать слабые запросы; ROI>0 → Масштабировать; ROI<0 → Остановить / проверить; else Продолжить.
+
+### Yandex Direct «Search» workspace
+- Two fixed XLSX templates «GURU · 01 · Поиск · Поисковые запросы» and «GURU · 02 · Поиск · Эффективность». Preparation enforces exactly one numeric campaign id, integer ids, one «Итого» row, valid period, placement proven Search-only.
+- Direct API import (`passport-fetch`) accepts perf split SEARCH/AD_NETWORK + queries into the same model.
+- **AI analysis** (`gate4_optimization`, phase `analyze`): batched; keeps only actions/findings/questions citing known source ids; cached by digest; stored with per-step checkboxes and copy-to-clipboard ad texts.
+- **Optimization cycles** per campaign: phases Оптимизация → Ожидание данных → Оценка результата → Завершён. Measurement window = last change + learning days + 1; scheduled check = start + period length + conversion lag (lag must be confirmed for conversion/CPA/revenue metrics). Next measurement must have same report kind, same comparison key (account, currency, tz, goal, attribution, VAT, coverage), same dimensions, same period length, start after baseline and change, completed day in report tz. Result = after − before; success = >0 for «increase», <0 for «decrease».
+- **Diagnostics:** total ≠ detail → reconcile; clicks>0 with 0 conversions → verify goal; missing goal/attribution/VAT → metadata; query rows without text → query-gap.
+- Cycle groups: add / keep / revise / pause keywords, negative candidates, РСЯ placements, audiences, creatives.
+
+### Inputs / outputs
+In: campaigns + approved plans (Implementation), goals, economics. Out: canonical snapshots + business links → Forecasting; decisions → tasks in Reports journal; events → Calendar.
+
+---
+
+## Gate 5 · Стратегия и прогнозирование (Strategy & forecasting) — storage `gate-3` / `gate-8`
+
+**Question answered:** given the goal, budget and observed facts, what result is likely, how confident are we, and what should change.
+
+Three generations exist in legacy; **only 4c is active**. The README's Monte Carlo description is stale.
+
+### 4a. Legacy Monte Carlo v2.1 (superseded, documented for reference)
+2000 runs; benchmark cpc 60, ctr 2%, siteConversion 2%, saleConversion 20%, uncertainty 0.35. Triangular quantile map {min, center, max}. Fact distribution: center = median, u = clamp(max(0.2·√(2/n), 1.28·(sd/mean)/√n, n<5 ? 0.15 : 0.05), 0.05, 0.35) → floors n=2 20%, n=3 16.3%, n=4 15%, n≥5 → 5%. Chain clicks = traffic·ctr; leads = clicks·cvr; sales = leads·saleCvr; revenue = sales·avgCheck; cost = revenue·(1−margin); profit = revenue − budget − cost; CPL/CPA; ROI = profit/budget. Seeded PRNG (mulberry32, FNV-1a seed). One shared «quality» draw for ctr/siteConversion/saleConversion. Scenarios at percentiles 50/80/20/5; ranges P10/P50/P90; sensitivity ×1.1 ranked by |Δprobability|. Missing-data navigator with hard gates (`goalResult`), impact ordering. Reliability низкая/средняя/высокая by periods/completeness/facts.
+
+### 4b. Engine v3.2 «evidence-first, no benchmarks» (computation still used by export/now-guide)
+- Observations = canonical Evaluation snapshots of **one** campaign of the selected product joined with business link of exactly the same period; non-overlapping (longest wins); multiple campaigns → user must pick one, never mixed.
+- Parameters: each is a **fact** (ratio of sums over observations) if available, else an explicit **assumption** from Implementation plan or Gate 1 economics: cpc = Σspend/Σclicks; clickToLead = Σleads/Σclicks; leadToSale; clickToSale; cpl; cpa; averageCheck = Σrevenue/Σsales; margin, allowedCpa, allowedCpl (Gate 1); budget (Implementation plan).
+- Compute: futureSpend = budget | budget − actualSpend (current) | 0 (past). clicks = futureSpend/cpc; leads = futureSpend/cpl else clicks·clickToLead; sales = futureSpend/cpa else leads·leadToSale else clicks·clickToSale; revenue = sales·avgCheck; actuals added, unknown = NaN; profit = revenue·margin − spend; ROI = profit/spend. Route recorded.
+- Scenarios need ≥2 per-period observations: favorable q0.25 cost / q0.75 rates; unfavorable inverse; stress = observed max cost / min rate; custom overrides (changing cpc or conversion invalidates fact cpl/cpa).
+- Range P10–P90 of per-period outcome samples scaled to planned spend (≥3 samples). Probability = empirical share meeting target.
+- Status: errors → problem; no value → not_started; uses assumptions → in_progress; else ready. Six launch checks. Recommendation currently only «cost over allowed limit».
+- Company view: per-product contributions summed, never allocating budget implicitly; ambiguous multi-product campaigns excluded.
+- Audit (read-only «итоговая проверка»): 7 company + 7 product questions with status and source links.
+
+### 4c. Active UI: 5A funnel workbench + learning loop (GLL)
+- Scope select (Компания or product); command panel (goal, budget, period, sources); «Маркетинговая воронка 5A» with metrics per stage; history; sources.
+- Period model: `GuruPassportPeriods` (change date, duration 7/14/28/custom, baseline before, evaluation after).
+- Facts: only confirmed snapshots in RUB, Europe/Moscow, matching account/tool; sales/revenue only with `salesDefinition === 'paid_sales'`; baseline period must be fully, contiguously covered.
+- Pace estimate: actual-to-date + (basis value / basis days)·remaining days, per series from Passport API rows (Метрика, Вебмастер, Директ).
+- Probability needs ≥3 non-overlapping comparable periods with same length and spend = budget.
+- **GLL learning loop** (6 steps): fix before launch → execution journal → miss diagnosis → model update → decision → knowledge base.
+  - Rate ranges: Beta(k+0.5, n−k+0.5) posterior P10/P50/P90, widened by calibration factor f (a, b divided by f²).
+  - Count ranges = point ± 1.2816·(sd/mean of daily rate)·point·f.
+  - Calibration: if 80%-interval coverage < 0.8 with ≥5 cases, f = min(4, 1.2816 / z((1+cov)/2)).
+  - Bayesian update prior weight 50.
+  - Diagnosis order: data → execution (spend < 80% budget) → volume (binomial CDF ≥ 0.05) → first broken 5A link → external.
+  - Decision: stop if P(cost > allowed) > 0.9 via Beta CDF at CPC/allowed.
+  - Locks immutable, identified by content hash.
+
+### Read-only 5A map (gate-3 original)
+Узнал / Понравился / Изучает / Покупает / Рекомендует per company and product, projecting Gate 0 platform/strategy and Implementation SMM/channels/campaigns; each item ready/gap with deep link; «N из 5 этапов». Its renderer is overwritten by the workbench at runtime; keep as a section of the new Forecasting page.
+
+### Rewrite guidance
+Implement **4b + 4c** as a pure, tested domain module (`packages/domain-ts` for UI, mirrored in Rust `crates/domain` for server-side recalculation). Drop 4a. Keep the evidence-first rule: no benchmarks, assumptions always labelled, NaN never 0.
