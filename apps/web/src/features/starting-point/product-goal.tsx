@@ -212,7 +212,7 @@ function Editor({ projectId, productId, initial }: { projectId: string; productI
       {isConflict(error) && <Alert>{t(`${k}.conflict`)}</Alert>}
       <form
         noValidate
-        className="grid gap-4 sm:grid-cols-2"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           flush();
@@ -264,7 +264,6 @@ function Editor({ projectId, productId, initial }: { projectId: string; productI
           />
         )}
         <TextAreaField
-          className="sm:col-span-2"
           label={t(`${k}.fields.description`)}
           placeholder={t(`${k}.descriptionPlaceholder`)}
           value={detail.description}
