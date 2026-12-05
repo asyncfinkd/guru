@@ -4504,6 +4504,38 @@ async fn site_audit_generic_pages(pool: PgPool) {
         .await;
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
     }
+
+    // «Thank you page» and «404» share the page model; they come last, in that order.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/cards/thank-you/fields"),
+        c,
+        Some(json!({"key": "thankyou_goal", "value": "/thank-you"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let pages = r.body["pages"].as_array().unwrap();
+    let n = pages.len();
+    assert_eq!(pages[n - 2]["card"], "thank-you");
+    assert_eq!(pages[n - 2]["sections"][0]["key"], "thankyou_confirm");
+    assert_eq!(pages[n - 2]["sections"][0]["status"], "in_progress");
+    assert_eq!(pages[n - 1]["card"], "not-found");
+    assert_eq!(
+        pages[n - 1]["sections"][0]["fields"][3],
+        "notfound_top_links"
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/cards/not-found/fields"),
+        c,
+        Some(json!({"key": "thankyou_goal", "value": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

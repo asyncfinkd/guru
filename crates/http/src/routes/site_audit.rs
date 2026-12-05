@@ -300,6 +300,8 @@ fn platform_key(card: AuditCard) -> &'static str {
         AuditCard::Privacy => "privacy",
         AuditCard::DataConsent => "data_consent",
         AuditCard::LegalUserAgreement => "user_agreement",
+        AuditCard::ThankYou => "thank_you",
+        AuditCard::NotFound => "not_found",
         _ => "",
     }
 }

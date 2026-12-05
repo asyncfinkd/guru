@@ -155,6 +155,23 @@ const USER_AGREEMENT: &[Section] = &[
     },
 ];
 
+/// «Thank you page · Компания» (`card-31`, template `thankyou`).
+const THANK_YOU: &[Section] = &[Section {
+    key: "thankyou_confirm",
+    fields: &["h1", "thankyou_text", "thankyou_warmup", "thankyou_goal"],
+}];
+
+/// «404 · Компания» (`card-30`, template `notfound`).
+const NOT_FOUND: &[Section] = &[Section {
+    key: "notfound_exit",
+    fields: &[
+        "h1",
+        "notfound_search",
+        "notfound_home_button",
+        "notfound_top_links",
+    ],
+}];
+
 /// The generic template of a card; `None` for cards with their own model.
 pub fn template(card: AuditCard) -> Option<&'static [Section]> {
     match card {
@@ -165,6 +182,8 @@ pub fn template(card: AuditCard) -> Option<&'static [Section]> {
         AuditCard::Privacy => Some(PRIVACY),
         AuditCard::DataConsent => Some(DATA_CONSENT),
         AuditCard::LegalUserAgreement => Some(USER_AGREEMENT),
+        AuditCard::ThankYou => Some(THANK_YOU),
+        AuditCard::NotFound => Some(NOT_FOUND),
         _ => None,
     }
 }
@@ -528,6 +547,10 @@ mod tests {
         assert!(valid_key(AuditCard::About, "about_team__flagNote"));
         assert!(valid_key(AuditCard::About, "seo_title"));
         assert!(!valid_key(AuditCard::About, "nope"));
+        assert!(valid_key(AuditCard::ThankYou, "thankyou_goal__flag"));
+        assert!(valid_key(AuditCard::NotFound, "notfound_top_links"));
+        assert!(!valid_key(AuditCard::ThankYou, "notfound_search"));
+        assert!(!valid_key(AuditCard::NotFound, "notfound_exit__mode"));
         assert!(!valid_key(AuditCard::Home, "about_team"));
         assert!(check_value("h1__flag", "broken").is_ok());
         assert!(check_value("h1__flag", "").is_ok());
