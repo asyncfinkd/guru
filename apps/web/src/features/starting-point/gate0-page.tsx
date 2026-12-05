@@ -56,7 +56,7 @@ export function Gate0Page({ gate, projectId }: { gate: GateDefinition; projectId
   const status = useQuery(startingPointStatusQuery(projectId));
   if (status.isError) return <Alert>{errorMessage(status.error, t("errors.generic"))}</Alert>;
   return (
-    <div className="flex max-w-3xl flex-col gap-10">
+    <div className="flex flex-col gap-10">
       <header>
         <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
         <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
