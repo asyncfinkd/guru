@@ -69,6 +69,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::marketing::router())
                 .merge(routes::foundation::router())
                 .merge(routes::demand::router())
+                .merge(routes::comparison::router())
                 .merge(routes::jtbd::router())
                 .merge(routes::product_strategy::router())
                 .merge(routes::product_description::router())

@@ -809,6 +809,422 @@
         }
       }
     },
+    "/api/projects/{id}/company-comparison": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_company_comparison",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyComparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-comparison/competitors": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_company_competitor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetitorAddInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitorAdded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-comparison/competitors/{competitor_id}": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "update_company_competitor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "competitor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetitorUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyComparison"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-comparison/competitors/{competitor_id}/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "remove_company_competitor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "competitor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyComparison"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-comparison/finish": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Завершить поиск по выбранному запросу»: finished; selected too when some competitor was found by it.",
+        "operationId": "finish_company_search",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyComparison"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-comparison/found": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_company_competitor_found",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FoundInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyComparison"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/company-comparison/phrase": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_company_search_phrase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyComparison"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/company-demand": {
       "get": {
         "tags": [
@@ -5518,6 +5934,15 @@
   },
   "components": {
     "schemas": {
+      "AddOutcome": {
+        "type": "string",
+        "description": "What «Добавить конкурента» did.",
+        "enum": [
+          "added",
+          "marked",
+          "already"
+        ]
+      },
       "Audience": {
         "type": "string",
         "enum": [
@@ -5764,6 +6189,50 @@
           "visible": {
             "type": "boolean",
             "description": "`false` → listed under «Неиспользуемые инструменты»."
+          }
+        }
+      },
+      "CompanyComparison": {
+        "type": "object",
+        "required": [
+          "status",
+          "filled",
+          "total",
+          "phrases",
+          "competitors",
+          "own"
+        ],
+        "properties": {
+          "competitors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonCompetitor"
+            },
+            "description": "Shown competitors, oldest first («N колонок»)."
+          },
+          "filled": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Answers of close and far competitors that are filled.",
+            "minimum": 0
+          },
+          "own": {
+            "$ref": "#/components/schemas/ComparisonOwn"
+          },
+          "phrases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonPhrase"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Answers needed; 0 → no status in the header and not counted in Gate 1.",
+            "minimum": 0
           }
         }
       },
@@ -6272,6 +6741,247 @@
           }
         }
       },
+      "ComparisonCompetitor": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "name",
+          "domain",
+          "site_domain",
+          "found",
+          "serp_title",
+          "serp_description",
+          "positioning",
+          "strengths",
+          "weaknesses",
+          "takeaway",
+          "differentiate"
+        ],
+        "properties": {
+          "differentiate": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string",
+            "description": "As typed."
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys of the current phrases it was found by, in phrase order."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kind"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "positioning": {
+            "type": "string"
+          },
+          "serp_description": {
+            "type": "string"
+          },
+          "serp_title": {
+            "type": "string"
+          },
+          "site_domain": {
+            "type": "string",
+            "description": "Normalized; empty when not a site address."
+          },
+          "strengths": {
+            "type": "string"
+          },
+          "takeaway": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Name → site domain → domain → «Конкурент N»."
+          },
+          "weaknesses": {
+            "type": "string"
+          }
+        }
+      },
+      "ComparisonOwn": {
+        "type": "object",
+        "description": "«Наша компания (авто)».",
+        "required": [
+          "name",
+          "geography",
+          "landing",
+          "positioning"
+        ],
+        "properties": {
+          "geography": {
+            "type": "string",
+            "description": "Gate 0 passport geography; empty → «Не заполнено в Gate 0»."
+          },
+          "landing": {
+            "type": "string",
+            "description": "Home page URL (passport website)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "positioning": {
+            "type": "string",
+            "description": "Gate 0 company positioning."
+          }
+        }
+      },
+      "ComparisonPhrase": {
+        "type": "object",
+        "required": [
+          "key",
+          "value",
+          "finished",
+          "selected",
+          "processed",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Counts",
+            "description": "Shown competitors found by this phrase, per type."
+          },
+          "finished": {
+            "type": "boolean",
+            "description": "«Поиск завершён»."
+          },
+          "frequency": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Примерное количество запросов» as a number; none → «Частотность не указана»."
+          },
+          "key": {
+            "type": "string",
+            "description": "Normalized phrase; the same key as the «Спрос · Компания» row."
+          },
+          "processed": {
+            "type": "boolean",
+            "description": "Rated and finished."
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relevance"
+              }
+            ]
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "Shown in the comparison («Показать у конкурентов»)."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "CompetitorAddInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "The current search phrase."
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kind"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "«Заголовок в выдаче»."
+          }
+        }
+      },
+      "CompetitorAdded": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "competitor_id",
+          "comparison"
+        ],
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/CompanyComparison"
+          },
+          "competitor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/AddOutcome"
+          }
+        }
+      },
+      "CompetitorUpdateInput": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Field",
+                "description": "A text field; with `value`."
+              }
+            ]
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Kind",
+                "description": "Change the type instead (null = «Не классифицирован» is not offered; omit `field`)."
+              }
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "Continuum": {
         "type": "string",
         "description": "«Тип продукта или услуги».",
@@ -6289,6 +6999,44 @@
           "public",
           "individual"
         ]
+      },
+      "Counts": {
+        "type": "object",
+        "description": "How many shown competitors were found by one phrase, per type.",
+        "required": [
+          "total",
+          "close",
+          "far",
+          "neighbor",
+          "unclassified"
+        ],
+        "properties": {
+          "close": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "far": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "neighbor": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unclassified": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "CreateProjectRequest": {
         "type": "object",
@@ -6555,6 +7303,52 @@
           "message": {
             "type": "string",
             "description": "Human-readable message in Russian, safe to show to users."
+          }
+        }
+      },
+      "Field": {
+        "type": "string",
+        "description": "Text fields of a competitor the user edits one by one.",
+        "enum": [
+          "name",
+          "domain",
+          "serp_title",
+          "serp_description",
+          "positioning",
+          "strengths",
+          "weaknesses",
+          "takeaway",
+          "differentiate"
+        ]
+      },
+      "FinishInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "FoundInput": {
+        "type": "object",
+        "required": [
+          "competitor_id",
+          "key",
+          "found"
+        ],
+        "properties": {
+          "competitor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
           }
         }
       },
@@ -7354,6 +8148,15 @@
           }
         }
       },
+      "Kind": {
+        "type": "string",
+        "description": "Competitor type.",
+        "enum": [
+          "close",
+          "far",
+          "neighbor"
+        ]
+      },
       "LegalAnswers": {
         "type": "object",
         "description": "Answers to «Условия проекта» (empty = «Уточнить»).",
@@ -7854,6 +8657,31 @@
           "landing",
           "other"
         ]
+      },
+      "PhraseInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "relevance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set the relevance; `\"\"` = «Не оценено». Omit to keep."
+          },
+          "selected": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Show / hide in the comparison. Omit to keep."
+          }
+        }
       },
       "PlatformInput": {
         "type": "object",
@@ -9019,6 +9847,15 @@
             "type": "string"
           }
         }
+      },
+      "Relevance": {
+        "type": "string",
+        "description": "Phrase relevance.",
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ]
       },
       "RowSource": {
         "type": "object",

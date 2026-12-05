@@ -106,6 +106,28 @@ async fn company_lines(
     Ok((lines, duplicates, all))
 }
 
+/// The current company demand phrases with their metric values (used by «Сравнение проектов · Компания»).
+pub(crate) async fn lines_with_values(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<Vec<(domain::Line, [String; 6])>> {
+    let (lines, _, _) = company_lines(state, user, project_id).await?;
+    let mut stored: HashMap<String, [String; 6]> =
+        guru_db::demand::list(&state.pool, user.id, project_id)
+            .await?
+            .into_iter()
+            .map(|r| (r.key.clone(), r.values()))
+            .collect();
+    Ok(lines
+        .into_iter()
+        .map(|l| {
+            let v = stored.remove(&l.key).unwrap_or_default();
+            (l, v)
+        })
+        .collect())
+}
+
 async fn build(state: &AppState, user: &CurrentUser, project_id: Uuid) -> ApiResult<CompanyDemand> {
     let (lines, duplicates, _) = company_lines(state, user, project_id).await?;
     let stored: HashMap<String, [String; 6]> =

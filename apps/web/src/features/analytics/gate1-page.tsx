@@ -8,6 +8,7 @@ import { Card } from "../../components/ui";
 import { blockAnchor, CompanyFoundationPanel, jump, setJumpFallback } from "../starting-point/company-foundation";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { StatusPill } from "../starting-point/status-pill";
+import { CompanyComparisonBlock, companyComparisonQuery } from "./company-comparison";
 import { CompanyDemandBlock, companyDemandQuery } from "./company-demand";
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
@@ -49,6 +50,7 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
         <div className="flex flex-col gap-2">
           <CompanyFoundationPanel projectId={projectId} />
           <DemandBlock projectId={projectId} />
+          <ComparisonBlock projectId={projectId} />
         </div>
       </section>
       <section>
@@ -83,6 +85,38 @@ function DemandBlock({ projectId }: { projectId: string }) {
       }
     >
       <CompanyDemandBlock projectId={projectId} />
+    </LazyDetails>
+  );
+}
+
+function ComparisonBlock({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const comparison = useQuery(companyComparisonQuery(projectId));
+  const data = comparison.data;
+  const k = "analytics.comparison";
+  return (
+    <LazyDetails
+      storageKey={`${projectId}:analytics:company-comparison`}
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="border-t border-line px-5 py-4"
+      summary={
+        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium">{t("analytics.blocks.company-comparison")}</span>
+            {data && <small className="text-xs text-ink-muted">{t(`${k}.scope`, { name: data.own.name })}</small>}
+            <small className="text-xs text-ink-muted">{t(`${k}.hint`)}</small>
+            {data && (
+              <small className="text-xs text-ink-muted">
+                {data.total > 0 && t(`${k}.answers`, { filled: data.filled, total: data.total })}
+                {t(`${k}.columnsCount`, { count: data.competitors.length })}
+              </small>
+            )}
+          </span>
+          {data && data.total > 0 && <StatusPill status={data.status} />}
+        </summary>
+      }
+    >
+      <CompanyComparisonBlock projectId={projectId} />
     </LazyDetails>
   );
 }

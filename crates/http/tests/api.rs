@@ -3108,3 +3108,218 @@ async fn company_demand_metrics(pool: PgPool) {
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/01-gates-0-2.md «Сравнение проектов · Компания».
+#[sqlx::test(migrations = "../../db/migrations")]
+async fn company_comparison_search(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let demand = format!("/api/projects/{project}/company-demand");
+    let base = format!("/api/projects/{project}/company-comparison");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["total"], 0);
+    assert_eq!(r.body["phrases"].as_array().unwrap().len(), 0);
+
+    for v in ["купить пиццу", "доставка пиццы"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{demand}/keywords"),
+            c,
+            Some(json!({"value": v})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{demand}/metric"),
+        c,
+        Some(json!({"key": "купить пиццу", "metric": "query_count", "value": "1 200"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["phrases"][0]["frequency"], 1200.0);
+    assert_eq!(r.body["phrases"][1]["frequency"], Value::Null);
+
+    // Adding needs a valid domain, a name, a title and a type.
+    let competitors_uri = format!("{base}/competitors");
+    let add = |body: Value| call(&app, "POST", &competitors_uri, c, Some(body), None);
+    let r = add(json!({"key": "купить пиццу", "domain": "123"})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        r.body["error"]["message"],
+        "Введите корректный домен или адрес сайта"
+    );
+    let r = add(json!({"key": "купить пиццу", "domain": "pizza.ru", "title": "Пицца"})).await;
+    assert_eq!(r.body["error"]["message"], "Введите название конкурента");
+    let r = add(json!({"key": "купить пиццу", "domain": "pizza.ru", "name": "Пицца"})).await;
+    assert_eq!(r.body["error"]["message"], "Введите заголовок из выдачи");
+    let r = add(
+        json!({"key": "купить пиццу", "domain": "pizza.ru", "name": "Пицца", "title": "Пицца"}),
+    )
+    .await;
+    assert_eq!(r.body["error"]["message"], "Выберите тип конкурента");
+    let r = add(json!({"key": "нет такого", "domain": "pizza.ru"})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let r = add(
+        json!({"key": "купить пиццу", "domain": "https://www.Pizza.ru/menu", "name": "Пицца Мир",
+        "title": "Пицца с доставкой", "kind": "close"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["outcome"], "added");
+    let pizza = r.body["competitor_id"].as_str().unwrap().to_string();
+    let cmp = &r.body["comparison"];
+    assert_eq!(cmp["competitors"][0]["site_domain"], "pizza.ru");
+    assert_eq!(cmp["competitors"][0]["found"], json!(["купить пиццу"]));
+    assert_eq!(cmp["phrases"][0]["counts"]["close"], 1);
+    assert_eq!(
+        (
+            cmp["status"].as_str(),
+            cmp["filled"].as_u64(),
+            cmp["total"].as_u64()
+        ),
+        (Some("ready"), Some(1), Some(1))
+    );
+
+    // The same domain only marks the competitor for the phrase.
+    let r = add(json!({"key": "доставка пиццы", "domain": "pizza.ru"})).await;
+    assert_eq!(r.body["outcome"], "marked");
+    assert_eq!(
+        r.body["comparison"]["competitors"][0]["found"],
+        json!(["купить пиццу", "доставка пиццы"])
+    );
+    let r = add(json!({"key": "доставка пиццы", "domain": "PIZZA.ru"})).await;
+    assert_eq!(r.body["outcome"], "already");
+
+    // A far competitor without a search result text leaves the block in progress.
+    let r = add(json!({"key": "купить пиццу", "domain": "sushi.ru", "name": "Суши", "title": "x", "kind": "far"})).await;
+    let sushi = r.body["competitor_id"].as_str().unwrap().to_string();
+    let sushi_uri = format!("{base}/competitors/{sushi}");
+    let patch_sushi = |body: Value| call(&app, "PATCH", &sushi_uri, c, Some(body), None);
+    let r = patch_sushi(json!({"field": "serp_title", "value": " "})).await;
+    assert_eq!(
+        (
+            r.body["status"].as_str(),
+            r.body["filled"].as_u64(),
+            r.body["total"].as_u64()
+        ),
+        (Some("in_progress"), Some(1), Some(2))
+    );
+    let r = patch_sushi(json!({"kind": "neighbor"})).await;
+    assert_eq!(
+        (r.body["status"].as_str(), r.body["total"].as_u64()),
+        (Some("ready"), Some(1))
+    );
+    let r = patch_sushi(json!({"field": "domain", "value": "abc"})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        r.body["error"]["message"],
+        "Введите домен или URL сайта либо магазина."
+    );
+    let r = patch_sushi(json!({"field": "strengths", "value": "Быстро"})).await;
+    assert_eq!(r.body["competitors"][1]["strengths"], "Быстро");
+
+    // Finish selects a phrase some competitor was found by; marking again un-finishes it.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/finish"),
+        c,
+        Some(json!({"key": "купить пиццу"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (
+            r.body["phrases"][0]["finished"].as_bool(),
+            r.body["phrases"][0]["selected"].as_bool()
+        ),
+        (Some(true), Some(true))
+    );
+    assert_eq!(r.body["phrases"][0]["processed"], false);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/phrase"),
+        c,
+        Some(json!({"key": "купить пиццу", "relevance": "high"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"][0]["processed"], true);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/found"),
+        c,
+        Some(json!({"competitor_id": sushi, "key": "купить пиццу", "found": false})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["phrases"][0]["finished"], false);
+    assert_eq!(r.body["phrases"][0]["relevance"], "high");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/phrase"),
+        c,
+        Some(json!({"key": "купить пиццу", "relevance": "", "selected": false})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (
+            r.body["phrases"][0]["relevance"].clone(),
+            r.body["phrases"][0]["selected"].clone()
+        ),
+        (Value::Null, json!(false))
+    );
+
+    // Sushi now has no phrases but a domain → hidden; it returns with a phrase.
+    assert_eq!(r.body["competitors"].as_array().unwrap().len(), 1);
+    // Removing «купить пиццу» from the list keeps pizza (still found by «доставка пиццы»).
+    let r = call(
+        &app,
+        "POST",
+        &format!("{demand}/keywords/remove"),
+        c,
+        Some(json!({"key": "доставка пиццы"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["competitors"][0]["found"], json!(["купить пиццу"]));
+
+    // «Удалить» hides it.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/competitors/{pizza}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["competitors"].as_array().unwrap().len(), 0);
+    assert_eq!(r.body["status"], "not_started");
+
+    // Another user sees nothing.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

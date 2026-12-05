@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod brand;
+pub mod comparison;
 pub mod demand;
 pub mod foundation;
 pub mod gates;

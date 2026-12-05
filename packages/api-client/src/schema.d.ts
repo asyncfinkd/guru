@@ -191,6 +191,119 @@ export interface paths {
         patch: operations["rename_category"];
         trace?: never;
     };
+    "/api/projects/{id}/company-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-comparison/competitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_company_competitor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-comparison/competitors/{competitor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_company_competitor"];
+        trace?: never;
+    };
+    "/api/projects/{id}/company-comparison/competitors/{competitor_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remove_company_competitor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-comparison/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Завершить поиск по выбранному запросу»: finished; selected too when some competitor was found by it. */
+        post: operations["finish_company_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-comparison/found": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_company_competitor_found"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/company-comparison/phrase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_company_search_phrase"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/company-demand": {
         parameters: {
             query?: never;
@@ -1058,6 +1171,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description What «Добавить конкурента» did.
+         * @enum {string}
+         */
+        AddOutcome: "added" | "marked" | "already";
         /** @enum {string} */
         Audience: "b2c" | "b2b" | "mixed" | "none";
         /** @enum {string} */
@@ -1121,6 +1239,23 @@ export interface components {
             status?: null | components["schemas"]["ToolStatus"];
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
+        };
+        CompanyComparison: {
+            /** @description Shown competitors, oldest first («N колонок»). */
+            competitors: components["schemas"]["ComparisonCompetitor"][];
+            /**
+             * Format: int32
+             * @description Answers of close and far competitors that are filled.
+             */
+            filled: number;
+            own: components["schemas"]["ComparisonOwn"];
+            phrases: components["schemas"]["ComparisonPhrase"][];
+            status: components["schemas"]["BlockStatus"];
+            /**
+             * Format: int32
+             * @description Answers needed; 0 → no status in the header and not counted in Gate 1.
+             */
+            total: number;
         };
         CompanyDemand: {
             /** @description Repeated confirmed phrases, not counted. */
@@ -1275,6 +1410,76 @@ export interface components {
              */
             version: number;
         };
+        ComparisonCompetitor: {
+            differentiate: string;
+            /** @description As typed. */
+            domain: string;
+            /** @description Keys of the current phrases it was found by, in phrase order. */
+            found: string[];
+            /** Format: uuid */
+            id: string;
+            kind?: null | components["schemas"]["Kind"];
+            name: string;
+            positioning: string;
+            serp_description: string;
+            serp_title: string;
+            /** @description Normalized; empty when not a site address. */
+            site_domain: string;
+            strengths: string;
+            takeaway: string;
+            /** @description Name → site domain → domain → «Конкурент N». */
+            title: string;
+            weaknesses: string;
+        };
+        /** @description «Наша компания (авто)». */
+        ComparisonOwn: {
+            /** @description Gate 0 passport geography; empty → «Не заполнено в Gate 0». */
+            geography: string;
+            /** @description Home page URL (passport website). */
+            landing: string;
+            name: string;
+            /** @description Gate 0 company positioning. */
+            positioning: string;
+        };
+        ComparisonPhrase: {
+            /** @description Shown competitors found by this phrase, per type. */
+            counts: components["schemas"]["Counts"];
+            /** @description «Поиск завершён». */
+            finished: boolean;
+            /**
+             * Format: double
+             * @description «Примерное количество запросов» as a number; none → «Частотность не указана».
+             */
+            frequency?: number | null;
+            /** @description Normalized phrase; the same key as the «Спрос · Компания» row. */
+            key: string;
+            /** @description Rated and finished. */
+            processed: boolean;
+            relevance?: null | components["schemas"]["Relevance"];
+            /** @description Shown in the comparison («Показать у конкурентов»). */
+            selected: boolean;
+            value: string;
+        };
+        CompetitorAddInput: {
+            domain: string;
+            /** @description The current search phrase. */
+            key: string;
+            kind?: null | components["schemas"]["Kind"];
+            name?: string;
+            /** @description «Заголовок в выдаче». */
+            title?: string;
+        };
+        CompetitorAdded: {
+            comparison: components["schemas"]["CompanyComparison"];
+            /** Format: uuid */
+            competitor_id: string;
+            outcome: components["schemas"]["AddOutcome"];
+        };
+        CompetitorUpdateInput: {
+            field?: null | components["schemas"]["Field"];
+            kind?: null | components["schemas"]["Kind"];
+            value?: string;
+        };
         /**
          * @description «Тип продукта или услуги».
          * @enum {string}
@@ -1282,6 +1487,19 @@ export interface components {
         Continuum: "pure_product" | "product_with_service" | "hybrid" | "service_with_product" | "pure_service";
         /** @enum {string} */
         ContractKind: "public" | "individual";
+        /** @description How many shown competitors were found by one phrase, per type. */
+        Counts: {
+            /** Format: int32 */
+            close: number;
+            /** Format: int32 */
+            far: number;
+            /** Format: int32 */
+            neighbor: number;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            unclassified: number;
+        };
         CreateProjectRequest: {
             name: string;
         };
@@ -1364,6 +1582,20 @@ export interface components {
             details?: Record<string, never> | null;
             /** @description Human-readable message in Russian, safe to show to users. */
             message: string;
+        };
+        /**
+         * @description Text fields of a competitor the user edits one by one.
+         * @enum {string}
+         */
+        Field: "name" | "domain" | "serp_title" | "serp_description" | "positioning" | "strengths" | "weaknesses" | "takeaway" | "differentiate";
+        FinishInput: {
+            key: string;
+        };
+        FoundInput: {
+            /** Format: uuid */
+            competitor_id: string;
+            found: boolean;
+            key: string;
         };
         FoundationGoal: {
             allowed_cost?: string | null;
@@ -1606,6 +1838,11 @@ export interface components {
         KeywordRequest: {
             value: string;
         };
+        /**
+         * @description Competitor type.
+         * @enum {string}
+         */
+        Kind: "close" | "far" | "neighbor";
         /** @description Answers to «Условия проекта» (empty = «Уточнить»). */
         LegalAnswers: {
             audience?: null | components["schemas"]["Audience"];
@@ -1729,6 +1966,13 @@ export interface components {
         };
         /** @enum {string} */
         PageType: "category" | "product" | "landing" | "other";
+        PhraseInput: {
+            key: string;
+            /** @description Set the relevance; `""` = «Не оценено». Omit to keep. */
+            relevance?: string | null;
+            /** @description Show / hide in the comparison. Omit to keep. */
+            selected?: boolean | null;
+        };
         PlatformInput: {
             categories?: {
                 [key: string]: string;
@@ -2090,6 +2334,11 @@ export interface components {
             name: string;
             password: string;
         };
+        /**
+         * @description Phrase relevance.
+         * @enum {string}
+         */
+        Relevance: "high" | "medium" | "low";
         /** @description The block a row is managed in. */
         RowSource: {
             /** @description Company-level tool; otherwise it belongs to a product plan. */
@@ -2737,6 +2986,279 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_comparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyComparison"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_company_competitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitorAddInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorAdded"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_company_competitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                competitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitorUpdateInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_company_competitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                competitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    finish_company_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_competitor_found: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoundInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_search_phrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhraseInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyComparison"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
