@@ -33,6 +33,7 @@ import {
   sortQueries,
   yandexOrder,
 } from "./comparison-view";
+import type { DemandSort } from "./demand-view";
 
 const KINDS: CompetitorKind[] = ["close", "far", "neighbor"];
 
@@ -992,6 +993,7 @@ function Columns({
   const k = "analytics.comparison.columns";
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [yandexSort, setYandexSort] = useState<DemandSort>("desc");
   const view = columns(data.competitors, filter, page);
   const rated = data.phrases.filter((p) => p.relevance).length;
   const selected = data.phrases.filter((p) => p.selected).length;
@@ -1086,10 +1088,24 @@ function Columns({
                 <span className="text-ink-muted">{t(`${k}.yandexCounts`, { total: data.phrases.length, rated, selected })}</span>
               </summary>
               <div className="flex flex-col gap-2 border-t border-line p-2">
+                {data.phrases.length > 1 && (
+                  <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                    {t("analytics.demand.sort")}
+                    <select
+                      className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink"
+                      value={yandexSort}
+                      onChange={(e) => setYandexSort(e.target.value as DemandSort)}
+                    >
+                      <option value="none">{t("analytics.demand.sortNone")}</option>
+                      <option value="desc">{t("analytics.demand.sortDesc")}</option>
+                      <option value="asc">{t("analytics.demand.sortAsc")}</option>
+                    </select>
+                  </label>
+                )}
                 {data.phrases.length === 0 ? (
                   <small className="text-xs text-ink-muted">{t("analytics.comparison.guide.noPhrases")}</small>
                 ) : (
-                  yandexOrder(data.phrases).map((phrase) => {
+                  yandexOrder(data.phrases, yandexSort).map((phrase) => {
                     return (
                       <div key={phrase.key} className="flex flex-col gap-1 border-t border-line pt-2 first:border-t-0 first:pt-0">
                         <button

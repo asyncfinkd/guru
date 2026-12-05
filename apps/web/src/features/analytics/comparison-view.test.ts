@@ -124,9 +124,17 @@ describe("company comparison queries view", () => {
 });
 
 describe("company comparison columns", () => {
-  it("orders Yandex phrases high, medium, unrated, low", () => {
-    const r = yandexOrder([p("l", { relevance: "low" }), p("u"), p("h", { relevance: "high" }), p("m", { relevance: "medium" })]);
-    expect(r.map((x) => x.key)).toEqual(["h", "m", "u", "l"]);
+  it("orders Yandex phrases like «Ключевые слова компании»: queries desc, empty last, ties keep list order", () => {
+    const list = [
+      p("a", { frequency: 10 }),
+      p("b"),
+      p("c", { frequency: 30, relevance: "low" }),
+      p("d", { frequency: 10, relevance: "high" }),
+      p("e", { frequency: 0 }),
+    ];
+    expect(yandexOrder(list).map((x) => x.key)).toEqual(["c", "a", "d", "e", "b"]);
+    expect(yandexOrder(list, "asc").map((x) => x.key)).toEqual(["e", "a", "d", "c", "b"]);
+    expect(yandexOrder(list, "none")).toBe(list);
   });
 
   it("pages by three and drops an empty filter", () => {
