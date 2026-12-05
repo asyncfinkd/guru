@@ -41,7 +41,7 @@ pub fn router() -> Router<AppState> {
 /// The queries of one page (pages without any are left out).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PageSemantics {
-    /// `<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`.
+    /// `<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`, `product:<product id>`.
     pub page: String,
     pub keywords: Vec<SemanticKeyword>,
 }
@@ -101,6 +101,8 @@ enum PageRef {
     Card(AuditCard),
     Category(Uuid),
     Landing(Uuid),
+    /// «Карточка товара» of a product.
+    Product(Uuid),
 }
 
 impl PageRef {
@@ -110,6 +112,9 @@ impl PageRef {
         }
         if let Some(id) = page.strip_prefix("landing:") {
             return id.parse().ok().map(PageRef::Landing);
+        }
+        if let Some(id) = page.strip_prefix("product:") {
+            return id.parse().ok().map(PageRef::Product);
         }
         let card = AuditCard::from_key(page)?;
         (matches!(
@@ -159,6 +164,13 @@ fn pages(audit: &SiteAudit) -> Vec<Page<'_>> {
     out.extend(audit.pages.iter().map(|p| one(p.card, &p.fields)));
     out.extend(audit.landing.pages.iter().map(|p| Page {
         key: format!("landing:{}", p.id),
+        name: Some(&p.name),
+        fields: &p.fields,
+        items: None,
+        category_description: None,
+    }));
+    out.extend(audit.products.iter().map(|p| Page {
+        key: format!("product:{}", p.product_id),
         name: Some(&p.name),
         fields: &p.fields,
         items: None,
@@ -292,6 +304,13 @@ async fn save(
             // The default page becomes a page of its own on its first edit.
             if page.is_nil() {
                 key = format!("landing:{row}");
+            }
+        }
+        PageRef::Product(product) => {
+            if !guru_db::site_product_pages::set_field(pool, pid, product, semantics::FIELD, &text)
+                .await?
+            {
+                return Err(ApiError::NotFound);
             }
         }
     }

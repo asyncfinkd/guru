@@ -415,6 +415,8 @@ export function Group({ title, children }: { title: string; children: ReactNode 
 /** An inline text of the page model; saves on blur when changed. */
 /** CTAs of «Стратегическая основа · Компания» offered by every CTA and button field of the block. */
 export const CtaChoices = createContext<CtaChoice[]>([]);
+/** On a product page («Карточка товара»): that product's offer CTAs instead of the company's. */
+export const ProductCtaChoices = createContext<CtaChoice[] | null>(null);
 
 /** A page field that takes a CTA (legacy `guruStrategicCtaIsPageKeyV1`): its key names a CTA or a button. */
 export function isCtaKey(key: string): boolean {
@@ -835,7 +837,9 @@ export function CtaPicker({
 }) {
   const { t } = useTranslation();
   const company = useContext(CtaChoices);
-  const choices = product ?? company;
+  const productPage = useContext(ProductCtaChoices);
+  const own = product ?? productPage ?? undefined;
+  const choices = own ?? company;
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -873,7 +877,7 @@ export function CtaPicker({
           aria-label={t(`${k}.ctaPicker.label`)}
           className="absolute top-full left-0 z-20 mt-1 flex w-72 flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg"
         >
-          <strong className="text-xs">{t(product ? `${k}.ctaPicker.productTitle` : `${k}.ctaPicker.title`)}</strong>
+          <strong className="text-xs">{t(own ? `${k}.ctaPicker.productTitle` : `${k}.ctaPicker.title`)}</strong>
           {choices.length > 0 ? (
             choices.map((c) => (
               <button

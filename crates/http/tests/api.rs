@@ -5572,3 +5572,205 @@ async fn site_audit_image_upload(pool: PgPool) {
     let res = send("POST", base, Some(other), webp).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_product_page(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let pizza = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let pizza = pizza.body["id"].as_str().unwrap().to_owned();
+    let product = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(
+            json!({"name": "Маргарита", "continuum": "pure_product", "primary_category_id": pizza}),
+        ),
+        None,
+    )
+    .await;
+    let product = product.body["id"].as_str().unwrap().to_owned();
+    let audit = format!("{base}/site-audit");
+    let page = format!("{audit}/product-pages/{product}");
+
+    // No page until «+ Добавить содержимое»; edits need one.
+    let r = call(&app, "GET", &audit, c, None, None).await;
+    assert_eq!(r.body["products"], json!([]));
+    assert_eq!(r.body["product_card_products"], json!([product]));
+    let field = |key: &str, value: &str| json!({"key": key, "value": value});
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{page}/fields"),
+        c,
+        Some(field("price", "500")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    let r = call(&app, "POST", &page, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let p = &r.body["products"][0];
+    assert_eq!(p["product_id"], product.as_str());
+    assert_eq!(p["status"], "in_progress");
+    assert_eq!(p["fields"]["h1"], "Маргарита");
+    assert_eq!(p["fields"]["final_cta_button"], "Отправить заявку");
+    assert_eq!(
+        p["fields"]["final_cta_destination"],
+        "Попап BF502N с формой"
+    );
+    assert_eq!(p["sections"].as_array().unwrap().len(), 11);
+    assert_eq!(
+        p["sections"][0],
+        json!({"section": "hero", "status": "in_progress", "decision": null, "tilda": "ST210"})
+    );
+    assert_eq!(p["path"][1]["name"], "Каталог (Хаб)");
+    assert_eq!(p["path"][2]["name"], "Пицца");
+    assert_eq!(p["path"][3], json!({"name": "Маргарита", "href": null}));
+    // Adding again keeps the page.
+    let r = call(&app, "POST", &page, c, None, None).await;
+    assert_eq!(r.body["products"].as_array().unwrap().len(), 1);
+
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{page}/fields"),
+        c,
+        Some(field("h1", "Пицца Маргарита")),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["products"][0]["fields"]["h1"], "Пицца Маргарита");
+    for bad in [field("name", "x"), field("reviews_has_cases", "maybe")] {
+        let r = call(&app, "PATCH", &format!("{page}/fields"), c, Some(bad), None).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    // «Реализовано» / «Не учитывать» per section; the card is ready when every counted section is.
+    let decide = |section: &str| format!("{page}/sections/{section}/decision");
+    let r = call(
+        &app,
+        "PUT",
+        &decide("gallery"),
+        c,
+        Some(json!({"decision": "excluded"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["products"][0]["sections"][1]["status"],
+        "not_required"
+    );
+    for s in [
+        "hero",
+        "delivery",
+        "meaning",
+        "creation",
+        "reviews",
+        "final_cta",
+        "related",
+        "page_semantics",
+        "page_heading",
+        "seo",
+    ] {
+        call(
+            &app,
+            "PUT",
+            &decide(s),
+            c,
+            Some(json!({"decision": "implemented"})),
+            None,
+        )
+        .await;
+    }
+    let r = call(&app, "GET", &audit, c, None, None).await;
+    assert_eq!(r.body["products"][0]["status"], "ready");
+    let r = call(
+        &app,
+        "PUT",
+        &decide("hero"),
+        c,
+        Some(json!({"decision": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["products"][0]["status"], "in_progress");
+    assert_eq!(
+        r.body["products"][0]["sections"][0]["decision"],
+        Value::Null
+    );
+
+    // «Семантика страницы» and Tilda codes of the product page.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{audit}/semantics"),
+        c,
+        Some(json!({"page": format!("product:{product}"), "keywords": ["пицца маргарита"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["products"][0]["fields"]["seo_keywords"],
+        "пицца маргарита"
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{audit}/tilda"),
+        c,
+        Some(json!({"block": "product:hero", "rows": ["ST210", "ST305"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    // A service gets «Страница услуги», not this card.
+    let service = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Доставка", "continuum": "pure_service"})),
+        None,
+    )
+    .await;
+    let service = service.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/product-pages/{service}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Another project's product is not found.
+    let other = new_project(&app, &cookie).await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{other}/site-audit/product-pages/{product}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

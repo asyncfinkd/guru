@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  phoneMask,
   charCount,
   facts,
   firstOpen,
@@ -71,5 +72,16 @@ describe("Image upload: image values", () => {
     expect(imageSrc("/img/a.png", "https://api.test")).toBe("/img/a.png");
     expect(imageSrc("javascript:alert(1)", "https://api.test")).toBe("");
     expect(uploadedName("https://x.ru/a.png#b")).toBe("");
+  });
+});
+
+describe("Карточка товара · Финальный CTA · phone mask", () => {
+  it("formats as typed", () => {
+    expect(phoneMask("")).toBe("");
+    expect(phoneMask("8")).toBe("+7");
+    expect(phoneMask("912")).toBe("+7 (912)");
+    expect(phoneMask("89123456789")).toBe("+7 (912) 345-67-89");
+    expect(phoneMask("+7 (912) 345-67-8999")).toBe("+7 (912) 345-67-89");
+    expect(phoneMask("91234")).toBe("+7 (912) 34");
   });
 });

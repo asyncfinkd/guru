@@ -7509,6 +7509,224 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/product-pages/{product}": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_product_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/fields": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_product_page_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/product-pages/{product}/sections/{section}/decision": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_product_page_decision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProductPageSection"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteAuditDecisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/site-audit/semantics": {
       "put": {
         "tags": [
@@ -14210,7 +14428,7 @@
           },
           "page": {
             "type": "string",
-            "description": "`<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`."
+            "description": "`<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`, `product:<product id>`."
           }
         }
       },
@@ -15149,6 +15367,143 @@
           }
         }
       },
+      "ProductPageAudit": {
+        "type": "object",
+        "description": "A product's «Карточка товара» (only products whose page was added).",
+        "required": [
+          "product_id",
+          "name",
+          "status",
+          "fields",
+          "defaults",
+          "sections",
+          "path",
+          "consent_url",
+          "cta_choices"
+        ],
+        "properties": {
+          "consent_url": {
+            "type": "string",
+            "description": "«Согласие на обработку ПД» URL from «Платформа» (empty → «URL согласия не указан в Платформе»)."
+          },
+          "cta_choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CtaChoice"
+            },
+            "description": "The product's own offer CTAs (`Стратегическая основа · Продукт/Услуга`)."
+          },
+          "defaults": {
+            "type": "object",
+            "description": "Shown for an empty text: «Оформить заказ» / «Задать вопрос» and the final CTA form's texts.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "type": "object",
+            "description": "Texts; an empty H1 and «Краткое описание» show the catalog name and approved description.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPageCrumb"
+            },
+            "description": "«Текст пути»: Главная → Каталог → Категория → Товар."
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPageSectionState"
+            },
+            "description": "The eleven counted sections in live order."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "ProductPageCrumb": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` → the missing-category or missing-product text."
+          }
+        }
+      },
+      "ProductPageSection": {
+        "type": "string",
+        "description": "The counted sections in live order (`GOAT_PRODUCT_COUNTED_SECTIONS_V553`).",
+        "enum": [
+          "hero",
+          "gallery",
+          "delivery",
+          "meaning",
+          "creation",
+          "reviews",
+          "final_cta",
+          "related",
+          "page_semantics",
+          "page_heading",
+          "seo"
+        ]
+      },
+      "ProductPageSectionState": {
+        "type": "object",
+        "required": [
+          "section",
+          "status",
+          "tilda"
+        ],
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Decision"
+              }
+            ]
+          },
+          "section": {
+            "$ref": "#/components/schemas/ProductPageSection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "tilda": {
+            "type": "string",
+            "description": "The template's Tilda codes (empty for «не блок Tilda»)."
+          }
+        }
+      },
       "ProductPositioning": {
         "type": "object",
         "required": [
@@ -15770,6 +16125,8 @@
           "header",
           "footer",
           "landing",
+          "products",
+          "product_card_products",
           "cta_choices",
           "tilda",
           "semantics",
@@ -15833,6 +16190,21 @@
               "$ref": "#/components/schemas/GenericPageAudit"
             },
             "description": "Cards on the shared page model, in live order."
+          },
+          "product_card_products": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Products that get «Карточка товара» (goods or no continuum); services get «Страница услуги»."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPageAudit"
+            },
+            "description": "«Карточка товара · Продукт/Услуга» of the products whose page was added."
           },
           "ready": {
             "type": "integer",

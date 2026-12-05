@@ -23,16 +23,19 @@ use crate::routes::starting_point::{BlockStatus, require_project};
 
 mod categories;
 mod landing;
+mod products;
 mod semantics;
 mod tilda;
 pub use categories::*;
 pub use landing::*;
+pub use products::*;
 pub use semantics::*;
 pub use tilda::*;
 
 pub fn router() -> Router<AppState> {
     categories::router()
         .merge(landing::router())
+        .merge(products::router())
         .merge(semantics::router())
         .merge(tilda::router())
         .route("/projects/{id}/site-audit", get(get_site_audit))
@@ -100,6 +103,10 @@ pub struct SiteAudit {
     pub header: HeaderAudit,
     pub footer: FooterAudit,
     pub landing: LandingAudit,
+    /// «Карточка товара · Продукт/Услуга» of the products whose page was added.
+    pub products: Vec<ProductPageAudit>,
+    /// Products that get «Карточка товара» (goods or no continuum); services get «Страница услуги».
+    pub product_card_products: Vec<Uuid>,
     /// CTAs of «Стратегическая основа · Компания» for the CTA and button fields.
     pub cta_choices: Vec<domain::CtaChoice>,
     /// Saved Tilda codes per site block (blocks without a row show the template's codes).
@@ -484,6 +491,7 @@ struct Loaded {
     products: Vec<guru_db::catalog::ProductRow>,
     category_pages: Vec<guru_db::site_audit_categories::CategoryPageRow>,
     landing_pages: Vec<guru_db::site_audit_landing::LandingPageRow>,
+    product_pages: Vec<guru_db::site_product_pages::ProductPageRow>,
     offers: Vec<guru_db::offers::OfferRow>,
     /// Product offers (creation order), for the product-level CTA picker.
     product_offers: Vec<guru_db::product_offers::ProductOfferRow>,
@@ -517,6 +525,7 @@ impl Loaded {
             products: guru_db::catalog::list_products(pool, user.id, pid).await?,
             category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
             landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
+            product_pages: guru_db::site_product_pages::list(pool, user.id, pid).await?,
             offers: guru_db::offers::list(pool, user.id, pid).await?,
             product_offers: guru_db::product_offers::list_for_project(pool, user.id, pid).await?,
             tilda: guru_db::site_tilda::list(pool, user.id, pid).await?,
@@ -1038,6 +1047,8 @@ impl Loaded {
             header,
             footer,
             landing,
+            products: self.product_pages_view(),
+            product_card_products: self.product_card_products(),
             cta_choices: domain::cta_choices(self.offers.iter().map(|o| {
                 [
                     o.cta_primary.as_deref(),

@@ -1,4 +1,4 @@
-import type { PageSemantics, SemanticMetrics, SemanticsPreview } from "@guru/api-client";
+import type { BlockStatus, PageSemantics, SemanticMetrics, SemanticsPreview } from "@guru/api-client";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { isSpreadsheet, spreadsheetRows } from "../../lib/api";
 import { csvRows } from "../starting-point/keyword-csv";
 import { demandCsv } from "./demand-view";
-import { k } from "./site-audit-parts";
+import { AuditPill, k } from "./site-audit-parts";
 import { semanticsFileName } from "./site-audit-view";
 
 type Mode = "add" | "replace";
@@ -50,7 +50,18 @@ type Row = { id: number; value: string };
 /** «Семантика страницы» (legacy `guruPageSemanticsHtmlV1`), before «Заголовок и описание страницы»: the page's
  * search queries (the SEO-сниппет «Ключевые слова»), «Анализировать текст», «+», «Импорт CSV/XLS/XLSX»,
  * «Экспорт CSV», «Копировать все». */
-export function PageSemanticsSection({ page, name }: { page: string; name: string }) {
+export function PageSemanticsSection({
+  page,
+  name,
+  status,
+  children,
+}: {
+  page: string;
+  name: string;
+  /** «Карточка товара»: the section's status after the count, and its «Реализовано / Не учитывать» below. */
+  status?: BlockStatus;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const s = `${k}.semantics`;
   const ctx = useContext(PageSemanticsCtx);
@@ -130,6 +141,7 @@ export function PageSemanticsSection({ page, name }: { page: string; name: strin
         <span className="ml-auto rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
           {values.length}
         </span>
+        {status && <AuditPill status={status} />}
       </summary>
       <div className="flex flex-col gap-3 border-t border-line p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -226,6 +238,7 @@ export function PageSemanticsSection({ page, name }: { page: string; name: strin
         <span role="status" aria-live="polite" className="text-xs text-ink-muted">
           {notice}
         </span>
+        {children}
       </div>
       {pending &&
         createPortal(

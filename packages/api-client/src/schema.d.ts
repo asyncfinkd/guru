@@ -1487,6 +1487,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/product-pages/{product}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_product_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["set_product_page_field"];
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/product-pages/{product}/sections/{section}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_product_page_decision"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/site-audit/semantics": {
         parameters: {
             query?: never;
@@ -3384,7 +3432,7 @@ export interface components {
         /** @description The queries of one page (pages without any are left out). */
         PageSemantics: {
             keywords: components["schemas"]["SemanticKeyword"][];
-            /** @description `<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`. */
+            /** @description `<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`, `product:<product id>`. */
             page: string;
         };
         /** @enum {string} */
@@ -3674,6 +3722,46 @@ export interface components {
             social?: string | null;
             unified?: string | null;
         };
+        /** @description A product's «Карточка товара» (only products whose page was added). */
+        ProductPageAudit: {
+            /** @description «Согласие на обработку ПД» URL from «Платформа» (empty → «URL согласия не указан в Платформе»). */
+            consent_url: string;
+            /** @description The product's own offer CTAs (`Стратегическая основа · Продукт/Услуга`). */
+            cta_choices: components["schemas"]["CtaChoice"][];
+            /** @description Shown for an empty text: «Оформить заказ» / «Задать вопрос» and the final CTA form's texts. */
+            defaults: {
+                [key: string]: string;
+            };
+            /** @description Texts; an empty H1 and «Краткое описание» show the catalog name and approved description. */
+            fields: {
+                [key: string]: string;
+            };
+            name: string;
+            /** @description «Текст пути»: Главная → Каталог → Категория → Товар. */
+            path: components["schemas"]["ProductPageCrumb"][];
+            /** Format: uuid */
+            product_id: string;
+            /** @description The eleven counted sections in live order. */
+            sections: components["schemas"]["ProductPageSectionState"][];
+            status: components["schemas"]["BlockStatus"];
+        };
+        ProductPageCrumb: {
+            href?: string | null;
+            /** @description `None` → the missing-category or missing-product text. */
+            name?: string | null;
+        };
+        /**
+         * @description The counted sections in live order (`GOAT_PRODUCT_COUNTED_SECTIONS_V553`).
+         * @enum {string}
+         */
+        ProductPageSection: "hero" | "gallery" | "delivery" | "meaning" | "creation" | "reviews" | "final_cta" | "related" | "page_semantics" | "page_heading" | "seo";
+        ProductPageSectionState: {
+            decision?: null | components["schemas"]["Decision"];
+            section: components["schemas"]["ProductPageSection"];
+            status: components["schemas"]["BlockStatus"];
+            /** @description The template's Tilda codes (empty for «не блок Tilda»). */
+            tilda: string;
+        };
         ProductPositioning: {
             /** @description The company positioning, shown when inherited and copied by «Переопределить для продукта». */
             company: components["schemas"]["CompanyPositioning"];
@@ -3863,6 +3951,10 @@ export interface components {
             landing: components["schemas"]["LandingAudit"];
             /** @description Cards on the shared page model, in live order. */
             pages: components["schemas"]["GenericPageAudit"][];
+            /** @description Products that get «Карточка товара» (goods or no continuum); services get «Страница услуги». */
+            product_card_products: string[];
+            /** @description «Карточка товара · Продукт/Услуга» of the products whose page was added. */
+            products: components["schemas"]["ProductPageAudit"][];
             /**
              * Format: int32
              * @description «N из M блоков готово · K не учитывается».
@@ -8884,6 +8976,137 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_product_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_page_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_page_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+                section: components["schemas"]["ProductPageSection"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteAuditDecisionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

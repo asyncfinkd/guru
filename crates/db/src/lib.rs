@@ -24,6 +24,7 @@ pub mod site_audit;
 pub mod site_audit_categories;
 pub mod site_audit_landing;
 pub mod site_images;
+pub mod site_product_pages;
 pub mod site_semantics;
 pub mod site_tilda;
 pub mod users;

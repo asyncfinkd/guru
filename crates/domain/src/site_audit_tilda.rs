@@ -8,10 +8,11 @@ pub const MAX_CODE: usize = 32;
 /// Rows of one block.
 pub const MAX_ROWS: usize = 50;
 
-/// A block key `<card>:<section>`: a page card and a section key of lower-case letters, digits and `_`.
+/// A block key `<card>:<section>`: a page card (or `product`, «Карточка товара») and a section key of lower-case
+/// letters, digits and `_`.
 pub fn valid_block(key: &str) -> bool {
     key.split_once(':').is_some_and(|(card, section)| {
-        AuditCard::from_key(card).is_some()
+        (AuditCard::from_key(card).is_some() || card == "product")
             && !section.is_empty()
             && section.len() <= 64
             && section
@@ -72,6 +73,7 @@ mod tests {
     #[test]
     fn site_audit_tilda_block() {
         assert!(valid_block("home:hero") && valid_block("legal-offer:legal_offer_hero"));
+        assert!(valid_block("product:final_cta"));
         assert!(!valid_block("nope:hero") && !valid_block("home:") && !valid_block("home:Hero"));
     }
 }

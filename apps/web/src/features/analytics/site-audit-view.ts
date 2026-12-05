@@ -83,3 +83,18 @@ export function uploadedName(value: string): string {
 }
 
 export const isUploaded = (value: string) => UPLOADED.test(value.trim());
+
+/** The final CTA form's phone field (legacy `goatProductFinalPhoneMaskV552`): «+7 (XXX) XXX-XX-XX» from the digits
+ * typed, a leading 7 or 8 dropped, at most ten local digits. */
+export function phoneMask(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  const local = (digits[0] === "7" || digits[0] === "8" ? digits.slice(1) : digits).slice(0, 10);
+  if (!local) return "+7";
+  let out = `+7 (${local.slice(0, 3)}`;
+  if (local.length >= 3) out += ")";
+  if (local.length > 3) out += ` ${local.slice(3, 6)}`;
+  if (local.length > 6) out += `-${local.slice(6, 8)}`;
+  if (local.length > 8) out += `-${local.slice(8, 10)}`;
+  return out;
+}

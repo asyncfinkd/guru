@@ -36,6 +36,7 @@ pub mod site_audit_generic;
 pub mod site_audit_semantics;
 pub mod site_audit_tilda;
 pub mod site_image;
+pub mod site_product_page;
 pub mod text;
 pub mod usp;
 
