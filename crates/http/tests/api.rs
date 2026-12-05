@@ -1091,3 +1091,70 @@ async fn brand_purpose_save_and_status(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// Activity rows are written asynchronously; wait until `n` have landed.
+async fn activity_rows(pool: &PgPool, n: usize) -> Vec<guru_db::activity::ActivityRow> {
+    for _ in 0..100 {
+        let rows = guru_db::activity::list_recent(pool, 100).await.unwrap();
+        if rows.len() >= n {
+            return rows.into_iter().rev().collect();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("expected {n} activity rows");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn every_api_request_is_logged_in_plain_words(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let guest = call(&app, "GET", "/api/projects", None, None, None).await;
+    assert_eq!(guest.status, StatusCode::UNAUTHORIZED);
+    let cookie = register(&app, "log@example.com").await;
+    let created = call(
+        &app,
+        "POST",
+        "/api/projects",
+        Some(&cookie),
+        Some(json!({"name": "Проект"})),
+        None,
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let get = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{id}?x=1"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(get.status, StatusCode::OK);
+    let out = call(&app, "POST", "/api/auth/logout", Some(&cookie), None, None).await;
+    assert!(out.status.is_success());
+
+    let rows = activity_rows(&pool, 5).await;
+    assert_eq!(rows.len(), 5);
+    let messages: Vec<&str> = rows.iter().map(|r| r.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "Гость — просмотр списка проектов (не удалось: нужно войти в систему)",
+            "Тест Тестов (log@example.com) — регистрация (успешно)",
+            "Тест Тестов (log@example.com) — создание проекта (успешно)",
+            "Тест Тестов (log@example.com) — открытие проекта (успешно)",
+            "Тест Тестов (log@example.com) — выход из системы (успешно)",
+        ]
+    );
+    let view = &rows[3];
+    assert_eq!(view.action, "projects.view");
+    assert_eq!(view.method, "GET");
+    assert_eq!(view.path, format!("/api/projects/{id}"));
+    assert_eq!(view.route.as_deref(), Some("/api/projects/{id}"));
+    assert_eq!(view.query.as_deref(), Some("x=1"));
+    assert_eq!(view.project_id.map(|p| p.to_string()), Some(id));
+    assert_eq!(view.status, 200);
+    assert!(view.user_id.is_some());
+    assert!(view.request_id.is_some());
+}

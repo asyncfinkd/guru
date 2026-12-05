@@ -1,5 +1,6 @@
 //! Database access. Every query scopes by organization membership where tenancy applies.
 
+pub mod activity;
 pub mod brand;
 pub mod catalog;
 pub mod goals;

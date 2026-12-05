@@ -34,11 +34,16 @@ impl FromRequestParts<AppState> for CurrentUser {
         let user = guru_db::sessions::touch(&state.pool, &hash, expires)
             .await?
             .ok_or(ApiError::Unauthenticated)?;
-        Ok(CurrentUser {
+        let user = CurrentUser {
             id: user.user_id,
             email: user.email,
             name: user.name,
-        })
+        };
+        // Tell the activity log who made this request (saves it a lookup).
+        if let Some(slot) = parts.extensions.get::<crate::activity::UserSlot>() {
+            slot.set(&user);
+        }
+        Ok(user)
     }
 }
 

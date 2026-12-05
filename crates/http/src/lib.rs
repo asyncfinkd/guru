@@ -1,5 +1,6 @@
 //! HTTP layer: routers, extractors, error mapping and the OpenAPI document.
 
+mod activity;
 mod error;
 mod extract;
 mod openapi;
@@ -53,7 +54,11 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::starting_point::router())
                 .merge(routes::goals::router())
                 .merge(routes::brand::router())
-                .fallback(|| async { ApiError::NotFound }),
+                .fallback(|| async { ApiError::NotFound })
+                .layer(axum::middleware::from_fn_with_state(
+                    state.clone(),
+                    activity::log_request,
+                )),
         )
         .with_state(state)
         .layer(
