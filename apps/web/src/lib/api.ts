@@ -147,6 +147,33 @@ export const productPositioningQuery = (projectId: string, productId: string) =>
       ),
   });
 
+export const productUspQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-usp", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/usp", { params: { path: { id: projectId, product_id: productId } } }),
+      ),
+  });
+
+export const productOffersQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-offers", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/offers", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
+      ),
+  });
+
+/** Every product offer of the project: the «Из существующих» CTA choices. */
+export const allProductOffersQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-offers"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/product-offers", { params: { path: { id: projectId } } })),
+  });
+
 export const segmentsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "segments"],

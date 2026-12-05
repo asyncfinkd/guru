@@ -6,8 +6,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
 use axum::{Json, Router};
 use guru_db::positioning::PositioningValues;
-use guru_db::product_strategy::{ProductPositioningRow, SaveOutcome, SelectionRow};
-use guru_domain::{positioning as positioning_domain, product};
+use guru_db::product_strategy::{ProductPositioningRow, SaveOutcome, SelectionRow, UspValues};
+use guru_domain::{positioning as positioning_domain, product, usp as usp_domain};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -17,6 +17,7 @@ use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::{CurrentUser, if_match_version};
 use crate::routes::positioning::{CompanyPositioning, PositioningRequest};
 use crate::routes::starting_point::{conflict, text_error};
+use crate::routes::usp::{CompanyUsp, UspRequest};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -30,9 +31,15 @@ pub fn router() -> Router<AppState> {
                 .put(save_product_positioning)
                 .delete(delete_product_positioning),
         )
+        .route(
+            "/projects/{id}/products/{product_id}/usp",
+            get(get_product_usp)
+                .put(save_product_usp)
+                .delete(delete_product_usp),
+        )
 }
 
-async fn require_product(
+pub(crate) async fn require_product(
     state: &AppState,
     user: &CurrentUser,
     project_id: Uuid,
@@ -249,6 +256,90 @@ pub async fn delete_product_positioning(
         Some(current) => Err(conflict(CompanyPositioning::from(Some(
             current.as_positioning(),
         )))),
+        None => Err(ApiError::NotFound),
+    }
+}
+
+/// The product's УТП (never inherited). `version` 0 = none yet.
+#[utoipa::path(get, path = "/api/projects/{id}/products/{product_id}/usp", tag = "starting-point",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = CompanyUsp), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_product_usp(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<CompanyUsp>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    let row = guru_db::product_strategy::usp(&state.pool, user.id, project_id, product_id).await?;
+    Ok(Json(row.map(|r| r.as_usp()).into()))
+}
+
+/// Save the product's УТП. Requires `If-Match` (0 creates it).
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/usp", tag = "starting-point",
+    request_body = UspRequest,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("If-Match" = String, Header, description = "Current version (0 if none)")),
+    responses((status = 200, body = CompanyUsp), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody),
+        (status = 422, body = ErrorBody), (status = 428, body = ErrorBody)))]
+pub async fn save_product_usp(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+    headers: HeaderMap,
+    Json(req): Json<UspRequest>,
+) -> ApiResult<Json<CompanyUsp>> {
+    let expected = if_match_version(&headers)?;
+    require_product(&state, &user, project_id, product_id).await?;
+    let u = usp_domain::validate(usp_domain::Usp {
+        client_gets: req.client_gets,
+        client_change: req.client_change,
+        uniqueness: req.uniqueness,
+        strength: req.strength,
+        unified: req.unified,
+    })
+    .map_err(|(field, e)| text_error(field, e))?;
+    let values = UspValues {
+        client_gets: u.client_gets.as_deref(),
+        client_change: u.client_change.as_deref(),
+        uniqueness: u.uniqueness.as_deref(),
+        strength: u.strength.as_deref(),
+        unified: u.unified.as_deref(),
+    };
+    match guru_db::product_strategy::save_usp(
+        &state.pool,
+        user.id,
+        project_id,
+        product_id,
+        expected,
+        values,
+    )
+    .await?
+    {
+        SaveOutcome::Saved(row) => Ok(Json(Some(row.as_usp()).into())),
+        SaveOutcome::VersionMismatch(current) => {
+            Err(conflict(CompanyUsp::from(current.map(|r| r.as_usp()))))
+        }
+    }
+}
+
+/// «×» «Удалить УТП»: drop the product's УТП. Requires `If-Match`.
+#[utoipa::path(delete, path = "/api/projects/{id}/products/{product_id}/usp", tag = "starting-point",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("If-Match" = String, Header, description = "Current version")),
+    responses((status = 204), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody), (status = 428, body = ErrorBody)))]
+pub async fn delete_product_usp(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    let expected = if_match_version(&headers)?;
+    require_product(&state, &user, project_id, product_id).await?;
+    if guru_db::product_strategy::delete_usp(&state.pool, user.id, project_id, product_id, expected)
+        .await?
+    {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    match guru_db::product_strategy::usp(&state.pool, user.id, project_id, product_id).await? {
+        Some(current) => Err(conflict(CompanyUsp::from(Some(current.as_usp())))),
         None => Err(ApiError::NotFound),
     }
 }

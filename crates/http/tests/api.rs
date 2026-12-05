@@ -2408,3 +2408,138 @@ async fn product_segments_and_positioning(pool: PgPool) {
     let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_usp_and_offers(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эфиопия"})),
+        None,
+    )
+    .await;
+    let product_id = product.body["id"].as_str().unwrap().to_owned();
+
+    // УТП: none until written; never inherits the company's.
+    call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/usp"),
+        c,
+        Some(json!({"unified": "Компания"})),
+        Some("0"),
+    )
+    .await;
+    let uri = format!("/api/projects/{project}/products/{product_id}/usp");
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["version"], 0);
+    assert_eq!(r.body["unified"], Value::Null);
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"unified": " Пицца за 30 минут "})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["unified"], "Пицца за 30 минут");
+    let r = call(&app, "PUT", &uri, c, Some(json!({})), Some("0")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 1);
+    assert_eq!(
+        call(&app, "DELETE", &uri, c, None, Some("1")).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, "GET", &uri, c, None, None).await.body["version"],
+        0
+    );
+
+    // Offers: ≤ 3 per product.
+    let list = format!("/api/projects/{project}/products/{product_id}/offers");
+    let r = call(&app, "POST", &list, c, None, None).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let id = r.body["id"].as_str().unwrap().to_owned();
+    let item = format!("/api/projects/{project}/product-offers/{id}");
+    let r = call(
+        &app,
+        "PATCH",
+        &item,
+        c,
+        Some(json!({"unified": "Гарантия", "cta_primary": " Купить ", "cta_secondary": "я".repeat(201)})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "cta_secondary");
+    let r = call(
+        &app,
+        "PATCH",
+        &item,
+        c,
+        Some(json!({"unified": "Гарантия", "cta_primary": " Купить "})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["cta_primary"], "Купить");
+    assert_eq!(
+        call(&app, "PATCH", &item, c, Some(json!({})), Some("1"))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            call(&app, "POST", &list, c, None, None).await.status,
+            StatusCode::CREATED
+        );
+    }
+    let r = call(&app, "POST", &list, c, None, None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "offers");
+    let all = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/product-offers"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(all.body.as_array().unwrap().len(), 3);
+    assert_eq!(
+        call(&app, "DELETE", &item, c, None, None).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, "GET", &list, c, None, None)
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let stranger = register(&app, "stranger@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &list, Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "GET", &uri, Some(&stranger), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}

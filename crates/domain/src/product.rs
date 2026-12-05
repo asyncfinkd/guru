@@ -135,6 +135,39 @@ pub fn resolve_positioning<'a>(
 }
 
 impl Part {
+    /// УТП (product's own, never inherited): complete when the unified wording is filled; touched when any field is.
+    pub fn of_usp(u: Option<&crate::usp::Usp>) -> Part {
+        u.map_or_else(Part::default, |u| Part {
+            complete: filled(u.unified.as_deref()),
+            touched: u.has_content(),
+        })
+    }
+
+    /// Offers: complete when there is at least one and each has «Единый оффер» and «Основной CTA»
+    /// (the three lenses only help compose it); touched when any field of any offer is filled.
+    pub fn of_offers(offers: &[crate::offer::OfferFields]) -> Part {
+        let fields = |o: &crate::offer::OfferFields| {
+            [
+                o.rational.clone(),
+                o.irrational.clone(),
+                o.social.clone(),
+                o.unified.clone(),
+                o.cta_primary.clone(),
+                o.cta_secondary.clone(),
+                o.cta_alternative.clone(),
+            ]
+        };
+        Part {
+            complete: !offers.is_empty()
+                && offers
+                    .iter()
+                    .all(|o| filled(o.unified.as_deref()) && filled(o.cta_primary.as_deref())),
+            touched: offers
+                .iter()
+                .any(|o| fields(o).iter().any(|v| filled(v.as_deref()))),
+        }
+    }
+
     /// Positioning: complete when the unified wording is filled; touched when any field is.
     pub fn of_positioning(p: &crate::positioning::Positioning) -> Part {
         Part {
@@ -144,6 +177,13 @@ impl Part {
                 .any(|v| filled(v.as_deref())),
         }
     }
+}
+
+/// «Лимит: 3 оффера».
+pub const MAX_OFFERS: usize = 3;
+
+pub fn can_add_offer(current: usize) -> bool {
+    current < MAX_OFFERS
 }
 
 /// A part of the product block that is filled elsewhere (later slices) or resolved from the company.
@@ -335,6 +375,52 @@ mod tests {
             }
         );
         assert!(Part::of_positioning(&company).complete);
+    }
+
+    /// «Продукт, сегмент и задача клиента»: USP and offers.
+    #[test]
+    fn product_usp_and_offers() {
+        use crate::offer::OfferFields;
+        use crate::usp::Usp;
+        assert_eq!(Part::of_usp(None), Part::default());
+        let half = Usp {
+            strength: Some("важно".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            Part::of_usp(Some(&half)),
+            Part {
+                complete: false,
+                touched: true
+            }
+        );
+        let done = Usp {
+            unified: Some("Пицца за 30 минут".into()),
+            ..Default::default()
+        };
+        assert!(Part::of_usp(Some(&done)).complete);
+
+        assert!(can_add_offer(2));
+        assert!(!can_add_offer(3));
+        assert_eq!(Part::of_offers(&[]), Part::default());
+        let lens_only = OfferFields {
+            rational: Some("доставка".into()),
+            ..Default::default()
+        };
+        let full = OfferFields {
+            unified: Some("Гарантия".into()),
+            cta_primary: Some("Купить".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            Part::of_offers(&[full.clone(), lens_only.clone()]),
+            Part {
+                complete: false,
+                touched: true
+            }
+        );
+        assert!(Part::of_offers(&[full]).complete);
+        assert!(!Part::of_offers(&[OfferFields::default()]).touched);
     }
 
     /// «Продукт, сегмент и задача клиента»: JTBD limits and text rules.

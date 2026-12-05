@@ -15,6 +15,7 @@ import { Alert, Button, TextAreaField } from "../../components/ui";
 import { api, errorMessage, jtbdQuery, productPositioningQuery, productSegmentsQuery, segmentsQuery } from "../../lib/api";
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
+import { ProductOffersSection, ProductUspSection } from "./product-offers";
 import { toggleVisibility, type Visibility, visibleIds } from "./segment-visibility";
 import { Chip } from "./segmentation";
 import { PositioningSkeleton, SegmentationSkeleton } from "./skeletons";
@@ -38,6 +39,8 @@ export function ProductBlock({ projectId, product }: { projectId: string; produc
       <JtbdSection key={product.id} projectId={projectId} productId={product.id} />
       <ProductSegmentsSection key={`s-${product.id}`} projectId={projectId} productId={product.id} />
       <ProductPositioningSection key={`p-${product.id}`} projectId={projectId} productId={product.id} />
+      <ProductUspSection key={`u-${product.id}`} projectId={projectId} productId={product.id} />
+      <ProductOffersSection key={`o-${product.id}`} projectId={projectId} productId={product.id} />
       <p className="text-xs text-ink-faint">{t("startingPoint.product.more")}</p>
     </div>
   );

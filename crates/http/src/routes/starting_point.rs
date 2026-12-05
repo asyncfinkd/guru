@@ -675,6 +675,9 @@ pub async fn get_status(
         guru_db::product_strategy::positionings(&state.pool, user.id, project_id).await?;
     let company_positioning = crate::routes::positioning::domain_of(positioning.as_ref());
     let active_ids: Vec<Uuid> = active_segments.iter().map(|s| s.id).collect();
+    let product_usps = guru_db::product_strategy::usps(&state.pool, user.id, project_id).await?;
+    let product_offers =
+        guru_db::product_offers::list_for_project(&state.pool, user.id, project_id).await?;
     Ok(Json(StartingPointStatus {
         progress: gate0::progress(&statuses),
         blocks: statuses
@@ -720,6 +723,20 @@ pub async fn get_status(
                             own_positioning.as_ref(),
                             &company_positioning,
                         ),
+                    ),
+                    usp: guru_domain::product::Part::of_usp(
+                        product_usps
+                            .iter()
+                            .find(|r| r.product_id == p.id)
+                            .map(|r| crate::routes::usp::domain_of(Some(&r.as_usp())))
+                            .as_ref(),
+                    ),
+                    offers: guru_domain::product::Part::of_offers(
+                        &product_offers
+                            .iter()
+                            .filter(|o| o.product_id == p.id)
+                            .map(crate::routes::product_offers::fields_of)
+                            .collect::<Vec<_>>(),
                     ),
                     ..Default::default()
                 };
