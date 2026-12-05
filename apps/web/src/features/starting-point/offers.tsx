@@ -22,7 +22,7 @@ const toDraft = (o: CompanyOffer): Draft => ({
 });
 
 const ctaStyles: Record<(typeof CTAS)[number], string> = {
-  cta_primary: "bg-brand text-white",
+  cta_primary: "bg-brand text-on-brand",
   cta_secondary: "border border-brand text-brand",
   cta_alternative: "text-brand underline",
 };

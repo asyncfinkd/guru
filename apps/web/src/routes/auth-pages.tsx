@@ -13,7 +13,7 @@ function AuthShell({ title, children, footer }: { title: string; children: React
     <main className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-lg font-bold text-white">Г</div>
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-lg font-bold text-on-brand">Г</div>
           <p className="text-sm text-ink-muted">{t("app.tagline")}</p>
         </div>
         <Card className="p-6">

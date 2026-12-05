@@ -12,7 +12,7 @@ import { type RefObject, useId, useLayoutEffect, useRef } from "react";
 type ButtonVariant = "primary" | "secondary" | "ghost";
 
 const buttonStyles: Record<ButtonVariant, string> = {
-  primary: "bg-brand text-white hover:bg-brand-hover disabled:opacity-60",
+  primary: "bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-60",
   secondary: "border border-line bg-surface text-ink hover:bg-canvas disabled:opacity-60",
   ghost: "text-ink-muted hover:bg-canvas hover:text-ink",
 };

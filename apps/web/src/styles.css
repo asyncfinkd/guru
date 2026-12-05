@@ -14,10 +14,56 @@
   --color-brand: #173b2f;
   --color-brand-hover: #0f2a21;
   --color-brand-soft: #e6eee9;
+  /* Text and icons drawn on a brand-coloured fill. */
+  --color-on-brand: #ffffff;
 
   --color-status-ready: #2f7d4f;
   --color-status-work: #b7791f;
   --color-status-problem: #b42318;
+}
+
+/*
+ * Dark theme: the same tokens, redefined. It follows the system setting unless the user picked a theme
+ * (data-theme on <html>, set by lib/theme.ts and by the inline script in index.html before first paint).
+ */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-canvas: #141412;
+    --color-surface: #1d1c1a;
+    --color-line: #34322e;
+    --color-ink: #ecebe7;
+    --color-ink-muted: #a8a49b;
+    --color-ink-faint: #7a766e;
+    --color-brand: #7cc4a0;
+    --color-brand-hover: #95d3b3;
+    --color-brand-soft: #1f3129;
+    --color-on-brand: #0f1a15;
+    --color-status-ready: #63bd85;
+    --color-status-work: #e3a842;
+    --color-status-problem: #f07a6a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --color-canvas: #141412;
+      --color-surface: #1d1c1a;
+      --color-line: #34322e;
+      --color-ink: #ecebe7;
+      --color-ink-muted: #a8a49b;
+      --color-ink-faint: #7a766e;
+      --color-brand: #7cc4a0;
+      --color-brand-hover: #95d3b3;
+      --color-brand-soft: #1f3129;
+      --color-on-brand: #0f1a15;
+      --color-status-ready: #63bd85;
+      --color-status-work: #e3a842;
+      --color-status-problem: #f07a6a;
+    }
+  }
 }
 
 @layer base {
