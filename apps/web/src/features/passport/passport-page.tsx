@@ -170,18 +170,17 @@ function CompanyForm({
   });
 
   return (
-    <div className="grid grid-cols-1 gap-4">
+    <div className="flex flex-col gap-4">
       <TextField label={t("startingPoint.passport.name")} {...field("name")} />
       <TextField label={t("startingPoint.passport.niche")} {...field("niche")} />
       <TextField label={t("startingPoint.passport.website")} inputMode="url" autoComplete="url" {...field("website")} />
       <TextField label={t("startingPoint.passport.geography")} {...field("geography")} />
       <TextAreaField
-        className="sm:col-span-2"
         rows={2}
         label={t("startingPoint.passport.description")}
         {...field("description")}
       />
-      <p role="status" className="text-sm text-ink-muted sm:col-span-2">
+      <p role="status" className="text-sm text-ink-muted">
         {state.kind === "saving"
           ? t("startingPoint.passport.saving")
           : state.kind === "saved"
@@ -189,7 +188,7 @@ function CompanyForm({
             : t("startingPoint.passport.autosave")}
       </p>
       {!!error && !isFieldError(error) && (
-        <div className="sm:col-span-2">
+        <div>
           <Alert>{errorMessage(error, t("errors.generic"))}</Alert>
         </div>
       )}

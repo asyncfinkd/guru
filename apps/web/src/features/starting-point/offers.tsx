@@ -189,7 +189,7 @@ function OfferEntry({
       <div className="flex flex-col gap-4 border-t border-line p-4">
         {conflict && <Alert>{t("startingPoint.offers.conflict")}</Alert>}
         {fieldError(error, "segment_id") && <Alert>{fieldError(error, "segment_id")}</Alert>}
-        <div className="grid grid-cols-1 gap-4">
+        <div className="flex flex-col gap-4">
           {LENSES.map((key) => (
             <TextAreaField key={key} rows={3} {...bind(key)} />
           ))}
@@ -198,7 +198,7 @@ function OfferEntry({
           <TextAreaField rows={2} {...bind("unified")} />
           <p className="text-xs text-ink-faint">{t("startingPoint.offers.example")}</p>
         </div>
-        <div className="grid grid-cols-1 gap-4">
+        <div className="flex flex-col gap-4">
           {CTAS.map((key) => (
             <div key={key} className="flex flex-col gap-2">
               <TextField autoComplete="off" maxLength={200} {...bind(key)} />

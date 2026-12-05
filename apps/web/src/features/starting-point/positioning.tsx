@@ -95,11 +95,11 @@ function PositioningForm({ projectId, initial }: { projectId: string; initial: C
         <p className="mt-1 text-sm text-ink-muted">{t("startingPoint.positioning.lead")}</p>
       </div>
       {conflict && <Alert>{t("startingPoint.positioning.conflict")}</Alert>}
-      <div className="grid grid-cols-1 gap-4">
+      <div className="flex flex-col gap-4">
         {field("category")}
         {field("key_difference")}
-        {field("basis", "sm:col-span-2")}
-        {field("unified", "sm:col-span-2")}
+        {field("basis")}
+        {field("unified")}
       </div>
       {!!error && !isFieldError(error) && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
       <p role="status" className="text-xs text-ink-muted">

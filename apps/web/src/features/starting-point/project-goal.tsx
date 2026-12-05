@@ -222,8 +222,8 @@ function GoalEntry({
         {actions && <span className="flex items-center gap-2">{actions}</span>}
       </div>
       {conflict && <Alert>{t("startingPoint.goal.conflict")}</Alert>}
-      <div className="grid grid-cols-1 gap-4">
-        <TextAreaField className="sm:col-span-2" rows={2} {...text("description")} />
+      <div className="flex flex-col gap-4">
+        <TextAreaField rows={2} {...text("description")} />
         <SelectField
           label={t("startingPoint.goal.fields.metric")}
           hint={t("startingPoint.goal.hints.metric")}
@@ -344,7 +344,7 @@ function EconomicsForm({ projectId, economics }: { projectId: string; economics:
   );
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-4">
+      <div className="flex flex-col gap-4">
         {field("average_check", t("startingPoint.goal.averageCheck"))}
         {field("target_cpa", t("startingPoint.goal.targetCpa"))}
       </div>

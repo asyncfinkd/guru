@@ -54,10 +54,10 @@ export function BrandPurposeSkeleton() {
   return (
     <Loading className="flex flex-col gap-4">
       <ScopeSkeleton />
-      <div className="grid grid-cols-1 gap-4">
+      <div className="flex flex-col gap-4">
         <FieldSkeleton area />
         <FieldSkeleton area />
-        <FieldSkeleton area className="sm:col-span-2" />
+        <FieldSkeleton area />
       </div>
       <SaveLineSkeleton />
     </Loading>
@@ -68,11 +68,11 @@ export function PositioningSkeleton() {
   return (
     <Loading className="flex flex-col gap-4">
       <ScopeSkeleton />
-      <div className="grid grid-cols-1 gap-4">
+      <div className="flex flex-col gap-4">
         <FieldSkeleton area />
         <FieldSkeleton area />
-        <FieldSkeleton area className="sm:col-span-2" />
-        <FieldSkeleton area className="sm:col-span-2" />
+        <FieldSkeleton area />
+        <FieldSkeleton area />
       </div>
       <SaveLineSkeleton />
     </Loading>
@@ -101,7 +101,7 @@ export function SegmentationSkeleton() {
         </div>
         <FieldSkeleton />
         <Skeleton className="h-3 w-56" />
-        <div className="grid grid-cols-1 gap-4">
+        <div className="flex flex-col gap-4">
           {Array.from({ length: 5 }, (_, i) => (
             <FieldSkeleton key={i} area />
           ))}
@@ -122,8 +122,8 @@ export function ProjectGoalSkeleton() {
           <Skeleton className="h-4 w-36" />
           <Skeleton className="h-6 w-20 rounded-full" />
         </div>
-        <div className="grid grid-cols-1 gap-4">
-          <FieldSkeleton area className="sm:col-span-2" />
+        <div className="flex flex-col gap-4">
+          <FieldSkeleton area />
           {Array.from({ length: 6 }, (_, i) => (
             <FieldSkeleton key={i} />
           ))}
@@ -140,7 +140,7 @@ export function ProjectGoalSkeleton() {
 export function EconomicsSkeleton() {
   return (
     <Loading className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-4">
+      <div className="flex flex-col gap-4">
         <FieldSkeleton />
         <FieldSkeleton />
       </div>
