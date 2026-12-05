@@ -1,11 +1,13 @@
 import { ApiError, type CompanySegment, unwrap } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 
 import { Alert, Button, TextAreaField, TextField } from "../../components/ui";
 import { api, errorMessage, segmentsQuery } from "../../lib/api";
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
+import { requestPortrait, targetAudienceQuery } from "../analytics/target-audience";
 import { fieldError } from "./field-error";
 import { SegmentationSkeleton } from "./skeletons";
 import { toggleVisibility, type Visibility, visibleIds } from "./segment-visibility";
@@ -254,7 +256,7 @@ function SegmentEntry({
         autoComplete="off"
         {...bind("name")}
       />
-      <p className="text-xs text-ink-muted">{t("startingPoint.segments.portrait")}</p>
+      <PortraitNote projectId={projectId} segmentId={segment.id} />
       <div className="flex flex-col gap-4">
         {PARTS.map((key) => (
           <TextAreaField
@@ -283,5 +285,33 @@ function SegmentEntry({
             : t("startingPoint.passport.autosave")}
       </p>
     </article>
+  );
+}
+
+/** «Портрет ЦА: …» — links to the Gate 1 portrait of this segment when there is one. */
+function PortraitNote({ projectId, segmentId }: { projectId: string; segmentId: string }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const audience = useQuery(targetAudienceQuery(projectId));
+  const portrait = audience.data?.sources.find((s) => s.id === segmentId)?.portrait_id;
+  if (!portrait) return <p className="text-xs text-ink-muted">{t("startingPoint.segments.portrait")}</p>;
+  return (
+    <p className="text-xs text-ink-muted">
+      <Trans
+        i18nKey="startingPoint.segments.portraitLinked"
+        components={{
+          a: (
+            <button
+              type="button"
+              className="font-medium text-brand hover:underline"
+              onClick={() => {
+                requestPortrait(projectId, portrait);
+                void navigate({ to: "/projects/$projectId/gates/$gateSlug", params: { projectId, gateSlug: "analytics" } });
+              }}
+            />
+          ),
+        }}
+      />
+    </p>
   );
 }

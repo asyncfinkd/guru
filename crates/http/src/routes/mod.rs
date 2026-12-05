@@ -1,3 +1,4 @@
+pub mod audience;
 pub mod auth;
 pub mod brand;
 pub mod comparison;

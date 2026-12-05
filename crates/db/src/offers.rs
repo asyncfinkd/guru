@@ -183,6 +183,26 @@ pub async fn update(
             continue;
         }
         let lenses = field == "unified";
+        // Autosave while typing: a Gate 0 change folds into the field's latest Gate 0 version when it is
+        // under 10 minutes old (docs «Целевая аудитория · Компания», deviation).
+        let folded = sqlx::query(
+            "update company_offer_versions v set value = $3, rational = $4, irrational = $5, social = $6,
+                 approved_at = now()
+              where v.id = (select l.id from company_offer_versions l where l.offer_id = $1 and l.field = $2
+                             order by l.approved_at desc, l.id desc limit 1)
+                and v.origin = 'gate0' and v.approved_at > now() - interval '10 minutes'",
+        )
+        .bind(id)
+        .bind(field)
+        .bind(after.as_deref())
+        .bind(row.rational.as_deref().filter(|_| lenses))
+        .bind(row.irrational.as_deref().filter(|_| lenses))
+        .bind(row.social.as_deref().filter(|_| lenses))
+        .execute(&mut *tx)
+        .await?;
+        if folded.rows_affected() > 0 {
+            continue;
+        }
         sqlx::query(
             "insert into company_offer_versions (id, offer_id, field, value, rational, irrational, social)
              values ($1, $2, $3, $4, $5, $6, $7)",

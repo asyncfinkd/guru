@@ -10,6 +10,7 @@ import { LazyDetails } from "../starting-point/lazy-details";
 import { StatusPill } from "../starting-point/status-pill";
 import { CompanyComparisonBlock, companyComparisonQuery } from "./company-comparison";
 import { CompanyDemandBlock, companyDemandQuery } from "./company-demand";
+import { AUDIENCE_ANCHOR, TargetAudienceBlock, targetAudienceQuery } from "./target-audience";
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
 export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
@@ -51,6 +52,7 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
           <CompanyFoundationPanel projectId={projectId} />
           <DemandBlock projectId={projectId} />
           <ComparisonBlock projectId={projectId} />
+          <AudienceBlock projectId={projectId} />
         </div>
       </section>
       <section>
@@ -117,6 +119,38 @@ function ComparisonBlock({ projectId }: { projectId: string }) {
       }
     >
       <CompanyComparisonBlock projectId={projectId} />
+    </LazyDetails>
+  );
+}
+
+function AudienceBlock({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const audience = useQuery(targetAudienceQuery(projectId));
+  const data = audience.data;
+  return (
+    <LazyDetails
+      id={AUDIENCE_ANCHOR}
+      storageKey={`${projectId}:analytics:target-audience`}
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="border-t border-line px-5 py-4"
+      summary={
+        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium">{t("analytics.blocks.target-audience")}</span>
+            <small className="text-xs text-ink-muted">{t("analytics.audience.lead")}</small>
+          </span>
+          {data && (
+            <span className="flex items-center gap-2">
+              <StatusPill status={data.status} />
+              <small className="text-xs text-ink-muted">
+                {data.filled}/{data.total}
+              </small>
+            </span>
+          )}
+        </summary>
+      }
+    >
+      <TargetAudienceBlock projectId={projectId} />
     </LazyDetails>
   );
 }

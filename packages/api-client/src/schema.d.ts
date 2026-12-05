@@ -1119,6 +1119,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/target-audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_target_audience"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/target-audience/segments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_audience_segment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/target-audience/segments/{segment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_audience_segment"];
+        trace?: never;
+    };
+    "/api/projects/{id}/target-audience/segments/{segment_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approve_audience_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/target-audience/segments/{segment_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["duplicate_audience_segment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/target-audience/segments/{segment_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["link_audience_segment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/target-audience/segments/{segment_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remove_audience_segment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/usp": {
         parameters: {
             query?: never;
@@ -1198,6 +1310,88 @@ export interface components {
         AddOutcome: "added" | "marked" | "already";
         /** @enum {string} */
         Audience: "b2c" | "b2b" | "mixed" | "none";
+        AudienceAddInput: {
+            /**
+             * Format: uuid
+             * @description Create the portrait linked to this active company segment.
+             */
+            company_segment_id?: string | null;
+        };
+        AudienceApproveInput: {
+            field: components["schemas"]["OfferWording"];
+            /** @description «Основание изменения»; default «Уточнено в Целевой аудитории». */
+            reason?: string;
+            value: string;
+        };
+        /**
+         * @description A portrait field the user can edit in place.
+         * @enum {string}
+         */
+        AudienceField: "name" | "jtbd" | "problem" | "criteria" | "objections" | "value";
+        AudienceLinkInput: {
+            /**
+             * Format: uuid
+             * @description `null` unlinks.
+             */
+            company_segment_id?: string | null;
+        };
+        AudienceOffer: {
+            cta_alternative: string;
+            cta_primary: string;
+            cta_secondary: string;
+            /** @description Versions of the unified offer and each CTA, oldest first. */
+            history: components["schemas"]["OfferVersion"][];
+            /** Format: uuid */
+            id: string;
+            irrational: string;
+            rational: string;
+            social: string;
+            unified: string;
+        };
+        AudienceSegment: {
+            /**
+             * Format: uuid
+             * @description The linked company segment, kept while it is archived.
+             */
+            company_segment_id?: string | null;
+            criteria: string;
+            /** @description «География» of the linked segment. */
+            geography: string;
+            /** Format: uuid */
+            id: string;
+            jtbd: string;
+            /**
+             * @description The portrait's own value when it differs from the linked offer
+             *     («Ранее сохранено в этом портрете, без утверждения»).
+             */
+            legacy_value: string;
+            /** @description The linked company segment is active. */
+            linked: boolean;
+            name: string;
+            objections: string;
+            offer?: null | components["schemas"]["AudienceOffer"];
+            problem: string;
+            /** @description «Оффер»: the linked offer's unified wording, else the portrait's own. */
+            value: string;
+            /** @description «Оффер» can be edited in the portrait (no linked offer, own value present). */
+            value_editable: boolean;
+            who: string;
+        };
+        AudienceSource: {
+            /** Format: uuid */
+            id: string;
+            /** @description Segment name; empty when unnamed. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The portrait linked to it.
+             */
+            portrait_id?: string | null;
+        };
+        AudienceUpdateInput: {
+            field: components["schemas"]["AudienceField"];
+            value: string;
+        };
         /** @enum {string} */
         BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
         BrandPurpose: {
@@ -1963,6 +2157,29 @@ export interface components {
             social?: string | null;
             unified?: string | null;
         };
+        OfferVersion: {
+            /** Format: date-time */
+            approved_at: string;
+            criteria: string;
+            field: components["schemas"]["OfferWording"];
+            irrational: string;
+            /** @description Offer versions approved here: the portrait's need at that moment. */
+            jtbd: string;
+            objections: string;
+            /** @description `gate0` or `gate1-target-audience`. */
+            origin: string;
+            problem: string;
+            /** @description Offer versions: the three lenses at that moment. */
+            rational: string;
+            reason?: string | null;
+            social: string;
+            value: string;
+        };
+        /**
+         * @description A company offer wording approved from the portrait.
+         * @enum {string}
+         */
+        OfferWording: "unified" | "cta_primary" | "cta_secondary" | "cta_alternative";
         /** @enum {string} */
         PageGroup: "commercial" | "conversion";
         /** @description One page's «Интент» badge and popover. */
@@ -2412,6 +2629,16 @@ export interface components {
              * @description 0–100.
              */
             progress: number;
+        };
+        TargetAudience: {
+            /** Format: int32 */
+            filled: number;
+            segments: components["schemas"]["AudienceSegment"][];
+            /** @description Active Gate 0 company segments (link choices and «+ <name>» tabs). */
+            sources: components["schemas"]["AudienceSource"][];
+            status: components["schemas"]["BlockStatus"];
+            /** Format: int32 */
+            total: number;
         };
         /**
          * @description Row status (`GURU_STATUS_OPTIONS`). Empty means «Выбрать».
@@ -6258,6 +6485,318 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StartingPointStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_target_audience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_audience_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceAddInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_audience_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceUpdateInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_audience_offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceApproveInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    duplicate_audience_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    link_audience_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceLinkInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_audience_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAudience"];
                 };
             };
             401: {

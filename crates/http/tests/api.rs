@@ -1702,21 +1702,35 @@ async fn company_offers_lifecycle(pool: PgPool) {
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(r.body["error"]["details"]["current"]["version"], 2);
 
-    // Same wording again: no new version. Changed CTA: one more.
+    // Same wording again: no new version. A changed CTA within 10 minutes folds into its Gate 0
+    // version; an older version stays and a new one is appended.
     let mut changed = full.clone();
     changed["cta_primary"] = json!("Заказать");
     call(&app, "PATCH", &uri, c, Some(full.clone()), Some("2")).await;
     call(&app, "PATCH", &uri, c, Some(changed.clone()), Some("3")).await;
-    let versions: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "select field, value, rational from company_offer_versions order by approved_at, id",
+    let versions = || async {
+        sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+            "select field, value, rational from company_offer_versions order by approved_at, id",
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap()
+    };
+    let v = versions().await;
+    let fields: Vec<&str> = v.iter().map(|v| v.0.as_str()).collect();
+    assert_eq!(fields, ["unified", "cta_primary"]);
+    assert_eq!(v[0].2.as_deref(), Some("доставка"));
+    assert_eq!(v[1].1.as_deref(), Some("Заказать"));
+    sqlx::query(
+        "update company_offer_versions set approved_at = approved_at - interval '11 minutes'",
     )
-    .fetch_all(&db)
+    .execute(&db)
     .await
     .unwrap();
-    let fields: Vec<&str> = versions.iter().map(|v| v.0.as_str()).collect();
-    assert_eq!(fields, ["unified", "cta_primary", "cta_primary"]);
-    assert_eq!(versions[0].2.as_deref(), Some("доставка"));
-    assert_eq!(versions[2].1.as_deref(), Some("Заказать"));
+    call(&app, "PATCH", &uri, c, Some(full.clone()), Some("4")).await;
+    let v = versions().await;
+    assert_eq!(v.len(), 3);
+    assert_eq!(v[2].1.as_deref(), Some("Купить"));
 
     // A second, empty offer makes the block in progress again.
     let second = call(&app, "POST", &base, c, None, None).await.body["id"]
@@ -1762,7 +1776,7 @@ async fn company_offers_lifecycle(pool: PgPool) {
     let list = call(&app, "GET", &base, c, None, None).await.body;
     assert_eq!(list[0]["segment_id"], seg_id.as_str());
     // Editing text with the old link still works.
-    let r = call(&app, "PATCH", &uri, c, Some(changed), Some("4")).await;
+    let r = call(&app, "PATCH", &uri, c, Some(changed), Some("5")).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
 
     for _ in 0..3 {
@@ -3319,6 +3333,313 @@ async fn company_comparison_search(pool: PgPool) {
     assert_eq!(r.body["status"], "not_started");
 
     // Another user sees nothing.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// docs/domain/01-gates-0-2.md «Целевая аудитория · Компания».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn target_audience_portraits(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/target-audience");
+    let segments = format!("{base}/segments");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (r.body["status"].clone(), r.body["total"].clone()),
+        (json!("not_started"), json!(0))
+    );
+
+    // A company segment with name, demographics and geography, and an offer for it.
+    let seg = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/segments"),
+        c,
+        Some(json!({})),
+        None,
+    )
+    .await;
+    let seg_id = seg.body["id"].as_str().unwrap().to_string();
+    let seg_uri = format!("/api/projects/{project}/segments/{seg_id}");
+    let r = call(
+        &app,
+        "PATCH",
+        &seg_uri,
+        c,
+        Some(json!({"name": "Частные", "demographics": "женщины 25–40", "geography": "Москва"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["sources"][0]["name"], "Частные");
+    assert_eq!(r.body["sources"][0]["portrait_id"], Value::Null);
+
+    // «+ Частные» creates a linked portrait; a second link to it is refused.
+    let r = call(
+        &app,
+        "POST",
+        &segments,
+        c,
+        Some(json!({"company_segment_id": seg_id})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let p = &r.body["segments"][0];
+    let pid = p["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        (p["name"].clone(), p["who"].clone(), p["geography"].clone()),
+        (json!("Частные"), json!("женщины 25–40"), json!("Москва"))
+    );
+    assert_eq!(p["offer"], Value::Null);
+    assert_eq!(p["value_editable"], false);
+    assert_eq!(r.body["sources"][0]["portrait_id"], json!(pid));
+    assert_eq!(
+        (r.body["filled"].clone(), r.body["total"].clone()),
+        (json!(1), json!(6))
+    );
+    let r = call(
+        &app,
+        "POST",
+        &segments,
+        c,
+        Some(json!({"company_segment_id": seg_id})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Plain fields; a cleared name stays empty (hand-edited).
+    let uri = format!("{segments}/{pid}");
+    for (field, value) in [
+        ("jtbd", "подарок\nподарок; сюрприз"),
+        ("problem", "нет времени"),
+        ("criteria", "цена"),
+        ("objections", "сроки"),
+    ] {
+        let r = call(
+            &app,
+            "PATCH",
+            &uri,
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(
+        &app,
+        "PATCH",
+        &uri,
+        c,
+        Some(json!({"field": "name", "value": ""})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["segments"][0]["name"], "");
+    assert_eq!(r.body["filled"], 4);
+    let r = call(
+        &app,
+        "PATCH",
+        &uri,
+        c,
+        Some(json!({"field": "name", "value": "Мамы"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["status"], "in_progress");
+
+    // An offer for the segment owns «Оффер»; editing it in place is refused, approval versions it.
+    let offers = format!("/api/projects/{project}/offers");
+    let offer_id = call(&app, "POST", &offers, c, None, None).await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{offers}/{offer_id}"),
+        c,
+        Some(json!({"segment_id": seg_id, "rational": "доставка", "unified": "Гарантия", "cta_primary": "Купить"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let p = &r.body["segments"][0];
+    assert_eq!(
+        (p["value"].clone(), r.body["status"].clone()),
+        (json!("Гарантия"), json!("ready"))
+    );
+    assert_eq!(p["offer"]["rational"], "доставка");
+    assert_eq!(p["offer"]["history"].as_array().unwrap().len(), 2);
+    let r = call(
+        &app,
+        "PATCH",
+        &uri,
+        c,
+        Some(json!({"field": "value", "value": "своё"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let approve = format!("{uri}/approve");
+    let r = call(
+        &app,
+        "POST",
+        &approve,
+        c,
+        Some(json!({"field": "unified", "value": "  "})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["error"]["message"], "Введите оффер.");
+    let r = call(
+        &app,
+        "POST",
+        &approve,
+        c,
+        Some(json!({"field": "unified", "value": "Вернём деньги"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let offer = &r.body["segments"][0]["offer"];
+    assert_eq!(offer["unified"], "Вернём деньги");
+    let last = offer["history"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(
+        (
+            last["origin"].clone(),
+            last["reason"].clone(),
+            last["jtbd"].clone(),
+            last["rational"].clone()
+        ),
+        (
+            json!("gate1-target-audience"),
+            json!("Уточнено в Целевой аудитории"),
+            json!("подарок\nподарок; сюрприз"),
+            json!("доставка")
+        )
+    );
+    let r = call(
+        &app,
+        "POST",
+        &approve,
+        c,
+        Some(json!({"field": "cta_secondary", "value": "Узнать", "reason": "тест"})),
+        None,
+    )
+    .await;
+    let offer = &r.body["segments"][0]["offer"];
+    assert_eq!(offer["cta_secondary"], "Узнать");
+    assert_eq!(offer["history"].as_array().unwrap().len(), 4);
+    // Unchanged text: no version.
+    let r = call(
+        &app,
+        "POST",
+        &approve,
+        c,
+        Some(json!({"field": "cta_secondary", "value": "Узнать"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["segments"][0]["offer"]["history"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+
+    // Duplicate goes right after the original, unlinked, with every value copied.
+    call(&app, "POST", &segments, c, Some(json!({})), None).await;
+    let r = call(&app, "POST", &format!("{uri}/duplicate"), c, None, None).await;
+    let list = r.body["segments"].as_array().unwrap();
+    assert_eq!(list.len(), 3);
+    assert_eq!(
+        (
+            list[1]["name"].clone(),
+            list[1]["value"].clone(),
+            list[1]["linked"].clone()
+        ),
+        (json!("Мамы - копия"), json!("Вернём деньги"), json!(false))
+    );
+    assert_eq!(list[1]["value_editable"], true);
+    assert_eq!(list[2]["name"], "");
+
+    // Link the copy to the taken segment: refused; unlink the original, then it works.
+    let copy = list[1]["id"].as_str().unwrap().to_string();
+    let link = |id: &str| format!("{segments}/{id}/link");
+    let r = call(
+        &app,
+        "PUT",
+        &link(&copy),
+        c,
+        Some(json!({"company_segment_id": seg_id})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["error"]["message"],
+        "Этот сегмент компании уже связан с другим портретом."
+    );
+    call(
+        &app,
+        "PUT",
+        &link(&pid),
+        c,
+        Some(json!({"company_segment_id": null})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "PUT",
+        &link(&copy),
+        c,
+        Some(json!({"company_segment_id": seg_id})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["sources"][0]["portrait_id"], json!(copy));
+
+    // An archived company segment: the portrait is no longer linked.
+    call(&app, "POST", &format!("{seg_uri}/archive"), c, None, None).await;
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["segments"][1]["linked"], false);
+    assert_eq!(r.body["sources"], json!([]));
+
+    let r = call(
+        &app,
+        "POST",
+        &format!("{segments}/{copy}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["segments"].as_array().unwrap().len(), 2);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{segments}/{copy}/remove"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
     let other = register(&app, "other@example.com").await;
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);

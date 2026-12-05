@@ -129,7 +129,7 @@ Each segment, titled by its name or «Основной сегмент» / «До
 | `need_response` | Потребность / реакция | Что для него важно и на какое предложение он реагирует. | Например: реагирует на персонализацию и понятные сроки |
 | `unified` | Единая формулировка сегмента | Самостоятельная формулировка — пять полей выше автоматически не склеиваются. | Сформулируйте целевой сегмент одним предложением |
 
-Below the name: «Портрет ЦА: не связан с этим сегментом. Мотивы и сомнения хранятся в портрете Gate 1.» (link to the portrait comes with Gate 1).
+Below the name: «Портрет ЦА: не связан с этим сегментом. Мотивы и сомнения хранятся в портрете Gate 1.», or «Открыть связанный портрет» when a Gate 1 portrait is linked (see «Целевая аудитория · Компания»).
 
 - Name ≤ 200 chars, other fields ≤ 2000; trimmed. Names are unique among **active** segments of the project (case-insensitive, whitespace collapsed): «Название сегмента уже используется в этом проекте.»
 - Up to **5 active** segments: «+ Добавить сегмент» / «Максимум 5 активных сегментов». A new segment is primary only when none is active. «Сделать основным».
@@ -296,7 +296,7 @@ For the product chosen in the selector. Parts, in order: JTBD, «Сегмент�
 - **Стратегическая основа · Компания:** read-only summary of Gate 0 company strategy.
 - **Спрос · Компания (company demand)** — see the section below. (Live legacy no longer has the SERP marking here; that is «Сравнение проектов · Компания».)
 - **Сравнение проектов · Компания** — see the section below.
-- **Целевая аудитория · Компания:** «Кого мы хотим привлечь и почему этот человек покупает», counter «N/M». One row per segment with zones Потребность (хотят / мешает / выбирают по / сомневаются), Выгоды (rational / irrational / social), = Единый оффер компании (offer + primary/secondary/alternative CTA). Verify the live texts with segments filled before porting.
+- **Целевая аудитория · Компания** — see the section below.
 - **Структура сайта — аудит · Компания** (17 page cards) — see the section below. Technical SEO checks (robots, redirects, meta robots, CWV via PageSpeed LCP<2.5s CLS<0.1 Perf≥70, alt, SSL) **moved to Gate 2**.
 - **SEO-аудит:** not a block on live 2.3.526 (older docs called it a read-only roll-up of site audit, Вебмастер, redirects, project comparison). Locate it on the live site before porting anything from it.
 - Live inventory and porting status of every block: [04-live-inventory.md](04-live-inventory.md).
@@ -353,6 +353,49 @@ Header: «Компания · <project>», «Выберите ключевые �
 **Status.** Analysed competitors = close and far. Required answer per analysed competitor: the search-result text (title or description). total = analysed count; none filled → not started; all → ready; else in progress. Header: «Сравнение проектов · Компания», «Компания · <project>», «Выберите ключевые слова, отметьте найденных по ним конкурентов и сходство бизнеса. Сравните поисковую выдачу, посадочные страницы и предложения прямых конкурентов.», status pill and «filled/total ответов близких и дальних конкурентов · » only when total > 0, then «N колонок». The block counts in Gate 1 progress only when total > 0.
 
 **Rewrite deviation.** Legacy seeds three blank competitor columns («Конкурент 1–3», no domain, no phrases) into every project; the rewrite starts with none (they carry no data and no phrase can find them).
+
+### Целевая аудитория · Компания
+Live 2.3.526: `gate1-company-target-audience.js`, model in `app.js` (`TARGET_AUDIENCE_*`, `targetAudienceResolvedValue`, `targetAudienceStatus`), offer and CTA history in `company-offer-versions.js`.
+
+**Model.** The block keeps its own list of audience **portraits** (legacy `state.targetAudience.segments`), separate from the Gate 0 company segments. A portrait may be linked to one **active** Gate 0 company segment; a company segment has at most one portrait. Portrait fields: `name`, `who`, `jtbd`, `problem`, `criteria`, `objections`, `value`, plus the set of fields the user edited by hand.
+
+**Resolved values.** For each field:
+- `value` of a portrait whose linked segment is active and has a company offer («Оффер и CTA · Компания», the first offer with that segment) is always the offer's unified wording. A different text stored in the portrait is kept and shown in the offer history as «Ранее сохранено в этом портрете, без утверждения:».
+- Otherwise a hand-edited field is the stored text, even when empty; a stored non-empty text wins next.
+- Otherwise, from the linked active segment: `name` ← segment name, `who` ← «Демография», `value` ← unified offer; other fields stay empty.
+- Benefits (`rational`, `irrational`, `social`) and the CTAs are read from the linked offer, never stored in the portrait.
+
+**Header.** «Целевая аудитория · Компания», «Кого мы хотим привлечь и почему этот человек покупает», status pill and «filled/total». Collapsed by default. Body intro: «Здесь хранится логика аудитории. География, возраст, пол и способы таргетинга задаются отдельно внутри конкретной рекламной кампании.»
+
+**Tabs** («Сегменты аудитории»): «Сегмент N» per portrait in order; then «+ <company segment name>» (or «+ Сегмент Gate 0») for each active company segment without a portrait, which creates a portrait linked to it; then «+ Добавить сегмент» (an empty, unlinked portrait). No portraits → «Сегментов пока нет. Добавьте первый сегмент.»
+
+**Panel** of the active portrait (the chosen tab, else the first):
+- Name button (resolved name or «Добавить название»), click → inline editor, saved on blur.
+- Subline: `who` (when it differs from the name) and the linked segment's «География», joined by « · ».
+- Actions: «Связать с сегментом компании» (popover «Сегмент компании · Gate 0» select: «Не связан» + active company segments; a segment linked to another portrait is refused; Escape closes), «Открыть связанный сегмент в Gate 0» (when linked), «Дублировать сегмент», «Удалить сегмент».
+- «Дублировать» inserts a copy right after the original: every resolved field copied as hand-edited, name «<name> - копия» («Сегмент - копия» when empty), unlinked.
+- «Удалить» removes the portrait at once (no confirmation in legacy) and selects the first remaining one. Legacy also clears campaign links to it (Gate 3 launch campaigns; ported with them).
+
+**Zones and rows** (label · source):
+- «Потребность»: Хотят `jtbd` · Мешает `problem` · Выбирают по `criteria` · Сомневаются `objections` — portrait text, editable.
+- «+ Выгоды»: Рациональное · Иррациональное · Социальное — from the linked offer, read-only, icon «Открыть источник: Оффер компании · Gate 0».
+- «= Единый оффер компании»: Оффер `value` · Основной CTA · Вторичный CTA · Альтернативный CTA.
+- Items: a text splits into items by line breaks and «;»; `jtbd` items are de-duplicated (case-insensitive, spaces collapsed). The row shows the first item (`criteria`: the first three joined by « · ») and «· ещё N» with a chevron; clicking expands the rest as a list.
+- Empty editable row → «Добавить» (click opens the editor). A benefit/offer/CTA row with no source → «Нет данных» with a link icon: «Сегмент компании не связан» (focuses the link popover, or opens Gate 0 «Сегментация ЦА» when there are no company segments) or «Для сегмента нет оффера Gate 0» (opens Gate 0 «Оффер и CTA»).
+- Plain fields save on blur; a changed value marks the field hand-edited.
+- `value` without a linked offer is editable only when the portrait already has its own value; otherwise «Нет данных».
+
+**Approving the offer and CTAs.** With a linked offer the Оффер and CTA rows show the current wording; the edit icon («Уточнить оффер» / «Уточнить <CTA label>») opens an editor: textarea «Новая версия оффера» / «Новая версия <CTA label>», «Основание изменения (по желанию)», «Утвердить» / «Отмена».
+- Empty text → «Введите оффер.» / «Введите CTA.»; unchanged text closes the editor without a version.
+- Approval writes the offer's field in Gate 0 and appends a version: origin «Целевая аудитория», reason (default «Уточнено в Целевой аудитории»). An offer version also keeps the portrait's four need fields and the offer's three lenses at that moment.
+- Clicking the wording toggles the **history** («История оффера» / «История: <CTA label>»), newest first: «Актуальная версия» / «Предыдущая версия», date-time (ru-RU), text (empty: «Пустой оффер» / «Пустой CTA»), «Было: <previous>», the reason (Gate 0 versions: «Уточнено в Gate 0 · Оффер и CTA»), and for the offer «Потребность на момент утверждения» (Хотят/Мешает/Выбирают по/Сомневаются) and «Выгоды Gate 0 на момент утверждения» (the three lenses), each only when filled.
+- Deviation: Gate 0 autosaves while typing. Consecutive Gate 0 changes of one field within 10 minutes fold into a single version (legacy recorded one version per blur).
+
+**Status.** Required per portrait: name, Хотят, Мешает, Выбирают по, Сомневаются, Мы предлагаем (resolved `value`). total = portraits × 6; filled = non-empty resolved values. None filled → «Не начато»; all → «Готово»; else «В работе». No portraits → «Не начато», 0/0.
+
+**Gate 0 link.** In «Сегментация ЦА · Компания» each segment reads «Портрет ЦА: Открыть связанный портрет. Мотивы и сомнения хранятся в портрете Gate 1.» when a portrait is linked (opens Gate 1, the block and that portrait's tab), else «Портрет ЦА: не связан с этим сегментом. …».
+
+Not stored per user: open/closed state and expanded rows stay in the browser.
 
 ### Структура сайта — аудит · Компания
 Header «N из 17 блоков готово · K не учитывается» and a status. Intro: «Служебные страницы — не формальность, а сигналы доверия: есть ли адрес, реквизиты, условия гарантии, кто автор материала. По ним и поисковик, и человек решают, можно ли верить сайту. Задача — закрыть эти страницы реальным содержанием, а не пустыми заглушками.» Link «← Gate 1 · структура сайта».

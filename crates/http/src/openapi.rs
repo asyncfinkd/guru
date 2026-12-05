@@ -2,9 +2,10 @@ use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::{
-    auth, brand, comparison, demand, foundation, gates, goals, health, jtbd, keywords, marketing,
-    offers, positioning, product_description, product_foundation, product_goal, product_offers,
-    product_selection, product_strategy, projects, segments, starting_point as sp, usp,
+    audience, auth, brand, comparison, demand, foundation, gates, goals, health, jtbd, keywords,
+    marketing, offers, positioning, product_description, product_foundation, product_goal,
+    product_offers, product_selection, product_strategy, projects, segments, starting_point as sp,
+    usp,
 };
 
 #[derive(OpenApi)]
@@ -34,6 +35,9 @@ use crate::routes::{
         comparison::get_company_comparison, comparison::add_company_competitor, comparison::update_company_competitor,
         comparison::remove_company_competitor, comparison::set_company_competitor_found, comparison::set_company_search_phrase,
         comparison::finish_company_search,
+        audience::get_target_audience, audience::add_audience_segment, audience::update_audience_segment,
+        audience::duplicate_audience_segment, audience::remove_audience_segment, audience::link_audience_segment,
+        audience::approve_audience_offer,
         jtbd::list_jtbd, jtbd::create_jtbd, jtbd::update_jtbd, jtbd::delete_jtbd,
         product_strategy::get_product_segments, product_strategy::save_product_segments,
         product_strategy::get_product_positioning, product_strategy::save_product_positioning, product_strategy::delete_product_positioning,
@@ -61,7 +65,7 @@ use crate::routes::{
         offers::CompanyOffer, offers::OfferRequest,
         keywords::Keyword, keywords::KeywordOverlap, keywords::KeywordOwnerRequest, keywords::KeywordFoundation, keywords::KeywordRequest, keywords::ImportRow,
         keywords::ImportMode, keywords::ImportRequest, keywords::ImportResult,
-        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, foundation::CompanyFoundation, demand::CompanyDemand, demand::DemandRow, demand::DemandTotal, demand::DemandUnmatched, demand::DemandImport, demand::DemandMetricInput, demand::DemandKeywordInput, demand::DemandRemoveInput, demand::DemandImportInput, guru_domain::demand::Metric, guru_domain::demand::SkipReason, comparison::CompanyComparison, comparison::ComparisonPhrase, comparison::ComparisonCompetitor, comparison::ComparisonOwn, comparison::CompetitorAddInput, comparison::AddOutcome, comparison::CompetitorAdded, comparison::CompetitorUpdateInput, comparison::FoundInput, comparison::PhraseInput, comparison::FinishInput, guru_domain::comparison::Kind, guru_domain::comparison::Relevance, guru_domain::comparison::Field, guru_domain::comparison::Counts, foundation::FoundationValue, foundation::FoundationGoal, foundation::FoundationSegment, foundation::FoundationOffer, marketing::MarketingSystem,
+        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, foundation::CompanyFoundation, demand::CompanyDemand, demand::DemandRow, demand::DemandTotal, demand::DemandUnmatched, demand::DemandImport, demand::DemandMetricInput, demand::DemandKeywordInput, demand::DemandRemoveInput, demand::DemandImportInput, guru_domain::demand::Metric, guru_domain::demand::SkipReason, comparison::CompanyComparison, comparison::ComparisonPhrase, comparison::ComparisonCompetitor, comparison::ComparisonOwn, comparison::CompetitorAddInput, comparison::AddOutcome, comparison::CompetitorAdded, comparison::CompetitorUpdateInput, comparison::FoundInput, comparison::PhraseInput, comparison::FinishInput, guru_domain::comparison::Kind, guru_domain::comparison::Relevance, guru_domain::comparison::Field, guru_domain::comparison::Counts, audience::TargetAudience, audience::AudienceSource, audience::AudienceSegment, audience::AudienceOffer, audience::OfferVersion, audience::AudienceAddInput, audience::AudienceUpdateInput, audience::AudienceLinkInput, audience::AudienceApproveInput, guru_domain::audience::AudienceField, guru_domain::audience::OfferWording, foundation::FoundationValue, foundation::FoundationGoal, foundation::FoundationSegment, foundation::FoundationOffer, marketing::MarketingSystem,
         marketing::InfraInput, marketing::ChannelInput, marketing::MarketingSystemRequest,
         marketing::PlatformState, marketing::PlatformInput, marketing::PageIntent, guru_domain::intent::Intent, guru_domain::intent::ManualIntent, marketing::LegalModel, marketing::LegalQuestion, marketing::LegalRow,
         marketing::CustomPage, marketing::PageGroup, marketing::PageType, marketing::LegalAnswers, marketing::DataBasis,

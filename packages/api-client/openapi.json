@@ -5817,6 +5817,488 @@
         }
       }
     },
+    "/api/projects/{id}/target-audience": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_target_audience",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/target-audience/segments": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "add_audience_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudienceAddInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/target-audience/segments/{segment_id}": {
+      "patch": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "update_audience_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudienceUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/target-audience/segments/{segment_id}/approve": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "approve_audience_offer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudienceApproveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/target-audience/segments/{segment_id}/duplicate": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "duplicate_audience_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/target-audience/segments/{segment_id}/link": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "link_audience_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudienceLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/target-audience/segments/{segment_id}/remove": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "remove_audience_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetAudience"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/usp": {
       "get": {
         "tags": [
@@ -6072,6 +6554,230 @@
           "mixed",
           "none"
         ]
+      },
+      "AudienceAddInput": {
+        "type": "object",
+        "properties": {
+          "company_segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Create the portrait linked to this active company segment."
+          }
+        }
+      },
+      "AudienceApproveInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/OfferWording"
+          },
+          "reason": {
+            "type": "string",
+            "description": "«Основание изменения»; default «Уточнено в Целевой аудитории»."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "AudienceField": {
+        "type": "string",
+        "description": "A portrait field the user can edit in place.",
+        "enum": [
+          "name",
+          "jtbd",
+          "problem",
+          "criteria",
+          "objections",
+          "value"
+        ]
+      },
+      "AudienceLinkInput": {
+        "type": "object",
+        "properties": {
+          "company_segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` unlinks."
+          }
+        }
+      },
+      "AudienceOffer": {
+        "type": "object",
+        "required": [
+          "id",
+          "rational",
+          "irrational",
+          "social",
+          "unified",
+          "cta_primary",
+          "cta_secondary",
+          "cta_alternative",
+          "history"
+        ],
+        "properties": {
+          "cta_alternative": {
+            "type": "string"
+          },
+          "cta_primary": {
+            "type": "string"
+          },
+          "cta_secondary": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferVersion"
+            },
+            "description": "Versions of the unified offer and each CTA, oldest first."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "irrational": {
+            "type": "string"
+          },
+          "rational": {
+            "type": "string"
+          },
+          "social": {
+            "type": "string"
+          },
+          "unified": {
+            "type": "string"
+          }
+        }
+      },
+      "AudienceSegment": {
+        "type": "object",
+        "required": [
+          "id",
+          "linked",
+          "name",
+          "who",
+          "geography",
+          "jtbd",
+          "problem",
+          "criteria",
+          "objections",
+          "value",
+          "value_editable",
+          "legacy_value"
+        ],
+        "properties": {
+          "company_segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The linked company segment, kept while it is archived."
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "geography": {
+            "type": "string",
+            "description": "«География» of the linked segment."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jtbd": {
+            "type": "string"
+          },
+          "legacy_value": {
+            "type": "string",
+            "description": "The portrait's own value when it differs from the linked offer\n(«Ранее сохранено в этом портрете, без утверждения»)."
+          },
+          "linked": {
+            "type": "boolean",
+            "description": "The linked company segment is active."
+          },
+          "name": {
+            "type": "string"
+          },
+          "objections": {
+            "type": "string"
+          },
+          "offer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AudienceOffer"
+              }
+            ]
+          },
+          "problem": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "«Оффер»: the linked offer's unified wording, else the portrait's own."
+          },
+          "value_editable": {
+            "type": "boolean",
+            "description": "«Оффер» can be edited in the portrait (no linked offer, own value present)."
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "AudienceSource": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Segment name; empty when unnamed."
+          },
+          "portrait_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The portrait linked to it."
+          }
+        }
+      },
+      "AudienceUpdateInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/AudienceField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
       },
       "BlockStatus": {
         "type": "string",
@@ -8692,6 +9398,77 @@
           }
         }
       },
+      "OfferVersion": {
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "approved_at",
+          "origin",
+          "rational",
+          "irrational",
+          "social",
+          "jtbd",
+          "problem",
+          "criteria",
+          "objections"
+        ],
+        "properties": {
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "field": {
+            "$ref": "#/components/schemas/OfferWording"
+          },
+          "irrational": {
+            "type": "string"
+          },
+          "jtbd": {
+            "type": "string",
+            "description": "Offer versions approved here: the portrait's need at that moment."
+          },
+          "objections": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "description": "`gate0` or `gate1-target-audience`."
+          },
+          "problem": {
+            "type": "string"
+          },
+          "rational": {
+            "type": "string",
+            "description": "Offer versions: the three lenses at that moment."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "social": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "OfferWording": {
+        "type": "string",
+        "description": "A company offer wording approved from the portrait.",
+        "enum": [
+          "unified",
+          "cta_primary",
+          "cta_secondary",
+          "cta_alternative"
+        ]
+      },
       "PageGroup": {
         "type": "string",
         "enum": [
@@ -10175,6 +10952,44 @@
             "type": "integer",
             "format": "int32",
             "description": "0–100.",
+            "minimum": 0
+          }
+        }
+      },
+      "TargetAudience": {
+        "type": "object",
+        "required": [
+          "status",
+          "filled",
+          "total",
+          "segments",
+          "sources"
+        ],
+        "properties": {
+          "filled": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudienceSegment"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudienceSource"
+            },
+            "description": "Active Gate 0 company segments (link choices and «+ <name>» tabs)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0
           }
         }
