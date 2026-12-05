@@ -1,4 +1,12 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import type {
+  ButtonHTMLAttributes,
+  ChangeEvent,
+  InputHTMLAttributes,
+  KeyboardEvent,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from "react";
 import { type RefObject, useId, useLayoutEffect, useRef } from "react";
 
 type ButtonVariant = "primary" | "secondary" | "ghost";
@@ -23,6 +31,9 @@ export function Button({
   );
 }
 
+/** Input types that hold short structured values; these stay a one-line <input>. Plain text wraps and grows. */
+const FIXED_INPUT_TYPES = new Set(["email", "password", "date", "number", "url", "tel", "search"]);
+
 export function TextField({
   label,
   hint,
@@ -31,29 +42,64 @@ export function TextField({
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; error?: string }) {
   const id = useId();
-  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  const fixed =
+    (props.type !== undefined && FIXED_INPUT_TYPES.has(props.type)) ||
+    props.inputMode === "decimal" ||
+    props.inputMode === "numeric";
   return (
-    <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={id} className="text-sm font-medium text-ink">
-        {label}
-      </label>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        className="h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none aria-[invalid]:border-status-problem"
-        {...props}
-      />
-      {error ? (
-        <p id={`${id}-error`} className="text-sm text-status-problem">
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={`${id}-hint`} className="text-xs text-ink-muted">
-          {hint}
-        </p>
-      ) : null}
-    </div>
+    <FieldShell id={id} label={label} error={error} hint={hint} className={className}>
+      {fixed ? (
+        <input
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, error, hint)}
+          className={`${fieldClass} h-10`}
+          {...props}
+        />
+      ) : (
+        <SingleLineText id={id} invalid={!!error} describedBy={describedBy(id, error, hint)} {...props} />
+      )}
+    </FieldShell>
+  );
+}
+
+/**
+ * A one-line text value shown in a textarea, so long text wraps and the field grows instead of scrolling sideways.
+ * It keeps input behaviour: Enter submits the form, and pasted line breaks become spaces.
+ */
+function SingleLineText({
+  id,
+  invalid,
+  describedBy: describedById,
+  onChange,
+  onKeyDown,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { id: string; invalid: boolean; describedBy?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useAutoGrow(ref, props.value);
+  const textareaProps = props as TextareaHTMLAttributes<HTMLTextAreaElement>;
+  return (
+    <textarea
+      ref={ref}
+      id={id}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={describedById}
+      className={`${fieldClass} ${autoGrowClass}`}
+      {...textareaProps}
+      rows={1}
+      onInput={(e) => fit(e.currentTarget)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.currentTarget.form?.requestSubmit();
+        }
+        onKeyDown?.(e as unknown as KeyboardEvent<HTMLInputElement>);
+      }}
+      onChange={(e) => {
+        if (/[\r\n]/.test(e.target.value)) e.target.value = e.target.value.replace(/\r?\n/g, " ");
+        onChange?.(e as unknown as ChangeEvent<HTMLInputElement>);
+      }}
+    />
   );
 }
 
@@ -68,6 +114,9 @@ export function Alert({ children }: { children: ReactNode }) {
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-xl border border-line bg-surface ${className}`}>{children}</div>;
 }
+
+/** One line tall when short (the height of a one-line input), taller as the text wraps. */
+const autoGrowClass = "min-h-10 resize-none overflow-hidden py-[9px] leading-5";
 
 const fieldClass =
   "rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none aria-[invalid]:border-status-problem";
@@ -109,7 +158,7 @@ function FieldShell({
 const describedBy = (id: string, error?: string, hint?: string) => (error ? `${id}-error` : hint ? `${id}-hint` : undefined);
 
 /**
- * Grows a textarea to fit its text, never below its `rows` height. Re-measures when the value changes and when
+ * Grows a textarea to fit its text, never below its `rows` height (or its min-height). Re-measures when the value changes and when
  * the textarea's width changes (window resize, or a closed block it sits in being opened).
  */
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: unknown) {
@@ -154,15 +203,16 @@ export function TextAreaField({
       <textarea
         ref={ref}
         id={id}
-        rows={3}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, error, hint)}
-        className={`${fieldClass} resize-none overflow-hidden py-2`}
+        className={`${fieldClass} ${autoGrowClass}`}
         onInput={(e) => {
           fit(e.currentTarget);
           onInput?.(e);
         }}
         {...props}
+        // Height follows the text from one line up, so callers' `rows` is ignored.
+        rows={1}
       />
     </FieldShell>
   );
