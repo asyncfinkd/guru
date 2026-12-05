@@ -6286,6 +6286,15 @@
           }
         }
       },
+      "Intent": {
+        "type": "string",
+        "enum": [
+          "informational",
+          "commercial",
+          "transactional",
+          "navigational"
+        ]
+      },
       "JtbdRequest": {
         "type": "object",
         "properties": {
@@ -6701,6 +6710,24 @@
           }
         }
       },
+      "ManualIntent": {
+        "type": "object",
+        "description": "A hand-chosen intent («Изменить»).",
+        "required": [
+          "primary"
+        ],
+        "properties": {
+          "primary": {
+            "$ref": "#/components/schemas/Intent"
+          },
+          "secondary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intent"
+            }
+          }
+        }
+      },
       "MarketingSystem": {
         "type": "object",
         "required": [
@@ -6845,6 +6872,77 @@
           "conversion"
         ]
       },
+      "PageIntent": {
+        "type": "object",
+        "description": "One page's «Интент» badge and popover.",
+        "required": [
+          "secondary",
+          "confidence",
+          "label",
+          "confidence_label",
+          "rationale",
+          "examples",
+          "manual"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "confidence_label": {
+            "type": "string",
+            "description": "«Высокая» / «Средняя» / «Требует проверки»."
+          },
+          "examples": {
+            "type": "object",
+            "description": "«Примеры запросов» for the primary and secondary intents.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "informational",
+                "commercial",
+                "transactional",
+                "navigational"
+              ]
+            }
+          },
+          "label": {
+            "type": "string",
+            "description": "«Навигационное +1», «Требует проверки» or «—»."
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Chosen by hand («Вернуть автоопределение» is offered)."
+          },
+          "primary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Intent"
+              }
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "description": "«Почему так определено»."
+          },
+          "secondary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Intent"
+            }
+          }
+        }
+      },
       "PageType": {
         "type": "string",
         "enum": [
@@ -6884,6 +6982,16 @@
             ],
             "description": "Empty → «Каталог (Хаб)»."
           },
+          "intents": {
+            "type": "object",
+            "description": "Hand-chosen intents by page key.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ManualIntent"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "legal": {
             "$ref": "#/components/schemas/LegalAnswers"
           },
@@ -6914,7 +7022,9 @@
           "products",
           "pages",
           "legal",
-          "legal_model"
+          "legal_model",
+          "intents",
+          "page_intents"
         ],
         "properties": {
           "categories": {
@@ -6942,11 +7052,31 @@
             "type": "string",
             "description": "Catalog hub page name («Каталог (Хаб)» by default)."
           },
+          "intents": {
+            "type": "object",
+            "description": "Hand-chosen intents by page key (send back unchanged unless editing one).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ManualIntent"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "legal": {
             "$ref": "#/components/schemas/LegalAnswers"
           },
           "legal_model": {
             "$ref": "#/components/schemas/LegalModel"
+          },
+          "page_intents": {
+            "type": "object",
+            "description": "«Интент» of every page by key: `fixed:<key>` (with `home`), `category:<id>`, `product:<id>`, `custom:<id>`.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PageIntent"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "pages": {
             "type": "array",

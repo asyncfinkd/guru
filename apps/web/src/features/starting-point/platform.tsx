@@ -1,4 +1,4 @@
-import type { CustomPage, LegalAnswers, LegalModel, Question } from "@guru/api-client";
+import type { CustomPage, LegalAnswers, LegalModel, ManualIntent, PageIntent, Question } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/ui";
 import { catalogQuery, profileQuery } from "../../lib/api";
+import { IntentCell } from "./intent";
 import { seoUrlFromName, urlSlug } from "./platform-url";
 
 export type PlatformDoc = {
@@ -15,12 +16,15 @@ export type PlatformDoc = {
   products: Record<string, string>;
   pages: CustomPage[];
   legal: LegalAnswers;
+  intents: Record<string, ManualIntent>;
 };
 
 type Props = {
   projectId: string;
   value: PlatformDoc;
   model: LegalModel;
+  /** «Интент» of every page by key (`fixed:<key>`, `category:<id>`, `product:<id>`, `custom:<id>`). */
+  intents: Record<string, PageIntent>;
   /** `save: false` only updates the form (typing); blur commits. */
   onChange: (next: PlatformDoc, save: boolean) => void;
   onCommit: () => void;
@@ -56,7 +60,7 @@ const input = "w-full min-w-24 rounded-md border border-line bg-surface px-2 py-
 const select = "rounded-md border border-line bg-surface px-2 py-1 text-sm";
 
 /** «Платформа» of «Текущее состояние маркетинговой системы · Компания» (docs/domain/01-gates-0-2.md). */
-export function PlatformSection({ projectId, value, model, onChange, onCommit }: Props) {
+export function PlatformSection({ projectId, value, model, intents, onChange, onCommit }: Props) {
   const { t } = useTranslation();
   const catalog = useQuery(catalogQuery(projectId));
   const profile = useQuery(profileQuery(projectId));
@@ -113,6 +117,8 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
       <td className={`${cell} text-xs text-ink-muted`}>{t("startingPoint.platform.types.product")}</td>
       <td className={`${cell} text-xs text-ink-muted`}>{p.continuum ? t(`startingPoint.continuum.${p.continuum}`) : ""}</td>
       <td className={cell}>{url(p.name, value.products[p.id] ?? "", (v, save) => setMap("products", p.id, v, save))}</td>
+      {intent(`product:${p.id}`, p.name)}
+      {audit}
       <td className={cell} />
     </tr>
   );
@@ -165,14 +171,46 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
       </td>
       <td className={cell} />
       <td className={cell}>{url(page.name ?? "", page.url ?? "", (v, save) => setPage(page.id, { url: v }, save))}</td>
+      {intent(`custom:${page.id}`, page.name ?? "")}
+      {audit}
       <td className={cell}>{remove(() => removePage(page.id))}</td>
     </tr>
+  );
+  /** «Интент» cell of a page; a choice is saved at once, `null` returns to detection. */
+  const intent = (key: string, name: string) => (
+    <td className={cell}>
+      <IntentCell
+        name={name}
+        intent={intents[key]}
+        onChoose={(choice) => {
+          const next = { ...value.intents };
+          if (choice) next[key] = choice;
+          else delete next[key];
+          set({ intents: next }, true);
+        }}
+      />
+    </td>
+  );
+  /** «Источник»: the page's audit card (Gate 1 «Аналитика»). */
+  const audit = (
+    <td className={cell}>
+      <Link
+        to="/projects/$projectId/gates/$gateSlug"
+        params={{ projectId, gateSlug: "analytics" }}
+        className="inline-flex h-7 items-center rounded-md border border-line px-2 text-xs whitespace-nowrap hover:bg-canvas"
+      >
+        {t("startingPoint.platform.auditCard")}
+      </Link>
+    </td>
   );
   const remove = (onClick: () => void) => (
     <Button variant="ghost" className="!h-7 !px-2" aria-label={t("startingPoint.platform.remove")} onClick={onClick}>
       ×
     </Button>
   );
+
+  const intentColumn = t("startingPoint.platform.intent");
+  const sourceColumn = t("startingPoint.platform.source");
 
   return (
     <section className="flex flex-col gap-4">
@@ -182,9 +220,7 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
       </div>
 
       <Sub title={t("startingPoint.platform.fundamental")}>
-        <PageTable
-          columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), t("startingPoint.platform.source")]}
-        >
+        <PageTable columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}>
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.home")}</td>
             <td className={cell}>
@@ -196,12 +232,14 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
                 {website || t("startingPoint.platform.setWebsite")}
               </Link>
             </td>
-            <td className={`${cell} text-xs text-ink-muted`}>{t("startingPoint.platform.passport")}</td>
+            {intent("fixed:home", t("startingPoint.platform.home"))}
+            {audit}
           </tr>
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.contacts")}</td>
             <td className={cell}>{fixedUrl("contacts", t("startingPoint.platform.contacts"))}</td>
-            <td className={cell} />
+            {intent("fixed:contacts", t("startingPoint.platform.contacts"))}
+            {audit}
           </tr>
         </PageTable>
       </Sub>
@@ -213,7 +251,9 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
             t("startingPoint.platform.type"),
             t("startingPoint.platform.what"),
             t("startingPoint.platform.url"),
-            "",
+            intentColumn,
+            sourceColumn,
+            "×",
           ]}
         >
           <tr>
@@ -229,6 +269,8 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
             <td className={`${cell} text-xs text-ink-muted`}>{t("startingPoint.platform.types.hub")}</td>
             <td className={cell} />
             <td className={cell}>{fixedUrl("catalog", value.hub_name)}</td>
+            {intent("fixed:catalog", value.hub_name)}
+            {audit}
             <td className={cell} />
           </tr>
           {categories.map((c) => [
@@ -239,13 +281,15 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
               <td className={cell}>
                 {url(c.name, value.categories[c.id] ?? "", (v, save) => setMap("categories", c.id, v, save))}
               </td>
+              {intent(`category:${c.id}`, c.name)}
+              {audit}
               <td className={cell} />
             </tr>,
             ...inCategory(c.id).map((p) => productRow(p, `${c.id}:${p.id}`)),
           ])}
           {!!uncategorized.length && (
             <tr>
-              <td colSpan={5} className="px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted">
+              <td colSpan={7} className="px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted">
                 {t("startingPoint.platform.uncategorized")}
               </td>
             </tr>
@@ -253,7 +297,7 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
           {uncategorized.map((p) => productRow(p, p.id))}
           {customCommercial.filter((p) => p.page_type === "category" || p.page_type === "product").map(customRow)}
           <tr>
-            <td colSpan={5} className="px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted">
+            <td colSpan={7} className="px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted">
               {t("startingPoint.platform.additional")}
             </td>
           </tr>
@@ -267,22 +311,22 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
       </Sub>
 
       <Sub title={t("startingPoint.platform.legal")}>
-        <LegalSection value={value} model={model} set={set} fixedUrl={fixedUrl} />
+        <LegalSection value={value} model={model} set={set} fixedUrl={fixedUrl} intent={intent} audit={audit} />
       </Sub>
 
       <Sub title={t("startingPoint.platform.conversion")}>
-        <PageTable
-          columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), t("startingPoint.platform.source")]}
-        >
+        <PageTable columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}>
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.about")}</td>
             <td className={cell}>{fixedUrl("about", t("startingPoint.platform.about"))}</td>
-            <td className={cell} />
+            {intent("fixed:about", t("startingPoint.platform.about"))}
+            {audit}
           </tr>
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.blog")}</td>
             <td className={cell}>{fixedUrl("blog", t("startingPoint.platform.blog"))}</td>
-            <td className={cell} />
+            {intent("fixed:blog", t("startingPoint.platform.blog"))}
+            {audit}
           </tr>
           {value.pages
             .filter((p) => p.group === "conversion")
@@ -302,6 +346,7 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
                   </div>
                 </td>
                 <td className={cell}>{url(page.name ?? "", page.url ?? "", (v, save) => setPage(page.id, { url: v }, save))}</td>
+                {intent(`custom:${page.id}`, page.name ?? "")}
                 <td className={`${cell} text-xs text-ink-muted`}>{t("startingPoint.platform.manual")}</td>
               </tr>
             ))}
@@ -314,14 +359,18 @@ export function PlatformSection({ projectId, value, model, onChange, onCommit }:
       </Sub>
 
       <Sub title={t("startingPoint.platform.service")}>
-        <PageTable columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url")]}>
+        <PageTable columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}>
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.notFound")}</td>
             <td className={cell}>{fixedUrl("not_found", t("startingPoint.platform.notFound"))}</td>
+            {intent("fixed:not_found", t("startingPoint.platform.notFound"))}
+            <td className={cell} />
           </tr>
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.thankYou")}</td>
             <td className={cell}>{fixedUrl("thank_you", t("startingPoint.platform.thankYou"))}</td>
+            {intent("fixed:thank_you", t("startingPoint.platform.thankYou"))}
+            <td className={cell} />
           </tr>
         </PageTable>
       </Sub>
@@ -334,11 +383,15 @@ function LegalSection({
   model,
   set,
   fixedUrl,
+  intent,
+  audit,
 }: {
   value: PlatformDoc;
   model: LegalModel;
   set: (patch: Partial<PlatformDoc>, save?: boolean) => void;
   fixedUrl: (key: string, name: string, fallback?: string) => ReactNode;
+  intent: (key: string, name: string) => ReactNode;
+  audit: ReactNode;
 }) {
   const { t } = useTranslation();
   const [help, setHelp] = useState<string | null>(null);
@@ -396,7 +449,14 @@ function LegalSection({
           </fieldset>
         ))}
       </details>
-      <PageTable columns={[t("startingPoint.platform.legalPageColumn"), t("startingPoint.platform.legalUrlColumn")]}>
+      <PageTable
+        columns={[
+          t("startingPoint.platform.legalPageColumn"),
+          t("startingPoint.platform.legalUrlColumn"),
+          t("startingPoint.platform.intent"),
+          t("startingPoint.platform.source"),
+        ]}
+      >
         {model.rows.map((row) => {
           const name = t(`startingPoint.platform.legalPages.${row.page}`);
           const helpId = `legal-help-${row.page}`;
@@ -439,6 +499,12 @@ function LegalSection({
                   fixedUrl(row.url_key, name, row.url)
                 )}
               </td>
+              {row.banner ? (
+                <td className={`${cell} text-xs`}>{t("startingPoint.platform.banner")}</td>
+              ) : (
+                intent(`fixed:${row.page}`, name)
+              )}
+              {audit}
             </tr>
           );
         })}

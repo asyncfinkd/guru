@@ -179,6 +179,9 @@ pub struct Platform {
     pub pages: Vec<CustomPage>,
     #[serde(default)]
     pub legal: LegalAnswers,
+    /// Hand-chosen «Интент» by page key (`crate::intent::valid_key`).
+    #[serde(default)]
+    pub intents: BTreeMap<String, crate::intent::ManualIntent>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -258,6 +261,17 @@ pub fn validate(p: Platform) -> Result<Platform, PlatformError> {
         products: map(p.products)?,
         pages,
         legal: p.legal,
+        intents: p
+            .intents
+            .into_iter()
+            .map(|(k, m)| {
+                if crate::intent::valid_key(&k) {
+                    Ok((k, crate::intent::clean(m)))
+                } else {
+                    Err(PlatformError::UnknownKey(k))
+                }
+            })
+            .collect::<Result<_, PlatformError>>()?,
     })
 }
 

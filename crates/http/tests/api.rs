@@ -2882,3 +2882,52 @@ async fn company_foundation_summary(pool: PgPool) {
     assert_eq!(r.body["offers"][0]["cta_primary"], "Купить");
     assert_eq!(r.body["offers"][0]["status"], "in_progress");
 }
+
+#[sqlx::test(migrations = "../../db/migrations")]
+async fn platform_page_intents(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/marketing-system");
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let intents = &r.body["platform"]["page_intents"];
+    assert_eq!(intents["fixed:home"]["label"], "Навигационное +1");
+    assert_eq!(intents["fixed:catalog"]["label"], "Коммерческое +1");
+    assert_eq!(intents["fixed:not_found"]["label"], "—");
+    assert_eq!(intents["fixed:payment"]["label"], "Требует проверки");
+    assert_eq!(intents["fixed:home"]["confidence_label"], "Высокая");
+
+    // A hand-chosen intent wins; an unknown page key is refused.
+    let body =
+        |intents: Value| json!({"platform": {"intents": intents}, "infra": [], "channels": []});
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(body(json!({"fixed:payment": {"primary": "transactional", "secondary": ["transactional", "commercial"]}}))),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let payment = &r.body["platform"]["page_intents"]["fixed:payment"];
+    assert_eq!(payment["label"], "Транзакционное +1");
+    assert_eq!(payment["manual"], true);
+    assert_eq!(
+        r.body["platform"]["intents"]["fixed:payment"]["secondary"],
+        json!(["commercial"])
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(body(json!({"fixed:nope": {"primary": "commercial"}}))),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+}

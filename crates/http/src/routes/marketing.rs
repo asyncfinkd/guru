@@ -8,6 +8,7 @@ use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use guru_db::marketing::{MarketingRow, SaveOutcome};
 use guru_domain::gate0::BlockStatus;
+use guru_domain::intent::{self, Intent, ManualIntent};
 pub use guru_domain::marketing::ToolStatus;
 use guru_domain::marketing::{self as domain, ChannelEntry, InfraEntry, MarketingError};
 use guru_domain::marketing_view as view;
@@ -141,6 +142,28 @@ pub struct PlatformState {
     pub pages: Vec<CustomPage>,
     pub legal: LegalAnswers,
     pub legal_model: LegalModel,
+    /// Hand-chosen intents by page key (send back unchanged unless editing one).
+    pub intents: BTreeMap<String, ManualIntent>,
+    /// «Интент» of every page by key: `fixed:<key>` (with `home`), `category:<id>`, `product:<id>`, `custom:<id>`.
+    pub page_intents: BTreeMap<String, PageIntent>,
+}
+
+/// One page's «Интент» badge and popover.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PageIntent {
+    pub primary: Option<Intent>,
+    pub secondary: Vec<Intent>,
+    pub confidence: u8,
+    /// «Навигационное +1», «Требует проверки» or «—».
+    pub label: String,
+    /// «Высокая» / «Средняя» / «Требует проверки».
+    pub confidence_label: String,
+    /// «Почему так определено».
+    pub rationale: String,
+    /// «Примеры запросов» for the primary and secondary intents.
+    pub examples: BTreeMap<Intent, Vec<String>>,
+    /// Chosen by hand («Вернуть автоопределение» is offered).
+    pub manual: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -179,7 +202,56 @@ pub(crate) fn status_of(
     )
 }
 
-fn platform_state(p: Platform) -> PlatformState {
+/// Passport categories and products (id, name) for page names.
+pub(crate) type CatalogNames = (Vec<(Uuid, String)>, Vec<(Uuid, String)>);
+
+pub(crate) async fn catalog_names(
+    state: &AppState,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> ApiResult<CatalogNames> {
+    let categories = guru_db::catalog::list_categories(&state.pool, user_id, project_id)
+        .await?
+        .into_iter()
+        .map(|c| (c.id, c.name))
+        .collect();
+    let products = guru_db::catalog::list_products(&state.pool, user_id, project_id)
+        .await?
+        .into_iter()
+        .map(|p| (p.id, p.name))
+        .collect();
+    Ok((categories, products))
+}
+
+fn page_intents(
+    p: &Platform,
+    (categories, products): &CatalogNames,
+) -> BTreeMap<String, PageIntent> {
+    let hub = p.hub_name.as_deref().unwrap_or(platform::DEFAULT_HUB_NAME);
+    intent::pages(hub, categories, products, &p.pages)
+        .into_iter()
+        .map(|(key, kind, name)| {
+            let d = match p.intents.get(&key) {
+                Some(m) => intent::manual(m),
+                None => intent::detect(kind, name),
+            };
+            let value = PageIntent {
+                label: d.label(),
+                confidence_label: d.confidence_label().to_owned(),
+                rationale: d.rationale.to_owned(),
+                examples: d.examples(name),
+                primary: d.primary,
+                secondary: d.secondary,
+                confidence: d.confidence,
+                manual: d.manual,
+            };
+            (key, value)
+        })
+        .collect()
+}
+
+fn platform_state(p: Platform, catalog: &CatalogNames) -> PlatformState {
+    let page_intents = page_intents(&p, catalog);
     let rows = platform::legal_rows(&p.legal, &p.fixed);
     let questions = platform::questions(&p.legal);
     let s = platform::legal_summary(&rows, &questions);
@@ -192,6 +264,8 @@ fn platform_state(p: Platform) -> PlatformState {
         products: p.products,
         pages: p.pages,
         legal: p.legal,
+        intents: p.intents,
+        page_intents,
         legal_model: LegalModel {
             questions: questions
                 .into_iter()
@@ -225,14 +299,14 @@ fn platform_state(p: Platform) -> PlatformState {
     }
 }
 
-impl From<Option<MarketingRow>> for MarketingSystem {
-    fn from(r: Option<MarketingRow>) -> Self {
+impl MarketingSystem {
+    fn build(r: Option<MarketingRow>, catalog: &CatalogNames) -> Self {
         let (infra, channels, platform) = entries(r.as_ref());
         let infra = domain::infra_rows(&infra);
         let channels = domain::channel_rows(&channels);
         let disabled = view::disabled_tools(&infra, &channels);
         MarketingSystem {
-            platform: platform_state(platform),
+            platform: platform_state(platform, catalog),
             infra: infra
                 .into_iter()
                 .map(|x| {
@@ -317,6 +391,9 @@ pub struct PlatformInput {
     pub pages: Vec<CustomPage>,
     #[serde(default)]
     pub legal: LegalAnswers,
+    /// Hand-chosen intents by page key.
+    #[serde(default)]
+    pub intents: BTreeMap<String, ManualIntent>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -335,7 +412,8 @@ pub async fn get_marketing_system(
 ) -> ApiResult<Json<MarketingSystem>> {
     require_project(&state, &user, project_id).await?;
     let row = guru_db::marketing::get(&state.pool, user.id, project_id).await?;
-    Ok(Json(row.into()))
+    let catalog = catalog_names(&state, user.id, project_id).await?;
+    Ok(Json(MarketingSystem::build(row, &catalog)))
 }
 
 /// Replace «Платформа», «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save).
@@ -392,6 +470,7 @@ pub async fn save_marketing_system(
         products: p.products,
         pages: p.pages,
         legal: p.legal,
+        intents: p.intents,
     })
     .map_err(|e| match e {
         PlatformError::Text { field, error } => text_error(field, error),
@@ -406,6 +485,7 @@ pub async fn save_marketing_system(
     let infra = to_json(serde_json::to_value(infra))?;
     let channels = to_json(serde_json::to_value(channels))?;
     let platform = to_json(serde_json::to_value(platform))?;
+    let catalog = catalog_names(&state, user.id, project_id).await?;
     match guru_db::marketing::save(
         &state.pool,
         user.id,
@@ -417,7 +497,9 @@ pub async fn save_marketing_system(
     )
     .await?
     {
-        SaveOutcome::Saved(row) => Ok(Json(Some(row).into())),
-        SaveOutcome::VersionMismatch(current) => Err(conflict(MarketingSystem::from(current))),
+        SaveOutcome::Saved(row) => Ok(Json(MarketingSystem::build(Some(row), &catalog))),
+        SaveOutcome::VersionMismatch(current) => {
+            Err(conflict(MarketingSystem::build(current, &catalog)))
+        }
     }
 }

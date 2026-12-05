@@ -10,6 +10,7 @@ pub mod foundation;
 pub mod gate;
 pub mod gate0;
 pub mod goal;
+pub mod intent;
 pub mod keyword;
 pub mod marketing;
 pub mod marketing_view;

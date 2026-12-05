@@ -195,7 +195,13 @@ Three sections: «Платформа», «Инфраструктура», «Ка
   - Note: «Политика должна быть доступна публично. Для остальных сведений укажите адрес страницы, где они размещены. Согласие оформляется отдельно от других подтверждений.»
 - «Страницы, усиливающие конверсию»: «О нас / история бренда», «СТРАНИЦА БЛОГА», then hand-added pages (name, URL, «Добавлено вручную», ×).
 - «Служебные страницы»: «Страница 404», «Страница «Спасибо»».
-- At most 50 hand-added pages. Legacy «Интент» column (derived from Gate 1 report queries) and the «Карточка аудита» links arrive with Gate 1.
+- Every platform table has «Интент» and «Источник» columns. «Источник» is a «Карточка аудита» link to Gate 1 (cookie banner: «Баннер» in the intent column; service pages: no source; hand-added conversion pages: «Добавлено вручную»).
+
+#### «Интент» (search intent of a platform page)
+- Keys: `fixed:<key>` (home, contacts, catalog, about, blog, not_found, thank_you, legal page keys), `category:<id>`, `product:<id>`, `custom:<id>`. Manual choices live in `platform.intents` (primary + up to 2 secondary); unknown keys → 422.
+- Detection (`intent::detect`): 404 → «—»; home → navigational + commercial 88; contacts (or name with контакт/адрес/телефон) → navigational + transactional 85; about → navigational + informational 82; delivery → informational + transactional 78; legal pages → informational 76; blog → informational 85; hub/category → commercial + transactional 82; «цены» → commercial + transactional 83; product → transactional + commercial 82; landing → 64 (45 for «лендинг»/«без названия»); anything else 45.
+- Label: primary name, «+N» for secondaries; confidence < 60 or no primary → «Требует проверки». Confidence: ≥ 80 «Высокая», ≥ 60 «Средняя», else «Требует проверки». Manual choice → 100, «Поисковое намерение выбрано вручную.»
+- Popover: per intent its description and three example queries built from the page name; «Почему так определено»; «Изменить» (saved on choice); «Вернуть автоопределение» for manual ones.
 
 
 Row status (shared options): «Выбрать» (empty), «Работает» `works`, «Требует улучшения» `needs_improvement`, «Не работает» `broken`, «Отсутствует» `missing`, «Не требуется» `not_needed`. «Не работает» and «Отсутствует» highlight the row.

@@ -15,8 +15,8 @@ type Channel = MarketingSystem["channels"][number];
 type Doc = { platform: PlatformDoc; infra: Infra[]; channels: Channel[] };
 
 const docOf = (m: MarketingSystem): Doc => {
-  const { hub_name, fixed, categories, products, pages, legal } = m.platform;
-  return { platform: { hub_name, fixed, categories, products, pages, legal }, infra: m.infra, channels: m.channels };
+  const { hub_name, fixed, categories, products, pages, legal, intents } = m.platform;
+  return { platform: { hub_name, fixed, categories, products, pages, legal, intents }, infra: m.infra, channels: m.channels };
 };
 
 /** Take the server's visibility and source links (they depend on every row's status). */
@@ -49,6 +49,7 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
   const invalidate = useInvalidateProject(projectId);
   const [doc, setDoc] = useState<Doc>(() => docOf(initial));
   const [legalModel, setLegalModel] = useState<LegalModel>(initial.platform.legal_model);
+  const [pageIntents, setPageIntents] = useState(initial.platform.page_intents);
   const [error, setError] = useState<unknown>(null);
   const version = useRef(initial.version);
   const saved = useRef(JSON.stringify(docOf(initial)));
@@ -89,6 +90,7 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
         );
         version.current = saved.version;
         setLegalModel(saved.platform.legal_model);
+        setPageIntents(saved.platform.page_intents);
         setDoc((d) => withView(d, saved));
       } catch (err) {
         if (isConflict(err) && err instanceof ApiError) {
@@ -98,6 +100,7 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
             saved.current = JSON.stringify(docOf(current));
             setDoc(docOf(current));
             setLegalModel(current.platform.legal_model);
+            setPageIntents(current.platform.page_intents);
           }
         }
         setError(err);
@@ -157,6 +160,7 @@ function MarketingForm({ projectId, initial }: { projectId: string; initial: Mar
         projectId={projectId}
         value={doc.platform}
         model={legalModel}
+        intents={pageIntents}
         onChange={(platform, save) => (save ? persist({ ...doc, platform }) : setDoc({ ...doc, platform }))}
         onCommit={() => persist(doc)}
       />

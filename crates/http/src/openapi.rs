@@ -56,7 +56,7 @@ use crate::routes::{
         keywords::ImportMode, keywords::ImportRequest, keywords::ImportResult,
         marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::RowSource, foundation::CompanyFoundation, foundation::FoundationValue, foundation::FoundationGoal, foundation::FoundationSegment, foundation::FoundationOffer, marketing::MarketingSystem,
         marketing::InfraInput, marketing::ChannelInput, marketing::MarketingSystemRequest,
-        marketing::PlatformState, marketing::PlatformInput, marketing::LegalModel, marketing::LegalQuestion, marketing::LegalRow,
+        marketing::PlatformState, marketing::PlatformInput, marketing::PageIntent, guru_domain::intent::Intent, guru_domain::intent::ManualIntent, marketing::LegalModel, marketing::LegalQuestion, marketing::LegalRow,
         marketing::CustomPage, marketing::PageGroup, marketing::PageType, marketing::LegalAnswers, marketing::DataBasis,
         marketing::Audience, marketing::SaleType, marketing::ContractKind, marketing::SiteFunctions, marketing::RulesPlacement,
         jtbd::ProductJtbd, jtbd::JtbdRequest,

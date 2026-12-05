@@ -1309,6 +1309,8 @@ export interface components {
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
         };
+        /** @enum {string} */
+        Intent: "informational" | "commercial" | "transactional" | "navigational";
         JtbdRequest: {
             desired_action?: string | null;
             result?: string | null;
@@ -1424,6 +1426,11 @@ export interface components {
             email: string;
             password: string;
         };
+        /** @description A hand-chosen intent («Изменить»). */
+        ManualIntent: {
+            primary: components["schemas"]["Intent"];
+            secondary?: components["schemas"]["Intent"][];
+        };
         MarketingSystem: {
             channels: components["schemas"]["ChannelItem"][];
             infra: components["schemas"]["InfraItem"][];
@@ -1460,6 +1467,25 @@ export interface components {
         };
         /** @enum {string} */
         PageGroup: "commercial" | "conversion";
+        /** @description One page's «Интент» badge and popover. */
+        PageIntent: {
+            /** Format: int32 */
+            confidence: number;
+            /** @description «Высокая» / «Средняя» / «Требует проверки». */
+            confidence_label: string;
+            /** @description «Примеры запросов» for the primary and secondary intents. */
+            examples: {
+                [key: string]: string[];
+            };
+            /** @description «Навигационное +1», «Требует проверки» or «—». */
+            label: string;
+            /** @description Chosen by hand («Вернуть автоопределение» is offered). */
+            manual: boolean;
+            primary?: null | components["schemas"]["Intent"];
+            /** @description «Почему так определено». */
+            rationale: string;
+            secondary: components["schemas"]["Intent"][];
+        };
         /** @enum {string} */
         PageType: "category" | "product" | "landing" | "other";
         PlatformInput: {
@@ -1472,6 +1498,10 @@ export interface components {
             };
             /** @description Empty → «Каталог (Хаб)». */
             hub_name?: string | null;
+            /** @description Hand-chosen intents by page key. */
+            intents?: {
+                [key: string]: components["schemas"]["ManualIntent"];
+            };
             legal?: components["schemas"]["LegalAnswers"];
             pages?: components["schemas"]["CustomPage"][];
             products?: {
@@ -1489,8 +1519,16 @@ export interface components {
             };
             /** @description Catalog hub page name («Каталог (Хаб)» by default). */
             hub_name: string;
+            /** @description Hand-chosen intents by page key (send back unchanged unless editing one). */
+            intents: {
+                [key: string]: components["schemas"]["ManualIntent"];
+            };
             legal: components["schemas"]["LegalAnswers"];
             legal_model: components["schemas"]["LegalModel"];
+            /** @description «Интент» of every page by key: `fixed:<key>` (with `home`), `category:<id>`, `product:<id>`, `custom:<id>`. */
+            page_intents: {
+                [key: string]: components["schemas"]["PageIntent"];
+            };
             pages: components["schemas"]["CustomPage"][];
             /** @description URL by passport product id. */
             products: {
