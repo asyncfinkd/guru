@@ -1,9 +1,9 @@
 //! HTTP layer: routers, extractors, error mapping and the OpenAPI document.
 
-mod activity;
 mod error;
 mod extract;
 mod openapi;
+mod request_log;
 mod routes;
 
 use std::time::Duration;
@@ -79,10 +79,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::product_foundation::router())
                 .merge(routes::product_selection::router())
                 .fallback(|| async { ApiError::NotFound })
-                .layer(axum::middleware::from_fn_with_state(
-                    state.clone(),
-                    activity::log_request,
-                )),
+                .layer(axum::middleware::from_fn(request_log::log_request)),
         )
         .with_state(state)
         .layer(

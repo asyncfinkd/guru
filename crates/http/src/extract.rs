@@ -39,9 +39,9 @@ impl FromRequestParts<AppState> for CurrentUser {
             email: user.email,
             name: user.name,
         };
-        // Tell the activity log who made this request (saves it a lookup).
-        if let Some(slot) = parts.extensions.get::<crate::activity::UserSlot>() {
-            slot.set(&user);
+        // Tell the request log who made this request.
+        if let Some(slot) = parts.extensions.get::<crate::request_log::UserSlot>() {
+            slot.set(user.id);
         }
         Ok(user)
     }

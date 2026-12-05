@@ -75,7 +75,7 @@ guru/
 - Money `numeric(14,2)`; rates `numeric(9,6)`; never float.
 - Multi-tenancy: every table has `project_id`; every query is scoped by the caller's membership; enforced in repository layer, tested.
 - Optimistic concurrency on mutable aggregates: `version bigint` column; clients send `If-Match`; mismatch → 409 with current state.
-- Activity log: every `/api` request (GET included) writes one `activity_log` row: a stable `action` slug (e.g. `goal.create`) and the details (user, project, method, path, route, query, status, duration, IP, user agent, request id). Slugs live in `crates/domain/src/activity.rs`; add a line there for every new endpoint (unknown ones fall back to `other.read` / `other.write`). Rows are written asynchronously after the response (`crates/http/src/activity.rs`); a failed write is a `tracing` warning, never a failed request. Request bodies are never logged (passwords). `/healthz`, `/readyz` are not logged.
+- Request log: every `/api` request (GET included) emits one `tracing` event after the response (`crates/http/src/request_log.rs`): method, route, path, status, `duration_ms`, request id and `user_id` when signed in; `warn` for 5xx, `info` otherwise. Request bodies and query strings are never logged (passwords). `/healthz`, `/readyz` are not logged. In production the JSON lines go journald → Alloy → Loki (`docs/DEPLOY.md`). There is no activity table (dropped 2026-12-05).
 - Audit: `workspace_snapshots`/per-table `*_history` via triggers where history matters (strategy values, offers, plan approvals).
 
 ## Frontend — React

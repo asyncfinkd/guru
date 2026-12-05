@@ -50,21 +50,6 @@ pub async fn touch(
     .await
 }
 
-/// Look up the user behind an unexpired session without touching it (used by the activity log).
-pub async fn find_user(
-    pool: &PgPool,
-    token_hash: &[u8],
-) -> Result<Option<SessionUser>, sqlx::Error> {
-    sqlx::query_as(
-        "select s.id as session_id, u.id as user_id, u.email, u.name
-         from sessions s join users u on u.id = s.user_id
-         where s.token_hash = $1 and s.expires_at > now()",
-    )
-    .bind(token_hash)
-    .fetch_optional(pool)
-    .await
-}
-
 pub async fn delete_by_token(pool: &PgPool, token_hash: &[u8]) -> Result<(), sqlx::Error> {
     sqlx::query("delete from sessions where token_hash = $1")
         .bind(token_hash)
