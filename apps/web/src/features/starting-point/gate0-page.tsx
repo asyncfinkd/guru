@@ -1,20 +1,11 @@
-import type { BlockStatus, GateDefinition, Product, ProductSelection, StartingPointStatus } from "@guru/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { BlockStatus, GateDefinition, Product, StartingPointStatus } from "@guru/api-client";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Alert, Card, SelectField, Skeleton } from "../../components/ui";
-import {
-  api,
-  catalogQuery,
-  errorMessage,
-  productSelectionQuery,
-  profileQuery,
-  projectQuery,
-  startingPointStatusQuery,
-} from "../../lib/api";
-import { productsInCategory } from "../passport/catalog-groups";
+import { Alert, Skeleton } from "../../components/ui";
+import { errorMessage, profileQuery, projectQuery, startingPointStatusQuery } from "../../lib/api";
 import { LazyDetails } from "./lazy-details";
 import { BrandPurposeBlock } from "./brand-purpose";
 import { blockAnchor, CompanyFoundationPanel } from "./company-foundation";
@@ -25,6 +16,7 @@ import { PositioningBlock } from "./positioning";
 import { ProductBlock } from "./product";
 import { ProductFoundationPanel } from "./product-foundation";
 import { ProductGoalSection } from "./product-goal";
+import { ProductPicker } from "./product-picker";
 import { ProjectGoalBlock } from "./project-goal";
 import { SegmentationBlock } from "./segmentation";
 import { UspBlock } from "./usp";
@@ -197,190 +189,51 @@ function BasicInfo({ projectId }: { projectId: string }) {
   );
 }
 
-type Filter = "all" | "filled" | "not_filled";
-
-/** The chosen category (`""` = «Без категории») and product. */
-type Selection = { categoryId: string | null; productId: string | null };
-
-/** The user's last choice in this project, kept on the server. */
-const fromServer = (s: ProductSelection): Selection => ({
-  categoryId: s.uncategorized ? "" : (s.category_id ?? null),
-  productId: s.product_id ?? null,
-});
-
 function ProductSection({ projectId, status }: { projectId: string; status: StartingPointStatus }) {
   const { t } = useTranslation();
-  const catalog = useQuery(catalogQuery(projectId));
-  const queryClient = useQueryClient();
-  const saved = useQuery(productSelectionQuery(projectId));
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [productId, setProductId] = useState<string | null>(null);
-  // Take the saved choice once, when it arrives; after that the selects are the source.
-  const [restored, setRestored] = useState(false);
-  if (!restored && (saved.data || saved.isError)) {
-    setRestored(true);
-    if (saved.data) {
-      const s = fromServer(saved.data);
-      setCategoryId(s.categoryId);
-      setProductId(s.productId);
-    }
-  }
-  const [filter, setFilter] = useState<Filter>("all");
   const productBlock = status.blocks.find((b) => b.key === "product");
   const statusOf = (p: Product): BlockStatus => status.products.find((s) => s.product_id === p.id)?.status ?? "not_started";
-  const readyCount = (ps: Product[]) => ps.filter((p) => statusOf(p) === "ready").length;
-
-  if (catalog.isError) return <Alert>{errorMessage(catalog.error, t("errors.generic"))}</Alert>;
   if (!productBlock) return null;
-  if (!catalog.data || !restored)
-    return (
-      <section>
-        <SectionHeader title={t("startingPoint.gate.product")} lead={t("startingPoint.gate.productLead")} />
-        <ProductPickerSkeleton />
-      </section>
-    );
-  const { categories, products } = catalog.data;
-  const uncategorised = productsInCategory(products, "");
-  const options = [
-    ...categories.map((c) => ({ id: c.id, name: c.name })),
-    ...(uncategorised.length ? [{ id: "", name: t("startingPoint.catalog.noCategory") }] : []),
-  ];
-  // A remembered category that no longer exists (or has no uncategorised products left) counts as none.
-  const category = categoryId !== null && options.some((o) => o.id === categoryId) ? categoryId : null;
-  const inCategory = category === null ? [] : productsInCategory(products, category);
-  const filtered = inCategory.filter((p) =>
-    filter === "all" ? true : filter === "filled" ? statusOf(p) === "ready" : statusOf(p) !== "ready",
-  );
-  const selected = inCategory.find((p) => p.id === productId) ?? null;
-
-  const choose = (next: Selection) => {
-    setCategoryId(next.categoryId);
-    setProductId(next.productId);
-    void api
-      .PUT("/api/projects/{id}/product-selection", {
-        params: { path: { id: projectId } },
-        body: {
-          category_id: next.categoryId || null,
-          uncategorized: next.categoryId === "",
-          product_id: next.productId,
-        },
-      })
-      .then(({ data }) => data && queryClient.setQueryData(productSelectionQuery(projectId).queryKey, data));
-  };
-  const chooseCategory = (id: string | null) => {
-    setFilter("all");
-    choose({ categoryId: id, productId: id === null ? null : (productsInCategory(products, id)[0]?.id ?? null) });
-  };
-  const productSuffix = (p: Product) => {
-    const s = statusOf(p);
-    return s === "ready"
-      ? t("startingPoint.gate.productReady")
-      : t(`startingPoint.status.${s === "in_progress" ? "in_progress" : "not_started"}`);
-  };
-  const ready = readyCount(inCategory);
-
   return (
     <section>
       <SectionHeader title={t("startingPoint.gate.product")} lead={t("startingPoint.gate.productLead")} />
-      {
-        <Card className="flex flex-col gap-4 p-5">
-          <div>
-            <SelectField
-              label={t("startingPoint.gate.pickCategory")}
-              value={category ?? "__none"}
-              onChange={(e) => chooseCategory(e.target.value === "__none" ? null : e.target.value)}
-            >
-              <option value="__none">
-                {options.length ? t("startingPoint.gate.choose") : t("startingPoint.gate.createCategoryFirst")}
-              </option>
-              {options.map((o) => {
-                const ps = productsInCategory(products, o.id);
-                return (
-                  <option key={o.id} value={o.id}>
-                    {t("startingPoint.gate.categoryOption", {
-                      name: o.name,
-                      ready: readyCount(ps),
-                      total: ps.length,
-                    })}
-                  </option>
-                );
-              })}
-            </SelectField>
-            {category !== null && (
-              <p className="mt-2 text-xs text-ink-muted">
-                {t("startingPoint.gate.categorySummary", {
-                  total: inCategory.length,
-                  ready,
-                  left: inCategory.length - ready,
-                })}
-              </p>
+      <ProductPicker
+        projectId={projectId}
+        readiness={statusOf}
+        suffix={(p) => {
+          const s = statusOf(p);
+          return s === "ready"
+            ? t("startingPoint.gate.productReady")
+            : t(`startingPoint.status.${s === "in_progress" ? "in_progress" : "not_started"}`);
+        }}
+      >
+        {(selected, products) => (
+          <>
+            {selected && (
+              <div className="mt-2 flex flex-col gap-2">
+                <ProductGoalSection key={`goal-${selected.id}`} projectId={projectId} productId={selected.id} />
+                <ProductFoundationPanel key={`foundation-${selected.id}`} projectId={projectId} productId={selected.id} />
+              </div>
             )}
-          </div>
-          <SelectField
-            label={t("startingPoint.gate.pickProduct")}
-            value={productId ?? ""}
-            disabled={category === null}
-            onChange={(e) => choose({ categoryId: category, productId: e.target.value || null })}
-          >
-            <option value="">
-              {category === null ? t("startingPoint.gate.pickCategoryFirst") : t("startingPoint.gate.choose")}
-            </option>
-            {filtered.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {productSuffix(p)}
-              </option>
-            ))}
-          </SelectField>
-          {
-            <div className="flex gap-2" role="group">
-              {(
-                [
-                  ["all", t("startingPoint.gate.all", { count: inCategory.length })],
-                  ["filled", t("startingPoint.gate.filled", { count: ready })],
-                  [
-                    "not_filled",
-                    t("startingPoint.gate.notFilled", {
-                      count: inCategory.length - ready,
-                    }),
-                  ],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(key)}
-                  className="rounded-full border border-line px-3 py-1 text-xs text-ink-muted aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand"
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="mt-2">
+              <Block
+                id={blockAnchor("product")}
+                storageKey={`${projectId}:starting-point:product`}
+                title={t("startingPoint.blocks.product")}
+                status={selected ? statusOf(selected) : "not_started"}
+              >
+                {selected ? (
+                  <ProductBlock projectId={projectId} product={selected} />
+                ) : (
+                  <p className="text-sm text-ink-muted">
+                    {products.length ? t("startingPoint.gate.pickProductFirst") : t("startingPoint.gate.addProductFirst")}
+                  </p>
+                )}
+              </Block>
             </div>
-          }
-        </Card>
-      }
-      {selected && (
-        <div className="mt-2 flex flex-col gap-2">
-          <ProductGoalSection key={`goal-${selected.id}`} projectId={projectId} productId={selected.id} />
-          <ProductFoundationPanel key={`foundation-${selected.id}`} projectId={projectId} productId={selected.id} />
-        </div>
-      )}
-      <div className="mt-2">
-        <Block
-          id={blockAnchor("product")}
-          storageKey={`${projectId}:starting-point:product`}
-          title={t("startingPoint.blocks.product")}
-          status={selected ? statusOf(selected) : "not_started"}
-        >
-          {selected ? (
-            <ProductBlock projectId={projectId} product={selected} />
-          ) : (
-            <p className="text-sm text-ink-muted">
-              {products.length ? t("startingPoint.gate.pickProductFirst") : t("startingPoint.gate.addProductFirst")}
-            </p>
-          )}
-        </Block>
-      </div>
+          </>
+        )}
+      </ProductPicker>
     </section>
   );
 }

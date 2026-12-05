@@ -17,7 +17,7 @@ Legend for **Rewrite**: ✅ done · 🟡 in progress · ⬜ not started.
 | **«Навигатор»** panel: scope Компания / Продукт-Услуга; route «Запуск поисковой кампании в Яндекс Директе»; «Шаг N из 61»; status; «Выполнено N из 61 · X%» bar; «Что мешает готовности · Не хватает:» (deep links to the field); «Как считается готовность» («Выполнено: «Готово» и «Не требуется». Порядковый номер шага не участвует в проценте…»); «Следующее действие»; ◀ Назад / Далее ▶ / К текущему; «Вне расчёта: N» (blocks with mixed ownership, listed) | ⬜ | 00 «Readiness and the Сейчас guide», 03 «Сейчас guide» — gap: UI texts, the 61-step route, «Вне расчёта» | Server-computed readiness endpoint + panel. |
 | «+ Новая задача» (quick task from any page → journal) | ⬜ | 03 Task journal — gap: global entry point | |
 | Gate header: «Экспорт структуры и контента», «Экспорт всего проекта» | ⬜ | 03 Export | |
-| Product selector «Для какой категории…» / «Для какого продукта…», filters Все / Заполнены / Не заполнены, breadcrumb «Проект → Категория → Продукт» (Gates 2, 3) | ✅ Gate 0 · ⬜ others | 00 | Gate 4 uses a product-only selector «Для какого продукта / услуги оцениваем трафик?». |
+| Product selector «Для какой категории…» / «Для какого продукта…», filters Все / Заполнены / Не заполнены, breadcrumb «Проект → Категория → Продукт» (Gates 2, 3) | ✅ Gates 0, 1 (one shared picker; Gate 1 suffix «✓ Заполнен» / «Не заполнен») · ⬜ others | 00 | Gate 4 uses a product-only selector «Для какого продукта / услуги оцениваем трафик?». |
 | «Автосохранение локально» / «Сохранено локально: HH:MM» | n/a | — | Server autosave; we show our own save state. |
 | «Ранее сохранённые разделы · N карточек» (archive of retired cards; Gates 2) | ⬜ | gap | Read-only archive of retired sections. |
 
@@ -59,7 +59,7 @@ Details of every block: [01-gates-0-2.md «Gate 1»](01-gates-0-2.md#gate-1--а�
 | Company | Сравнение проектов · Компания (SERP marking per query, competitors, relevance) | ✅ (own column's snippet title/description wait for the Gate 1 «Главная» card) | 01 «Сравнение проектов · Компания» |
 | Company | Целевая аудитория · Компания | ✅ (campaign links to a portrait come with Gate 3 launch campaigns) | 01 «Целевая аудитория · Компания» |
 | Company | Структура сайта — аудит · Компания (17 page cards) | 🟡 header, decisions, «Главная», «Каталог (хаб)», «Категории», «Страница блога», «О нас», «Доставка / гарантии», «Контакты», «Публичная оферта», «Условия возврата», «Политика ПД», «Согласие на обработку ПД», «Пользовательское соглашение», «Cookie-баннер» (plan; its site check comes with Gate 2), «Хедер», «Футер», «Thank you page», «404», «Лендинг» done (all cards), company and product CTA pickers, Tilda codes ✎, «Семантика страницы» and image upload done | 01 «Структура сайта — аудит» |
-| Product | Стратегическая основа · Продукт/Услуга | ⬜ | gap — read-only summary of the product's Gate 0 strategy |
+| Product | Стратегическая основа · Продукт/Услуга | ✅ | 01 «Стратегическая основа · Продукт» — the Gate 0 panel, reused |
 | Product | Карточка товара · Продукт/Услуга (goods) / Страница услуги · Продукт/Услуга (services) | ⬜ | 01 «Page cards (product)» |
 | Product | Спрос, ценность, позиционирование · Продукт/Услуга («0 из 3 блоков готово»; «Семантика и спрос» workspace) | ⬜ | 01 «Product demand workspace» — gap: the other two sub-blocks, verify with data |
 | Product | Сравнение проектов · Продукт/Услуга («0/0 ответов прямых конкурентов · N колонок», criteria) | ⬜ | 01 «Competitor comparison per product» |

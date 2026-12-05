@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import { Card } from "../../components/ui";
 import { blockAnchor, CompanyFoundationPanel, jump, setJumpFallback } from "../starting-point/company-foundation";
 import { LazyDetails } from "../starting-point/lazy-details";
+import { ProductFoundationPanel } from "../starting-point/product-foundation";
+import { ProductPicker } from "../starting-point/product-picker";
 import { StatusPill } from "../starting-point/status-pill";
 import { CompanyComparisonBlock, companyComparisonQuery } from "./company-comparison";
 import { CompanyDemandBlock, companyDemandQuery } from "./company-demand";
@@ -62,9 +64,22 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
           <h2 className="text-lg font-semibold">{t("analytics.gate.product")}</h2>
           <p className="mt-1 text-sm text-ink-muted">{t("analytics.gate.productLead")}</p>
         </div>
-        <Card className="px-6 py-6">
-          <p className="text-sm text-ink-muted">{t("analytics.gate.notBuilt")}</p>
-        </Card>
+        <ProductPicker
+          projectId={projectId}
+          readiness={() => "not_started"}
+          suffix={() => t("startingPoint.gate.productMissing")}
+        >
+          {(selected) =>
+            selected && (
+              <div className="mt-2 flex flex-col gap-2">
+                <ProductFoundationPanel key={selected.id} projectId={projectId} productId={selected.id} />
+                <Card className="px-6 py-6">
+                  <p className="text-sm text-ink-muted">{t("analytics.gate.notBuilt")}</p>
+                </Card>
+              </div>
+            )
+          }
+        </ProductPicker>
       </section>
     </div>
   );
