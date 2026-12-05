@@ -77,7 +77,7 @@ export function Gate0Page({ gate, projectId }: { gate: GateDefinition; projectId
       {status.data ? (
         <>
           <CompanySection projectId={projectId} status={status.data} />
-          <ProductSection projectId={projectId} status={status.data} />
+          <ProductSection key={projectId} projectId={projectId} status={status.data} />
         </>
       ) : (
         <>
@@ -191,11 +191,40 @@ function BasicInfo({ projectId }: { projectId: string }) {
 
 type Filter = "all" | "filled" | "not_filled";
 
+/** The category and product last chosen in this project, remembered in this browser. */
+type Selection = { categoryId: string | null; productId: string | null };
+const SELECTION_PREFIX = "guru:product-selection:";
+
+function readSelection(projectId: string): Selection {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SELECTION_PREFIX + projectId) ?? "null");
+    if (v && typeof v === "object") {
+      const { categoryId, productId } = v as Record<string, unknown>;
+      return {
+        categoryId: typeof categoryId === "string" ? categoryId : null,
+        productId: typeof productId === "string" ? productId : null,
+      };
+    }
+  } catch {
+    // Unreadable or unavailable storage: start with nothing chosen.
+  }
+  return { categoryId: null, productId: null };
+}
+
+function writeSelection(projectId: string, selection: Selection) {
+  try {
+    localStorage.setItem(SELECTION_PREFIX + projectId, JSON.stringify(selection));
+  } catch {
+    // Storage may be unavailable (private mode, quota); the choice just isn't remembered.
+  }
+}
+
 function ProductSection({ projectId, status }: { projectId: string; status: StartingPointStatus }) {
   const { t } = useTranslation();
   const catalog = useQuery(catalogQuery(projectId));
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [productId, setProductId] = useState<string | null>(null);
+  const [initial] = useState(() => readSelection(projectId));
+  const [categoryId, setCategoryId] = useState<string | null>(initial.categoryId);
+  const [productId, setProductId] = useState<string | null>(initial.productId);
   const [filter, setFilter] = useState<Filter>("all");
   const productBlock = status.blocks.find((b) => b.key === "product");
   const statusOf = (p: Product): BlockStatus => status.products.find((s) => s.product_id === p.id)?.status ?? "not_started";
@@ -216,16 +245,22 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
     ...categories.map((c) => ({ id: c.id, name: c.name })),
     ...(uncategorised.length ? [{ id: "", name: t("startingPoint.catalog.noCategory") }] : []),
   ];
-  const inCategory = categoryId === null ? [] : productsInCategory(products, categoryId);
+  // A remembered category that no longer exists (or has no uncategorised products left) counts as none.
+  const category = categoryId !== null && options.some((o) => o.id === categoryId) ? categoryId : null;
+  const inCategory = category === null ? [] : productsInCategory(products, category);
   const filtered = inCategory.filter((p) =>
     filter === "all" ? true : filter === "filled" ? statusOf(p) === "ready" : statusOf(p) !== "ready",
   );
   const selected = inCategory.find((p) => p.id === productId) ?? null;
 
+  const choose = (next: Selection) => {
+    setCategoryId(next.categoryId);
+    setProductId(next.productId);
+    writeSelection(projectId, next);
+  };
   const chooseCategory = (id: string | null) => {
-    setCategoryId(id);
     setFilter("all");
-    setProductId(id === null ? null : (productsInCategory(products, id)[0]?.id ?? null));
+    choose({ categoryId: id, productId: id === null ? null : (productsInCategory(products, id)[0]?.id ?? null) });
   };
   const productSuffix = (p: Product) => {
     const s = statusOf(p);
@@ -243,7 +278,7 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
           <div>
             <SelectField
               label={t("startingPoint.gate.pickCategory")}
-              value={categoryId ?? "__none"}
+              value={category ?? "__none"}
               onChange={(e) => chooseCategory(e.target.value === "__none" ? null : e.target.value)}
             >
               <option value="__none">
@@ -262,7 +297,7 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
                 );
               })}
             </SelectField>
-            {categoryId !== null && (
+            {category !== null && (
               <p className="mt-2 text-xs text-ink-muted">
                 {t("startingPoint.gate.categorySummary", {
                   total: inCategory.length,
@@ -275,11 +310,11 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
           <SelectField
             label={t("startingPoint.gate.pickProduct")}
             value={productId ?? ""}
-            disabled={categoryId === null}
-            onChange={(e) => setProductId(e.target.value || null)}
+            disabled={category === null}
+            onChange={(e) => choose({ categoryId: category, productId: e.target.value || null })}
           >
             <option value="">
-              {categoryId === null ? t("startingPoint.gate.pickCategoryFirst") : t("startingPoint.gate.choose")}
+              {category === null ? t("startingPoint.gate.pickCategoryFirst") : t("startingPoint.gate.choose")}
             </option>
             {filtered.map((p) => (
               <option key={p.id} value={p.id}>

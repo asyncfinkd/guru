@@ -37,7 +37,7 @@ Above the blocks: a read-only summary «Стратегическая основ�
 
 **Продукт/Услуга** — «Один селектор «категория → позиция» ниже управляет всеми блоками этого раздела.»
 - «Для какой категории фиксируем данные?» — categories as «Name · X/Y готово», plus «Без категории · X/Y готово» when uncategorised products exist; under it «Продуктов/услуг: N · Заполнено: R · Требуют заполнения: N−R».
-- «Для какого продукта фиксируем данные?» — disabled until a category is chosen; options suffixed « · ✓ Заполнен» / « · В работе» / « · Не начато». Changing the category selects its first product.
+- «Для какого продукта фиксируем данные?» — disabled until a category is chosen; options suffixed « · ✓ Заполнен» / « · В работе» / « · Не начато». Changing the category selects its first product. The chosen category and product are remembered per project in this browser (`guru:product-selection:<project>`; legacy kept them in the workspace); a remembered category or product that no longer exists reads as not chosen.
 - Filter chips «Все N» / «Заполнены N» / «Не заполнены N» over the chosen category's products («Заполнены» = product block ready).
 - Gate 0 only **selects** products; the catalog is edited in the Passport (and later in the platform tree).
 - One counted block: **Продукт, сегмент и задача клиента · Продукт/Услуга** (`product`) for the selected product — JTBD ≤4, segments (picked from company segments), positioning 1, USP 1, offers ≤3 (rational / irrational / social + unified offer + CTA primary/secondary/alternative), keyword foundation, product description. Values inherit project → category → product with `draft | needs_confirmation | confirmed`.
