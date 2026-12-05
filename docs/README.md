@@ -8,6 +8,7 @@ Context for humans and AI agents working on the rewrite. Read in this order.
 | 2 | [domain/01-gates-0-2.md](domain/01-gates-0-2.md) | Starting point, Analytics, Traffic readiness — blocks, workflows, formulas, outputs. |
 | 3 | [domain/02-gates-3-5.md](domain/02-gates-3-5.md) | Implementation, Evaluation (import pipeline, before/after, decisions), Forecasting (engine + learning loop). |
 | 4 | [domain/03-calendar-reports-tools.md](domain/03-calendar-reports-tools.md) | Calendar, Reports & journal, gate-independent tools. |
+| 4a | [domain/04-live-inventory.md](domain/04-live-inventory.md) | **Porting checklist:** every block the live legacy site shows, per gate and scope, with rewrite status and doc gaps. Check it before starting a block. |
 | 5 | [legacy/problems.md](legacy/problems.md) | Audit findings and structural problems — why we rewrite, what to keep. |
 | 6 | [legacy/data-model.md](legacy/data-model.md) | Legacy workspace JSON, storage, migrations, → target PostgreSQL tables. |
 | 7 | [legacy/backend.md](legacy/backend.md) | Legacy endpoints, integrations, site-check, build, tests; preserve vs drop. |

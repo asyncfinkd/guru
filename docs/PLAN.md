@@ -57,6 +57,9 @@ Done (2026-12-05): slice 1 — project passport page («Компания» facts
 - `crates/integrations::site_check`: port `probe` and `diagnose` with identical budgets, codes and SSRF rules; `legalTerms` regexes and `cookieSignals` (without headless browser).
 - `packages/content`: the 26 Metrika/Webmaster/Direct `.md` guides, loaded as content.
 - Web: Gate 1 company demand (SERP marking), target audience, competitor comparison, product demand workspace with XLSX import, product pages with block editor and Tilda codes, unit economics with Brown calculator; Gate 2 step wizards per service, legal checklist per jurisdiction, technical SEO.
+- Gate 1 in live order (details in [domain/01-gates-0-2.md](domain/01-gates-0-2.md)): company — Стратегическая основа (reuse the Gate 0 panel; links open Gate 0), Спрос · Компания, Сравнение проектов · Компания (SERP marking per query, competitor types, relevance, «НАША КОМПАНИЯ (АВТО)» column), Целевая аудитория · Компания, Структура сайта — аудит · Компания with all 17 cards (Главная, Каталог (хаб), Категории, Страница блога, О нас, Доставка / гарантии, Контакты, Публичная оферта, Пользовательское соглашение, Условия возврата, Политика ПД, Согласие на обработку ПД, Cookie-баннер, Хедер, Футер, Thank you page, 404, Лендинг; each with «Использование страницы», page model sections + Tilda codes, Семантика страницы, Заголовок и описание, SEO-сниппет, Реализовано / Не учитывать); product — Стратегическая основа · Продукт, Карточка товара / Страница услуги (8 sections), Спрос, ценность, позиционирование, Сравнение проектов · Продукт, Юнит-экономика («Источники выбранного продукта»). Also done here: Gate 0 platform «Интент» detection and the audit-card links target these cards.
+- Gate 2 in live grouping: Домен и HTTPS; Яндекс group (Метрика счётчик / цель, Вебмастер, Бизнес, Директ кабинет); VK group (26 steps); Telegram Ads; Meta Ads; Google group (GA4, Search Console, Google Ads); Приём заявок (7); Юридическая защита (17); product — Посадочная товара (9), Яндекс · Продукт (Метрика, Вебмастер, Директ), События VK Рекламы (5), Сквозная проверка заявки (5); «Ранее сохранённые разделы» archives. Locate «Технический SEO» on live first.
+- Project passport additions (live): «Подключение источников данных» (Вебмастер, Метрика, Вордстат, Директ) and «Показатели проекта» (evaluation period with purposes, baseline/current metrics with expected sources), category «Показатели страницы категории».
 
 ## Phase 4 — Implementation & Evaluation (weeks 10–14)
 
@@ -67,6 +70,9 @@ Done (2026-12-05): slice 1 — project passport page («Компания» facts
 - `crates/integrations::yandex`: Metrika (counters, stat), Direct (reports with 201/202 polling as jobs, error-code mapping, int64 ids as strings), Wordstat (budget debit before call).
 - `crates/domain::implementation`: message review statuses, search build forecasts (impressions × CTR × CPC vs allowed CPL/CPA), campaign readiness, plan approval snapshots.
 - Web: Implementation (message, 5A tools, SMM, campaigns, search/РСЯ builds with media upload, approve plan), Evaluation (campaign registry, import wizard, snapshots, before/after, decisions, cycles, Search workspace), Journal (tasks with recurrence), Calendar (quarter/range views, suggestions).
+- Implementation as live shows it: «Что мы доносим до клиента» = 3 stages × 3 variants (company and product; the older review-question model is not ported), the 12 company 5A tool blocks, Контент-план «Единый план продвижения», Визуализация идей контент-плана (company and product), product campaigns Директ Поиск / РСЯ / Мастер кампаний, VK Таргет and **VK Ретаргетинг** (document first).
+- Evaluation as live shows it: company tool groups (Google, Яндекс, Meta, ВКонтакте, Telegram, Email, Сайт и контент, PR, Удержание и рекомендации), Яндекс Метрика site measurement, Яндекс Бизнес / Отзывы; product-only selector. Confirm where Реестр, Сравнение до/после and Финальное решение sit on live before porting.
+- Global: «+ Новая задача» from any page.
 
 ## Phase 5 — Forecasting & Reports (weeks 15–17)
 
@@ -76,6 +82,8 @@ Done (2026-12-05): slice 1 — project passport page («Компания» facts
 - `crates/domain::forecasting`: engine v3.2 (parameters as fact-or-assumption, compute routes, scenarios, P10–P90, probability) and GLL (Beta posterior ranges, calibration, diagnosis order, stop rule). Mirrored in `packages/domain-ts` for instant client preview with shared golden fixtures. Legacy Monte Carlo is **not** ported.
 - Reports: six sections; CSV (with formula-injection guard) and PDF (server-side, `typst` or headless Chromium in a job).
 - Web: Forecasting workbench (5A funnel, scenarios, learning loop, audit), Reports.
+- Forecasting as live shows it: Цель и период, Исходные показатели, «Прогноз Aladdin» with probability, «Рекомендации Aladdin» (Проверить / Открыть источник / Подтвердить, «Сброс подтверждений»), «После корректировок · совместная модель», 5A stages with per-stage upstream source checklists and metrics, Цикл обучения, Прогноз и факт, Источники ([domain/02-gates-3-5.md](domain/02-gates-3-5.md)).
+- Navigator («Навигатор»): scope Компания / Продукт, route «Запуск поисковой кампании в Яндекс Директе» (61 steps), «Что мешает готовности», «Следующее действие», ◀ / ▶ / К текущему, «Вне расчёта»; sidebar block list per gate with progress. Gate header exports «Экспорт структуры и контента», «Экспорт всего проекта».
 
 ## Phase 6 — Launch & legacy shutdown (weeks 18–19)
 

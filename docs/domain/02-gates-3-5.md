@@ -8,6 +8,13 @@ Displayed 3 = storage `gate-4`; displayed 4 = storage `gate-5`; displayed 5 = st
 
 **Question answered:** turn the strategy into launch-ready messages, content and campaigns per 5A stage, then confirm «can we go to paid traffic».
 
+### Live structure (2.3.526) — port this; the numbered list below is an older description
+- Company («Общая стратегическая основа проекта — без привязки к конкретному продукту или кампании.»): **Что мы доносим до клиента · Компания** — status «Черновик», «Выбрано N из 3», «Логика формирования + Проверка и источники», «Итоговое сообщение», «Источники сообщения», needs a current offer («Gate 0 · Оффер компании ↗»); three stages, each a carousel of three variants with Выбрать / Редактировать («Свайп / ← →»): Этап 01 Знакомство «Первое касание · кто мы и какую ценность создаём» (01 Суть бренда или продукта, 02 Через эмоцию, 03 Через аудиторию) · Этап 02 Выбор «Помочь оценить предложение и перейти к действию» (01 От потребности, 02 Через аргумент, 03 Через действие) · Этап 03 Удержание «Повторный контакт · напомнить о ценности» (01 Новый повод, 02 Через ценность, 03 Мягкое приглашение). AI generation is dropped.
+- Company 5A tools as separate blocks: PR-публикации · Сервис требует выбора; Статьи / кейсы · Tilda Потоки; Блог; Письма о брошенной корзине · Внешний сервис - требует выбора; Email-рассылки · Unisender; Реферальная программа · Промокоды Tilda; Программа лояльности · Внешний сервис - требует выбора; Карточка организации · Яндекс Бизнес / Яндекс Карты; Карточка организации · Google Business Profile; Онлайн-чат · JivoChat (виджет Tilda); Онлайн-оплата · ЮKassa / CloudPayments / Т-Банк / Робокасса; Сбор отзывов · Яндекс Отзывы и Яндекс Карты.
+- Контент-план · Компания «Единый план продвижения»; Визуализация идей контент-плана · Компания; Маркетинговый календарь событий (embedded).
+- Product («Селектор и стратегическая основа относятся к выбранной позиции каталога.»): Что мы доносим до клиента · Продукт/Услуга (same model, «Gate 0 · Оффер продукта ↗»); Контент-план · Продукт/Услуга; Визуализация идей контент-плана · Продукт/Услуга; Яндекс Директ / Поиск; Яндекс Директ / РСЯ; Яндекс Директ / Мастер кампаний; Таргет · VK Реклама; **Ретаргетинг · VK Реклама** (not described below — write it before porting). Telegram / Meta paid-social forms are not product blocks on live.
+- Inventory: [04-live-inventory.md](04-live-inventory.md).
+
 ### Company section
 1. **Коммуникация / сообщение** (message model). Review questions, each with status `confirmed | hypothesis | missing | conflict` derived from source facts: client problem, ideal client + choice situation, end result, benefit, value vs client cost, positioning vs competitors, LTV, marketing hypothesis + measurable result, repeat sales, forecast factors. User writes a main thesis + ≥2 supporting messages → message lines for three stages Знакомство / Выбор / Удержание (limits 110 chars / 14 words). Approved versions store evidence fingerprints and flag «changes» when sources change.
 2. **Company 5A tools:** PR publications; articles/cases (Tilda Потоки); org cards Яндекс Бизнес / Google Business; JivoChat; online payment (ЮKassa / CloudPayments / Т-Банк / Робокасса); abandoned-cart email; Unisender; review collection; Tilda promo-code referral; loyalty. Grouped by platform.
@@ -37,6 +44,12 @@ In: Gate 0 strategy, Gate 1 phrases + economics, Gate 2 Metrika/goal statuses. O
 ## Gate 4 · Оценка и оптимизация (Evaluation & optimization) — storage `gate-5`
 
 **Question answered:** the working cycle кампания → период → метрики → изменение → сравнение → решение. **History is never overwritten.** Scoped per product; company-only spend counted only at company level.
+
+### Live structure (2.3.526)
+- Company («Общие результаты компании. Расходы без привязки к продукту учитываются только здесь.»): tool groups Google · Компания, Яндекс, Meta · Компания, ВКонтакте · Компания, Telegram · Компания, Email-рассылка · Компания, Сайт и контент · Компания, PR · Компания, Удержание и рекомендации · Компания; Яндекс Метрика («Сравнить страницы, визиты и выбранную цель; это измерение сайта, не отчёт рекламного кабинета.»); Яндекс Бизнес / Карты / Отзывы («Яндекс Бизнес: карточка организации»); Сбор отзывов («Отзывы: проверяемые результаты организации»).
+- Navigator blocks (company and product): Настройка отчётности, Импорт данных и снимки периодов, Рекламная оценка, Связка с бизнесом, Финансовая оценка, Журнал изменений. **Verify** where Реестр кампаний, Сравнение до/после and Финальное решение (table below) live on the page before porting.
+- Product: product-only selector «Для какого продукта / услуги оцениваем трафик?» («Направление → Товар из единого каталога Gate 0. Хранение и фильтрация — только по product_id.»), «Фактические данные, привязанные к выбранному продукту.»
+- Inventory: [04-live-inventory.md](04-live-inventory.md).
 
 ### Tool catalogue
 Яндекс Метрика, GA4, Директ (Поиск/РСЯ), organic, Google Ads, YouTube, Meta, VK, Telegram, email, site, PR, Яндекс Бизнес, CRM, … (`G5_EVAL_TOOLS`).
@@ -132,6 +145,15 @@ Three generations exist in legacy; **only 4c is active**. The README's Monte Car
 
 ### Read-only 5A map (gate-3 original)
 Узнал / Понравился / Изучает / Покупает / Рекомендует per company and product, projecting Gate 0 platform/strategy and Implementation SMM/channels/campaigns; each item ready/gap with deep link; «N из 5 этапов». Its renderer is overwritten by the workbench at runtime; keep as a section of the new Forecasting page.
+
+### Live structure (2.3.526) — the page to port
+- **Цель и период**: «Цель не подтверждена»; Цель / Целевой показатель / Период; Дата изменений; Длительность 7 / 14 / 28 дн. / Своя («Укажите целое число дней от 1 до 550.»); Исходный период / Период прогноза; «Для проверки достижения цели укажите показатель, целевое значение. Открыть цель».
+- **Исходные показатели**: Бюджет на период, ₽; Желаемый CPL, ₽; «Нет сопоставимых измерений за точный период.»; «Кампании в реестре оценки: N»; links Паспорт проекта · Кампании · Календарь.
+- **Прогноз Aladdin**: Целевой показатель, «Вероятность достижения цели» («Нет достаточной выборки сопоставимых периодов для этой цели.»). **Рекомендации Aladdin**: a list (e.g. «Задать период прогноза», «Уточнить бизнес-цель»), each with Проверить / Открыть источник / Подтвердить, an instruction and «После сохранения Gate 5 повторно проверит расчёт.»; «Сброс подтверждений»; «Подтверждение рекомендации не означает её выполнение.» **После корректировок · совместная модель** (Изменение per metric; «Численный эффект появится при подтверждённом изменении бюджета и измеренной эффективности.»).
+- **Маркетинговая воронка 5A**, per stage: status; «Текущий прогноз» — checklist of upstream sources with status and «Источник» link: A1 Aware: Цель бренда, ЦА компании, SMM-стратегия компании, Каналы · A2 Appeal: Позиционирование бренда, Оффер и CTA, Обязательные страницы сайта · A3 Ask: Сравнение проектов · Компания, Блок доверия на сайте, Фундамент ключевых слов · A4 Act: Яндекс Метрика · Компания, Юридические страницы · A5 Advocate: confirmed tools («Нет подтверждённых инструментов.»). «Показатели»: A1 Показы, Расходы · A2 Клики, CPC, CTR · A3 Заявки, Клик → заявка, CPL · A4 Продажи, CPA, Выручка, Прибыль · A5 Реферальные продажи, Повторные покупки — each with its «what data is needed» text (e.g. «Для CPC и CTR нужны расходы, показы и клики из одного рекламного отчёта. Знаменатель должен быть больше нуля.»). Then «Рекомендации Aladdin» and «После корректировок» per stage.
+- **Цикл обучения** («Выберите продукт: цикл обучения ведётся по продукту.»), **Прогноз и факт** («Нет сохранённых прогнозов.»), **Источники** («BlackRock · Aladdin Risk · Яндекс · Прогноз бюджета»).
+- Product: Узнал (Aware) / Понравился (Appeal) / Изучает (Ask) / Покупает (Act) / Рекомендует (Advocate) / Прогноз · Продукт/Услуга.
+- Inventory: [04-live-inventory.md](04-live-inventory.md).
 
 ### Rewrite guidance
 Implement **4b + 4c** as a pure, tested domain module (`packages/domain-ts` for UI, mirrored in Rust `crates/domain` for server-side recalculation). Drop 4a. Keep the evidence-first rule: no benchmarks, assumptions always labelled, NaN never 0.

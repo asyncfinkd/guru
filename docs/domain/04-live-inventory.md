@@ -1,0 +1,159 @@
+# Live legacy inventory — what the site actually shows
+
+Checked against the live legacy site (guru-platform-navy.vercel.app, build **2.3.526**) on 2026-12-05, with a test project that has one category and one product. **This list is the porting checklist.** A block that is on the live site must be in the rewrite (or be listed under «Dropped on purpose»), and it must be ported as the live site shows it, not as an older `app.js` definition.
+
+Rule (see memory «Legacy: live version first»): before porting a block, open it on the live site, find the override that draws it last, port that.
+
+Legend for **Rewrite**: ✅ done · 🟡 in progress · ⬜ not started.
+**Doc**: where the behaviour is described; **gap** = the doc misses what the live site shows and must be written before coding.
+
+---
+
+## Cross-cutting (every page)
+
+| Live element | Rewrite | Doc | Notes |
+|---|---|---|---|
+| Sidebar gate list «N. Название · K блоков, прогресс X%» with a disclosure per gate listing its blocks (deep links) | ⬜ (we show gates without block lists) | gap | Block list per gate = the navigator's steps of that gate. |
+| **«Навигатор»** panel: scope Компания / Продукт-Услуга; route «Запуск поисковой кампании в Яндекс Директе»; «Шаг N из 61»; status; «Выполнено N из 61 · X%» bar; «Что мешает готовности · Не хватает:» (deep links to the field); «Как считается готовность» («Выполнено: «Готово» и «Не требуется». Порядковый номер шага не участвует в проценте…»); «Следующее действие»; ◀ Назад / Далее ▶ / К текущему; «Вне расчёта: N» (blocks with mixed ownership, listed) | ⬜ | 00 «Readiness and the Сейчас guide», 03 «Сейчас guide» — gap: UI texts, the 61-step route, «Вне расчёта» | Server-computed readiness endpoint + panel. |
+| «+ Новая задача» (quick task from any page → journal) | ⬜ | 03 Task journal — gap: global entry point | |
+| Gate header: «Экспорт структуры и контента», «Экспорт всего проекта» | ⬜ | 03 Export | |
+| Product selector «Для какой категории…» / «Для какого продукта…», filters Все / Заполнены / Не заполнены, breadcrumb «Проект → Категория → Продукт» (Gates 2, 3) | ✅ Gate 0 · ⬜ others | 00 | Gate 4 uses a product-only selector «Для какого продукта / услуги оцениваем трафик?». |
+| «Автосохранение локально» / «Сохранено локально: HH:MM» | n/a | — | Server autosave; we show our own save state. |
+| «Ранее сохранённые разделы · N карточек» (archive of retired cards; Gates 2) | ⬜ | gap | Read-only archive of retired sections. |
+
+## Project passport (outside the gates)
+
+| Live element | Rewrite | Doc |
+|---|---|---|
+| Компания facts, Ассортимент (categories, products with type, category) | ✅ | 01 «Project passport» |
+| **Подключение источников данных**: Яндекс Вебмастер / Метрика / Вордстат / Директ — «Подключить», «Как предоставить доступ», «Подробности»; «Укажите адрес сайта проекта.» | ⬜ | 03 «Project passport / data sources» — gap: UI and guides |
+| **Показатели проекта**: «Период оценки» (Дата изменений; Продолжительность 7/14/28/Своя with purposes «Оперативный контроль», «Промежуточная оценка», «Основной период оценки», «При недостаточной статистике или длительном цикле продаж»; «Уточнить периоды и методология» with manual dates and «Восстановить автоматические даты»); «Исходный период / Период оценки»; per metric: Исходные / Текущие / Динамика with «Ожидаемый источник» (Трафик · визиты, Посетители — Метрика; Показы / Клики · органический поиск — Вебмастер; …) | ⬜ | 00 «Before / after periods» — gap: the passport block itself, the metric list |
+| Per category: «Показатели страницы категории»; «Открыть стратегию в Gate 0 →» | ⬜ | gap |
+
+---
+
+## Gate 0 · Точка отсчёта
+
+| Scope | Live block | Rewrite | Doc |
+|---|---|---|---|
+| Company | Стратегическая основа · Компания | ✅ | 01 |
+| Company | Базовые сведения · Компания | ✅ | 01 |
+| Company | Цель проекта и ограничения · Компания | ✅ | 01 |
+| Company | Цель бренда · Компания | ✅ | 01 |
+| Company | Сегментация · Компания | ✅ | 01 |
+| Company | Позиционирование · Компания | ✅ | 01 |
+| Company | УТП · Компания | ✅ | 01 |
+| Company | Оффер и CTA · Компания | ✅ (offer version history ⬜) | 01 |
+| Company | Фундамент ключевых слов · Компания | ✅ (XLS/XLSX, Wordstat ⬜) | 01 |
+| Company | Текущее состояние маркетинговой системы · Компания (Платформа with Интент/Источник, Инфраструктура, Каналы) | ✅ | 01 |
+| Product | Продукт, сегмент и задача клиента · Продукт/Услуга | ✅ | 01 |
+
+## Gate 1 · Аналитика
+
+Details of every block: [01-gates-0-2.md «Gate 1»](01-gates-0-2.md#gate-1--аналитика-analytics).
+
+| Scope | Live block | Rewrite | Doc |
+|---|---|---|---|
+| Company | Стратегическая основа · Компания (same panel as Gate 0; links open Gate 0) | ⬜ | 01 |
+| Company | Спрос · Компания | 🟡 domain + API + tests written (not committed yet), UI ⬜ | 01 «Спрос · Компания» |
+| Company | Сравнение проектов · Компания (SERP marking per query, competitors, relevance) | ⬜ | 01 «Сравнение проектов · Компания» |
+| Company | Целевая аудитория · Компания | ⬜ | 01 (zones) — verify live texts |
+| Company | Структура сайта — аудит · Компания (17 page cards) | ⬜ | 01 «Структура сайта — аудит» |
+| Product | Стратегическая основа · Продукт/Услуга | ⬜ | gap — read-only summary of the product's Gate 0 strategy |
+| Product | Карточка товара · Продукт/Услуга (goods) / Страница услуги · Продукт/Услуга (services) | ⬜ | 01 «Page cards (product)» |
+| Product | Спрос, ценность, позиционирование · Продукт/Услуга («0 из 3 блоков готово»; «Семантика и спрос» workspace) | ⬜ | 01 «Product demand workspace» — gap: the other two sub-blocks, verify with data |
+| Product | Сравнение проектов · Продукт/Услуга («0/0 ответов прямых конкурентов · N колонок», criteria) | ⬜ | 01 «Competitor comparison per product» |
+| Product | Юнит-экономика · Продукт/Услуга («N из M направлений · … готово», «Показать все направления», «Источники выбранного продукта») | ⬜ | 01 «Unit economics» — gap: the sources list |
+| — | «SEO-аудит» roll-up (in older docs) | — | **Not a block on live 2.3.526** — check where it lives before porting. |
+
+## Gate 2 · Готовность к трафику
+
+Header «Техническая основа компании · N из 14 блоков готово · X%». Company services are grouped.
+
+| Scope | Live block / group | Steps shown | Rewrite | Doc |
+|---|---|---|---|---|
+| Company | Домен и HTTPS | | ⬜ | 01 |
+| Company | **Яндекс** group «Аналитика, поиск, карты и реклама · N из 4 разделов»: Яндекс Метрика · счётчик; Яндекс Метрика · конверсионная цель; Яндекс Вебмастер; Яндекс Бизнес; Яндекс Директ · кабинет | | ⬜ | 01 |
+| Company | **VK** group «0 из 26 шагов · 0 из 2 разделов» | 26 | ⬜ | 01 (VK community 6 steps + VK Реклама) — verify the 26 steps |
+| Company | Telegram Ads · кабинет | 4 | ⬜ | 01 |
+| Company | Meta Ads · кабинет и пиксель | 4 | ⬜ | 01 |
+| Company | **Google** group «Готово N из 3 сервисов»: Google Analytics 4; Google Search Console; Google Ads · конверсии | | ⬜ | 01 |
+| Company | Приём заявок · Компания («Проверено N из 7 шагов · Укажите систему приёма заявок в Gate 0») | 7 | ⬜ | 01 |
+| Company | Юридическая защита · Компания («Проверено N из 17 шагов», «URL политики не указан») | 17 | ⬜ | 01 |
+| Company | Ранее сохранённые разделы · 16 карточек | | ⬜ | gap |
+| Company | «Технический SEO» (in older docs) | | — | **Not a company block on live** — check where it lives (site-check / Webmaster?) before porting. |
+| Product | «Готовность выбранного продукта · N из 6 готово» | | ⬜ | gap |
+| Product | Посадочная товара · Продукт/Услуга | 9 | ⬜ | 01 (Посадочная) |
+| Product | Яндекс · Продукт/Услуга «Аналитика, поиск и реклама выбранного продукта · N из 3 разделов»: Яндекс Метрика · Продукт; Яндекс Вебмастер · Продукт; Яндекс Директ · Продукт | | ⬜ | 01 — gap: product Вебмастер and Директ |
+| Product | События VK Рекламы · Продукт/Услуга | 5 | ⬜ | 01 |
+| Product | Сквозная проверка заявки · Продукт/Услуга | 5 | ⬜ | 01 |
+| Product | Ранее сохранённые разделы · 6 карточек | | ⬜ | gap |
+
+## Gate 3 · Реализация (storage gate-4)
+
+| Scope | Live block | Rewrite | Doc |
+|---|---|---|---|
+| Company | **Что мы доносим до клиента · Компания** — status «Черновик», «Выбрано N из 3»; three stages Знакомство («Первое касание · кто мы и какую ценность создаём») / Выбор («Помочь оценить предложение и перейти к действию») / Удержание («Повторный контакт · напомнить о ценности»), each a carousel of 3 variants (01 Суть бренда или продукта / 02 Через эмоцию / 03 Через аудиторию; 01 От потребности / 02 Через аргумент / 03 Через действие; 01 Новый повод / 02 Через ценность / 03 Мягкое приглашение) with Выбрать / Редактировать; «Логика формирования + Проверка и источники», «Итоговое сообщение», «Источники сообщения»; needs a current offer («Gate 0 · Оффер компании ↗») | ⬜ | 02 «Коммуникация / сообщение» — **gap: doc describes an older model (review questions, thesis); port the live 3×3 model** |
+| Company | PR-публикации · Сервис требует выбора | ⬜ | 02 company 5A tools |
+| Company | Статьи / кейсы · Tilda Потоки | ⬜ | 02 |
+| Company | Блог · Компания | ⬜ | 02 «Blog as a system» |
+| Company | Письма о брошенной корзине · Внешний сервис - требует выбора | ⬜ | 02 |
+| Company | Email-рассылки · Unisender | ⬜ | 02 |
+| Company | Реферальная программа · Промокоды Tilda | ⬜ | 02 |
+| Company | Программа лояльности · Внешний сервис - требует выбора | ⬜ | 02 |
+| Company | Карточка организации · Яндекс Бизнес / Яндекс Карты | ⬜ | 02 |
+| Company | Карточка организации · Google Business Profile | ⬜ | 02 |
+| Company | Онлайн-чат · JivoChat (виджет Tilda) | ⬜ | 02 |
+| Company | Онлайн-оплата · ЮKassa / CloudPayments / Т-Банк / Робокасса | ⬜ | 02 |
+| Company | Сбор отзывов · Яндекс Отзывы и Яндекс Карты | ⬜ | 02 |
+| Company | Контент-план · Компания «Единый план продвижения» | ⬜ | 02 SMM / content system — verify live |
+| Company | Визуализация идей контент-плана · Компания | ⬜ | gap |
+| Company | Маркетинговый календарь событий (embedded) | ⬜ | 03 |
+| Product | Что мы доносим до клиента · Продукт/Услуга (same 3×3 model; «Gate 0 · Оффер продукта ↗») | ⬜ | gap (same as company) |
+| Product | Контент-план · Продукт/Услуга; Визуализация идей контент-плана · Продукт/Услуга | ⬜ | gap |
+| Product | Яндекс Директ / Поиск · Продукт/Услуга | ⬜ | 02 Search build |
+| Product | Яндекс Директ / РСЯ · Продукт/Услуга | ⬜ | 02 РСЯ build |
+| Product | Яндекс Директ / Мастер кампаний · Продукт/Услуга | ⬜ | 02 Campaigns |
+| Product | Таргет · VK Реклама · Продукт/Услуга | ⬜ | 02 Paid social |
+| Product | **Ретаргетинг · VK Реклама · Продукт/Услуга** | ⬜ | **gap** |
+| — | Telegram / Meta paid-social forms (in older docs) | — | **Not product blocks on live** — check before porting. |
+
+## Gate 4 · Оценка и оптимизация (storage gate-5)
+
+| Scope | Live block | Rewrite | Doc |
+|---|---|---|---|
+| Company | Tool groups: Google · Компания, Яндекс, Meta · Компания, ВКонтакте · Компания, Telegram · Компания, Email-рассылка · Компания, Сайт и контент · Компания, PR · Компания, Удержание и рекомендации · Компания | ⬜ | 02 «Tool catalogue» — gap: grouping and texts |
+| Company | Яндекс Метрика («Не загружено»; «Сравнить страницы, визиты и выбранную цель; это измерение сайта, не отчёт рекламного кабинета.») | ⬜ | gap |
+| Company | Яндекс Бизнес / Карты / Отзывы — «Яндекс Бизнес: карточка организации»; Сбор отзывов — «Отзывы: проверяемые результаты организации» | ⬜ | gap |
+| Company + Product | Navigator blocks: Настройка отчётности, Импорт данных и снимки периодов, Рекламная оценка, Связка с бизнесом, Финансовая оценка, Журнал изменений | ⬜ | 02 «Nine blocks» — **verify**: the live navigator lists these 6; Реестр кампаний, Сравнение до/после, Финальное решение must be located on the page before porting |
+| Product | Product-only selector «Для какого продукта / услуги оцениваем трафик?» («Направление → Товар из единого каталога Gate 0. Хранение и фильтрация — только по product_id.») | ⬜ | gap |
+
+## Gate 5 · Стратегия и прогнозирование (storage gate-3)
+
+| Scope | Live block | Rewrite | Doc |
+|---|---|---|---|
+| Company | **Цель и период**: «Цель не подтверждена», Цель / Целевой показатель / Период; Дата изменений, Длительность 7/14/28/Своя (1–550 дней); Исходный период / Период прогноза | ⬜ | 02 4c — gap: texts |
+| Company | **Исходные показатели**: Бюджет на период, ₽; Желаемый CPL, ₽; «Кампании в реестре оценки: N»; links Паспорт проекта · Кампании · Календарь | ⬜ | gap |
+| Company | **Прогноз Aladdin** (Целевой показатель, «Вероятность достижения цели») and **Рекомендации Aladdin** (each with Проверить / Открыть источник / Подтвердить; «Сброс подтверждений»; «Подтверждение рекомендации не означает её выполнение.») | ⬜ | gap — 02 4b/4c have the maths, not this UI |
+| Company | **После корректировок · совместная модель** | ⬜ | gap |
+| Company | **Маркетинговая воронка 5A** A1–A5. Per stage: «Текущий прогноз» checklist of upstream sources (A1: Цель бренда, ЦА компании, SMM-стратегия компании, Каналы; A2: Позиционирование бренда, Оффер и CTA, Обязательные страницы сайта; A3: Сравнение проектов · Компания, Блок доверия на сайте, Фундамент ключевых слов; A4: Яндекс Метрика · Компания, Юридические страницы; A5: подтверждённые инструменты), «Показатели» (A1 Показы, Расходы; A2 Клики, CPC, CTR; A3 Заявки, Клик → заявка, CPL; A4 Продажи, CPA, Выручка, Прибыль; A5 Реферальные продажи, Повторные покупки) with the «what data is needed» texts, «Рекомендации Aladdin», «После корректировок» (Изменение) | ⬜ | 02 4c + «Read-only 5A map» — gap: per-stage source lists and metric texts |
+| Company | Цикл обучения («Выберите продукт: цикл обучения ведётся по продукту.») | ⬜ | 02 GLL |
+| Company | Прогноз и факт («Нет сохранённых прогнозов.»), Источники | ⬜ | gap |
+| Product | Узнал / Понравился / Изучает / Покупает / Рекомендует / Прогноз · Продукт/Услуга | ⬜ | 02 |
+
+## Gate 6 · Отчёты и журнал выполнения (storage gate-7; legacy shows 8)
+
+| Scope | Live block | Rewrite | Doc |
+|---|---|---|---|
+| Company | Точка отсчёта (снимок, «Зафиксировать точку отсчёта», «Текущая цель», «Показатели в Паспорте проекта →») | ⬜ | 03 |
+| Company | История развития · Динамика результатов · План, прогноз и факт · Эффективность и факторы · Журнал и выводы (Отчёт PDF / CSV) | ⬜ | 03 |
+| Company | Все задачи проекта: «+ Добавить задачу», «N задач · готово X%», PDF/CSV; Новые / Регулярные задачи / В работе / Готово · Компания (each «N · Открыть ↓») | ⬜ | 03 |
+| Product | Same report for the selected product («Выберите продукт или услугу из Паспорта проекта.») | ⬜ | 03 |
+
+---
+
+## Dropped on purpose
+
+- AI generation («Сгенерировать варианты с ИИ», «ИИ · Помочь заполнить», «Учитывать раздел при генерации ИИ») — AI is not part of the new product (PLAN Day 0). The fields stay; the AI buttons do not.
+- Legacy debug lines («Единый company-only источник: …»).
+- Local-mode banners («Локальный режим · данные в этом браузере», build number).
