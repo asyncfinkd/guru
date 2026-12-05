@@ -13,6 +13,7 @@ import { KeywordFoundationBlock } from "./keywords";
 import { MarketingSystemBlock } from "./marketing";
 import { OffersBlock } from "./offers";
 import { PositioningBlock } from "./positioning";
+import { ProductBlock } from "./product";
 import { ProjectGoalBlock } from "./project-goal";
 import { SegmentationBlock } from "./segmentation";
 import { UspBlock } from "./usp";
@@ -335,9 +336,11 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
           title={t("startingPoint.blocks.product")}
           status={selected ? statusOf(selected) : "not_started"}
         >
-          <p className="text-sm text-ink-muted">
-            {selected ? t("startingPoint.gate.notBuilt") : t("startingPoint.gate.pickProductFirst")}
-          </p>
+          {selected ? (
+            <ProductBlock projectId={projectId} product={selected} />
+          ) : (
+            <p className="text-sm text-ink-muted">{t("startingPoint.gate.pickProductFirst")}</p>
+          )}
         </Block>
       </div>
     </section>

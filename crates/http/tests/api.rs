@@ -2170,3 +2170,92 @@ async fn marketing_system_save_and_status(pool: PgPool) {
     let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_jtbd_and_status(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эфиопия"})),
+        None,
+    )
+    .await;
+    let product_id = product.body["id"].as_str().unwrap().to_owned();
+    let list_uri = format!("/api/projects/{project}/products/{product_id}/jtbd");
+    let product_status = |body: &Value| body["products"][0]["status"].clone();
+    assert_eq!(
+        product_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "not_started"
+    );
+
+    let r = call(&app, "POST", &list_uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    assert_eq!(r.body["sentence"], "Когда …, клиент хочет …, чтобы ….");
+    let id = r.body["id"].as_str().unwrap().to_owned();
+    let item_uri = format!("/api/projects/{project}/jtbd/{id}");
+    let r = call(
+        &app,
+        "PATCH",
+        &item_uri,
+        c,
+        Some(json!({"situation": " утром ", "desired_action": "взбодриться", "result": "успеть на работу"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["sentence"],
+        "Когда утром, клиент хочет взбодриться, чтобы успеть на работу."
+    );
+    assert_eq!(
+        product_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+    let r = call(&app, "PATCH", &item_uri, c, Some(json!({})), Some("1")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 2);
+
+    for _ in 0..3 {
+        assert_eq!(
+            call(&app, "POST", &list_uri, c, None, None).await.status,
+            StatusCode::CREATED
+        );
+    }
+    let r = call(&app, "POST", &list_uri, c, None, None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "jtbd");
+    assert_eq!(
+        call(&app, "GET", &list_uri, c, None, None)
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    assert_eq!(
+        call(&app, "DELETE", &item_uri, c, None, None).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, "GET", &list_uri, c, None, None)
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let r = call(&app, "GET", &list_uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "POST", &list_uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

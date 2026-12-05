@@ -292,6 +292,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/jtbd/{jtbd_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «×»: delete a JTBD. */
+        delete: operations["delete_jtbd"];
+        options?: never;
+        head?: never;
+        /** Replace a JTBD. Requires `If-Match`. */
+        patch: operations["update_jtbd"];
+        trace?: never;
+    };
     "/api/projects/{id}/keywords": {
         parameters: {
             query?: never;
@@ -477,6 +495,23 @@ export interface paths {
         head?: never;
         /** Replace a product's name, type, description and categories. */
         patch: operations["update_product"];
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/jtbd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_jtbd"];
+        put?: never;
+        /** «+ Добавить JTBD»: an empty JTBD. 422 `jtbd` at the limit (4). */
+        post: operations["create_jtbd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/projects/{id}/profile": {
@@ -975,6 +1010,11 @@ export interface components {
             name: string;
             status?: null | components["schemas"]["ToolStatus"];
         };
+        JtbdRequest: {
+            desired_action?: string | null;
+            result?: string | null;
+            situation?: string | null;
+        };
         Keyword: {
             /** Format: uuid */
             id: string;
@@ -1163,6 +1203,25 @@ export interface components {
             product_id: string;
             /** @description Status of the «Продукт, сегмент и задача клиента» block for this product. */
             status: components["schemas"]["BlockStatus"];
+        };
+        ProductJtbd: {
+            /** @description «Какой клиент хочет». */
+            desired_action?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            product_id: string;
+            /** @description «Получить результат». */
+            result?: string | null;
+            /** @description «Единая формулировка JTBD», «…» for missing parts. */
+            sentence: string;
+            /** @description «В какой ситуации». */
+            situation?: string | null;
+            /**
+             * Format: int64
+             * @description Send it back in `If-Match`.
+             */
+            version: number;
         };
         ProductRequest: {
             additional_category_ids?: string[];
@@ -2204,6 +2263,95 @@ export interface operations {
             };
         };
     };
+    delete_jtbd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                jtbd_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_jtbd: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                jtbd_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JtbdRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductJtbd"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_keywords: {
         parameters: {
             query?: never;
@@ -2917,6 +3065,82 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_jtbd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductJtbd"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_jtbd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductJtbd"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -3,6 +3,7 @@ pub mod brand;
 pub mod gates;
 pub mod goals;
 pub mod health;
+pub mod jtbd;
 pub mod keywords;
 pub mod marketing;
 pub mod offers;

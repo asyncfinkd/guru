@@ -14,6 +14,7 @@ pub mod money;
 pub mod offer;
 pub mod platform;
 pub mod positioning;
+pub mod product;
 pub mod profile;
 pub mod project;
 pub mod segment;

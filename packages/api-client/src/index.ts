@@ -33,6 +33,7 @@ export type LegalAnswers = Schemas["LegalAnswers"];
 export type LegalModel = Schemas["LegalModel"];
 export type CustomPage = Schemas["CustomPage"];
 export type Question = Schemas["Question"];
+export type ProductJtbd = Schemas["ProductJtbd"];
 export type UspVariant = Schemas["UspVariant"];
 export type CompanySegment = Schemas["CompanySegment"];
 

@@ -667,6 +667,13 @@ pub async fn get_status(
         ),
     };
     let statuses = gate0::block_statuses(facts, computed);
+    // Product block: segments and positioning resolve to the company's until the product has its own.
+    let jtbd = guru_db::jtbd::list_for_project(&state.pool, user.id, project_id).await?;
+    let product_segments =
+        guru_domain::product::Part::from_values(segments.iter().map(|s| s.unified.as_deref()));
+    let product_positioning = guru_domain::product::Part::from_values([positioning
+        .as_ref()
+        .and_then(|p| p.unified.as_deref())]);
     Ok(Json(StartingPointStatus {
         progress: gate0::progress(&statuses),
         blocks: statuses
@@ -684,9 +691,22 @@ pub async fn get_status(
             .collect(),
         products: products
             .iter()
-            .map(|p| ProductBlockStatus {
-                product_id: p.id,
-                status: gate0::BlockStatus::NotStarted.into(),
+            .map(|p| {
+                let own: Vec<guru_domain::product::Jtbd> = jtbd
+                    .iter()
+                    .filter(|j| j.product_id == p.id)
+                    .map(crate::routes::jtbd::domain_of)
+                    .collect();
+                let facts = guru_domain::product::ProductFacts {
+                    jtbd: &own,
+                    segments: product_segments,
+                    positioning: product_positioning,
+                    ..Default::default()
+                };
+                ProductBlockStatus {
+                    product_id: p.id,
+                    status: guru_domain::product::status(&facts).into(),
+                }
             })
             .collect(),
     }))

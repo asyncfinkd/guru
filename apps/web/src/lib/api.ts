@@ -116,6 +116,15 @@ export const marketingQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/marketing-system", { params: { path: { id: projectId } } })),
   });
 
+export const jtbdQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "jtbd", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/jtbd", { params: { path: { id: projectId, product_id: productId } } }),
+      ),
+  });
+
 export const segmentsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "segments"],
