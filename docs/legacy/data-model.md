@@ -1,6 +1,6 @@
 # Legacy data model
 
-What the current app stores, where, and how it maps to the new PostgreSQL schema. Source: `legacy/app.js`, `legacy/seed-data.js`, `legacy/workspace-idb.js`, `legacy/platform-relations.js`, `legacy/platform-deletion.js`.
+What the old app stored and where. Background only: legacy data is **not** imported into the new app (ADR 0002); the mapping below is a design reference, not an import contract. Source: `legacy/app.js`, `legacy/seed-data.js`, `legacy/workspace-idb.js`, `legacy/platform-relations.js`, `legacy/platform-deletion.js`.
 
 ## Key facts
 
@@ -54,7 +54,7 @@ Local concurrency: save dedupe (skip if only `updatedAt`/`_guruTabId` changed); 
 | `companyGoalsV360[]` | Goals (one primary) |
 | `offersV2`, `keywordOwnershipV1`, `productBindingsV185`, `productScopedOverridesV194`, `productAudienceSelectionV1` | misc product-keyed maps |
 | `passportSourcesV1` | Yandex binding proofs `{entries:{webmaster|metrika|direct|wordstat:{target, connectionId, resource{id, account}, directOwnership[]}}, assessment}` |
-| `aiGate0V1`, `aiGate1CardV1`, `aiUnitEconomicsV1` | AI fill state — **dropped, not imported** |
+| `aiGate0V1`, `aiGate1CardV1`, `aiUnitEconomicsV1` | AI fill state — **dropped** |
 | `gate2StepLayoutsV1`, `tildaBlockDraftsV1`, `tildaBlockCodesV528`, `categoryOrderFromAuditV541` | per-project config |
 | `_*MigrationLog[]` (~25) | `{id, at, status, note}` |
 
@@ -97,14 +97,14 @@ Local concurrency: save dedupe (skip if only `updatedAt`/`_guruTabId` changed); 
 
 ## Target PostgreSQL schema (proposal)
 
-Hybrid: relational where there are real identities and FKs; JSONB for module-specific bags that churn. See [../PLAN.md](../PLAN.md) for phasing (phase 1 keeps the whole workspace as one JSONB row; normalisation is phase 2).
+Hybrid: relational where there are real identities and FKs; JSONB for module-specific bags that churn. See [../PLAN.md](../PLAN.md) for phasing.
 
 | Table | Maps from | Notes |
 |---|---|---|
 | `users`, `organizations`, `memberships` | — (new) | Auth did not exist |
 | `projects` | registry + `project.id/name` + tombstones | `deleted_at`, `lifecycle_status` |
 | `project_profiles` | passport scalars | 1:1 |
-| `categories` | `productRegistryV185` | rename on import |
+| `categories` | `productRegistryV185` | renamed |
 | `products` | `catalogItemsV189` | |
 | `product_categories` | `relationsV1` | `is_primary`, `position` |
 | `site_pages` | `platformV2.urlsV1`, fundamental/landings/extra | `group: fixed|category|product|custom` |

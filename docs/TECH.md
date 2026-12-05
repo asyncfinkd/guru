@@ -15,8 +15,7 @@ guru/
 │  ├─ http/                axum routers, extractors, error mapping, OpenAPI (utoipa)
 │  ├─ auth/                sessions, password hashing, invitations
 │  ├─ integrations/        yandex (oauth, webmaster, metrika, direct, wordstat), site-check
-│  ├─ jobs/                background job runner (Postgres-backed queue)
-│  └─ legacy-import/       one-shot importer for legacy workspace JSON
+│  └─ jobs/                background job runner (Postgres-backed queue)
 ├─ packages/
 │  ├─ api-client/          TS types + fetch client generated from OpenAPI (never hand-written)
 │  ├─ domain-ts/           Pure TS mirrors of client-side calculations (Brown calculator, period algebra, forecasting preview) with golden tests shared with Rust

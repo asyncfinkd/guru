@@ -11,7 +11,8 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 3. **One source of truth per thing.** Gate order, statuses, readiness rules, content — each exists once, in a typed, tested place.
 4. **Server owns the data.** Postgres is the store; the browser caches. No workspace blob in localStorage.
 5. **Thin slices, always shippable.** Every phase ends with something a user can log into and use for real work on real projects.
-6. **Delete on purpose.** Everything in [legacy/problems.md](legacy/problems.md) «drop» lists is not ported. Legacy stays importable, not runnable.
+6. **Delete on purpose.** Everything in [legacy/problems.md](legacy/problems.md) «drop» lists is not ported.
+7. **Clean start, no data migration.** Existing legacy projects and their data are not imported (decision 2026-12-05, ADR 0002). Projects start fresh in the new app; legacy is only a reference for behaviour.
 
 ## Day 0 — security (independent of the rewrite)
 
@@ -21,18 +22,17 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 
 ## Phase 1 — Foundation (weeks 1–2) · status: in progress
 
-**Deliverable:** empty but deployed product with auth, projects list, CI, and the legacy app importable as a blob.
+**Deliverable:** empty but deployed product with auth, projects list and CI.
 
 Done (2026-12-05): monorepo, `GateSlug` + legacy mapping, auth (register/login/logout/me, cookie sessions), organizations + memberships, projects CRUD with `If-Match`, OpenAPI → TS client, web shell (login, projects, gate navigation), CI. See ADR 0001.
-Open: invitations, legacy importer v0, deployment.
+Open: invitations, deployment.
 
 - Monorepo skeleton per [TECH.md](TECH.md): Cargo workspace, pnpm workspaces, Turborepo, docker-compose, justfile, GitHub Actions.
 - `crates/domain`: `GateSlug` enum + static gate definitions (slug, display number, title) ported from `gate-order.js` and the legacy→new mapping table.
 - `crates/auth`: users, organisations, memberships, cookie sessions, invitation flow. Email via SMTP (mailpit in dev).
-- DB migrations: `users, organizations, memberships, projects, project_profiles, workspace_snapshots, legacy_workspaces (project_id, blob jsonb, imported_at)`.
+- DB migrations: `users, organizations, memberships, projects, project_profiles, workspace_snapshots`.
 - API: `POST /auth/*`, `GET/POST /projects`, `GET /healthz`, OpenAPI → `packages/api-client`.
 - Web: login, projects list, project shell with gate navigation (empty gates), design tokens, i18n wiring.
-- `crates/legacy-import` v0: accept a `guru-project-content-v1` export or `*.workspace.json`, run the legacy normalisation chain headless (Node + `vm`, scripted in `tools/legacy-normalize`), store canonical blob in `legacy_workspaces`. Nothing is split yet.
 - Deploy: API image + managed Postgres + static web. Real users can log in.
 
 ## Phase 2 — Core data model & Gate 0 (weeks 3–5)
@@ -43,8 +43,7 @@ Open: invitations, legacy importer v0, deployment.
 - `crates/domain::gate0`: scoped value resolution (project → category → product), limits (`GATE0_STRATEGY_LIMITS`), confirmation state machine, block readiness rules, 5A diagnostics.
 - API: CRUD for catalog, strategy values with `If-Match`, goals, baseline, platform (fundamental pages, legal pages, infrastructure, channels with item statuses); `GET /projects/:id/readiness` (the «Сейчас» engine for Gate 0 only, extended each phase).
 - Web: Gate 0 company and product sections, shared product selector, confirmation UI, version history for offers/CTA, keyword foundation with CSV import (server-side parse via `calamine`/`csv`).
-- Importer v1: split `project.*`, `catalogItemsV189`, `productRegistryV185`, `relationsV1`, `gate0ScopedValuesV194`, `companyGoalsV360`, card-7 platform, baseline results into tables. Everything else stays in the blob, visible read-only as «legacy data» in the UI.
-- Media: presigned upload to S3; importer strips base64 and uploads.
+- Media: presigned upload to S3.
 
 ## Phase 3 — Analytics & Traffic readiness (weeks 6–9)
 
@@ -56,7 +55,6 @@ Open: invitations, legacy importer v0, deployment.
 - `crates/integrations::site_check`: port `probe` and `diagnose` with identical budgets, codes and SSRF rules; `legalTerms` regexes and `cookieSignals` (without headless browser).
 - `packages/content`: the 26 Metrika/Webmaster/Direct `.md` guides, loaded as content.
 - Web: Gate 1 company demand (SERP marking), target audience, competitor comparison, product demand workspace with XLSX import, product pages with block editor and Tilda codes, unit economics with Brown calculator; Gate 2 step wizards per service, legal checklist per jurisdiction, technical SEO.
-- Importer v2: Gate 1 and 2 stores.
 
 ## Phase 4 — Implementation & Evaluation (weeks 10–14)
 
@@ -67,7 +65,6 @@ Open: invitations, legacy importer v0, deployment.
 - `crates/integrations::yandex`: Metrika (counters, stat), Direct (reports with 201/202 polling as jobs, error-code mapping, int64 ids as strings), Wordstat (budget debit before call).
 - `crates/domain::implementation`: message review statuses, search build forecasts (impressions × CTR × CPC vs allowed CPL/CPA), campaign readiness, plan approval snapshots.
 - Web: Implementation (message, 5A tools, SMM, campaigns, search/РСЯ builds with media upload, approve plan), Evaluation (campaign registry, import wizard, snapshots, before/after, decisions, cycles, Search workspace), Journal (tasks with recurrence), Calendar (quarter/range views, suggestions).
-- Importer v3: `gate4*`, `gate5`, `gate6Calendar`, `gate7Journal` with name-slug → product_id re-keying.
 
 ## Phase 5 — Forecasting & Reports (weeks 15–17)
 
@@ -77,13 +74,11 @@ Open: invitations, legacy importer v0, deployment.
 - `crates/domain::forecasting`: engine v3.2 (parameters as fact-or-assumption, compute routes, scenarios, P10–P90, probability) and GLL (Beta posterior ranges, calibration, diagnosis order, stop rule). Mirrored in `packages/domain-ts` for instant client preview with shared golden fixtures. Legacy Monte Carlo is **not** ported.
 - Reports: six sections; CSV (with formula-injection guard) and PDF (server-side, `typst` or headless Chromium in a job).
 - Web: Forecasting workbench (5A funnel, scenarios, learning loop, audit), Reports.
-- Importer v4: `gate8Forecast`.
 
-## Phase 6 — Migration & shutdown (weeks 18–19)
+## Phase 6 — Launch & legacy shutdown (weeks 18–19)
 
-- Import every real project (export from browsers → importer); checksum report per project (counts per entity, unmapped keys listed); fix importer until unmapped = 0 or explicitly accepted.
-- Users work in the new app for two weeks with legacy read-only alongside.
-- Delete `legacy/` (git history keeps it). Remove `legacy_workspaces` blobs after a final cold export.
+- Users start their projects fresh in the new app; no data is migrated from legacy.
+- Delete `legacy/` once every behaviour we keep is covered by `docs/domain` (git history keeps it).
 
 ## Cross-cutting workstreams
 
@@ -96,7 +91,7 @@ Open: invitations, legacy importer v0, deployment.
 
 | Risk | Mitigation |
 |---|---|
-| Hidden behaviour in 99k lines not captured in docs | Importer diff reports; legacy read-only alongside in phase 6; doc-first rule |
+| Hidden behaviour in 99k lines not captured in docs | Doc-first rule; UX review per gate against legacy before coding |
 | Yandex API changes / access | Integration tests via recorded fixtures (`wiremock`); provider calls isolated in one crate |
 | Report parsing edge cases (real Direct exports) | Collect anonymised real files early (phase 1); property + golden tests |
 | Scope creep from legacy UI details | Port behaviours from docs, not screens; UX review per gate before coding |
@@ -107,6 +102,5 @@ Open: invitations, legacy importer v0, deployment.
 - Migrations applied in CI from empty DB; `sqlx prepare` clean.
 - OpenAPI regenerated, TS client committed.
 - Domain functions for the phase have tests mirroring formulas in `docs/domain`.
-- Importer maps the phase's legacy keys; unmapped keys listed in the import report.
 - Playwright smoke for the phase's gate(s) green.
 - Deployed; a real project exercised end-to-end by a user.

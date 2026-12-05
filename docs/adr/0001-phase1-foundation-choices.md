@@ -20,4 +20,4 @@ Phase 1 built the monorepo skeleton, auth and projects. A few TECH.md choices we
 9. **pnpm 12** needs explicit approval for install scripts; only `esbuild` is allowed (`allowBuilds` in `pnpm-workspace.yaml`).
 
 ## Consequences
-TECH.md is updated to match. The legacy importer v0 and deployment listed in PLAN.md Phase 1 were not built in this step; see PLAN.md status.
+TECH.md is updated to match. Deployment listed in PLAN.md Phase 1 was not built in this step; see PLAN.md status.
