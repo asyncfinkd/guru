@@ -7,8 +7,8 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 ## Principles
 
 1. **Rebuild the product, not the code.** The unit of porting is a *behaviour described in `docs/domain`*, never a legacy function. If a behaviour is not in the docs, write the doc first.
-2. **Evidence-first stays.** Unverified ≠ fact; assumptions labelled; NaN never 0; AI never writes unreviewed text.
-3. **One source of truth per thing.** Gate order, statuses, readiness rules, prompts, content — each exists once, in a typed, tested place.
+2. **Evidence-first stays.** Unverified ≠ fact; assumptions labelled; NaN never 0.
+3. **One source of truth per thing.** Gate order, statuses, readiness rules, content — each exists once, in a typed, tested place.
 4. **Server owns the data.** Postgres is the store; the browser caches. No workspace blob in localStorage.
 5. **Thin slices, always shippable.** Every phase ends with something a user can log into and use for real work on real projects.
 6. **Delete on purpose.** Everything in [legacy/problems.md](legacy/problems.md) «drop» lists is not ported. Legacy stays importable, not runnable.
@@ -17,7 +17,7 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 
 - Delete the Vercel project / disable the 5 serverless functions.
 - Rotate Supabase service-role key; export `guru_workspaces` + `guru_workspace_versions` to cold storage; then delete `guru_yandex_tokens`.
-- Revoke the OpenAI key. Done in an afternoon; audit demands it «within one to two days».
+- Revoke the OpenAI key (AI is not part of the new product). Done in an afternoon; audit demands it «within one to two days».
 
 ## Phase 1 — Foundation (weeks 1–2)
 
@@ -66,18 +66,17 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 - Web: Implementation (message, 5A tools, SMM, campaigns, search/РСЯ builds with media upload, approve plan), Evaluation (campaign registry, import wizard, snapshots, before/after, decisions, cycles, Search workspace), Journal (tasks with recurrence), Calendar (quarter/range views, suggestions).
 - Importer v3: `gate4*`, `gate5`, `gate6Calendar`, `gate7Journal` with name-slug → product_id re-keying.
 
-## Phase 5 — Forecasting, Reports, AI (weeks 15–18)
+## Phase 5 — Forecasting & Reports (weeks 15–17)
 
-**Deliverable:** full methodology loop; AI assistance back.
+**Deliverable:** full methodology loop.
 
-- Migrations: `forecasts, forecast_history, learning_loops, report_checkpoints, ai_jobs, ai_facts`.
+- Migrations: `forecasts, forecast_history, learning_loops, report_checkpoints`.
 - `crates/domain::forecasting`: engine v3.2 (parameters as fact-or-assumption, compute routes, scenarios, P10–P90, probability) and GLL (Beta posterior ranges, calibration, diagnosis order, stop rule). Mirrored in `packages/domain-ts` for instant client preview with shared golden fixtures. Legacy Monte Carlo is **not** ported.
 - Reports: six sections; CSV (with formula-injection guard) and PDF (server-side, `typst` or headless Chromium in a job).
-- `crates/ai`: LLM client, pipeline (generate → cliché/dash/length filter → 8-criteria review → ≤3 rewrites), all legacy modes/domains/profiles, prompts and schemas as files, jobs with SSE progress, dedupe and cancel, per-project budget.
-- Web: Forecasting workbench (5A funnel, scenarios, learning loop, audit), Reports, AI panel on Gate 0 / product card / legal / message / calendar / Search analysis with accept/reject/undo.
-- Importer v4: `gate8Forecast`, AI facts.
+- Web: Forecasting workbench (5A funnel, scenarios, learning loop, audit), Reports.
+- Importer v4: `gate8Forecast`.
 
-## Phase 6 — Migration & shutdown (weeks 19–20)
+## Phase 6 — Migration & shutdown (weeks 18–19)
 
 - Import every real project (export from browsers → importer); checksum report per project (counts per entity, unmapped keys listed); fix importer until unmapped = 0 or explicitly accepted.
 - Users work in the new app for two weeks with legacy read-only alongside.
@@ -98,7 +97,6 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 | Yandex API changes / access | Integration tests via recorded fixtures (`wiremock`); provider calls isolated in one crate |
 | Report parsing edge cases (real Direct exports) | Collect anonymised real files early (phase 1); property + golden tests |
 | Scope creep from legacy UI details | Port behaviours from docs, not screens; UX review per gate before coding |
-| AI cost/quality | Budget caps; editor pass with cheaper model first; prompts versioned and evaluated on fixtures |
 | Single developer bottleneck | Phases are vertical slices; `crates/domain` and `apps/web` can be worked in parallel sessions per gate |
 
 ## Definition of done (per phase)

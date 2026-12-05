@@ -32,9 +32,6 @@ Storage ids `gate-0`, `gate-1`, `gate-2`; displayed numbers match. See [00-gates
 ### Readiness
 Per-block rule (`guruGate0BlockReadiness`): product block needs every JTBD part and every offer part filled.
 
-### AI
-«ИИ» panel: fill empty fields; analyse & improve one level (company OR one product); fact questions answered are stored in `project.aiGate0V1.facts` and reused later. See [04-ai-features.md](04-ai-features.md).
-
 ### Outputs
 Strategy records, catalog, URLs, goal, baseline, confirmed keywords → every later gate.
 
@@ -66,9 +63,6 @@ Strategy records, catalog, URLs, goal, baseline, confirmed keywords → every la
 ### Hidden / retired
 «Спрос: семантика, кластеризация, намерения» 7-step Директ-Поиск and 7-step РСЯ method (cards 39–53) — `hidden: true`. Old 10-step competitor research flow — archived.
 
-### AI
-`gpt-card.js` fills product-card / page copy from a dossier (Gate 0 foundation, verified facts, JTBD demand, competitors, price). 13 product fields with word limits.
-
 ### Outputs
 Confirmed phrases + metrics, competitors, allowed CPL/CPA, page URLs and structure → Implementation search build and message checks; Forecasting economics.
 
@@ -94,7 +88,7 @@ A numbered **step wizard / checklist per service**, split Company / Product. A s
 | VK community (6 steps), VK Реклама + pixel | |
 | Telegram Ads, Meta Ads + pixel, GA4, Google Search Console, Google Ads conversions | |
 | Приём заявок / CRM | system, connect, fields, UTM, test lead, receive, retention |
-| Юридическая защита | checklist per jurisdiction: RU (152-ФЗ, consumer law, 38-ФЗ), EU (GDPR/ePrivacy), GE, other. Checks published legal pages via site-check `legalTerms`; cookie banner via `cookieSignals`; AI legal-conclusion draft |
+| Юридическая защита | checklist per jurisdiction: RU (152-ФЗ, consumer law, 38-ФЗ), EU (GDPR/ePrivacy), GE, other. Checks published legal pages via site-check `legalTerms`; cookie banner via `cookieSignals` |
 | Технический SEO | robots, redirects, meta robots, canonical, sitemap, noindex — via site-check `diagnose` |
 
 ### Product services

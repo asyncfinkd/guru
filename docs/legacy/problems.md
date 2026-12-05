@@ -41,7 +41,7 @@ Sources: independent audit report (26 Nov 2026, `legacy/GURU-audit-report-ru.pdf
 - **Logic dispatches on card ids and Russian titles** (`card-7`, title regexes).
 - **Hard-coded per-client repairs** in code (`g1CompanyRestoreSearchLinksV603` for one project id; `gate2-vk-company.js` special-cases «коричное яблоко»).
 - **Error conventions differ by API family** (HTTP 200 + `ok:false` vs real codes).
-- **Backend is macOS/localhost-only**: Keychain, `localhost:3000` redirect URI, Codex CLI subprocess, `~/Downloads` reads/writes.
+- **Backend is macOS/localhost-only**: Keychain, `localhost:3000` redirect URI, `~/Downloads` reads/writes.
 - **Dev tooling leaked into the product**: `/__guru-update` multi-tab bundle protocol, live reload, hot module swap.
 - **Duplicated content**: 26 `.md` guides copied byte-for-byte into `*-copy.js`.
 - **Access control** = `"1111"` in localStorage.
@@ -53,6 +53,5 @@ Sources: independent audit report (26 Nov 2026, `legacy/GURU-audit-report-ru.pdf
 - Evidence-first discipline in newer modules (nothing unverified counts as a fact).
 - Dev-server hardening (host allow-list, path containment) and site-check SSRF protection.
 - The PKCE Webmaster OAuth flow.
-- The AI pipeline design (generate → deterministic filter → review → rewrite; never write unverified text).
 - The Evaluation import model (axis, dedupe, supersede, canonical snapshots, non-overlap chains).
 - Formula-injection guard on CSV export.

@@ -8,17 +8,16 @@ Context for humans and AI agents working on the rewrite. Read in this order.
 | 2 | [domain/01-gates-0-2.md](domain/01-gates-0-2.md) | Starting point, Analytics, Traffic readiness — blocks, workflows, formulas, outputs. |
 | 3 | [domain/02-gates-3-5.md](domain/02-gates-3-5.md) | Implementation, Evaluation (import pipeline, before/after, decisions), Forecasting (engine + learning loop). |
 | 4 | [domain/03-calendar-reports-tools.md](domain/03-calendar-reports-tools.md) | Calendar, Reports & journal, gate-independent tools. |
-| 5 | [domain/04-ai-features.md](domain/04-ai-features.md) | Where AI is used and the generate → filter → review → rewrite pipeline. |
-| 6 | [legacy/problems.md](legacy/problems.md) | Audit findings and structural problems — why we rewrite, what to keep. |
-| 7 | [legacy/data-model.md](legacy/data-model.md) | Legacy workspace JSON, storage, migrations, → target PostgreSQL tables. |
-| 8 | [legacy/backend.md](legacy/backend.md) | Legacy endpoints, integrations, AI server, site-check, build, tests; preserve vs drop. |
-| 9 | [TECH.md](TECH.md) | Stack, crates, packages, rules, CI, deployment. **Binding.** |
-| 10 | [PLAN.md](PLAN.md) | Phased rewrite plan with deliverables and definition of done. |
+| 5 | [legacy/problems.md](legacy/problems.md) | Audit findings and structural problems — why we rewrite, what to keep. |
+| 6 | [legacy/data-model.md](legacy/data-model.md) | Legacy workspace JSON, storage, migrations, → target PostgreSQL tables. |
+| 7 | [legacy/backend.md](legacy/backend.md) | Legacy endpoints, integrations, site-check, build, tests; preserve vs drop. |
+| 8 | [TECH.md](TECH.md) | Stack, crates, packages, rules, CI, deployment. **Binding.** |
+| 9 | [PLAN.md](PLAN.md) | Phased rewrite plan with deliverables and definition of done. |
 
 ## Rules for AI agents
 
 - **Port behaviours from `docs/domain`, never functions from `legacy/`.** If you need a behaviour that is not documented, read the legacy code, document it in `docs/domain` first, then implement.
-- `legacy/` is read-only reference. Never import from it, never copy code from it. Copy *content* (Russian texts, guides, cliché lists, error-code tables) into `packages/content` or `crates/ai/prompts`.
+- `legacy/` is read-only reference. Never import from it, never copy code from it. Copy *content* (Russian texts, guides, error-code tables) into `packages/content`.
 - Legacy gate ids ≠ displayed numbers. Use slugs from `crates/domain::GateSlug`. Mapping table in `domain/00-gates-overview.md`.
 - Follow [TECH.md](TECH.md). A deviation needs an ADR in `docs/adr/`.
 - Every formula implemented must have a unit test whose name references the doc section.
@@ -43,4 +42,4 @@ Context for humans and AI agents working on the rewrite. Read in this order.
 | JTBD | jobs to be done | «Когда…, я хочу…, чтобы…» |
 | 5A | Aware/Appeal/Ask/Act/Advocate | Kotler funnel |
 | Сейчас | Now guide | Next-action navigator |
-| Нужно подтвердить | needs confirmation | Status of AI-written or inherited values |
+| Нужно подтвердить | needs confirmation | Status of inherited or imported values |

@@ -10,7 +10,7 @@ Hidden from nav; rendered at the bottom of the Implementation page.
 
 **Seed content:** six seasons (Зима, Ранняя весна, Весна→Лето, Лето, Осень, Поздняя осень→Зима) each with phase description and «Поведенческие факторы / Что здесь продаётся»; dated Russian holidays and movable feasts (Масленица, Пасха). Keep as a static content catalogue.
 
-**Suggestions:** rule-based from source facts in other gates (`origin: rules`) and AI (`gate7_calendar` domain: goal, segment, tools, scheduled events, ≤120 source facts, 60-day horizon). Ranked, capped at 18; approve/reject decisions stored. Forecasting can push `forecastActions` into the calendar.
+**Suggestions:** rule-based from source facts in other gates (`origin: rules`). Ranked, capped at 18; approve/reject decisions stored. Forecasting can push `forecastActions` into the calendar.
 
 ---
 

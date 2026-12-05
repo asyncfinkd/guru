@@ -54,7 +54,7 @@ Local concurrency: save dedupe (skip if only `updatedAt`/`_guruTabId` changed); 
 | `companyGoalsV360[]` | Goals (one primary) |
 | `offersV2`, `keywordOwnershipV1`, `productBindingsV185`, `productScopedOverridesV194`, `productAudienceSelectionV1` | misc product-keyed maps |
 | `passportSourcesV1` | Yandex binding proofs `{entries:{webmaster|metrika|direct|wordstat:{target, connectionId, resource{id, account}, directOwnership[]}}, assessment}` |
-| `aiGate0V1`, `aiGate1CardV1`, `aiUnitEconomicsV1` | AI fill state and facts |
+| `aiGate0V1`, `aiGate1CardV1`, `aiUnitEconomicsV1` | AI fill state — **dropped, not imported** |
 | `gate2StepLayoutsV1`, `tildaBlockDraftsV1`, `tildaBlockCodesV528`, `categoryOrderFromAuditV541` | per-project config |
 | `_*MigrationLog[]` (~25) | `{id, at, status, note}` |
 
@@ -131,7 +131,6 @@ Hybrid: relational where there are real identities and FKs; JSONB for module-spe
 | `forecasts`, `forecast_history`, `learning_loops` | `gate8Forecast` | |
 | `ui_preferences` | `ui`, `_gate0Open*`, all `*-open-*` localStorage | `(user_id, project_id, key, value jsonb)` |
 | `data_source_bindings`, `oauth_accounts` (encrypted) | `passportSourcesV1`, Keychain | |
-| `ai_jobs`, `ai_facts` | `aiGate0V1` etc. | |
 | `migration_log` | all migration logs | |
 | `workspace_snapshots` | `guru_workspace_versions`, backups | audit + restore |
 

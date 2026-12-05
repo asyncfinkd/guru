@@ -10,7 +10,7 @@ Storage IDs (`gate-0…gate-8`) and the **displayed** gate number differ. The on
 
 | storage id | displayed | name (RU / EN) | legacy code |
 |---|---|---|---|
-| gate-0 | 0 | Точка отсчёта / Starting point | app.js, gate0-*, gpt-fill/gpt-panel, platform-relations |
+| gate-0 | 0 | Точка отсчёта / Starting point | app.js, gate0-*, platform-relations |
 | gate-1 | 1 | Аналитика / Analytics | gate1-*, page-semantics, site-* |
 | gate-2 | 2 | Готовность к трафику / Traffic readiness | gate2-* |
 | **gate-4** | **3** | Реализация / Implementation | gate4-* |
@@ -31,7 +31,7 @@ Every gate renders two sections: **Компания** (whole project) and **Пр
 Product strategy values are **scoped records** (`gate0ScopedValuesV194`) with scope `project | category | product`, inherited project → category → product. Company-only fields (`company_offer`, `brand_purpose`) are always project-scoped.
 
 ### Confirmation status
-Every strategy record carries `draft | needs_confirmation | confirmed`. Only **confirmed** data flows downstream (e.g. only confirmed keywords from Gate 0 reach Gate 1 demand). AI output is always `needs_confirmation` with source «GPT».
+Every strategy record carries `draft | needs_confirmation | confirmed`. Only **confirmed** data flows downstream (e.g. only confirmed keywords from Gate 0 reach Gate 1 demand).
 
 ### Block status vocabulary
 Blocks: `not_started | in_progress | ready | needs_review | problem` (+ `not_required`).
@@ -47,7 +47,7 @@ Aware → Appeal → Ask → Act → Advocate (Узнал / Понравился
 `GuruPassportPeriods` (platform-relations.js): a change date, a duration 7/14/28/custom (1–550 days); baseline ends before the change, evaluation starts after; statuses «Ожидается начало оценки / Предварительные / Ожидается статистика». Used by Evaluation cycles, Forecasting and Reports.
 
 ### Evidence-first rule
-The newer code consistently refuses to treat unverified things as facts: selecting a product is not evidence; Direct-attributed revenue is not payment evidence; unknown actuals are `NaN`, never 0; AI text that fails review is never written. **Keep this principle.**
+The newer code consistently refuses to treat unverified things as facts: selecting a product is not evidence; Direct-attributed revenue is not payment evidence; unknown actuals are `NaN`, never 0. **Keep this principle.**
 
 ## Gate flow (inputs → outputs)
 
@@ -73,4 +73,4 @@ Gate 5 Forecasting (gate-3/8) ── parameters from facts, scenarios, probabili
    └──▶ Reports & journal (gate-7) ── baseline checkpoints, dynamics, plan/forecast/actual, tasks
 ```
 
-Detailed per-gate docs: [01-gates-0-2.md](01-gates-0-2.md), [02-gates-3-5.md](02-gates-3-5.md), [03-calendar-reports-tools.md](03-calendar-reports-tools.md), [04-ai-features.md](04-ai-features.md).
+Detailed per-gate docs: [01-gates-0-2.md](01-gates-0-2.md), [02-gates-3-5.md](02-gates-3-5.md), [03-calendar-reports-tools.md](03-calendar-reports-tools.md).

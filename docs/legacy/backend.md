@@ -17,7 +17,7 @@ What the frontend actually calls today:
 
 - `POST /api/yandex-callback?integration=webmaster&phase=api` — Yandex Webmaster/Passport actions
 - `POST /api/gpt?mode=site-check` — site diagnostics (NOT GPT; the handler short-circuits)
-- `POST/GET /__guru-gpt-fill` — AI fill pipeline (Codex CLI)
+- `POST/GET /__guru-gpt-fill` — AI fill (dropped, see §3)
 - `POST /__guru-save-export` — write export JSON to `~/Downloads`
 - `POST /__guru-update`, `GET /__build-id` — multi-tab bundle update protocol
 
@@ -87,48 +87,9 @@ Token handling: refresh when within 60s of expiry, retry once on 401, mark `reau
 | Direct v5/v501 | `/json/v5/{reports,campaigns,ads,clients,agencyclients}`, `/json/v501/{reports,changes}` | Reports `CAMPAIGN_PERFORMANCE`, `AD_PERFORMANCE`, `SEARCH_QUERY_PERFORMANCE`. 201/202 = pending (retry 30–900s). Codes 152/506 or HTTP 429 = rate limit. 54/58/3000/3001 = `direct_access_required`; 513 = `advertiser_outside_account`; 53 = revoked. Sequential report creation. int64 IDs kept as strings. Hard-coded client id `0e01043f75a840678a965001504ba56e`. |
 | Cloud Wordstat | `searchapi.api.cloud.yandex.net/v2/wordstat/dynamics` | `Api-Key` + `folderId`. Data capped at `2026-10-07`; ≤90 days; ≤91 results. Per-project request budget debited *before* each call. |
 
-## 3. GPT / AI
+## 3. GPT / AI — dropped
 
-### `POST /api/gpt` — drop
-
-OpenAI `gpt-4o-mini`, `max_tokens 1000`, modes `chat | fill`. **No frontend caller.** Only `?mode=site-check` is used, and it is not AI.
-
-### `/__guru-gpt-fill` — the real AI pipeline (`gpt-fill-server.cjs`, 3159 lines)
-
-Transport: spawns **Codex CLI** (ChatGPT subscription, no API key):
-`codex exec -C <tmpdir> --skip-git-repo-check --ephemeral --ignore-user-config --sandbox read-only -c model_reasoning_effort=high --output-schema schema.json -o answer.json -` with prompt on stdin. Timeout 480s. Memo cache keyed by sha256(scope, prompt, schema, effort): 16 entries, 4 MiB, 10 min TTL, bypass with `force_refresh`.
-
-Limits: body 1.5 MB, `MAX_FIELDS 80`, `QUALITY_MIN 4`, `REVIEW_ROUNDS 3`, `PROTOCOL 3`.
-
-Modes: `gate0_fill | product_card | gate0_analyze | gate0_improve | gate0_changes | gate0_gaps`. `gate0_improve` dispatches by `domain`:
-
-| domain | purpose |
-|---|---|
-| `company_content_idea`, `product_content_idea` | content ideas |
-| `message_copy` | message copy |
-| `marketing_audit` | marketing audit |
-| `legal_compliance` | legal review (fetches published legal pages) |
-| `project_passport` | passport improve |
-| `gate4_optimization` | Direct/search-report evaluation + ad-copy validation |
-| `gate7_calendar` | calendar improve |
-| `unit_economics` | `complete_plan` / autofill; reads `~/Downloads/GURU-себестоимость-*.json` receipts; web search live |
-
-`product_card`: `phase: analyze | draft`, `action: fill | rework | variant`, `profile: delivery_page | legal_page | blog_hub`.
-
-**Pipeline for `gate0_fill`** (the core idea worth keeping):
-
-1. **Generate.** Model outputs `{facts[], strategy_analysis{data_review, kotler|jobs|jung|bernays:{conclusion, applicability, why}, decisions[{block,decision,why}]}, fields[{id, variants[≤3], why}]}`. Variants must be different strategic hypotheses, not permutations. `format==='keywords'` fields are normalised and skip review.
-2. **Deterministic cliché filter** (no model). `CLICHES` regex list: уникальный, (высоко)качественный, премиальный, эксклюзивный, неповторимый, незабываемый, стильный, идеальный, внимание к деталям, каждая деталь, продумано до мелочей, с душой, с любовью, для тех, кто ценит, «не просто…, а…», выразить себя/вкус, индивидуальность, подчеркнуть образ, атмосфера уюта, окунуться, широкий ассортимент, индивидуальный подход, целевая аудитория. `LONG_DASH` (`—` or spaced `–`) is a hard fail. Per-field length limits. Prompt also bans methodology jargon (ценность, архетип, позиционирование, сегмент, УТП) and three adjectives in a row.
-3. **Editor review.** Second model call scores each variant on 8 criteria 1–5: `concrete, vivid, persuasive, distinct, strategic, grounded, natural, literate`, returns `chosen`, `issues`, `value`. Pass = all ≥4, no clichés/dashes/length problems.
-4. **Rewrite rounds.** Failed → editor's `value` becomes the text, re-reviewed; up to 3 rounds. Still failing → `quality.passed=false`, never written.
-
-Response: `{ok, fields[{id, value, why, quality{scores, issues, cliches?, revised, passed, rounds}}], violations[], facts, analysis, mode, protocol:3, metrics{model_calls, cache_hits, model_ms, total_ms}}`. All explanation strings pass through `noLongDash`.
-
-Client (`gpt-fill.js`): writes only `passed` fields, via the same path as typing (`input` event), source «GPT (Codex)», status «Нужно подтвердить», undo as one group. Rejects responses whose `mode` ≠ request.
-
-Progress: client polls `GET ?progress=<job>` every 1s. Server has a single global progress object with stages + ETA (moving average, assumed 40% rewrite share). Snapshot `{job, known, kind, label, finished, error, elapsed_ms, eta_ms, overdue, percent, step, steps_total, current, done[]}`.
-
-Concurrency: single flight. Identical request key joins in-flight job (`reused_request:true`); different request → 409. Cancel via `{cancel_job, request_scope}` → SIGTERM child, requester gets 499.
+Legacy had `POST /api/gpt` (OpenAI, no caller) and `/__guru-gpt-fill` (`gpt-fill-server.cjs`, Codex CLI subprocess). **AI is out of scope for the rewrite**; nothing here is ported. `?mode=site-check` on `/api/gpt` is not AI and is covered in §4.
 
 ## 4. Site check — `POST /api/gpt?mode=site-check` (`site-check.cjs` 918 lines, `site-check-api.cjs`)
 
@@ -183,7 +144,7 @@ In-memory state lost on restart: OAuth states (10 min), tickets (2 min, max 20),
 - Only 4 have npm scripts. No aggregate runner, no CI, no jsdom/Playwright.
 - Audit: 166 copies of the same helper; some test disabled features; depend on author's temp folders.
 
-Worth salvaging as **specifications** (not code): `local-dev-server-security-smoke.mjs` (path traversal/host checks), `yandex-webmaster-oauth-smoke.mjs` (PKCE flow), `workspace-sync-*-smoke.mjs` (conflict semantics), `delivery-complete-ai-smoke.mjs` / `ai-batch-draft-smoke.mjs` (pipeline stage behaviour), `gate2-technical-seo-smoke.mjs` (typical UI flow).
+Worth salvaging as **specifications** (not code): `local-dev-server-security-smoke.mjs` (path traversal/host checks), `yandex-webmaster-oauth-smoke.mjs` (PKCE flow), `workspace-sync-*-smoke.mjs` (conflict semantics), `gate2-technical-seo-smoke.mjs` (typical UI flow).
 
 ## 9. Security observations
 
@@ -200,7 +161,6 @@ Worth salvaging as **specifications** (not code): `local-dev-server-security-smo
 **Preserve (as behaviour, re-implemented in Rust):**
 - Workspace persistence semantics (JSONB, optimistic concurrency, archive trigger, conflict returns cloud state, registry row).
 - Yandex: PKCE OAuth, scope verification, refresh/retry/reauthorize, account→project binding with proof tickets, Webmaster s31/s32/s33, recrawl ≤20 + quota, Metrika/Direct report handling incl. pending + error code mapping + int64 as string, Wordstat budget debit, rate-limit deferral, response caching.
-- GPT pipeline stage order, exact `CLICHES`/`LONG_DASH` rules, all JSON schemas and prompts (as data files), single-flight + dedupe + cancel, progress/ETA, memo cache, domain/profile dispatch, "unverified never passes".
 - Site-check: pinned-DNS fetcher, every budget, robots/sitemap/noindex/canonical logic, legal regexes, cookie signals, single-flight + operation id.
 - Build contract `X.Y.Z+12hex` (if update UX kept), UTF-8 strictness, host/static allow-lists if Rust serves the SPA.
 
@@ -210,4 +170,4 @@ Worth salvaging as **specifications** (not code): `local-dev-server-security-smo
 - All hot-reload machinery, `.env` parser, wrapper-in-wrapper Webmaster layering.
 - macOS Keychain, terminal provisioning scripts, hard-coded `localhost:3000`.
 - `/__guru-save-export` to `~/Downloads`, `~/Downloads` receipts, `/__live-reload`, `/__guru-update` harness.
-- Codex CLI subprocess transport (replace with hosted LLM API; keep schema-constrained JSON, timeout, cancel).
+- All AI: `api/gpt.js` chat/fill, `/__guru-gpt-fill`, `gpt-fill-server.cjs`, Codex CLI, `OPENAI_API_KEY`, `GURU_CODEX_BIN`.

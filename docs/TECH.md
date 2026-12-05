@@ -15,7 +15,6 @@ guru/
 │  ├─ http/                axum routers, extractors, error mapping, OpenAPI (utoipa)
 │  ├─ auth/                sessions, password hashing, invitations
 │  ├─ integrations/        yandex (oauth, webmaster, metrika, direct, wordstat), site-check
-│  ├─ ai/                  LLM client, prompts, schemas, pipeline (generate→filter→review→rewrite)
 │  ├─ jobs/                background job runner (Postgres-backed queue)
 │  └─ legacy-import/       one-shot importer for legacy workspace JSON
 ├─ packages/
@@ -54,18 +53,18 @@ guru/
 | OpenAPI | `utoipa` + `utoipa-axum` + `utoipa-swagger-ui` (dev only) | single source for TS client |
 | Auth | `argon2` (password), `tower-sessions` + `tower-sessions-sqlx-store` (cookie sessions), `subtle` (constant-time compare) | cookie sessions, SameSite=Lax, HttpOnly, Secure; no JWT in browsers |
 | Secrets at rest | `aes-gcm` + `hkdf`; master key from env/KMS | OAuth tokens encrypted per row with AAD = account id |
-| HTTP client | `reqwest` (rustls, json, stream) | Yandex/LLM/site-check |
+| HTTP client | `reqwest` (rustls, json, stream) | Yandex/site-check |
 | DNS pinning for site-check | `hickory-resolver` + `reqwest` `resolve()` override | port the SSRF protection exactly |
 | HTML parsing | `scraper` / `lol_html` | site-check meta robots, canonical |
 | XML | `quick-xml` | sitemaps |
 | Spreadsheets | `calamine` (read xlsx/xls/csv), `rust_xlsxwriter` (write templates) | replaces SheetJS; server-side parsing |
 | CSV | `csv` | |
 | Rate limiting | `governor` | per-user and per-provider |
-| Background jobs | own small runner on Postgres `FOR UPDATE SKIP LOCKED` (crate `jobs`) | no extra infra; AI jobs, Yandex report polling, imports |
+| Background jobs | own small runner on Postgres `FOR UPDATE SKIP LOCKED` (crate `jobs`) | no extra infra; Yandex report polling, imports, PDF export |
 | Object storage | `aws-sdk-s3` (works with MinIO / R2 / S3) | media out of the DB |
 | Observability | `tracing`, `tracing-subscriber` (json), `opentelemetry` + `tracing-opentelemetry`, `metrics` + `metrics-exporter-prometheus` | |
 | Config | `figment` or `config` + env overrides | one `Config` struct, fail fast |
-| Testing | `sqlx::test` (per-test DB), `insta` (snapshots), `proptest` (parsers), `wiremock` (Yandex/LLM stubs), `rstest` | |
+| Testing | `sqlx::test` (per-test DB), `insta` (snapshots), `proptest` (parsers), `wiremock` (Yandex stubs), `rstest` | |
 | Lint/format | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny` (licenses/advisories), `cargo audit` | CI gates |
 
 ### Rules
@@ -114,14 +113,6 @@ guru/
 - Row-level security is **not** used for app auth (single DB role, app enforces scope) — keep it simple and testable.
 - Backups: `pg_dump` nightly + WAL archiving (managed provider). `workspace_snapshots` for user-visible version history.
 
-## AI
-
-- Provider-agnostic trait `LlmClient` in `crates/ai`; first implementation: Anthropic Messages API with structured output (`claude-sonnet-5-5` default, `claude-opus-5-5` for the editor pass if quality demands), fallback adapter for OpenAI-compatible endpoints.
-- Prompts and JSON schemas are files under `crates/ai/prompts/` and `crates/ai/schemas/`, loaded at build time (`include_str!`) and versioned; a prompt change is a PR.
-- Pipeline stages are separate functions with their own tests using recorded fixtures (`wiremock`).
-- Jobs run through `crates/jobs`; progress stored in `ai_jobs.progress jsonb`; client subscribes via SSE `GET /ai/jobs/:id/events`.
-- Budget: per-project monthly token cap; every call logged with tokens and cost.
-
 ## Integrations
 
 - Yandex OAuth: PKCE, state + cookie binding, scope verification (port from `yandex-webmaster.cjs`). Redirect URI from config. Tokens encrypted in `oauth_accounts`.
@@ -157,3 +148,4 @@ guru/
 - Realtime multi-user editing (optimistic concurrency + conflict UI is enough).
 - Offline mode (legacy was offline-only; v1 is online with autosave and local draft recovery in IndexedDB for unsaved text only).
 - Supporting the legacy `window.*` plugin style or the `/__guru-update` protocol.
+- **Any AI / LLM features.** The legacy GPT fill, «ИИ» panel and Codex pipeline are not ported.
