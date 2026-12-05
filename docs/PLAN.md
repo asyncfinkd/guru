@@ -25,11 +25,11 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 **Deliverable:** empty but deployed product with auth, projects list and CI.
 
 Done (2026-12-05): monorepo, `GateSlug` + legacy mapping, auth (register/login/logout/me, cookie sessions), organizations + memberships, projects CRUD with `If-Match`, OpenAPI → TS client, web shell (login, projects, gate navigation), CI. See ADR 0001.
-Open: invitations, deployment.
+Open: deployment. Invitations are out of scope (decision 2026-12-05).
 
 - Monorepo skeleton per [TECH.md](TECH.md): Cargo workspace, pnpm workspaces, Turborepo, docker-compose, justfile, GitHub Actions.
 - `crates/domain`: `GateSlug` enum + static gate definitions (slug, display number, title) ported from `gate-order.js` and the legacy→new mapping table.
-- `crates/auth`: users, organisations, memberships, cookie sessions, invitation flow. Email via SMTP (mailpit in dev).
+- `crates/auth`: users, organisations, memberships, cookie sessions. No invitations or email.
 - DB migrations: `users, organizations, memberships, projects, project_profiles, workspace_snapshots`.
 - API: `POST /auth/*`, `GET/POST /projects`, `GET /healthz`, OpenAPI → `packages/api-client`.
 - Web: login, projects list, project shell with gate navigation (empty gates), design tokens, i18n wiring.

@@ -13,7 +13,7 @@ guru/
 │  ├─ domain/              Pure business logic & types (no IO): gates, readiness, evaluation, forecasting
 │  ├─ db/                  sqlx queries, migrations runner, repository traits
 │  ├─ http/                axum routers, extractors, error mapping, OpenAPI (utoipa)
-│  ├─ auth/                sessions, password hashing, invitations
+│  ├─ auth/                sessions, password hashing
 │  ├─ integrations/        yandex (oauth, webmaster, metrika, direct, wordstat), site-check
 │  └─ jobs/                background job runner (Postgres-backed queue)
 ├─ packages/
