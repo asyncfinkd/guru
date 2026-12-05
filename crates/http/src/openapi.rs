@@ -2,8 +2,8 @@ use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::{
-    auth, brand, gates, goals, health, keywords, offers, positioning, projects, segments,
-    starting_point as sp, usp,
+    auth, brand, gates, goals, health, keywords, marketing, offers, positioning, projects,
+    segments, starting_point as sp, usp,
 };
 
 #[derive(OpenApi)]
@@ -25,6 +25,7 @@ use crate::routes::{
         offers::list_offers, offers::create_offer, offers::update_offer,
         keywords::get_keywords, keywords::generate_keywords, keywords::add_keyword, keywords::update_keyword,
         keywords::confirm_keyword, keywords::delete_keyword, keywords::import_keywords,
+        marketing::get_marketing_system, marketing::save_marketing_system,
         segments::list_segments, segments::create_segment, segments::update_segment, segments::make_segment_primary,
         segments::archive_segment, segments::restore_segment,
     ),
@@ -42,6 +43,8 @@ use crate::routes::{
         offers::CompanyOffer, offers::OfferRequest,
         keywords::Keyword, keywords::KeywordFoundation, keywords::KeywordRequest, keywords::ImportRow,
         keywords::ImportMode, keywords::ImportRequest, keywords::ImportResult,
+        marketing::ToolStatus, marketing::InfraItem, marketing::ChannelItem, marketing::MarketingSystem,
+        marketing::InfraInput, marketing::ChannelInput, marketing::MarketingSystemRequest,
         segments::CompanySegment, segments::CompanySegments, segments::SegmentRequest,
     )),
     tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point")),

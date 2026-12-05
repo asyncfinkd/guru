@@ -167,10 +167,26 @@ A list of phrases, in the order they were added. Each phrase has a **source** (`
   - Legacy also reads XLS/XLSX and keeps Wordstat metric columns for the Gate 1 demand table; that arrives with Gate 1.
 - **Status:** no non-empty phrase → «Не начато»; all non-empty phrases confirmed → «Готово»; otherwise «В работе».
 
+### Текущее состояние маркетинговой системы · Компания (`marketing-system`)
+Three sections in legacy: «Платформа», «Инфраструктура», «Каналы». **«Платформа»** (the site-page URL registry tied to Gate 1 audits) is a separate slice and is not built yet; until it lands, the status below counts the other two sections only.
+
+Row status (shared options): «Выбрать» (empty), «Работает» `works`, «Требует улучшения» `needs_improvement`, «Не работает» `broken`, «Отсутствует» `missing`, «Не требуется» `not_needed`. «Не работает» and «Отсутствует» highlight the row.
+
+- **«Инфраструктура»** — «Подключена ли аналитика, настроены ли цели, есть ли CRM, размечены ли ссылки». Table «Инструмент / Базовый минимум / Статус / Комментарий (необязательно)», grouped:
+  - Аналитика: Яндекс Метрика («счётчик установлен, цели настроены, вебвизор включён»), Google Analytics 4 («счётчик установлен, конверсии настроены»).
+  - Лиды и коммуникации: CRM («подключена, воронка настроена, лиды фиксируются»), UTM-разметка («шаблон UTM зафиксирован, все ссылки размечены»), Коллтрекинг («номера подменяются, звонки фиксируются в аналитике»), Уведомления о заявках («Email / Telegram уведомления приходят мгновенно»).
+  - SEO-инфраструктура: Яндекс Вебмастер («сайт подтверждён, sitemap отправлен, ошибки проверены»), Google Search Console («сайт подтверждён, sitemap отправлен, индексация проверена»).
+  - Рекламные кабинеты: Яндекс Директ («аккаунт создан, доступы выданы, счёт пополнен»), Google Ads («аккаунт создан, доступы выданы»), VK Ads / Meta Ads («аккаунт создан, пиксель установлен»), Telegram Ads («аккаунт создан, пополнен»).
+  - «+ добавить инструмент» asks «Название элемента:» and appends a custom row (name ≤ 200) after the defaults; only custom rows have ×. Comments ≤ 500.
+- **«Каналы»** — «Что сейчас запущено — Яндекс Директ, VK, SEO, SMM, геосервисы». Table «Канал / Платформа / Тип / Материалы / Статус»: Платная реклама (Яндекс Директ Поиск / РСЯ / Мастер кампаний, Google Ads Search / Display, VK Ads Таргет, Meta Ads Feed / Reels, Telegram Ads Посевы / Ads), Органика (SEO Страницы сайта), Геосервисы (Яндекс Карты, Google Business Profile — Карточка организации), SMM (VK, Telegram, Instagram, YouTube); materials as in legacy (`crates/domain/src/marketing.rs`). Default rows: status only.
+  - «+ добавить канал» appends an empty custom row whose four texts are editable (legacy rendered them read-only, which left custom rows blank; we fix that), with ×. At most 30 custom rows per section.
+- The whole block is one document saved with `If-Match` (default rows by key, custom rows in order).
+- **Status:** over every row's status — none chosen → «Не начато»; every row has a status («Не требуется» counts) → «Готово»; otherwise «В работе».
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
-- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**, **УТП · Компания**, **Оффер и CTA · Компания**, **Фундамент ключевых слов · Компания**: see their sections above.
+- **Цель проекта и ограничения**, **Цель бренда**, **Сегментация · Компания**, **Позиционирование · Компания**, **УТП · Компания**, **Оффер и CTA · Компания**, **Фундамент ключевых слов · Компания**, **Текущее состояние маркетинговой системы · Компания**: see their sections above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

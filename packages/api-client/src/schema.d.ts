@@ -378,6 +378,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/marketing-system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_marketing_system"];
+        /** Replace «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save). */
+        put: operations["save_marketing_system"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/offers": {
         parameters: {
             query?: never;
@@ -693,6 +710,25 @@ export interface components {
         CategoryRequest: {
             name: string;
         };
+        ChannelInput: {
+            channel?: string | null;
+            /** @description Default row key (only `status` is kept), or `null` for a custom row. */
+            key?: string | null;
+            kind?: string | null;
+            materials?: string | null;
+            platform?: string | null;
+            status?: null | components["schemas"]["ToolStatus"];
+        };
+        ChannelItem: {
+            channel: string;
+            /** @description Default row key; `null` for a custom row (editable and removable). */
+            key?: string | null;
+            /** @description «Тип». */
+            kind: string;
+            materials: string;
+            platform: string;
+            status?: null | components["schemas"]["ToolStatus"];
+        };
         CompanyGoal: {
             /** @description Rubles per result, decimal string. */
             allowed_cost?: string | null;
@@ -899,6 +935,24 @@ export interface components {
             status?: string | null;
             value: string;
         };
+        InfraInput: {
+            comment?: string | null;
+            /** @description Default row key, or `null` with `name` for a custom row. */
+            key?: string | null;
+            name?: string | null;
+            status?: null | components["schemas"]["ToolStatus"];
+        };
+        InfraItem: {
+            comment?: string | null;
+            group?: string | null;
+            /** @description «Базовый минимум» (default rows only). */
+            hint?: string | null;
+            /** @description Default row key; `null` for a custom row (which can be removed). */
+            key?: string | null;
+            /** @description «Инструмент». */
+            name: string;
+            status?: null | components["schemas"]["ToolStatus"];
+        };
         Keyword: {
             /** Format: uuid */
             id: string;
@@ -932,6 +986,21 @@ export interface components {
         LoginRequest: {
             email: string;
             password: string;
+        };
+        MarketingSystem: {
+            channels: components["schemas"]["ChannelItem"][];
+            infra: components["schemas"]["InfraItem"][];
+            /** Format: date-time */
+            updated_at?: string | null;
+            /**
+             * Format: int64
+             * @description 0 when never saved. Send it back in `If-Match`.
+             */
+            version: number;
+        };
+        MarketingSystemRequest: {
+            channels: components["schemas"]["ChannelInput"][];
+            infra: components["schemas"]["InfraInput"][];
         };
         Me: {
             email: string;
@@ -1071,6 +1140,11 @@ export interface components {
              */
             progress: number;
         };
+        /**
+         * @description Row status (`GURU_STATUS_OPTIONS`). Empty means «Выбрать».
+         * @enum {string}
+         */
+        ToolStatus: "works" | "needs_improvement" | "broken" | "missing" | "not_needed";
         UpdateProjectRequest: {
             lifecycle_status?: null | components["schemas"]["ProjectLifecycle"];
             name?: string | null;
@@ -2261,6 +2335,103 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_marketing_system: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketingSystem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_marketing_system: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version (0 if never saved) */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketingSystemRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketingSystem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

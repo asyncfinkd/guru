@@ -27,6 +27,8 @@ export type CompanyUsp = Schemas["CompanyUsp"];
 export type CompanyOffer = Schemas["CompanyOffer"];
 export type Keyword = Schemas["Keyword"];
 export type KeywordFoundation = Schemas["KeywordFoundation"];
+export type MarketingSystem = Schemas["MarketingSystem"];
+export type ToolStatus = Schemas["ToolStatus"];
 export type UspVariant = Schemas["UspVariant"];
 export type CompanySegment = Schemas["CompanySegment"];
 
@@ -53,9 +55,7 @@ export class ApiError extends Error {
 }
 
 /** Turn an openapi-fetch result into data or a thrown ApiError. */
-export async function unwrap<T>(
-  promise: Promise<{ data?: T; error?: unknown; response: Response }>,
-): Promise<T> {
+export async function unwrap<T>(promise: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
   const { data, error, response } = await promise;
   if (!response.ok) {
     throw new ApiError(response.status, error as ErrorBody | undefined);

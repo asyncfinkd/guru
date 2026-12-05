@@ -1706,6 +1706,146 @@
         }
       }
     },
+    "/api/projects/{id}/marketing-system": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_marketing_system",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingSystem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Replace «Инфраструктура» and «Каналы». Requires `If-Match: <version>` (0 for the first save).",
+        "operationId": "save_marketing_system",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version (0 if never saved)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketingSystemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingSystem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/offers": {
       "get": {
         "tags": [
@@ -3179,6 +3319,93 @@
           }
         }
       },
+      "ChannelInput": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default row key (only `status` is kept), or `null` for a custom row."
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "materials": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ToolStatus"
+              }
+            ]
+          }
+        }
+      },
+      "ChannelItem": {
+        "type": "object",
+        "required": [
+          "channel",
+          "platform",
+          "kind",
+          "materials"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default row key; `null` for a custom row (editable and removable)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "«Тип»."
+          },
+          "materials": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ToolStatus"
+              }
+            ]
+          }
+        }
+      },
       "CompanyGoal": {
         "type": "object",
         "required": [
@@ -3842,6 +4069,88 @@
           }
         }
       },
+      "InfraInput": {
+        "type": "object",
+        "properties": {
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default row key, or `null` with `name` for a custom row."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ToolStatus"
+              }
+            ]
+          }
+        }
+      },
+      "InfraItem": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Базовый минимум» (default rows only)."
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default row key; `null` for a custom row (which can be removed)."
+          },
+          "name": {
+            "type": "string",
+            "description": "«Инструмент»."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ToolStatus"
+              }
+            ]
+          }
+        }
+      },
       "Keyword": {
         "type": "object",
         "required": [
@@ -3940,6 +4249,61 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "MarketingSystem": {
+        "type": "object",
+        "required": [
+          "infra",
+          "channels",
+          "version"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelItem"
+            }
+          },
+          "infra": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InfraItem"
+            }
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 when never saved. Send it back in `If-Match`."
+          }
+        }
+      },
+      "MarketingSystemRequest": {
+        "type": "object",
+        "required": [
+          "infra",
+          "channels"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelInput"
+            }
+          },
+          "infra": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InfraInput"
+            }
           }
         }
       },
@@ -4434,6 +4798,17 @@
             "minimum": 0
           }
         }
+      },
+      "ToolStatus": {
+        "type": "string",
+        "description": "Row status (`GURU_STATUS_OPTIONS`). Empty means «Выбрать».",
+        "enum": [
+          "works",
+          "needs_improvement",
+          "broken",
+          "missing",
+          "not_needed"
+        ]
       },
       "UpdateProjectRequest": {
         "type": "object",

@@ -653,6 +653,11 @@ pub async fn get_status(
         keyword_foundation: guru_domain::keyword::status(&crate::routes::keywords::phrases_of(
             &guru_db::keywords::list(&state.pool, user.id, project_id).await?,
         )),
+        marketing_system: crate::routes::marketing::status_of(
+            guru_db::marketing::get(&state.pool, user.id, project_id)
+                .await?
+                .as_ref(),
+        ),
     };
     let statuses = gate0::block_statuses(facts, computed);
     Ok(Json(StartingPointStatus {

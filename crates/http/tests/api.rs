@@ -1997,3 +1997,87 @@ async fn company_keyword_foundation(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn marketing_system_save_and_status(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/marketing-system");
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let block = |body: &Value| body["blocks"][8]["status"].clone();
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["version"], 0);
+    assert_eq!(r.body["infra"].as_array().unwrap().len(), 13);
+    assert_eq!(r.body["channels"].as_array().unwrap().len(), 15);
+    assert_eq!(r.body["infra"][0]["name"], "Яндекс Метрика");
+    let s = call(&app, "GET", &status_uri, c, None, None).await.body;
+    assert_eq!(s["blocks"][8]["key"], "marketing-system");
+    assert_eq!(block(&s), "not_started");
+
+    let body = json!({
+        "infra": [{"key": "crm", "status": "broken", "comment": " нет воронки "}, {"name": " Roistat ", "status": "works"}],
+        "channels": [{"key": "seo", "status": "works"}, {"channel": "SMM", "platform": "Дзен", "kind": "Статьи", "materials": "тексты"}],
+    });
+    let r = call(&app, "PUT", &uri, c, Some(body.clone()), Some("0")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["infra"][2]["status"], "broken");
+    assert_eq!(r.body["infra"][2]["comment"], "нет воронки");
+    assert_eq!(r.body["infra"][13]["name"], "Roistat");
+    assert_eq!(r.body["infra"][13]["key"], Value::Null);
+    assert_eq!(r.body["channels"][15]["platform"], "Дзен");
+    assert_eq!(
+        block(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+
+    let r = call(&app, "PUT", &uri, c, Some(body), Some("0")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 1);
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"infra": [{"key": "nope"}], "channels": []})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "key");
+
+    let current = call(&app, "GET", &uri, c, None, None).await.body;
+    let all = |section: &str| -> Vec<Value> {
+        current[section]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                let mut row = row.clone();
+                row["status"] = json!("not_needed");
+                row
+            })
+            .collect()
+    };
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"infra": all("infra"), "channels": all("channels")})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["version"], 2);
+    assert_eq!(r.body["infra"].as_array().unwrap().len(), 14);
+    assert_eq!(
+        block(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "ready"
+    );
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

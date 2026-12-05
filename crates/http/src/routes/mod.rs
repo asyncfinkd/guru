@@ -4,6 +4,7 @@ pub mod gates;
 pub mod goals;
 pub mod health;
 pub mod keywords;
+pub mod marketing;
 pub mod offers;
 pub mod positioning;
 pub mod projects;
