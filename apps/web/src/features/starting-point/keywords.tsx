@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Alert, Button, useAutoGrow } from "../../components/ui";
+import { Alert, Button, Popover, useAutoGrow } from "../../components/ui";
 import { api, errorMessage, keywordsQuery, productKeywordsQuery, projectQuery } from "../../lib/api";
 import { isConflict, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
@@ -369,7 +369,8 @@ function KeywordOverlaps({
   onAction: (request: () => Promise<unknown>) => void;
 }) {
   const { t } = useTranslation();
-  const ref = useRef<HTMLDetailsElement>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const owner = keyword.owner_product_id ?? "";
   const [choice, setChoice] = useState(owner);
   const exact = new Set(keyword.overlaps.filter((o) => o.kind === "exact").map((o) => o.product_id)).size;
@@ -381,13 +382,17 @@ function KeywordOverlaps({
   }));
   const options = [{ id: product.id, name: product.name, sources: [] as Keyword["overlaps"] }, ...related];
   const close = () => {
-    if (ref.current) ref.current.open = false;
+    setOpen(false);
     setChoice(owner);
   };
 
   return (
-    <details ref={ref} className="relative">
-      <summary
+    <>
+      <button
+        ref={ref}
+        type="button"
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
         className="cursor-pointer rounded-full border border-line px-2 py-0.5 text-xs text-status-work"
         aria-label={t("startingPoint.product.keywords.overlapLabel", { exact, similar })}
         title={t("startingPoint.product.keywords.overlapTitle")}
@@ -398,8 +403,8 @@ function KeywordOverlaps({
         ]
           .filter(Boolean)
           .join(" · ")}
-      </summary>
-      <div className="absolute right-0 z-10 mt-1 flex w-80 flex-col gap-3 rounded-lg border border-line bg-surface p-3 shadow">
+      </button>
+      <Popover anchor={ref} open={open} onClose={close} align="end" className="flex w-80 flex-col gap-3">
         <div className="flex flex-col">
           <small className="text-xs text-ink-muted">{t("startingPoint.product.keywords.term")}</small>
           <strong className="text-sm">{phrase}</strong>
@@ -448,7 +453,7 @@ function KeywordOverlaps({
             disabled={!choice || choice === owner}
             onClick={() => {
               const productId = choice;
-              if (ref.current) ref.current.open = false;
+              setOpen(false);
               onAction(() =>
                 unwrap(
                   api.POST("/api/projects/{id}/products/{product_id}/keywords/{keyword_id}/owner", {
@@ -462,7 +467,7 @@ function KeywordOverlaps({
             {owner ? t("startingPoint.product.keywords.repin") : t("startingPoint.product.keywords.pin")}
           </Button>
         </div>
-      </div>
-    </details>
+      </Popover>
+    </>
   );
 }

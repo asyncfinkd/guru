@@ -8,10 +8,10 @@ import {
   unwrap,
 } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Alert, Button, TextAreaField } from "../../components/ui";
+import { Alert, Button, Popover, TextAreaField } from "../../components/ui";
 import { api, errorMessage, jtbdQuery, productPositioningQuery, productSegmentsQuery, segmentsQuery } from "../../lib/api";
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
@@ -201,6 +201,9 @@ function ProductSegmentsSection({ projectId, productId }: { projectId: string; p
   const serial = useSerial();
   const [visibility, setVisibility] = useState<Visibility>({ mode: "all" });
   const [actionError, setActionError] = useState<unknown>(null);
+  const pickerRef = useRef<HTMLButtonElement>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
   const failed = segments.error ?? chosen.error;
   if (failed) return <Alert>{errorMessage(failed, t("errors.generic"))}</Alert>;
   if (!segments.data || !chosen.data) return <SegmentationSkeleton />;
@@ -247,11 +250,17 @@ function ProductSegmentsSection({ projectId, productId }: { projectId: string; p
           </p>
         </div>
         {company.length > 0 && (
-          <details className="relative">
-            <summary className="cursor-pointer rounded-lg border border-line px-3 py-1 text-xs text-ink-muted">
+          <>
+            <button
+              ref={pickerRef}
+              type="button"
+              aria-expanded={pickerOpen}
+              onClick={() => setPickerOpen(!pickerOpen)}
+              className="cursor-pointer rounded-lg border border-line px-3 py-1 text-xs text-ink-muted"
+            >
               {t("startingPoint.product.segments.change")}
-            </summary>
-            <div className="absolute right-0 z-10 mt-1 flex min-w-56 flex-col gap-2 rounded-lg border border-line bg-surface p-3 shadow">
+            </button>
+            <Popover anchor={pickerRef} open={pickerOpen} onClose={closePicker} align="end" className="flex min-w-56 flex-col gap-2">
               <Button variant="secondary" className="!h-8" aria-pressed={chosen.data.all} onClick={() => choose(null)}>
                 {t("startingPoint.product.segments.all")}
               </Button>
@@ -261,8 +270,8 @@ function ProductSegmentsSection({ projectId, productId }: { projectId: string; p
                   <span>{titleOf(s)}</span>
                 </label>
               ))}
-            </div>
-          </details>
+            </Popover>
+          </>
         )}
       </div>
       {selected.length > 1 && (
