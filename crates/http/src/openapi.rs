@@ -2,8 +2,8 @@ use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::{
-    auth, brand, gates, goals, health, jtbd, keywords, marketing, offers, positioning, projects,
-    segments, starting_point as sp, usp,
+    auth, brand, gates, goals, health, jtbd, keywords, marketing, offers, positioning,
+    product_strategy, projects, segments, starting_point as sp, usp,
 };
 
 #[derive(OpenApi)]
@@ -27,6 +27,8 @@ use crate::routes::{
         keywords::confirm_keyword, keywords::delete_keyword, keywords::import_keywords,
         marketing::get_marketing_system, marketing::save_marketing_system,
         jtbd::list_jtbd, jtbd::create_jtbd, jtbd::update_jtbd, jtbd::delete_jtbd,
+        product_strategy::get_product_segments, product_strategy::save_product_segments,
+        product_strategy::get_product_positioning, product_strategy::save_product_positioning, product_strategy::delete_product_positioning,
         segments::list_segments, segments::create_segment, segments::update_segment, segments::make_segment_primary,
         segments::archive_segment, segments::restore_segment,
     ),
@@ -50,6 +52,7 @@ use crate::routes::{
         marketing::CustomPage, marketing::PageGroup, marketing::PageType, marketing::LegalAnswers, marketing::DataBasis,
         marketing::Audience, marketing::SaleType, marketing::ContractKind, marketing::SiteFunctions, marketing::RulesPlacement,
         jtbd::ProductJtbd, jtbd::JtbdRequest,
+        product_strategy::ProductSegments, product_strategy::ProductSegmentsRequest, product_strategy::ProductPositioning,
         marketing::Decision, marketing::LegalLabel, marketing::LegalPage, marketing::Question,
         segments::CompanySegment, segments::CompanySegments, segments::SegmentRequest,
     )),

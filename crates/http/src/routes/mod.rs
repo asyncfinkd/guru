@@ -8,6 +8,7 @@ pub mod keywords;
 pub mod marketing;
 pub mod offers;
 pub mod positioning;
+pub mod product_strategy;
 pub mod projects;
 pub mod segments;
 pub mod starting_point;

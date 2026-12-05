@@ -125,6 +125,28 @@ export const jtbdQuery = (projectId: string, productId: string) =>
       ),
   });
 
+export const productSegmentsQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-segments", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/segments", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
+      ),
+  });
+
+export const productPositioningQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product-positioning", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/positioning", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
+      ),
+  });
+
 export const segmentsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "segments"],

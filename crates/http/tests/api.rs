@@ -2259,3 +2259,152 @@ async fn product_jtbd_and_status(pool: PgPool) {
     let r = call(&app, "POST", &list_uri, Some(&stranger), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_segments_and_positioning(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let status_uri = format!("/api/projects/{project}/starting-point/status");
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эфиопия"})),
+        None,
+    )
+    .await;
+    let product_id = product.body["id"].as_str().unwrap().to_owned();
+    let product_status = |body: &Value| body["products"][0]["status"].clone();
+    let seg_base = format!("/api/projects/{project}/segments");
+    let a = call(&app, "POST", &seg_base, c, Some(json!({})), None)
+        .await
+        .body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let b = call(&app, "POST", &seg_base, c, Some(json!({})), None)
+        .await
+        .body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Segments: «Все сегменты» by default.
+    let uri = format!("/api/projects/{project}/products/{product_id}/segments");
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body,
+        json!({"all": true, "segment_ids": [a, b], "version": 0})
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"segment_ids": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "segment_ids");
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"segment_ids": [b]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body,
+        json!({"all": false, "segment_ids": [b], "version": 1})
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"segment_ids": [a]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["details"]["current"]["version"], 1);
+    // Only the chosen segment counts for the product.
+    call(
+        &app,
+        "PATCH",
+        &format!("{seg_base}/{a}"),
+        c,
+        Some(json!({"unified": "Горожане"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(
+        product_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "not_started"
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"segment_ids": [b, a]})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(
+        r.body,
+        json!({"all": true, "segment_ids": [a, b], "version": 2})
+    );
+    assert_eq!(
+        product_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
+        "in_progress"
+    );
+
+    // Positioning: inherits the company's until the product has its own.
+    let uri = format!("/api/projects/{project}/products/{product_id}/positioning");
+    call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/positioning"),
+        c,
+        Some(json!({"unified": "Мы всего лишь №2"})),
+        Some("0"),
+    )
+    .await;
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["own"], Value::Null);
+    assert_eq!(r.body["company"]["unified"], "Мы всего лишь №2");
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"category": " зерно "})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["category"], "зерно");
+    assert_eq!(r.body["version"], 1);
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["own"]["category"], "зерно");
+    let r = call(&app, "DELETE", &uri, c, None, Some("7")).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = call(&app, "DELETE", &uri, c, None, Some("1")).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        call(&app, "GET", &uri, c, None, None).await.body["own"],
+        Value::Null
+    );
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

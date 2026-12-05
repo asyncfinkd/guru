@@ -84,6 +84,68 @@ pub fn validate_jtbd(j: Jtbd) -> Result<Jtbd, (&'static str, TextError)> {
     })
 }
 
+/// «Сегменты компании» chosen for a product. `None` = «Все сегменты» (the default).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SelectionError {
+    #[error("no segment chosen")]
+    Empty,
+    #[error("unknown segment")]
+    Unknown,
+}
+
+/// Normalise a checkbox choice against the active company segments: at least one must stay checked; every
+/// active segment checked → «Все сегменты» (`None`). Duplicates are dropped, order follows `active`.
+pub fn normalize_selection<T: PartialEq + Copy>(
+    active: &[T],
+    chosen: &[T],
+) -> Result<Option<Vec<T>>, SelectionError> {
+    if chosen.is_empty() {
+        return Err(SelectionError::Empty);
+    }
+    if chosen.iter().any(|id| !active.contains(id)) {
+        return Err(SelectionError::Unknown);
+    }
+    let picked: Vec<T> = active
+        .iter()
+        .copied()
+        .filter(|id| chosen.contains(id))
+        .collect();
+    Ok((picked.len() < active.len()).then_some(picked))
+}
+
+/// The company segments a product uses: all active ones, or the chosen ones that are still active
+/// (an archived choice simply drops out; nothing left → none, «Выберите сегменты компании для продукта.»).
+pub fn resolve_segments<T: PartialEq + Copy>(active: &[T], selection: Option<&[T]>) -> Vec<T> {
+    match selection {
+        None => active.to_vec(),
+        Some(ids) => active
+            .iter()
+            .copied()
+            .filter(|id| ids.contains(id))
+            .collect(),
+    }
+}
+
+/// «Позиционирование · Продукт/Услуга»: the product's own record, else the company's («Унаследовано: Весь проект»).
+pub fn resolve_positioning<'a>(
+    own: Option<&'a crate::positioning::Positioning>,
+    company: &'a crate::positioning::Positioning,
+) -> &'a crate::positioning::Positioning {
+    own.unwrap_or(company)
+}
+
+impl Part {
+    /// Positioning: complete when the unified wording is filled; touched when any field is.
+    pub fn of_positioning(p: &crate::positioning::Positioning) -> Part {
+        Part {
+            complete: filled(p.unified.as_deref()),
+            touched: [&p.category, &p.key_difference, &p.basis, &p.unified]
+                .into_iter()
+                .any(|v| filled(v.as_deref())),
+        }
+    }
+}
+
 /// A part of the product block that is filled elsewhere (later slices) or resolved from the company.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Part {
@@ -227,6 +289,52 @@ mod tests {
             status(&ProductFacts { jtbd: &[], ..ready }),
             BlockStatus::InProgress
         );
+    }
+
+    /// «Продукт, сегмент и задача клиента»: segments chosen for the product.
+    #[test]
+    fn product_segment_selection() {
+        let active = [1, 2, 3];
+        assert_eq!(
+            normalize_selection(&active, &[]),
+            Err(SelectionError::Empty)
+        );
+        assert_eq!(
+            normalize_selection(&active, &[9]),
+            Err(SelectionError::Unknown)
+        );
+        assert_eq!(
+            normalize_selection(&active, &[3, 1, 3]),
+            Ok(Some(vec![1, 3]))
+        );
+        assert_eq!(normalize_selection(&active, &[2, 1, 3]), Ok(None));
+        assert_eq!(resolve_segments(&active, None), vec![1, 2, 3]);
+        assert_eq!(resolve_segments(&[1, 2], Some(&[3][..])), Vec::<i32>::new());
+        assert_eq!(resolve_segments(&active, Some(&[3, 1][..])), vec![1, 3]);
+    }
+
+    /// «Продукт, сегмент и задача клиента»: positioning inherits the company's.
+    #[test]
+    fn product_positioning_inherits() {
+        use crate::positioning::Positioning;
+        let company = Positioning {
+            unified: Some("Мы №2".into()),
+            ..Default::default()
+        };
+        assert_eq!(resolve_positioning(None, &company), &company);
+        let own = Positioning {
+            category: Some("кофе".into()),
+            ..Default::default()
+        };
+        assert_eq!(resolve_positioning(Some(&own), &company), &own);
+        assert_eq!(
+            Part::of_positioning(&own),
+            Part {
+                complete: false,
+                touched: true
+            }
+        );
+        assert!(Part::of_positioning(&company).complete);
     }
 
     /// «Продукт, сегмент и задача клиента»: JTBD limits and text rules.

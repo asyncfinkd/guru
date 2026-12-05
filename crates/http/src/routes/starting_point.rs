@@ -669,11 +669,12 @@ pub async fn get_status(
     let statuses = gate0::block_statuses(facts, computed);
     // Product block: segments and positioning resolve to the company's until the product has its own.
     let jtbd = guru_db::jtbd::list_for_project(&state.pool, user.id, project_id).await?;
-    let product_segments =
-        guru_domain::product::Part::from_values(segments.iter().map(|s| s.unified.as_deref()));
-    let product_positioning = guru_domain::product::Part::from_values([positioning
-        .as_ref()
-        .and_then(|p| p.unified.as_deref())]);
+    let selections =
+        guru_db::product_strategy::selections(&state.pool, user.id, project_id).await?;
+    let own_positionings =
+        guru_db::product_strategy::positionings(&state.pool, user.id, project_id).await?;
+    let company_positioning = crate::routes::positioning::domain_of(positioning.as_ref());
+    let active_ids: Vec<Uuid> = active_segments.iter().map(|s| s.id).collect();
     Ok(Json(StartingPointStatus {
         progress: gate0::progress(&statuses),
         blocks: statuses
@@ -697,10 +698,29 @@ pub async fn get_status(
                     .filter(|j| j.product_id == p.id)
                     .map(crate::routes::jtbd::domain_of)
                     .collect();
+                let chosen = selections
+                    .iter()
+                    .find(|r| r.product_id == p.id)
+                    .and_then(|r| r.segment_ids.as_deref());
+                let used = guru_domain::product::resolve_segments(&active_ids, chosen);
+                let own_positioning = own_positionings
+                    .iter()
+                    .find(|r| r.product_id == p.id)
+                    .map(|r| crate::routes::positioning::domain_of(Some(&r.as_positioning())));
                 let facts = guru_domain::product::ProductFacts {
                     jtbd: &own,
-                    segments: product_segments,
-                    positioning: product_positioning,
+                    segments: guru_domain::product::Part::from_values(
+                        active_segments
+                            .iter()
+                            .filter(|s| used.contains(&s.id))
+                            .map(|s| s.unified.as_deref()),
+                    ),
+                    positioning: guru_domain::product::Part::of_positioning(
+                        guru_domain::product::resolve_positioning(
+                            own_positioning.as_ref(),
+                            &company_positioning,
+                        ),
+                    ),
                     ..Default::default()
                 };
                 ProductBlockStatus {
