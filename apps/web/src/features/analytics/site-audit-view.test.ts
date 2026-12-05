@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { charCount, facts, firstOpen, joinFacts, pagination, tildaCodes } from "./site-audit-view";
+import { charCount, facts, firstOpen, joinFacts, pagination, semanticsFileName, tildaCodes } from "./site-audit-view";
 
 describe("Структура сайта — аудит · Главная «3 фактоида»", () => {
   it("splits three lines into three inputs", () => {
@@ -42,5 +42,12 @@ describe("Структура сайта — аудит · Tilda codes · default
     expect(tildaCodes("ST305N / ST340 · альт. SV402 / TE210")).toEqual(["ST305N", "ST340", "SV402", "TE210"]);
     expect(tildaCodes("CN102+BF310N+CR12")).toEqual(["CN102", "BF310N", "CR12"]);
     expect(tildaCodes("код Tilda требует уточнения")).toEqual([]);
+  });
+});
+
+describe("«Семантика страницы» export file name", () => {
+  it("slugs the page name", () => {
+    expect(semanticsFileName("Каталог (Хаб)")).toBe("page-semantics-каталог-хаб.csv");
+    expect(semanticsFileName("  ")).toBe("page-semantics-page.csv");
   });
 });

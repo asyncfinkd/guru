@@ -1487,6 +1487,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/semantics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** An edit of the list: typing in a row, «+» then typing, «×». Metrics follow a query retyped in place. */
+        put: operations["set_page_semantics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/semantics/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Анализировать текст»: candidates from the page's texts are added (up to 30 queries in all). */
+        post: operations["analyze_page_semantics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/semantics/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Добавить к существующим» / «Заменить полностью» with the file's phrases and metrics. */
+        post: operations["import_page_semantics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/semantics/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What an import would apply, for «Семантика страницы · как применить N фраз?». */
+        post: operations["preview_page_semantics_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/site-audit/tilda": {
         parameters: {
             query?: never;
@@ -3277,6 +3345,12 @@ export interface components {
          * @enum {string}
          */
         PageNeeded: "needed" | "not_needed" | "undecided";
+        /** @description The queries of one page (pages without any are left out). */
+        PageSemantics: {
+            keywords: components["schemas"]["SemanticKeyword"][];
+            /** @description `<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`. */
+            page: string;
+        };
         /** @enum {string} */
         PageType: "category" | "product" | "landing" | "other";
         PhraseInput: {
@@ -3694,6 +3768,45 @@ export interface components {
             psychographics?: string | null;
             unified?: string | null;
         };
+        SemanticKeyword: {
+            metrics?: null | components["schemas"]["SemanticMetrics"];
+            value: string;
+        };
+        /** @description Metrics of a query from an imported file (`pageSemanticMetricsV1`), as typed. */
+        SemanticMetrics: {
+            bid?: string | null;
+            click_price?: string | null;
+            forecast_budget?: string | null;
+            forecast_clicks?: string | null;
+            query_count?: string | null;
+            traffic_volume?: string | null;
+            vol?: string | null;
+        };
+        SemanticsFile: {
+            /** @description The file's rows of cell text (CSV, or the first sheet of XLS / XLSX). */
+            rows: string[][];
+        };
+        SemanticsImport: {
+            mode: components["schemas"]["SemanticsImportMode"];
+            page: string;
+            rows: string[][];
+        };
+        /** @enum {string} */
+        SemanticsImportMode: "add" | "replace";
+        SemanticsInput: {
+            /** @description The rows as shown, in order (blanks and repeats are dropped). */
+            keywords: string[];
+            page: string;
+        };
+        SemanticsPageInput: {
+            page: string;
+        };
+        SemanticsPreview: {
+            /** @description Phrases to apply (blank rows and repeats inside the file dropped). */
+            count: number;
+            /** @description `phrase,source,status` (ГУРУ format) rather than a first-column list. */
+            guru_format: boolean;
+        };
         SiteAudit: {
             blog: components["schemas"]["BlogAudit"];
             /** @description Every page card in live order. */
@@ -3719,6 +3832,8 @@ export interface components {
              * @description «N из M блоков готово · K не учитывается».
              */
             ready: number;
+            /** @description «Семантика страницы» of every page that has queries. */
+            semantics: components["schemas"]["PageSemantics"][];
             status: components["schemas"]["BlockStatus"];
             /** @description Saved Tilda codes per site block (blocks without a row show the template's codes). */
             tilda: components["schemas"]["TildaBlock"][];
@@ -8710,6 +8825,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_page_semantics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticsInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    analyze_page_semantics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticsPageInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_page_semantics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticsImport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_page_semantics_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticsFile"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemanticsPreview"];
                 };
             };
             401: {

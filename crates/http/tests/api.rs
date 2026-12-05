@@ -5332,3 +5332,127 @@ async fn site_audit_tilda_codes(pool: PgPool) {
         assert_eq!(put(body).await.status, StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
+
+/// docs «Семантика страницы»: the list is «Ключевые слова»; «Анализировать текст», edits and the import.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_page_semantics(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["semantics"], json!([]));
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/cards/home/fields"),
+        c,
+        Some(json!({"key": "page_description", "value": "Доставка свежей пиццы по Москве"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    // «Анализировать текст»: descriptions first, saved as «Ключевые слова».
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/semantics/analyze"),
+        c,
+        Some(json!({"page": "home"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let first = &r.body["semantics"][0];
+    assert_eq!(first["page"], "home");
+    assert_eq!(
+        first["keywords"][0],
+        json!({"value": "доставка свежей пиццы", "metrics": null})
+    );
+    let count = first["keywords"].as_array().unwrap().len();
+    assert!(
+        r.body["home"]["fields"]["seo_keywords"]
+            .as_str()
+            .unwrap()
+            .starts_with("доставка свежей пиццы, ")
+    );
+
+    // An edit: blanks and repeats dropped.
+    let uri = format!("{base}/semantics");
+    let put = |body: Value| call(&app, "PUT", &uri, c, Some(body), None);
+    let r = put(
+        json!({"page": "home", "keywords": ["пицца москва", "", "Пицца  Москва", "пицца на дом"]}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["home"]["fields"]["seo_keywords"],
+        "пицца москва, пицца на дом"
+    );
+    assert!(count > 2);
+
+    // Import on the default «Лендинг» page: preview, then add with metrics.
+    let rows = json!([
+        ["Фраза", "Объём показов/мес"],
+        ["пицца с грибами", "120"],
+        ["Итого", "120"]
+    ]);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/semantics/import/preview"),
+        c,
+        Some(json!({"rows": rows})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body, json!({"guru_format": false, "count": 1}));
+    let page = format!("landing:{}", uuid::Uuid::nil());
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/semantics/import"),
+        c,
+        Some(json!({"page": page, "mode": "add", "rows": rows})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    // The default page became a page of its own.
+    let page = format!(
+        "landing:{}",
+        r.body["landing"]["pages"][0]["id"].as_str().unwrap()
+    );
+    let landing = r.body["semantics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["page"] == page)
+        .unwrap()
+        .clone();
+    assert_eq!(
+        landing["keywords"],
+        json!([{"value": "пицца с грибами", "metrics": {"vol": "120"}}])
+    );
+    // Retyped in place: the metrics follow; removed: they go.
+    let r = put(json!({"page": page, "keywords": ["пицца с грибами и сыром"]})).await;
+    let landing = r.body["semantics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["page"] == page)
+        .unwrap()
+        .clone();
+    assert_eq!(landing["keywords"][0]["metrics"], json!({"vol": "120"}));
+
+    for body in [
+        json!({"page": "cookie", "keywords": []}),
+        json!({"page": "categories:x", "keywords": []}),
+    ] {
+        assert_eq!(put(body).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let r = put(json!({"page": format!("categories:{}", uuid::Uuid::nil()), "keywords": []})).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

@@ -389,7 +389,12 @@ impl Loaded {
 }
 
 /// The stored page of `page` (a category id or the id of a page added by hand); a 404 when unknown.
-async fn resolve(state: &AppState, user: &CurrentUser, pid: Uuid, page: Uuid) -> ApiResult<Uuid> {
+pub(super) async fn resolve(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    page: Uuid,
+) -> ApiResult<Uuid> {
     guru_db::site_audit_categories::resolve(&state.pool, user.id, pid, page)
         .await?
         .ok_or(ApiError::NotFound)

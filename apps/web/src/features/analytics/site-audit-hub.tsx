@@ -19,6 +19,7 @@ import {
   SectionFrame,
   type SetField,
 } from "./site-audit-parts";
+import { PageSemanticsSection } from "./site-audit-semantics";
 
 const hb = `${k}.hub`;
 
@@ -164,6 +165,7 @@ export function HubCard({
                 {field("final_target")}
               </>,
             )}
+            <PageSemanticsSection page="catalog-hub" name={hub.name} />
             <SectionFrame
               title={t(`${k}.home.sections.page_heading`)}
               tilda={t(`${k}.home.tilda.page_heading`)}

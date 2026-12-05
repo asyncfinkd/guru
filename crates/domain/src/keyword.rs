@@ -174,53 +174,55 @@ pub struct Candidate {
     pub fields: Vec<SourceField>,
 }
 
-struct Ranked {
+struct Ranked<F> {
     key: String,
     value: String,
     size: usize,
     order: usize,
     occurrences: usize,
-    fields: Vec<SourceField>,
+    fields: Vec<F>,
 }
 
-/// Balanced candidate selection: 2–4-word n-grams not in `existing`, at most `limit`.
-pub fn candidates(snapshot: &Snapshot, existing: &[String], limit: usize) -> Vec<Candidate> {
+/// 2–4-word n-grams of each `(field, text)` not in `existing`, ranked: most fields, most occurrences, size
+/// closest to 3, first seen (legacy `guruV247KeywordCandidates` before the per-source balancing).
+fn rank<'a, F: Copy + PartialEq + 'a>(
+    texts: impl IntoIterator<Item = (F, &'a str)>,
+    existing: &[String],
+) -> Vec<Ranked<F>> {
     let existing: HashSet<String> = existing
         .iter()
         .map(|v| normalize(v))
         .filter(|k| !k.is_empty())
         .collect();
     let mut by_key: HashMap<String, usize> = HashMap::new();
-    let mut ranked: Vec<Ranked> = Vec::new();
-    for (field, values) in &snapshot.fields {
-        for text in values {
-            let words = tokens(text);
-            for size in 2..=4 {
-                if words.len() < size {
+    let mut ranked: Vec<Ranked<F>> = Vec::new();
+    for (field, text) in texts {
+        let words = tokens(text);
+        for size in 2..=4 {
+            if words.len() < size {
+                continue;
+            }
+            for start in 0..=words.len() - size {
+                let value = words[start..start + size].join(" ");
+                let key = normalize(&value);
+                if key.is_empty() || existing.contains(&key) {
                     continue;
                 }
-                for start in 0..=words.len() - size {
-                    let value = words[start..start + size].join(" ");
-                    let key = normalize(&value);
-                    if key.is_empty() || existing.contains(&key) {
-                        continue;
-                    }
-                    let idx = *by_key.entry(key.clone()).or_insert_with(|| {
-                        ranked.push(Ranked {
-                            key,
-                            value,
-                            size,
-                            order: ranked.len(),
-                            occurrences: 0,
-                            fields: Vec::new(),
-                        });
-                        ranked.len() - 1
+                let idx = *by_key.entry(key.clone()).or_insert_with(|| {
+                    ranked.push(Ranked {
+                        key,
+                        value,
+                        size,
+                        order: ranked.len(),
+                        occurrences: 0,
+                        fields: Vec::new(),
                     });
-                    let c = &mut ranked[idx];
-                    c.occurrences += 1;
-                    if !c.fields.contains(field) {
-                        c.fields.push(*field);
-                    }
+                    ranked.len() - 1
+                });
+                let c = &mut ranked[idx];
+                c.occurrences += 1;
+                if !c.fields.contains(&field) {
+                    c.fields.push(field);
                 }
             }
         }
@@ -233,6 +235,32 @@ pub fn candidates(snapshot: &Snapshot, existing: &[String], limit: usize) -> Vec
             .then(a.size.abs_diff(3).cmp(&b.size.abs_diff(3)))
             .then(a.order.cmp(&b.order))
     });
+    ranked
+}
+
+/// The best `limit` candidates without balancing (legacy `guruV247KeywordCandidates`, used by «Семантика
+/// страницы»): `texts` are `(field, text)` pairs; a candidate's field count is its distinct fields.
+pub fn ranked<'a>(
+    texts: impl IntoIterator<Item = (&'a str, &'a str)>,
+    existing: &[String],
+    limit: usize,
+) -> Vec<String> {
+    rank(texts, existing)
+        .into_iter()
+        .take(limit)
+        .map(|c| c.value)
+        .collect()
+}
+
+/// Balanced candidate selection: 2–4-word n-grams not in `existing`, at most `limit`.
+pub fn candidates(snapshot: &Snapshot, existing: &[String], limit: usize) -> Vec<Candidate> {
+    let ranked = rank(
+        snapshot
+            .fields
+            .iter()
+            .flat_map(|(field, values)| values.iter().map(move |v| (*field, v.as_str()))),
+        existing,
+    );
     let sources: Vec<SourceField> = snapshot
         .fields
         .iter()

@@ -16,6 +16,7 @@ import {
   type SetField,
   Text,
 } from "./site-audit-parts";
+import { PageSemanticsSection } from "./site-audit-semantics";
 
 const dl = `${k}.delivery`;
 const lg = `${k}.generic.legal`;
@@ -189,6 +190,7 @@ export function DeliveryCard({
       <Group title={t(`${k}.home.first`)}>{sections.slice(0, 1).map(section)}</Group>
       <Group title={t(`${k}.home.below`)}>
         {sections.slice(1).map(section)}
+        <PageSemanticsSection page="delivery" name={t(`${k}.cards.delivery`)} />
         <SectionFrame
           title={t(`${k}.home.sections.page_heading`)}
           tilda={t(`${k}.home.tilda.page_heading`)}

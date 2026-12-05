@@ -6,6 +6,7 @@ import { LazyDetails } from "../starting-point/lazy-details";
 import { StatusPill } from "../starting-point/status-pill";
 import { Flagged } from "./site-audit-generic";
 import { AuditPill, Decisions, k, LocField, PageTop, type Save, SectionFrame, type SetField } from "./site-audit-parts";
+import { PageSemanticsSection } from "./site-audit-semantics";
 
 const lk = `${k}.generic.landing`;
 
@@ -162,6 +163,7 @@ function LandingPage({
                 ))}
               </SectionFrame>
             ))}
+          <PageSemanticsSection page={`landing:${page.id}`} name={name} />
           <SectionFrame
             title={t(`${k}.home.sections.page_heading`)}
             tilda={t(`${k}.home.tilda.page_heading`)}

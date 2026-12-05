@@ -167,7 +167,12 @@ impl Loaded {
 }
 
 /// The stored row of a page of the card, creating it on the first edit.
-async fn resolve(state: &AppState, user: &CurrentUser, pid: Uuid, page: Uuid) -> ApiResult<Uuid> {
+pub(super) async fn resolve(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    page: Uuid,
+) -> ApiResult<Uuid> {
     let loaded = Loaded::load(state, user, pid).await?;
     let entry = loaded
         .landing_entries()

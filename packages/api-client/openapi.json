@@ -7509,6 +7509,294 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/semantics": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "An edit of the list: typing in a row, «+» then typing, «×». Metrics follow a query retyped in place.",
+        "operationId": "set_page_semantics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/semantics/analyze": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Анализировать текст»: candidates from the page's texts are added (up to 30 queries in all).",
+        "operationId": "analyze_page_semantics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticsPageInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/semantics/import": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Добавить к существующим» / «Заменить полностью» with the file's phrases and metrics.",
+        "operationId": "import_page_semantics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticsImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/semantics/import/preview": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "What an import would apply, for «Семантика страницы · как применить N фраз?».",
+        "operationId": "preview_page_semantics_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticsFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticsPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/site-audit/tilda": {
       "put": {
         "tags": [
@@ -13746,6 +14034,26 @@
           "undecided"
         ]
       },
+      "PageSemantics": {
+        "type": "object",
+        "description": "The queries of one page (pages without any are left out).",
+        "required": [
+          "page",
+          "keywords"
+        ],
+        "properties": {
+          "keywords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SemanticKeyword"
+            }
+          },
+          "page": {
+            "type": "string",
+            "description": "`<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`."
+          }
+        }
+      },
       "PageType": {
         "type": "string",
         "enum": [
@@ -15117,6 +15425,174 @@
           }
         }
       },
+      "SemanticKeyword": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "metrics": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SemanticMetrics",
+                "description": "Metrics from an imported file."
+              }
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SemanticMetrics": {
+        "type": "object",
+        "description": "Metrics of a query from an imported file (`pageSemanticMetricsV1`), as typed.",
+        "properties": {
+          "bid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "click_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forecast_budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forecast_clicks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query_count": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "traffic_volume": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SemanticsFile": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The file's rows of cell text (CSV, or the first sheet of XLS / XLSX)."
+          }
+        }
+      },
+      "SemanticsImport": {
+        "type": "object",
+        "required": [
+          "page",
+          "mode",
+          "rows"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SemanticsImportMode"
+          },
+          "page": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "SemanticsImportMode": {
+        "type": "string",
+        "enum": [
+          "add",
+          "replace"
+        ]
+      },
+      "SemanticsInput": {
+        "type": "object",
+        "required": [
+          "page",
+          "keywords"
+        ],
+        "properties": {
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rows as shown, in order (blanks and repeats are dropped)."
+          },
+          "page": {
+            "type": "string"
+          }
+        }
+      },
+      "SemanticsPageInput": {
+        "type": "object",
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          }
+        }
+      },
+      "SemanticsPreview": {
+        "type": "object",
+        "required": [
+          "guru_format",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "Phrases to apply (blank rows and repeats inside the file dropped).",
+            "minimum": 0
+          },
+          "guru_format": {
+            "type": "boolean",
+            "description": "`phrase,source,status` (ГУРУ format) rather than a first-column list."
+          }
+        }
+      },
       "SiteAudit": {
         "type": "object",
         "required": [
@@ -15136,6 +15612,7 @@
           "landing",
           "cta_choices",
           "tilda",
+          "semantics",
           "pages"
         ],
         "properties": {
@@ -15202,6 +15679,13 @@
             "format": "int32",
             "description": "«N из M блоков готово · K не учитывается».",
             "minimum": 0
+          },
+          "semantics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageSemantics"
+            },
+            "description": "«Семантика страницы» of every page that has queries."
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"

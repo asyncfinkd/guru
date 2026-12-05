@@ -23,14 +23,17 @@ use crate::routes::starting_point::{BlockStatus, require_project};
 
 mod categories;
 mod landing;
+mod semantics;
 mod tilda;
 pub use categories::*;
 pub use landing::*;
+pub use semantics::*;
 pub use tilda::*;
 
 pub fn router() -> Router<AppState> {
     categories::router()
         .merge(landing::router())
+        .merge(semantics::router())
         .merge(tilda::router())
         .route("/projects/{id}/site-audit", get(get_site_audit))
         .route(
@@ -101,6 +104,8 @@ pub struct SiteAudit {
     pub cta_choices: Vec<domain::CtaChoice>,
     /// Saved Tilda codes per site block (blocks without a row show the template's codes).
     pub tilda: Vec<TildaBlock>,
+    /// «Семантика страницы» of every page that has queries.
+    pub semantics: Vec<PageSemantics>,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -481,6 +486,7 @@ struct Loaded {
     landing_pages: Vec<guru_db::site_audit_landing::LandingPageRow>,
     offers: Vec<guru_db::offers::OfferRow>,
     tilda: Vec<guru_db::site_tilda::TildaRow>,
+    semantics: Vec<guru_db::site_semantics::SemanticsRow>,
     /// (category, product) in the category's order.
     category_products: Vec<(Uuid, Uuid)>,
     /// Approved product descriptions.
@@ -511,6 +517,7 @@ impl Loaded {
             landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
             offers: guru_db::offers::list(pool, user.id, pid).await?,
             tilda: guru_db::site_tilda::list(pool, user.id, pid).await?,
+            semantics: guru_db::site_semantics::list(pool, user.id, pid).await?,
             category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,
             approved: guru_db::product_description::list_for_project(pool, user.id, pid)
                 .await?
@@ -998,7 +1005,7 @@ impl Loaded {
             &delivery.assessment.message,
             &cookie,
         );
-        SiteAudit {
+        let mut audit = SiteAudit {
             status: summary.status.into(),
             ready: summary.ready,
             included: summary.included,
@@ -1036,8 +1043,11 @@ impl Loaded {
                 ]
             })),
             tilda: self.tilda_view(),
+            semantics: Vec::new(),
             pages,
-        }
+        };
+        audit.semantics = self.semantics_view(&audit);
+        audit
     }
 
     /// «Футер» (`guruSiteChromeFooterV499`).

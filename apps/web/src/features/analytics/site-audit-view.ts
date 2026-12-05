@@ -49,3 +49,13 @@ export function tildaCodes(label: string): string[] {
     ),
   ];
 }
+
+/** «Экспорт CSV» of «Семантика страницы»: `page-semantics-<slug>.csv` (legacy name slug, else `page`). */
+export function semanticsFileName(name: string): string {
+  const slug =
+    name
+      .toLocaleLowerCase("ru-RU")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "") || "page";
+  return `page-semantics-${slug}.csv`;
+}

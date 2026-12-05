@@ -33,6 +33,7 @@ pub mod site_audit_cookie;
 pub mod site_audit_delivery;
 pub mod site_audit_footer;
 pub mod site_audit_generic;
+pub mod site_audit_semantics;
 pub mod site_audit_tilda;
 pub mod text;
 pub mod usp;

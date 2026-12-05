@@ -17,6 +17,7 @@ import {
   type SetField,
   Text,
 } from "./site-audit-parts";
+import { PageSemanticsSection } from "./site-audit-semantics";
 
 const g = `${k}.generic`;
 const lg = `${g}.legal`;
@@ -219,6 +220,7 @@ export function GenericPageCard({
                     </SectionFrame>
                   ),
                 )}
+                <PageSemanticsSection page={page.card} name={t(`${k}.cards.${page.card}`)} />
                 <SectionFrame
                   title={t(`${k}.home.sections.page_heading`)}
                   tilda={t(`${k}.home.tilda.page_heading`)}

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { AuditPill, Decisions, Group, k, LocField, PageTop, type Save, SectionFrame, type SetField } from "./site-audit-parts";
+import { PageSemanticsSection } from "./site-audit-semantics";
 
 const bl = `${k}.blog`;
 const HELP = {
@@ -191,6 +192,7 @@ export function BlogCard({
                   )}
               </>,
             )}
+            <PageSemanticsSection page="blog" name={title} />
             <SectionFrame
               title={t(`${k}.home.sections.page_heading`)}
               tilda={t(`${k}.home.tilda.page_heading`)}

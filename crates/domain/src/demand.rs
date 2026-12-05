@@ -389,15 +389,18 @@ fn skipped(row: &[String], index: usize, reason: SkipReason) -> Skipped {
     }
 }
 
-/// Parse a metrics table (rows of cells). The header is the first row with ≥ 2 filled cells whose second cell is
-/// not a number (Директ puts one-column metadata above it); without one, column 1 is the phrase and no metric is
-/// known. Columns are recognised by header words; rows from «Итого» on are a footer. A data row needs a phrase and
-/// only numeric-like metric values; the first occurrence of a phrase wins.
-pub fn parse_file(source: &[Vec<String>]) -> ParsedFile {
-    let filled = |r: &Vec<String>| r.iter().any(|v| !v.trim().is_empty());
-    if !source.iter().any(filled) {
-        return ParsedFile::default();
-    }
+/// Where a metrics table keeps its header and metric columns (legacy `guruGate1FinalParseMetricsRowsV260`).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Columns {
+    /// The first row with ≥ 2 filled cells whose second cell is not a number.
+    pub header: Option<usize>,
+    /// One column per [`Metric`], recognised by header words (never column 0).
+    pub metrics: [Option<usize>; 6],
+    /// «Объём трафика».
+    pub traffic: Option<usize>,
+}
+
+pub fn columns(source: &[Vec<String>]) -> Columns {
     let header_index = source.iter().position(|r| {
         let second = r.get(1).map(|v| v.trim()).unwrap_or("");
         r.iter().filter(|v| !v.trim().is_empty()).count() > 1
@@ -408,15 +411,34 @@ pub fn parse_file(source: &[Vec<String>]) -> ParsedFile {
         .map(|i| source[i].iter().map(|v| header(v)).collect())
         .unwrap_or_default();
     let find = |test: fn(&str) -> bool| headers.iter().skip(1).position(|h| test(h)).map(|i| i + 1);
-    let columns: [Option<usize>; 6] = [
-        find(is_volume),
-        find(is_query_count),
-        find(is_monthly_clicks),
-        find(is_click_price),
-        find(is_bid),
-        find(is_budget),
-    ];
-    let traffic = find(is_traffic_volume);
+    Columns {
+        header: header_index,
+        metrics: [
+            find(is_volume),
+            find(is_query_count),
+            find(is_monthly_clicks),
+            find(is_click_price),
+            find(is_bid),
+            find(is_budget),
+        ],
+        traffic: find(is_traffic_volume),
+    }
+}
+
+/// Parse a metrics table (rows of cells). The header is the first row with ≥ 2 filled cells whose second cell is
+/// not a number (Директ puts one-column metadata above it); without one, column 1 is the phrase and no metric is
+/// known. Columns are recognised by header words; rows from «Итого» on are a footer. A data row needs a phrase and
+/// only numeric-like metric values; the first occurrence of a phrase wins.
+pub fn parse_file(source: &[Vec<String>]) -> ParsedFile {
+    let filled = |r: &Vec<String>| r.iter().any(|v| !v.trim().is_empty());
+    if !source.iter().any(filled) {
+        return ParsedFile::default();
+    }
+    let Columns {
+        header: header_index,
+        metrics: columns,
+        traffic,
+    } = columns(source);
     let start = header_index.map_or(0, |i| i + 1);
     let total = (start..source.len()).find(|&i| {
         let first = source[i]

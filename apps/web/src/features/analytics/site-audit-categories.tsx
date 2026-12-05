@@ -31,6 +31,7 @@ import {
   type SetField,
   Text,
 } from "./site-audit-parts";
+import { PageSemanticsSection } from "./site-audit-semantics";
 
 const ct = `${k}.categories`;
 type PageSection = Exclude<CategorySection, "page_heading" | "seo">;
@@ -352,6 +353,7 @@ function CategoryPage({
                     {field("final_target", { multiline: true })}
                   </>,
                 )}
+                <PageSemanticsSection page={`categories:${page.id}`} name={name} />
                 <SectionFrame
                   title={t(`${k}.home.sections.page_heading`)}
                   tilda={t(`${k}.home.tilda.page_heading`)}
