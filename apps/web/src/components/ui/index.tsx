@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { useId } from "react";
+import { type RefObject, useId, useLayoutEffect, useRef } from "react";
 
 type ButtonVariant = "primary" | "secondary" | "ghost";
 
@@ -108,22 +108,60 @@ function FieldShell({
 
 const describedBy = (id: string, error?: string, hint?: string) => (error ? `${id}-error` : hint ? `${id}-hint` : undefined);
 
+/**
+ * Grows a textarea to fit its text, never below its `rows` height. Re-measures when the value changes and when
+ * the textarea's width changes (window resize, or a closed block it sits in being opened).
+ */
+export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: unknown) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) fit(el);
+  }, [ref, value]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+}
+
+function fit(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  // scrollHeight excludes borders; add them back so the last line is not clipped.
+  const borders = el.offsetHeight - el.clientHeight;
+  el.style.height = `${el.scrollHeight + borders}px`;
+}
+
 export function TextAreaField({
   label,
   error,
   hint,
   className = "",
+  onInput,
   ...props
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string }) {
   const id = useId();
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useAutoGrow(ref, props.value);
   return (
     <FieldShell id={id} label={label} error={error} hint={hint} className={className}>
       <textarea
+        ref={ref}
         id={id}
         rows={3}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, error, hint)}
-        className={`${fieldClass} py-2`}
+        className={`${fieldClass} resize-none overflow-hidden py-2`}
+        onInput={(e) => {
+          fit(e.currentTarget);
+          onInput?.(e);
+        }}
         {...props}
       />
     </FieldShell>

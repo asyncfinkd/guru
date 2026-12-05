@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Alert, Button } from "../../components/ui";
+import { Alert, Button, useAutoGrow } from "../../components/ui";
 import { api, errorMessage, keywordsQuery, projectQuery } from "../../lib/api";
 import { isConflict, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
@@ -219,6 +219,8 @@ function KeywordRow({
   const serial = useSerial();
   const invalidate = useInvalidateProject(projectId);
   const [value, setValue] = useState(keyword.value);
+  const phraseRef = useRef<HTMLTextAreaElement>(null);
+  useAutoGrow(phraseRef, value);
   const [error, setError] = useState<unknown>(null);
   const latest = useRef(keyword);
   if (keyword.version > latest.current.version) latest.current = keyword;
@@ -259,6 +261,7 @@ function KeywordRow({
     <li className={`flex flex-col gap-1 rounded-lg border px-3 py-2 ${draft ? "border-dashed border-line" : "border-line"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <textarea
+          ref={phraseRef}
           rows={1}
           // Focus the row just added by «+ Добавить вручную».
           autoFocus={autoFocus}
@@ -267,7 +270,7 @@ function KeywordRow({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
-          className="min-w-48 flex-1 resize-none rounded-md border border-line bg-surface px-2 py-1 text-sm"
+          className="min-w-48 flex-1 resize-none overflow-hidden rounded-md border border-line bg-surface px-2 py-1 text-sm"
         />
         <span className="text-xs text-ink-muted">{t(`startingPoint.keywords.sources.${keyword.source}`)}</span>
         <span className={`text-xs ${draft ? "text-status-work" : "text-status-ready"}`}>
