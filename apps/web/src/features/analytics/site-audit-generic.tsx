@@ -15,6 +15,9 @@ const HELP = { cover: "https://help-ru.tilda.cc/cover", text: "https://tilda.cc/
 
 type Section = GenericPageAudit["sections"][number];
 
+/** «Пользовательское соглашение» reads an unknown rule as «Не известно» (as Gate 0 does). */
+const ruleLabel = (page: string, label: string) => (page === "user_agreement" && label === "unknown" ? "unknown_rules" : label);
+
 /** A page card on the shared page model: «О нас», «Контакты» (docs/domain/01-gates-0-2.md «Common page model»). */
 export function GenericPageCard({
   projectId,
@@ -150,120 +153,143 @@ export function GenericPageCard({
   const cta = settings("final_cta");
 
   return (
-    <LazyDetails
-      storageKey={`${projectId}:analytics:site-audit:${page.card}`}
-      className="rounded-lg border border-line"
-      bodyClassName="flex flex-col gap-4 border-t border-line p-4"
-      summary={
-        <summary className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
-          <span className="font-medium">{title}</span>
-          {legal?.needs_review ? (
-            <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
-              {t(`${lg}.needsReview`)}
-            </span>
-          ) : (
-            <AuditPill status={status} />
-          )}
-        </summary>
-      }
-    >
-      {legal && legal.rules.length > 0 && (
-        <aside className="flex flex-col gap-2 rounded-lg border border-line bg-canvas p-3 text-xs">
-          {legal.rules.map((r) => (
-            <p key={r.page}>
-              <strong>
-                {t(`startingPoint.platform.legalPages.${r.page}`)} · {t(`startingPoint.platform.labels.${r.label}`)}
-              </strong>{" "}
-              <span className="text-ink-muted">{t(`startingPoint.platform.help.${r.page}`)} </span>
-              <a
-                className="underline"
-                href={t(`startingPoint.platform.helpUrls.${r.page}`)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {t(`${lg}.source`)}
-              </a>
-            </p>
-          ))}
-          <button type="button" className="self-start text-xs underline" onClick={() => jump("marketing-system")}>
-            {t(`${lg}.${legal.question_open ? "openQuestion" : "openTerms"}`)}
-          </button>
-        </aside>
-      )}
-      <PageTop
-        value={page.page_needed}
-        url={page.url}
-        onChange={(page_needed) =>
-          void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } })),
-          )
-        }
-      />
-      {page.page_needed === "needed" && (
-        <div className="flex flex-col gap-4">
-          {sections.map((s, i) =>
-            legal ? (
-              legalSection(s, i)
+    <div id={`site-audit-${page.card}`}>
+      <LazyDetails
+        storageKey={`${projectId}:analytics:site-audit:${page.card}`}
+        className="rounded-lg border border-line"
+        bodyClassName="flex flex-col gap-4 border-t border-line p-4"
+        summary={
+          <summary className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
+            <span className="font-medium">{title}</span>
+            {legal?.status_label ? (
+              <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
+                {t(`startingPoint.platform.labels.${ruleLabel("user_agreement", legal.status_label)}`)}
+              </span>
+            ) : legal?.needs_review ? (
+              <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
+                {t(`${lg}.needsReview`)}
+              </span>
             ) : (
-              <SectionFrame key={s.key} title={t(`${c}.sections.${s.key}`)} tilda="" status={s.status}>
-                {s.fields.map((f) => flagged(f, t(`${c}.fields.${f}.label`), t(`${c}.fields.${f}.hint`), f !== "h1"))}
-              </SectionFrame>
-            ),
-          )}
-          <SectionFrame
-            title={t(`${k}.home.sections.page_heading`)}
-            tilda={t(`${k}.home.tilda.page_heading`)}
-            status={settings("page_heading")?.status ?? "not_started"}
-          >
-            {setting("page_title")}
-            {setting("page_description")}
-          </SectionFrame>
-          <SectionFrame
-            title={t(`${k}.home.sections.seo`)}
-            tilda={legal ? "" : t(`${k}.home.tilda.seo`)}
-            status={settings("seo")?.status ?? "not_started"}
-          >
-            {setting("seo_title")}
-            {setting("seo_description")}
-            {setting("seo_keywords")}
-          </SectionFrame>
-          {cta && (
-            <SectionFrame title={t(`${lg}.cta`)} tilda="" status={cta.status}>
-              {choice(
-                "cta_mode",
-                t(`${lg}.ctaMode`),
-                t(`${lg}.ctaModes`, { returnObjects: true }) as Record<string, string>,
-                "needed",
-              )}
-              <small className="text-xs text-ink-muted">{t(`${lg}.ctaModeHint`)}</small>
-              {!cta.off && flagged("final_cta", t(`${lg}.ctaText.label`), t(`${lg}.ctaText.hint`))}
-            </SectionFrame>
-          )}
-          {legal && (
-            <details className="rounded-lg border border-line">
-              <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${lg}.related`)}</summary>
-              <p className="border-t border-line p-3 text-xs">
-                {Object.entries(t(`${lg}.relatedNames`, { returnObjects: true }) as Record<string, string>)
-                  .filter(([kind]) => !legal.rules.some((r) => r.page === kind))
-                  .map(([, name]) => name)
-                  .join(" · ")}
-              </p>
-            </details>
-          )}
-        </div>
-      )}
-      {page.card === "data-consent" && <FormsCheck fields={page.fields} setField={setField} />}
-      <Decisions
-        title={title}
-        decision={decision}
-        lockExclusion={legal?.exclusion_locked ?? false}
-        onChange={(next) =>
-          void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
-          )
+              <AuditPill status={status} />
+            )}
+          </summary>
         }
-      />
-    </LazyDetails>
+      >
+        {legal && legal.rules.length > 0 && (
+          <aside className="flex flex-col gap-2 rounded-lg border border-line bg-canvas p-3 text-xs">
+            {legal.rules.map((r) => (
+              <p key={r.page}>
+                <strong>
+                  {t(`startingPoint.platform.legalPages.${r.page}`)} ·{" "}
+                  {t(`startingPoint.platform.labels.${ruleLabel(r.page, r.label)}`)}
+                </strong>{" "}
+                <span className="text-ink-muted">{t(`startingPoint.platform.help.${r.page}`)} </span>
+                <a
+                  className="underline"
+                  href={t(`startingPoint.platform.helpUrls.${r.page}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t(`${lg}.source`)}
+                </a>
+              </p>
+            ))}
+            <button type="button" className="self-start text-xs underline" onClick={() => jump("marketing-system")}>
+              {t(`${lg}.${legal.question_open ? "openQuestion" : "openTerms"}`)}
+            </button>
+          </aside>
+        )}
+        {legal?.in_offer ? (
+          <button
+            type="button"
+            className="self-start rounded border border-line px-2 py-1 text-xs"
+            onClick={() => {
+              const offer = document.getElementById("site-audit-legal-offer");
+              offer?.querySelector("details")?.setAttribute("open", "");
+              offer?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
+            {t(`${lg}.openOffer`)}
+          </button>
+        ) : (
+          <>
+            <PageTop
+              value={page.page_needed}
+              url={page.url}
+              onChange={(page_needed) =>
+                void save(() =>
+                  unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } })),
+                )
+              }
+            />
+            {page.page_needed === "needed" && (
+              <div className="flex flex-col gap-4">
+                {sections.map((s, i) =>
+                  legal ? (
+                    legalSection(s, i)
+                  ) : (
+                    <SectionFrame key={s.key} title={t(`${c}.sections.${s.key}`)} tilda="" status={s.status}>
+                      {s.fields.map((f) => flagged(f, t(`${c}.fields.${f}.label`), t(`${c}.fields.${f}.hint`), f !== "h1"))}
+                    </SectionFrame>
+                  ),
+                )}
+                <SectionFrame
+                  title={t(`${k}.home.sections.page_heading`)}
+                  tilda={t(`${k}.home.tilda.page_heading`)}
+                  status={settings("page_heading")?.status ?? "not_started"}
+                >
+                  {setting("page_title")}
+                  {setting("page_description")}
+                </SectionFrame>
+                <SectionFrame
+                  title={t(`${k}.home.sections.seo`)}
+                  tilda={legal ? "" : t(`${k}.home.tilda.seo`)}
+                  status={settings("seo")?.status ?? "not_started"}
+                >
+                  {setting("seo_title")}
+                  {setting("seo_description")}
+                  {setting("seo_keywords")}
+                </SectionFrame>
+                {cta && (
+                  <SectionFrame title={t(`${lg}.cta`)} tilda="" status={cta.status}>
+                    {choice(
+                      "cta_mode",
+                      t(`${lg}.ctaMode`),
+                      t(`${lg}.ctaModes`, { returnObjects: true }) as Record<string, string>,
+                      "needed",
+                    )}
+                    <small className="text-xs text-ink-muted">{t(`${lg}.ctaModeHint`)}</small>
+                    {!cta.off && flagged("final_cta", t(`${lg}.ctaText.label`), t(`${lg}.ctaText.hint`))}
+                  </SectionFrame>
+                )}
+                {legal && (
+                  <details className="rounded-lg border border-line">
+                    <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${lg}.related`)}</summary>
+                    <p className="border-t border-line p-3 text-xs">
+                      {Object.entries(t(`${lg}.relatedNames`, { returnObjects: true }) as Record<string, string>)
+                        .filter(([kind]) => !legal.rules.some((r) => r.page === kind))
+                        .map(([, name]) => name)
+                        .join(" · ")}
+                    </p>
+                  </details>
+                )}
+              </div>
+            )}
+            {page.card === "data-consent" && <FormsCheck fields={page.fields} setField={setField} />}
+            <Decisions
+              title={title}
+              decision={decision}
+              lockExclusion={legal?.exclusion_locked ?? false}
+              onChange={(next) =>
+                void save(() =>
+                  unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+                )
+              }
+            />
+          </>
+        )}
+      </LazyDetails>
+    </div>
   );
 }
 

@@ -158,6 +158,11 @@ pub struct LegalNotice {
     pub exclusion_locked: bool,
     /// An unknown rule: the card pill reads «Нужно уточнить».
     pub needs_review: bool,
+    /// «Пользовательское соглашение» while not counted: the pill reads this Gate 0 label.
+    pub status_label: Option<platform::LegalLabel>,
+    /// «Пользовательское соглашение» with the rules in the offer: the card shows only «Открыть правила в
+    /// публичной оферте».
+    pub in_offer: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -175,6 +180,7 @@ fn platform_key(card: AuditCard) -> &'static str {
         AuditCard::LegalReturns => "returns",
         AuditCard::Privacy => "privacy",
         AuditCard::DataConsent => "data_consent",
+        AuditCard::LegalUserAgreement => "user_agreement",
         _ => "",
     }
 }
@@ -187,6 +193,7 @@ fn legal_pages(card: AuditCard) -> &'static [platform::LegalPage] {
         AuditCard::LegalReturns => &[platform::LegalPage::Returns],
         AuditCard::Privacy => &[platform::LegalPage::Privacy],
         AuditCard::DataConsent => &[platform::LegalPage::DataConsent],
+        AuditCard::LegalUserAgreement => &[platform::LegalPage::UserAgreement],
         AuditCard::Delivery => &[platform::LegalPage::Delivery, platform::LegalPage::Payment],
         _ => &[],
     }
@@ -677,19 +684,28 @@ impl Loaded {
                     let (rows, _) = self.legal_rules(card);
                     let rules: Vec<generic::Rule> = rows.iter().map(|r| rule(r.decision)).collect();
                     let decision = self.decisions.get(card.key()).copied();
-                    generic_status.insert(
-                        card,
-                        (
-                            generic::legal_card_status(
-                                status,
-                                decision,
-                                &rules,
-                                card != AuditCard::Contacts,
-                            ),
-                            true,
-                        ),
-                    );
-                    self.notice(card)
+                    let mut notice = self.notice(card);
+                    let card_status = if card == AuditCard::LegalUserAgreement {
+                        // «Реализовано» holds while the confirmed rule is unchanged.
+                        let (row, key) = self.agreement();
+                        let confirmed = decision == Some(Decision::Implemented)
+                            && !key.is_empty()
+                            && fields.get(generic::AGREEMENT_KEY) == Some(&key);
+                        let s = generic::agreement_status(&row, confirmed);
+                        if s == guru_domain::gate0::BlockStatus::NotRequired {
+                            notice.status_label = Some(row.label);
+                        }
+                        s
+                    } else {
+                        generic::legal_card_status(
+                            status,
+                            decision,
+                            &rules,
+                            card != AuditCard::Contacts,
+                        )
+                    };
+                    generic_status.insert(card, (card_status, true));
+                    notice
                 });
                 generic_status.entry(card).or_insert((status, false));
                 Some(GenericPageAudit {
@@ -772,8 +788,26 @@ impl Loaded {
                 .collect(),
             question_open,
             exclusion_locked: guru_domain::site_audit_generic::exclusion_locked(&rules),
-            needs_review: rules.contains(&guru_domain::site_audit_generic::Rule::Unknown),
+            needs_review: card != AuditCard::LegalUserAgreement
+                && rules.contains(&guru_domain::site_audit_generic::Rule::Unknown),
+            status_label: None,
+            in_offer: card == AuditCard::LegalUserAgreement && rows.iter().any(|r| r.in_offer),
         }
+    }
+
+    /// The Gate 0 row of the site rules and the key «Реализовано» is confirmed against.
+    fn agreement(&self) -> (platform::LegalRow, String) {
+        let p = &self.platform;
+        let row = platform::legal_rows(&p.legal, &p.fixed)
+            .into_iter()
+            .find(|r| r.page == platform::LegalPage::UserAgreement)
+            .expect("legal_rows has every page");
+        let functions = serde_json::to_value(p.legal.site_functions)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        let key = guru_domain::site_audit_generic::agreement_key(&functions, &row);
+        (row, key)
     }
 
     /// «Доставка / гарантии · Компания».
@@ -967,6 +1001,21 @@ pub async fn set_site_audit_decision(
     found(
         guru_db::site_audit::set_decision(&state.pool, user.id, id, card.key(), decision).await?,
     )?;
+    if card == AuditCard::LegalUserAgreement && input.decision == Some(Decision::Implemented) {
+        // Remember the rule «Реализовано» confirms (`siteAuditAgreementKey`).
+        let (_, key) = Loaded::load(&state, &user, id).await?.agreement();
+        found(
+            guru_db::site_audit::set_field(
+                &state.pool,
+                user.id,
+                id,
+                card.key(),
+                guru_domain::site_audit_generic::AGREEMENT_KEY,
+                &key,
+            )
+            .await?,
+        )?;
+    }
     Ok(Json(build(&state, &user, id).await?))
 }
 

@@ -11431,12 +11431,17 @@
           "rules",
           "question_open",
           "exclusion_locked",
-          "needs_review"
+          "needs_review",
+          "in_offer"
         ],
         "properties": {
           "exclusion_locked": {
             "type": "boolean",
             "description": "A required or unknown rule disables «Не учитывать»."
+          },
+          "in_offer": {
+            "type": "boolean",
+            "description": "«Пользовательское соглашение» with the rules in the offer: the card shows only «Открыть правила в\nпубличной оферте»."
           },
           "needs_review": {
             "type": "boolean",
@@ -11451,6 +11456,17 @@
             "items": {
               "$ref": "#/components/schemas/LegalNoticeRule"
             }
+          },
+          "status_label": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LegalLabel",
+                "description": "«Пользовательское соглашение» while not counted: the pill reads this Gate 0 label."
+              }
+            ]
           }
         }
       },

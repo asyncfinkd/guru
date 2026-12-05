@@ -3593,7 +3593,8 @@ async fn site_audit_home(pool: PgPool) {
             r.body["included"].clone(),
             r.body["status"].clone()
         ),
-        (json!(0), json!(18), json!("in_progress"))
+        // «Пользовательское соглашение» is not counted until Gate 0 requires the rules on a page.
+        (json!(0), json!(17), json!("in_progress"))
     );
     assert_eq!(r.body["home"]["page_needed"], "needed");
     assert_eq!(r.body["home"]["page_status"], "not_started");
@@ -3806,7 +3807,7 @@ async fn site_audit_home(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
         (r.body["included"].clone(), r.body["excluded"].clone()),
-        (json!(17), json!(1))
+        (json!(16), json!(2))
     );
     assert_eq!(r.body["cards"][4]["status"], "not_required");
     let r = call(
@@ -4048,7 +4049,7 @@ async fn site_audit_hub(pool: PgPool) {
     )
     .await;
     assert_eq!(r.body["cards"][1]["status"], "not_required");
-    assert_eq!(r.body["excluded"], 1);
+    assert_eq!(r.body["excluded"], 2);
     let r = call(
         &app,
         "PUT",
@@ -4660,6 +4661,27 @@ async fn site_audit_legal_pages(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // «Пользовательское соглашение» without Gate 0 answers: not counted, the pill reads «Не известно».
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let ua = r.body["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["card"] == "legal-user-agreement")
+        .cloned()
+        .unwrap();
+    assert_eq!(ua["sections"][1]["key"], "user_agreement_access");
+    assert_eq!(ua["legal"]["status_label"], "unknown");
+    assert_eq!(ua["legal"]["needs_review"], false);
+    assert_eq!(ua["legal"]["in_offer"], false);
+    let status = r.body["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["card"] == "legal-user-agreement")
+        .unwrap()["status"]
+        .clone();
+    assert_eq!(status, "not_required");
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

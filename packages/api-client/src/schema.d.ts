@@ -2688,11 +2688,17 @@ export interface components {
         LegalNotice: {
             /** @description A required or unknown rule disables «Не учитывать». */
             exclusion_locked: boolean;
+            /**
+             * @description «Пользовательское соглашение» with the rules in the offer: the card shows only «Открыть правила в
+             *     публичной оферте».
+             */
+            in_offer: boolean;
             /** @description An unknown rule: the card pill reads «Нужно уточнить». */
             needs_review: boolean;
             /** @description An unanswered blocking question: the link reads «Открыть незаполненное поле в Gate 0». */
             question_open: boolean;
             rules: components["schemas"]["LegalNoticeRule"][];
+            status_label?: null | components["schemas"]["LegalLabel"];
         };
         LegalNoticeRule: {
             label: components["schemas"]["LegalLabel"];

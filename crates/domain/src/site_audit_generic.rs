@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::gate0::BlockStatus;
+use crate::platform::{Decision as PlatformDecision, LegalLabel, LegalRow};
 use crate::site_audit::{AuditCard, Decision};
 
 /// A section of a generic page: its key and the text keys it shows (all required for its status).
@@ -134,6 +135,26 @@ const DATA_CONSENT: &[Section] = &[
     },
 ];
 
+/// «Пользовательское соглашение · Компания» (`card-legal-user-agreement`).
+const USER_AGREEMENT: &[Section] = &[
+    Section {
+        key: "user_agreement_hero",
+        fields: &["h1", "user_agreement_intro"],
+    },
+    Section {
+        key: "user_agreement_access",
+        fields: &["user_agreement_access"],
+    },
+    Section {
+        key: "user_agreement_roles",
+        fields: &["user_agreement_roles"],
+    },
+    Section {
+        key: "user_agreement_requests",
+        fields: &["user_agreement_requests"],
+    },
+];
+
 /// The generic template of a card; `None` for cards with their own model.
 pub fn template(card: AuditCard) -> Option<&'static [Section]> {
     match card {
@@ -143,6 +164,7 @@ pub fn template(card: AuditCard) -> Option<&'static [Section]> {
         AuditCard::LegalReturns => Some(RETURNS),
         AuditCard::Privacy => Some(PRIVACY),
         AuditCard::DataConsent => Some(DATA_CONSENT),
+        AuditCard::LegalUserAgreement => Some(USER_AGREEMENT),
         _ => None,
     }
 }
@@ -157,6 +179,7 @@ pub fn legal(card: AuditCard) -> bool {
             | AuditCard::LegalReturns
             | AuditCard::Privacy
             | AuditCard::DataConsent
+            | AuditCard::LegalUserAgreement
     )
 }
 
@@ -449,6 +472,44 @@ pub fn legal_card_status(
     }
 }
 
+/// The rule «Реализовано» was confirmed against (`guruSiteRulesConfirmationKey`): site functions, placement and a
+/// plain https URL; empty when the rules are not required on a page of their own or the URL is not such a link.
+pub fn agreement_key(functions: &str, row: &LegalRow) -> String {
+    let url = row.url.trim();
+    let authority = url
+        .strip_prefix("https://")
+        .map(|r| r.split(['/', '?', '#']).next().unwrap_or(""));
+    match authority {
+        Some(a) if agreement_on_page(row) && !a.is_empty() && !a.contains('@') => {
+            format!("{functions}|page|{url}")
+        }
+        _ => String::new(),
+    }
+}
+
+/// Stored with «Реализовано» on «Пользовательское соглашение»: the rule it confirmed.
+pub const AGREEMENT_KEY: &str = "agreement_key";
+
+/// The site rules are required on a page of their own.
+fn agreement_on_page(row: &LegalRow) -> bool {
+    row.decision == PlatformDecision::Required && row.label == LegalLabel::RulesRequired
+}
+
+/// docs «Legal page cards · Пользовательское соглашение»: the rules not required on a page of their own →
+/// «Не учитывается» (the pill reads the Gate 0 label); else a URL and a still valid «Реализовано» → ready, a URL →
+/// in progress, none → not started.
+pub fn agreement_status(row: &LegalRow, confirmed: bool) -> BlockStatus {
+    if !agreement_on_page(row) {
+        BlockStatus::NotRequired
+    } else if row.url.trim().is_empty() {
+        BlockStatus::NotStarted
+    } else if confirmed {
+        BlockStatus::Ready
+    } else {
+        BlockStatus::InProgress
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -588,6 +649,22 @@ mod tests {
         assert!(check_value("forms_cart_status", "x").is_err());
         assert!(check_value("forms_zone", "eu").is_ok());
         assert!(check_value("forms_cart_evidence", "скрин").is_ok());
+        // Пользовательское соглашение.
+        let mut ua = crate::platform::legal_rows(&Default::default(), &BTreeMap::new())
+            .into_iter()
+            .find(|r| r.page == crate::platform::LegalPage::UserAgreement)
+            .unwrap();
+        assert_eq!(agreement_status(&ua, true), NotRequired);
+        assert_eq!(agreement_key("info", &ua), "");
+        ua.decision = PlatformDecision::Required;
+        ua.label = LegalLabel::RulesRequired;
+        assert_eq!(agreement_status(&ua, true), NotStarted);
+        ua.url = "https://a.ru/rules".into();
+        assert_eq!(agreement_status(&ua, false), InProgress);
+        assert_eq!(agreement_status(&ua, true), Ready);
+        assert_eq!(agreement_key("info", &ua), "info|page|https://a.ru/rules");
+        ua.url = "https://u:p@a.ru/rules".into();
+        assert_eq!(agreement_key("info", &ua), "");
     }
 
     #[test]
