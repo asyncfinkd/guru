@@ -136,7 +136,7 @@ function UspForm({ projectId, initial }: { projectId: string; initial: CompanyUs
   return (
     <div className="flex flex-col gap-4">
       {conflict && <Alert>{t("startingPoint.usp.conflict")}</Alert>}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{PARTS.map((key) => field(key))}</div>
+      <div className="grid grid-cols-1 gap-4">{PARTS.map((key) => field(key))}</div>
       <div className="flex flex-col gap-2">
         {field("unified")}
         <p className="text-xs text-ink-faint">{t("startingPoint.usp.example")}</p>

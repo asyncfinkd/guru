@@ -256,7 +256,7 @@ function SegmentEntry({
         {...bind("name")}
       />
       <p className="text-xs text-ink-muted">{t("startingPoint.segments.portrait")}</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4">
         {PARTS.map((key) => (
           <TextAreaField
             key={key}

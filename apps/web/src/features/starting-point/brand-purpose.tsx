@@ -94,7 +94,7 @@ function BrandPurposeForm({ projectId, initial }: { projectId: string; initial: 
         <p className="mt-1 text-sm text-ink-muted">{t("startingPoint.brand.lead")}</p>
       </div>
       {conflict && <Alert>{t("startingPoint.brand.conflict")}</Alert>}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4">
         {field("functional")}
         {field("higher")}
         {field("unified", "sm:col-span-2")}

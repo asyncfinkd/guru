@@ -95,7 +95,7 @@ function PositioningForm({ projectId, initial }: { projectId: string; initial: C
         <p className="mt-1 text-sm text-ink-muted">{t("startingPoint.positioning.lead")}</p>
       </div>
       {conflict && <Alert>{t("startingPoint.positioning.conflict")}</Alert>}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4">
         {field("category")}
         {field("key_difference")}
         {field("basis", "sm:col-span-2")}

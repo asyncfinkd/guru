@@ -170,7 +170,7 @@ function CompanyForm({
   });
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4">
       <TextField label={t("startingPoint.passport.name")} {...field("name")} />
       <TextField label={t("startingPoint.passport.niche")} {...field("niche")} />
       <TextField label={t("startingPoint.passport.website")} inputMode="url" autoComplete="url" {...field("website")} />
