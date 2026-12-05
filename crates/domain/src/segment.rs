@@ -114,7 +114,10 @@ mod tests {
             name: Some("Частные".into()),
             ..Default::default()
         };
-        assert_eq!(status(std::slice::from_ref(&partial)), BlockStatus::InProgress);
+        assert_eq!(
+            status(std::slice::from_ref(&partial)),
+            BlockStatus::InProgress
+        );
         assert_eq!(status(&[full("A")]), BlockStatus::Ready);
         assert_eq!(
             status(&[full("A"), SegmentFields::default()]),

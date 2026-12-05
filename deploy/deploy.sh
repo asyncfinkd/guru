@@ -12,7 +12,9 @@ echo "==> web: build"
 VITE_API_URL="$API_URL" pnpm --filter @guru/web build
 
 echo "==> api: upload source"
-rsync -az --delete \
+# Compare by content and do not copy timestamps: a changed file gets a fresh mtime on the server,
+# so cargo always sees it as newer than the last build (copied local mtimes can be older).
+rsync -rlz --checksum --delete \
   --exclude .git --exclude target --exclude node_modules --exclude legacy --exclude 'apps/web/dist' --exclude .env \
   ./ "$HOST:/opt/guru/src/"
 
