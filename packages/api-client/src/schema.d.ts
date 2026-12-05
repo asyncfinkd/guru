@@ -1390,6 +1390,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/site-audit/cookie/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Согласовать требования»: stores the key of the current banner settings. */
+        post: operations["approve_site_audit_cookie"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/starting-point/status": {
         parameters: {
             query?: never;
@@ -2146,6 +2163,119 @@ export interface components {
         Continuum: "pure_product" | "product_with_service" | "hybrid" | "service_with_product" | "pure_service";
         /** @enum {string} */
         ContractKind: "public" | "individual";
+        CookieAnswer: {
+            question: components["schemas"]["Question"];
+            /** @description The option key («true», «consent», …). */
+            value?: string | null;
+        };
+        /** @description «Cookie-баннер с согласием · Компания»: the banner plan (docs «Cookie-баннер с согласием · Компания»). */
+        CookieAudit: {
+            /** @description The Gate 0 answers the banner depends on, as asked («Нужно заполнить» when `value` is empty). */
+            answers: components["schemas"]["CookieAnswer"][];
+            approved: boolean;
+            auto_mode: components["schemas"]["CookieMode"];
+            config?: null | components["schemas"]["CookieT972"];
+            documents: components["schemas"]["CookieDocument"][];
+            fields: {
+                [key: string]: string;
+            };
+            /** @description «Основной адрес · Паспорт проекта», and whether it is the Platform «Главная». */
+            home: string;
+            home_from_platform: boolean;
+            message: components["schemas"]["CookieMessage"];
+            mode: components["schemas"]["CookieMode"];
+            needs_policy_link: boolean;
+            /** @description «Без баннера · только необходимые cookie» is offered (the Gate 0 row is not «Нужно»). */
+            none_allowed: boolean;
+            requires_consent: boolean;
+            tilda: boolean;
+            zone?: null | components["schemas"]["CookieZone"];
+            /** @description The zone comes from Gate 2 («· из Gate 2»). */
+            zone_auto: boolean;
+        };
+        /** @description An optional T972 category. */
+        CookieCategory: {
+            /** @description "" (automatically), "yes" or "no". */
+            choice: string;
+            description: string;
+            enabled: boolean;
+            id: string;
+            /** @description GURU knows an integration of this kind (Gate 2 is not ported: only «Обязательные»). */
+            known: boolean;
+            title: string;
+        };
+        CookieDocument: {
+            kind: components["schemas"]["CookieDocumentKind"];
+            url: string;
+        };
+        /**
+         * @description A document the banner links to.
+         * @enum {string}
+         */
+        CookieDocumentKind: "privacy" | "cookie";
+        /** @description The sentence of the plan (legacy `reason`) and the field it points at (`next`). */
+        CookieMessage: {
+            /** @enum {string} */
+            kind: "not_required";
+        } | {
+            /** @enum {string} */
+            kind: "clarify";
+            question: components["schemas"]["Question"];
+        } | {
+            /** @enum {string} */
+            kind: "zone";
+        } | {
+            /** @enum {string} */
+            kind: "choose_reject";
+        } | {
+            /** @enum {string} */
+            kind: "privacy_url";
+        } | {
+            field: string;
+            /** @enum {string} */
+            kind: "fill_text";
+        } | {
+            /** @enum {string} */
+            kind: "three_actions";
+        } | {
+            /** @enum {string} */
+            kind: "categories";
+        } | {
+            field: string;
+            /** @enum {string} */
+            kind: "fill_widget";
+        } | {
+            field: string;
+            /** @enum {string} */
+            kind: "fill_category";
+        } | {
+            /** @enum {string} */
+            kind: "approved";
+        } | {
+            /** @enum {string} */
+            kind: "changed";
+        } | {
+            /** @enum {string} */
+            kind: "approve";
+        };
+        /**
+         * @description «Согласуемые действия посетителя».
+         * @enum {string}
+         */
+        CookieMode: "none" | "notice_only" | "accept" | "accept_settings" | "accept_reject" | "accept_reject_settings";
+        /** @description The T972 settings (`cookieT972Config`). */
+        CookieT972: {
+            categories: components["schemas"]["CookieCategory"][];
+            /** @description «Подпись первой ссылки». */
+            policy: string;
+            /** @description Widget texts by key (`WIDGET_FIELDS`), defaults applied. */
+            text: {
+                [key: string]: string;
+            };
+            widget_always: boolean;
+        };
+        /** @enum {string} */
+        CookieZone: "ru" | "eu" | "ru_eu" | "other";
         /** @description How many shown competitors were found by one phrase, per type. */
         Counts: {
             /** Format: int32 */
@@ -3286,6 +3416,7 @@ export interface components {
             /** @description Every page card in live order. */
             cards: components["schemas"]["SiteAuditCard"][];
             categories: components["schemas"]["CategoriesAudit"];
+            cookie: components["schemas"]["CookieAudit"];
             delivery: components["schemas"]["DeliveryAudit"];
             /** Format: int32 */
             excluded: number;
@@ -8014,6 +8145,51 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_site_audit_cookie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

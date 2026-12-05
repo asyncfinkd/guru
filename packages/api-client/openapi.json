@@ -7086,6 +7086,68 @@
         }
       }
     },
+    "/api/projects/{id}/site-audit/cookie/approve": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Согласовать требования»: stores the key of the current banner settings.",
+        "operationId": "approve_site_audit_cookie",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/starting-point/status": {
       "get": {
         "tags": [
@@ -9626,6 +9688,454 @@
         "enum": [
           "public",
           "individual"
+        ]
+      },
+      "CookieAnswer": {
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/Question"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The option key («true», «consent», …)."
+          }
+        }
+      },
+      "CookieAudit": {
+        "type": "object",
+        "description": "«Cookie-баннер с согласием · Компания»: the banner plan (docs «Cookie-баннер с согласием · Компания»).",
+        "required": [
+          "fields",
+          "mode",
+          "auto_mode",
+          "zone_auto",
+          "requires_consent",
+          "none_allowed",
+          "needs_policy_link",
+          "tilda",
+          "approved",
+          "message",
+          "documents",
+          "home",
+          "home_from_platform",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CookieAnswer"
+            },
+            "description": "The Gate 0 answers the banner depends on, as asked («Нужно заполнить» when `value` is empty)."
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "auto_mode": {
+            "$ref": "#/components/schemas/CookieMode"
+          },
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CookieT972",
+                "description": "The T972 editor, for a mode with actions."
+              }
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CookieDocument"
+            }
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "home": {
+            "type": "string",
+            "description": "«Основной адрес · Паспорт проекта», and whether it is the Platform «Главная»."
+          },
+          "home_from_platform": {
+            "type": "boolean"
+          },
+          "message": {
+            "$ref": "#/components/schemas/CookieMessage"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/CookieMode"
+          },
+          "needs_policy_link": {
+            "type": "boolean"
+          },
+          "none_allowed": {
+            "type": "boolean",
+            "description": "«Без баннера · только необходимые cookie» is offered (the Gate 0 row is not «Нужно»)."
+          },
+          "requires_consent": {
+            "type": "boolean"
+          },
+          "tilda": {
+            "type": "boolean"
+          },
+          "zone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CookieZone"
+              }
+            ]
+          },
+          "zone_auto": {
+            "type": "boolean",
+            "description": "The zone comes from Gate 2 («· из Gate 2»)."
+          }
+        }
+      },
+      "CookieCategory": {
+        "type": "object",
+        "description": "An optional T972 category.",
+        "required": [
+          "id",
+          "choice",
+          "known",
+          "enabled",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "choice": {
+            "type": "string",
+            "description": "\"\" (automatically), \"yes\" or \"no\"."
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "known": {
+            "type": "boolean",
+            "description": "GURU knows an integration of this kind (Gate 2 is not ported: only «Обязательные»)."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CookieDocument": {
+        "type": "object",
+        "required": [
+          "kind",
+          "url"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CookieDocumentKind"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "CookieDocumentKind": {
+        "type": "string",
+        "description": "A document the banner links to.",
+        "enum": [
+          "privacy",
+          "cookie"
+        ]
+      },
+      "CookieMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«По условиям Gate 0 баннер с согласием не требуется.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Уточните применимость согласия в Gate 0.»",
+            "required": [
+              "question",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "clarify"
+                ]
+              },
+              "question": {
+                "$ref": "#/components/schemas/Question"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Сверьте правовую зону со странами из Gate 2.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "zone"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Выберите сценарий с принятием и отказом.» («Проблема»)",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "choose_reject"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Укажите адрес политики обработки персональных данных.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "privacy_url"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Заполните тексты виджета.»",
+            "required": [
+              "field",
+              "kind"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fill_text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для T972 выберите сценарий с тремя действиями.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "three_actions"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Укажите, какими необязательными cookie управляет баннер.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "categories"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Заполните параметр виджета T972.»",
+            "required": [
+              "field",
+              "kind"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fill_widget"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Заполните название и описание включённой категории.»",
+            "required": [
+              "field",
+              "kind"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fill_category"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Настройки баннера согласованы.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "approved"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Настройки изменились. Согласуйте новую версию.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Проверьте заполненные настройки и согласуйте баннер.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "approve"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The sentence of the plan (legacy `reason`) and the field it points at (`next`)."
+      },
+      "CookieMode": {
+        "type": "string",
+        "description": "«Согласуемые действия посетителя».",
+        "enum": [
+          "none",
+          "notice_only",
+          "accept",
+          "accept_settings",
+          "accept_reject",
+          "accept_reject_settings"
+        ]
+      },
+      "CookieT972": {
+        "type": "object",
+        "description": "The T972 settings (`cookieT972Config`).",
+        "required": [
+          "text",
+          "categories",
+          "policy",
+          "widget_always"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CookieCategory"
+            }
+          },
+          "policy": {
+            "type": "string",
+            "description": "«Подпись первой ссылки»."
+          },
+          "text": {
+            "type": "object",
+            "description": "Widget texts by key (`WIDGET_FIELDS`), defaults applied.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "widget_always": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CookieZone": {
+        "type": "string",
+        "enum": [
+          "ru",
+          "eu",
+          "ru_eu",
+          "other"
         ]
       },
       "Counts": {
@@ -13446,6 +13956,7 @@
           "categories",
           "blog",
           "delivery",
+          "cookie",
           "pages"
         ],
         "properties": {
@@ -13461,6 +13972,9 @@
           },
           "categories": {
             "$ref": "#/components/schemas/CategoriesAudit"
+          },
+          "cookie": {
+            "$ref": "#/components/schemas/CookieAudit"
           },
           "delivery": {
             "$ref": "#/components/schemas/DeliveryAudit"

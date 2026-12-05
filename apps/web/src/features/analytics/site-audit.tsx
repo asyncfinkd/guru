@@ -18,6 +18,7 @@ import { api, errorMessage } from "../../lib/api";
 import { useSerial } from "../../lib/autosave";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { BlogCard } from "./site-audit-blog";
+import { CookieCard } from "./site-audit-cookie";
 import { DeliveryCard } from "./site-audit-delivery";
 import { GenericPageCard } from "./site-audit-generic";
 import { CategoriesCard } from "./site-audit-categories";
@@ -113,6 +114,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
       {data.pages.map((page) => {
         const card = data.cards.find((c) => c.card === page.card);
         const delivery = data.cards.find((c) => c.card === "delivery");
+        const cookie = data.cards.find((c) => c.card === "cookie");
         return (
           <Fragment key={page.card}>
             {page.card === "contacts" && delivery && (
@@ -131,6 +133,15 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
               page={page}
               save={save}
             />
+            {page.card === "data-consent" && cookie && (
+              <CookieCard
+                projectId={projectId}
+                status={cookie.status}
+                decision={cookie.decision ?? null}
+                cookie={data.cookie}
+                save={save}
+              />
+            )}
           </Fragment>
         );
       })}

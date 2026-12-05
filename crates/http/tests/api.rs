@@ -4685,6 +4685,93 @@ async fn site_audit_legal_pages(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn site_audit_cookie_banner(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/site-audit");
+    let fields = format!("{base}/cards/cookie/fields");
+    let approve = format!("{base}/cookie/approve");
+    let status = |body: &Value| {
+        body["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["card"] == "cookie")
+            .unwrap()["status"]
+            .clone()
+    };
+    let set = |key: &'static str, value: &'static str| {
+        let app = app.clone();
+        let fields = fields.clone();
+        let cookie = cookie.clone();
+        async move {
+            call(
+                &app,
+                "PATCH",
+                &fields,
+                Some(cookie.as_str()),
+                Some(json!({"key": key, "value": value})),
+                None,
+            )
+            .await
+        }
+    };
+
+    // No Gate 0 answers: the rule is unknown, clarify the first answer; notice only by default.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let b = &r.body["cookie"];
+    assert_eq!(b["message"]["kind"], "clarify");
+    assert_eq!(b["message"]["question"], "processes_personal_data");
+    assert_eq!(
+        (b["mode"].as_str(), b["zone"].as_str()),
+        (Some("notice_only"), Some("ru"))
+    );
+    assert_eq!(b["zone_auto"], true);
+    assert_eq!(b["config"], Value::Null);
+    assert_eq!(b["answers"].as_array().unwrap().len(), 1);
+    assert_eq!(status(&r.body), "in_progress");
+
+    // EU with accept only: a problem.
+    assert_eq!(set("cookie_zone", "eu").await.status, StatusCode::OK);
+    let r = set("cookie_mode", "accept").await;
+    assert_eq!(r.body["cookie"]["message"]["kind"], "choose_reject");
+    assert_eq!(status(&r.body), "problem");
+    assert_eq!(
+        set("cookie_mode", "x").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        set("cookie_approval", "x").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Automatic mode for EU: T972 with three actions needs an optional category.
+    let r = set("cookie_mode", "").await;
+    let b = &r.body["cookie"];
+    assert_eq!(b["mode"], "accept_reject_settings");
+    assert_eq!(b["message"]["kind"], "categories");
+    assert_eq!(b["config"]["text"]["accept"], "Принять все");
+    assert_eq!(
+        call(&app, "POST", &approve, c, None, None).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let r = set("cookie_category_analytics", "yes").await;
+    assert_eq!(r.body["cookie"]["message"]["kind"], "approve");
+
+    // Agreed, then changed.
+    let r = call(&app, "POST", &approve, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["cookie"]["approved"], true);
+    assert_eq!(status(&r.body), "ready");
+    let r = set("legal_cookie_banner_accept", "Согласен").await;
+    assert_eq!(r.body["cookie"]["message"]["kind"], "changed");
+    assert_eq!(status(&r.body), "in_progress");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn site_audit_delivery_page(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

@@ -70,6 +70,7 @@ export type BlogAudit = Schemas["BlogAudit"];
 export type BlogSection = Schemas["BlogSection"];
 export type GenericPageAudit = Schemas["GenericPageAudit"];
 export type DeliveryAudit = Schemas["DeliveryAudit"];
+export type CookieAudit = Schemas["CookieAudit"];
 export type Intent = Schemas["Intent"];
 export type ManualIntent = Schemas["ManualIntent"];
 export type PageIntent = Schemas["PageIntent"];

@@ -60,6 +60,10 @@ pub fn router() -> Router<AppState> {
             post(approve_site_audit_links),
         )
         .route(
+            "/projects/{id}/site-audit/cookie/approve",
+            post(approve_site_audit_cookie),
+        )
+        .route(
             "/projects/{id}/site-audit/categories/{category_id}/description",
             put(set_site_audit_category_description),
         )
@@ -83,6 +87,7 @@ pub struct SiteAudit {
     pub categories: CategoriesAudit,
     pub blog: BlogAudit,
     pub delivery: DeliveryAudit,
+    pub cookie: CookieAudit,
     /// Cards on the shared page model, in live order.
     pub pages: Vec<GenericPageAudit>,
 }
@@ -128,6 +133,39 @@ pub struct DeliveryAudit {
     pub contacts_url: Option<String>,
     /// «Сведения о продавце», «Публичная оферта», «Условия возврата», «Конфиденциальность» with a site link.
     pub documents: Vec<DeliveryDocument>,
+}
+
+/// «Cookie-баннер с согласием · Компания»: the banner plan (docs «Cookie-баннер с согласием · Компания»).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CookieAudit {
+    pub fields: BTreeMap<String, String>,
+    pub mode: guru_domain::site_audit_cookie::Mode,
+    pub auto_mode: guru_domain::site_audit_cookie::Mode,
+    pub zone: Option<guru_domain::site_audit_cookie::Zone>,
+    /// The zone comes from Gate 2 («· из Gate 2»).
+    pub zone_auto: bool,
+    pub requires_consent: bool,
+    /// «Без баннера · только необходимые cookie» is offered (the Gate 0 row is not «Нужно»).
+    pub none_allowed: bool,
+    pub needs_policy_link: bool,
+    pub tilda: bool,
+    /// The T972 editor, for a mode with actions.
+    pub config: Option<guru_domain::site_audit_cookie::T972>,
+    pub approved: bool,
+    pub message: guru_domain::site_audit_cookie::Message,
+    pub documents: Vec<guru_domain::site_audit_cookie::Document>,
+    /// «Основной адрес · Паспорт проекта», and whether it is the Platform «Главная».
+    pub home: String,
+    pub home_from_platform: bool,
+    /// The Gate 0 answers the banner depends on, as asked («Нужно заполнить» when `value` is empty).
+    pub answers: Vec<CookieAnswer>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CookieAnswer {
+    pub question: platform::Question,
+    /// The option key («true», «consent», …).
+    pub value: Option<String>,
 }
 
 /// «Как считается статус».
@@ -631,6 +669,7 @@ impl Loaded {
         };
 
         let (delivery, delivery_status) = self.delivery_view();
+        let (cookie, cookie_status, _) = self.cookie_view();
 
         // Cards on the shared page model.
         let rules_in_offer = platform::legal_rows(&self.platform.legal, &self.platform.fixed)
@@ -731,6 +770,8 @@ impl Loaded {
                     AuditCard::Blog => blog_status,
                     // The delivery status already weighs its decision and rules.
                     AuditCard::Delivery => return (card, delivery_status),
+                    // The banner follows its plan only (legacy `recalculateStatusForCard`).
+                    AuditCard::Cookie => return (card, cookie_status),
                     _ => match generic_status.get(&card) {
                         // A legal card's status already weighs its decision and rules.
                         Some((status, true)) => return (card, *status),
@@ -771,8 +812,91 @@ impl Loaded {
             categories: category_audit,
             blog,
             delivery,
+            cookie,
             pages,
         }
+    }
+
+    /// The banner view, its card status and the key «Согласовать требования» stores.
+    fn cookie_view(&self) -> (CookieAudit, guru_domain::gate0::BlockStatus, String) {
+        use guru_domain::site_audit_cookie as c;
+        let fields = page_fields(self.page(AuditCard::Cookie));
+        let p = &self.platform;
+        let rows = platform::legal_rows(&p.legal, &p.fixed);
+        let row = |page| rows.iter().find(|r| r.page == page);
+        let rule = row(platform::LegalPage::CookieBanner)
+            .map_or(platform::Decision::Unknown, |r| r.decision);
+        let privacy = row(platform::LegalPage::Privacy);
+        let privacy_url = p.fixed.get("privacy").cloned().unwrap_or_default();
+        let cookie_pages: Vec<String> = p
+            .pages
+            .iter()
+            .filter(|x| c::cookie_policy_name(&x.name))
+            .map(|x| x.url.clone())
+            .collect();
+        let documents = c::documents(&privacy_url, &cookie_pages);
+        let platform_home = p.fixed.get("home").cloned();
+        let home = match &platform_home {
+            Some(h) => c::safe_url(h).unwrap_or_default(),
+            None => c::safe_url(&self.website).unwrap_or_default(),
+        };
+        let questions = platform::questions(&p.legal);
+        let open: Vec<platform::Question> = questions
+            .iter()
+            .filter(|q| !q.filled)
+            .map(|q| q.question)
+            .collect();
+        let plan = c::plan(&c::Context {
+            rule,
+            privacy: privacy.map_or(platform::Decision::Unknown, |r| r.decision),
+            privacy_url: &privacy_url,
+            open_answers: &open,
+            documents: documents.clone(),
+            home: &home,
+            fields: &fields,
+        });
+        let key = |v: serde_json::Value| match v {
+            serde_json::Value::String(s) => s,
+            other => other.to_string(),
+        };
+        let answers = c::ANSWERS
+            .iter()
+            .filter(|q| questions.iter().any(|x| x.question == **q))
+            .map(|q| CookieAnswer {
+                question: *q,
+                value: match q {
+                    platform::Question::ProcessesPersonalData => {
+                        p.legal.processes_personal_data.map(|b| b.to_string())
+                    }
+                    platform::Question::DataBasis => p
+                        .legal
+                        .data_basis
+                        .and_then(|b| serde_json::to_value(b).ok())
+                        .map(key),
+                    _ => p.legal.tracking_consent.map(|b| b.to_string()),
+                },
+            })
+            .collect();
+        let view = CookieAudit {
+            mode: plan.mode,
+            auto_mode: plan.auto_mode,
+            zone: plan.zone,
+            zone_auto: plan.zone_auto,
+            requires_consent: plan.requires_consent,
+            none_allowed: rule != platform::Decision::Required,
+            needs_policy_link: plan.needs_policy_link,
+            tilda: plan.tilda,
+            config: plan.config,
+            approved: plan.approved,
+            message: plan.message,
+            documents,
+            home_from_platform: platform_home.is_some_and(|h| !h.trim().is_empty())
+                && !home.is_empty(),
+            home,
+            answers,
+            fields,
+        };
+        (view, plan.status, plan.key)
     }
 
     fn notice(&self, card: AuditCard) -> LegalNotice {
@@ -1080,6 +1204,11 @@ pub async fn set_site_audit_field(
         guru_domain::site_audit_blog::check_value(&input.key, &input.value)
             .map_err(|m| ApiError::validation("value", m))?;
     }
+    if card == AuditCard::Cookie
+        && !guru_domain::site_audit_cookie::check_value(&input.key, &input.value)
+    {
+        return Err(ApiError::validation("value", "Недопустимое значение."));
+    }
     if guru_domain::site_audit_generic::template(card).is_some() {
         guru_domain::site_audit_generic::check_value(&input.key, &input.value)
             .map_err(|m| ApiError::validation("value", m))?;
@@ -1349,5 +1478,39 @@ pub async fn approve_site_audit_links(
         ));
     }
     found(guru_db::site_audit::approve_links(&state.pool, user.id, id, card.key()).await?)?;
+    Ok(Json(build(&state, &user, id).await?))
+}
+
+#[utoipa::path(post, path = "/api/projects/{id}/site-audit/cookie/approve", tag = "analytics",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = SiteAudit), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody)))]
+/// «Согласовать требования»: stores the key of the current banner settings.
+pub async fn approve_site_audit_cookie(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<SiteAudit>> {
+    use guru_domain::site_audit_cookie as c;
+    require_project(&state, &user, id).await?;
+    let loaded = Loaded::load(&state, &user, id).await?;
+    let (view, _, key) = loaded.cookie_view();
+    if !matches!(view.message, c::Message::Approve | c::Message::Changed) {
+        return Err(ApiError::validation(
+            "cookie",
+            "Сначала заполните настройки баннера.",
+        ));
+    }
+    found(
+        guru_db::site_audit::set_field(
+            &state.pool,
+            user.id,
+            id,
+            AuditCard::Cookie.key(),
+            c::APPROVAL,
+            &key,
+        )
+        .await?,
+    )?;
     Ok(Json(build(&state, &user, id).await?))
 }

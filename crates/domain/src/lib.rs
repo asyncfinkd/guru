@@ -28,6 +28,7 @@ pub mod segment;
 pub mod site_audit;
 pub mod site_audit_blog;
 pub mod site_audit_categories;
+pub mod site_audit_cookie;
 pub mod site_audit_delivery;
 pub mod site_audit_generic;
 pub mod text;
