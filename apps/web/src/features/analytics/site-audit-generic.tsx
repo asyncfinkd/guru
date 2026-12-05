@@ -114,16 +114,16 @@ export function GenericPageCard({
         label={s.off ? t(`${k}.notNeededSection`) : undefined}
       >
         <CopyAll texts={s.fields.map(value)} />
-        {!hero && <h4 className="font-medium">{t(`${c}.headings.${s.key}`)}</h4>}
+        {!hero && <h4 className="font-medium">{t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, "")}</h4>}
         {s.fields.map(plain)}
         <details className="rounded-lg border border-line">
           <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${lg}.purpose`)}</summary>
           <div className="flex flex-col gap-2 border-t border-line p-3 text-xs">
-            <p>{t(`${c}.tasks.${s.key}`)}</p>
+            <p>{hero ? t(`${lg}.heroTask`) : t(`${c}.tasks.${s.key}`)}</p>
             <a className="self-start underline" href={hero ? HELP.cover : HELP.text} target="_blank" rel="noopener noreferrer">
               {t(`${lg}.${hero ? "cover" : "text"}`)}
             </a>
-            <p>{t(`${c}.standards.${s.key}`)}</p>
+            <p>{t(`${c}.standards.${s.key}`, { defaultValue: t(`${lg}.${hero ? "heroStandard" : "textStandard"}`) })}</p>
             {checklist.length > 0 && (
               <ul className="list-disc pl-5">
                 {checklist.map((item) => (
@@ -243,7 +243,10 @@ export function GenericPageCard({
             <details className="rounded-lg border border-line">
               <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${lg}.related`)}</summary>
               <p className="border-t border-line p-3 text-xs">
-                {(t(`${lg}.relatedPages`, { returnObjects: true }) as string[]).join(" · ")}
+                {Object.entries(t(`${lg}.relatedNames`, { returnObjects: true }) as Record<string, string>)
+                  .filter(([kind]) => !legal.rules.some((r) => r.page === kind))
+                  .map(([, name]) => name)
+                  .join(" · ")}
               </p>
             </details>
           )}

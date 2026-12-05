@@ -4589,6 +4589,56 @@ async fn site_audit_legal_pages(pool: PgPool) {
         .await;
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
     }
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let page = |card: &str| {
+        r.body["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["card"] == card)
+            .cloned()
+            .unwrap()
+    };
+    let keys = |p: &Value| {
+        p["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["key"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    // The site rules section stays out of the offer until the rules are placed there; no final CTA.
+    assert_eq!(
+        keys(&page("legal-offer")),
+        [
+            "offer_hero",
+            "offer_seller",
+            "offer_order",
+            "offer_delivery",
+            "page_heading",
+            "seo"
+        ]
+    );
+    assert_eq!(page("legal-offer")["legal"]["rules"][0]["page"], "offer");
+    assert_eq!(keys(&page("privacy")).last().unwrap(), "final_cta");
+    assert_eq!(
+        page("data-consent")["legal"]["rules"][0]["page"],
+        "data_consent"
+    );
+    assert_eq!(
+        page("legal-returns")["sections"][1]["key"],
+        "returns_conditions"
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/cards/legal-returns/fields"),
+        c,
+        Some(json!({"key": "cta_mode", "value": "needed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

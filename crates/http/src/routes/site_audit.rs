@@ -171,6 +171,10 @@ fn platform_key(card: AuditCard) -> &'static str {
     match card {
         AuditCard::About => "about",
         AuditCard::Contacts => "contacts",
+        AuditCard::LegalOffer => "offer",
+        AuditCard::LegalReturns => "returns",
+        AuditCard::Privacy => "privacy",
+        AuditCard::DataConsent => "data_consent",
         _ => "",
     }
 }
@@ -179,6 +183,10 @@ fn platform_key(card: AuditCard) -> &'static str {
 fn legal_pages(card: AuditCard) -> &'static [platform::LegalPage] {
     match card {
         AuditCard::Contacts => &[platform::LegalPage::CompanyDetails],
+        AuditCard::LegalOffer => &[platform::LegalPage::Offer],
+        AuditCard::LegalReturns => &[platform::LegalPage::Returns],
+        AuditCard::Privacy => &[platform::LegalPage::Privacy],
+        AuditCard::DataConsent => &[platform::LegalPage::DataConsent],
         AuditCard::Delivery => &[platform::LegalPage::Delivery, platform::LegalPage::Payment],
         _ => &[],
     }
@@ -618,6 +626,9 @@ impl Loaded {
         let (delivery, delivery_status) = self.delivery_view();
 
         // Cards on the shared page model.
+        let rules_in_offer = platform::legal_rows(&self.platform.legal, &self.platform.fixed)
+            .iter()
+            .any(|r| r.page == platform::LegalPage::UserAgreement && r.in_offer);
         let mut generic_status = HashMap::new();
         let pages: Vec<GenericPageAudit> = AuditCard::ALL
             .into_iter()
@@ -648,10 +659,12 @@ impl Loaded {
                 };
                 let mut sections: Vec<GenericSectionState> = template
                     .iter()
+                    // The offer carries the site rules only while they are placed in it.
+                    .filter(|s| s.key != generic::OFFER_SITE_RULES || rules_in_offer)
                     .map(|s| state(s, true))
                     .chain(generic::SETTINGS_SECTIONS.iter().map(|s| state(s, false)))
                     .collect();
-                let notice = legal.then(|| {
+                if generic::final_cta(card) {
                     sections.push(GenericSectionState {
                         key: generic::FINAL_CTA.to_owned(),
                         fields: vec![generic::FINAL_CTA.to_owned()],
@@ -659,12 +672,22 @@ impl Loaded {
                         off: fields.get(generic::CTA_MODE).map(String::as_str)
                             == Some("not_needed"),
                     });
+                }
+                let notice = legal.then(|| {
                     let (rows, _) = self.legal_rules(card);
                     let rules: Vec<generic::Rule> = rows.iter().map(|r| rule(r.decision)).collect();
                     let decision = self.decisions.get(card.key()).copied();
                     generic_status.insert(
                         card,
-                        (generic::legal_card_status(status, decision, &rules), true),
+                        (
+                            generic::legal_card_status(
+                                status,
+                                decision,
+                                &rules,
+                                card != AuditCard::Contacts,
+                            ),
+                            true,
+                        ),
                     );
                     self.notice(card)
                 });

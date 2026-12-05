@@ -57,11 +57,92 @@ const CONTACTS: &[Section] = &[
     },
 ];
 
+/// The offer section of the site rules (`shared` in `guruGate1LegalSections`): shown only while the site rules
+/// are placed in the offer.
+pub const OFFER_SITE_RULES: &str = "offer_site_rules";
+
+/// «Публичная оферта · Компания» (`card-legal-offer`, `GATE1_LEGAL_CONTENT.offer`).
+const OFFER: &[Section] = &[
+    Section {
+        key: "offer_hero",
+        fields: &["h1", "offer_intro"],
+    },
+    Section {
+        key: "offer_seller",
+        fields: &["offer_seller"],
+    },
+    Section {
+        key: "offer_order",
+        fields: &["offer_order"],
+    },
+    Section {
+        key: "offer_delivery",
+        fields: &["offer_delivery"],
+    },
+    Section {
+        key: OFFER_SITE_RULES,
+        fields: &["offer_site_rules"],
+    },
+];
+
+/// «Условия возврата · Компания» (`card-legal-returns`).
+const RETURNS: &[Section] = &[
+    Section {
+        key: "returns_hero",
+        fields: &["h1", "returns_intro"],
+    },
+    Section {
+        key: "returns_conditions",
+        fields: &["returns_conditions"],
+    },
+    Section {
+        key: "returns_process",
+        fields: &["returns_process"],
+    },
+];
+
+/// «Политика обработки персональных данных · Компания» (`card-29`): «1. Первый экран» then the `policy` template.
+const PRIVACY: &[Section] = &[
+    Section {
+        key: "privacy_hero",
+        fields: &["h1", "privacy_intro"],
+    },
+    Section {
+        key: "policy_legal",
+        fields: &[
+            "policy_who",
+            "policy_data",
+            "policy_cookies",
+            "policy_rights",
+        ],
+    },
+];
+
+/// «Согласие на обработку персональных данных · Компания» (`card-37`).
+const DATA_CONSENT: &[Section] = &[
+    Section {
+        key: "data_consent_hero",
+        fields: &["h1", "data_consent_intro"],
+    },
+    Section {
+        key: "data_consent_scope",
+        fields: &["data_consent_scope"],
+    },
+    Section {
+        key: "data_consent_withdrawal",
+        fields: &["data_consent_withdrawal"],
+    },
+];
+
 /// The generic template of a card; `None` for cards with their own model.
 pub fn template(card: AuditCard) -> Option<&'static [Section]> {
     match card {
         AuditCard::About => Some(ABOUT),
         AuditCard::Contacts => Some(CONTACTS),
+        AuditCard::LegalOffer => Some(OFFER),
+        AuditCard::LegalReturns => Some(RETURNS),
+        AuditCard::Privacy => Some(PRIVACY),
+        AuditCard::DataConsent => Some(DATA_CONSENT),
         _ => None,
     }
 }
@@ -69,7 +150,19 @@ pub fn template(card: AuditCard) -> Option<&'static [Section]> {
 /// Legal pages (`GATE1_LEGAL_EDITOR`): each section has «Нужна ли секция», «Результат секции», «Доказательство»;
 /// the page has «Финальный CTA» and the Gate 0 legal rule.
 pub fn legal(card: AuditCard) -> bool {
-    card == AuditCard::Contacts
+    matches!(
+        card,
+        AuditCard::Contacts
+            | AuditCard::LegalOffer
+            | AuditCard::LegalReturns
+            | AuditCard::Privacy
+            | AuditCard::DataConsent
+    )
+}
+
+/// «Финальный CTA» stays on the legal pages built on an existing template («Контакты», «Политика»).
+pub fn final_cta(card: AuditCard) -> bool {
+    matches!(card, AuditCard::Contacts | AuditCard::Privacy)
 }
 
 /// Section suffixes of a legal page: `<section>__mode`, `__result`, `__proof`.
@@ -177,8 +270,7 @@ pub fn valid_key(card: AuditCard, key: &str) -> bool {
         k.strip_suffix(suffix)
             .is_some_and(|s| sections.iter().any(|x| x.key == s))
     };
-    key == CTA_MODE
-        || base == FINAL_CTA
+    (final_cta(card) && (key == CTA_MODE || base == FINAL_CTA))
         || section_of(MODE, key)
         || section_of(RESULT, base)
         || section_of(PROOF, base)
@@ -297,14 +389,19 @@ pub fn exclusion_locked(rules: &[Rule]) -> bool {
         .any(|r| matches!(r, Rule::Required | Rule::Unknown))
 }
 
-/// docs «Common page model · legal card status» (`recalculateStatusForCard` v631, card-27): an unknown rule →
-/// «В работе» (pill «Нужно уточнить»); «Реализовано» → ready; «Не учитывать» counts only when no rule is required
-/// or unknown; a required rule never leaves the card «Не учитывается».
+/// docs «Common page model · legal card status» (`recalculateStatusForCard` v631): every rule «Не требуется» →
+/// «Не учитывается» (not on «Контакты», `auto_exclude` false); an unknown rule → «В работе» (pill «Нужно
+/// уточнить»); «Реализовано» → ready; «Не учитывать» counts only when no rule is required or unknown; a required
+/// rule never leaves the card «Не учитывается».
 pub fn legal_card_status(
     page: BlockStatus,
     decision: Option<Decision>,
     rules: &[Rule],
+    auto_exclude: bool,
 ) -> BlockStatus {
+    if auto_exclude && !rules.is_empty() && rules.iter().all(|r| *r == Rule::NotRequired) {
+        return BlockStatus::NotRequired;
+    }
     if rules.contains(&Rule::Unknown) {
         return BlockStatus::InProgress;
     }
@@ -401,26 +498,55 @@ mod tests {
         use BlockStatus::*;
         let unknown = [Rule::Unknown];
         assert_eq!(
-            legal_card_status(Ready, Some(Decision::Implemented), &unknown),
+            legal_card_status(Ready, Some(Decision::Implemented), &unknown, false),
             InProgress
         );
         assert_eq!(
-            legal_card_status(NotStarted, Some(Decision::Implemented), &[Rule::Required]),
+            legal_card_status(
+                NotStarted,
+                Some(Decision::Implemented),
+                &[Rule::Required],
+                false
+            ),
             Ready
         );
         assert_eq!(
-            legal_card_status(NotStarted, Some(Decision::Excluded), &[Rule::Required]),
+            legal_card_status(
+                NotStarted,
+                Some(Decision::Excluded),
+                &[Rule::Required],
+                false
+            ),
             NotStarted
         );
         assert_eq!(
-            legal_card_status(NotRequired, None, &[Rule::Required]),
+            legal_card_status(NotRequired, None, &[Rule::Required], false),
             InProgress
         );
         assert_eq!(
-            legal_card_status(NotStarted, Some(Decision::Excluded), &[Rule::NotRequired]),
+            legal_card_status(
+                NotStarted,
+                Some(Decision::Excluded),
+                &[Rule::NotRequired],
+                false
+            ),
             NotRequired
         );
         assert!(exclusion_locked(&unknown) && !exclusion_locked(&[Rule::NotRequired]));
+        // Other legal cards drop out when every rule is «Не требуется»; «Контакты» does not.
+        let none = [Rule::NotRequired];
+        assert_eq!(
+            legal_card_status(NotStarted, None, &none, true),
+            NotRequired
+        );
+        assert_eq!(
+            legal_card_status(NotStarted, None, &none, false),
+            NotStarted
+        );
+        assert!(valid_key(AuditCard::LegalOffer, "offer_site_rules__mode"));
+        assert!(valid_key(AuditCard::Privacy, "policy_who"));
+        assert!(final_cta(AuditCard::Privacy) && !final_cta(AuditCard::DataConsent));
+        assert!(!valid_key(AuditCard::LegalReturns, "cta_mode"));
     }
 
     #[test]
