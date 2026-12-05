@@ -27,7 +27,7 @@ SQL
   cat > /etc/guru/guru.env <<ENV
 DATABASE_URL=postgres://guru:${pw}@127.0.0.1:5432/guru
 GURU_BIND=127.0.0.1:8081
-GURU_ALLOW_SIGNUP=false
+GURU_ALLOW_SIGNUP=true
 GURU_COOKIE_SECURE=true
 GURU_CORS_ORIGINS=https://guru.shamiladze.com
 GURU_LOG_JSON=true

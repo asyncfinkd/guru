@@ -143,7 +143,7 @@ One VPS (Ubuntu 24.04), shared with other apps, no Docker. Details and commands:
 - API: `guru-api` binary as a systemd service on `127.0.0.1:8081`, nginx proxy at `https://guru-api.shamiladze.com`. Credentialed CORS for the web origin (`GURU_CORS_ORIGINS`); both are subdomains of one site, so `SameSite=Lax` session cookies still work.
 - DB: the server's native PostgreSQL 16, database and role `guru`.
 - TLS: certbot (Let's Encrypt) via the nginx plugin.
-- Signup is off in production; accounts are created with `guru-api create-user`.
+- Open signup is on in production (decision 2026-12-05); `GURU_ALLOW_SIGNUP=false` turns it off. Rate limiting on auth endpoints is still missing.
 
 ## Explicit non-goals for v1
 - Realtime multi-user editing (optimistic concurrency + conflict UI is enough).

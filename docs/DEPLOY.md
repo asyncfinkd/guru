@@ -7,7 +7,7 @@ Production runs on one VPS (`13.140.172.130`, Ubuntu 24.04) that also hosts othe
 | Web | `https://guru.shamiladze.com` → nginx serves `/var/www/guru` (SPA fallback to `index.html`) |
 | API | `https://guru-api.shamiladze.com` → nginx → `127.0.0.1:8081` → systemd `guru-api` (user `guru`) |
 | Binary | `/opt/guru/bin/guru-api`, built on the server from `/opt/guru/src` |
-| Config | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=false`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS` |
+| Config | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=true`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS` |
 | Database | native PostgreSQL 16, role and database `guru` (password only in `guru.env`) |
 | nginx | `/etc/nginx/sites-available/guru` (from `deploy/nginx-guru.conf`; certbot edits the live file) |
 | TLS | certbot `--nginx` for both domains |
@@ -32,7 +32,9 @@ ssh root@13.140.172.130 certbot --nginx -d guru.shamiladze.com -d guru-api.shami
 
 ## Accounts
 
-Signup is disabled in production. Create a user on the server (prompts for the password):
+Open signup is enabled in production (decision 2026-12-05): anyone can register at the site. No email verification and no rate limiting yet. To turn signup off, set `GURU_ALLOW_SIGNUP=false` in `/etc/guru/guru.env` and `systemctl restart guru-api`.
+
+A user can also be created on the server (prompts for the password):
 
 ```bash
 ssh -t root@13.140.172.130 'set -a; . /etc/guru/guru.env; set +a; /opt/guru/bin/guru-api create-user --email you@example.com --name "Имя"'
