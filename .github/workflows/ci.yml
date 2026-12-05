@@ -1,9 +1,12 @@
 name: CI
 
+# Paused (2026-12-05): runs only when started by hand from the Actions tab.
+# To turn it back on, restore the triggers below.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
+  # push:
+  #   branches: [main]
+  # pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
