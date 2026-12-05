@@ -16,7 +16,7 @@
     "@guru/content": "workspace:*",
     "@tanstack/react-query": "^5",
     "@tanstack/react-router": "^1",
-    "i18next": "^24",
+    "i18next": "^26.7.2",
     "react": "^19",
     "react-dom": "^19",
     "react-i18next": "^15"
@@ -39,6 +39,6 @@
     "typescript": "^5.7",
     "typescript-eslint": "^8",
     "vite": "^6",
-    "vitest": "^3"
+    "vitest": "^4.1.12"
   }
 }
