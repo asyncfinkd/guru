@@ -34,9 +34,20 @@ export function StatusPill({ status }: { status: BlockStatus }) {
   );
 }
 
-function Block({ title, status, children }: { title: string; status: BlockStatus; children: ReactNode }) {
+function Block({
+  title,
+  status,
+  storageKey,
+  children,
+}: {
+  title: string;
+  status: BlockStatus;
+  storageKey: string;
+  children: ReactNode;
+}) {
   return (
     <LazyDetails
+      storageKey={storageKey}
       className="rounded-xl border border-line bg-surface"
       bodyClassName="border-t border-line px-5 py-4"
       summary={
@@ -110,7 +121,12 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
         {status.blocks
           .filter((b) => b.scope === "company")
           .map((b) => (
-            <Block key={b.key} title={t(`startingPoint.blocks.${b.key}`)} status={b.status}>
+            <Block
+              key={b.key}
+              storageKey={`${projectId}:starting-point:${b.key}`}
+              title={t(`startingPoint.blocks.${b.key}`)}
+              status={b.status}
+            >
               {b.key === "basic-info" ? (
                 <BasicInfo projectId={projectId} />
               ) : b.key === "project-goal" ? (
@@ -311,7 +327,11 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
         </Card>
       )}
       <div className="mt-2">
-        <Block title={t("startingPoint.blocks.product")} status={selected ? statusOf(selected) : "not_started"}>
+        <Block
+          storageKey={`${projectId}:starting-point:product`}
+          title={t("startingPoint.blocks.product")}
+          status={selected ? statusOf(selected) : "not_started"}
+        >
           <p className="text-sm text-ink-muted">
             {selected ? t("startingPoint.gate.notBuilt") : t("startingPoint.gate.pickProductFirst")}
           </p>

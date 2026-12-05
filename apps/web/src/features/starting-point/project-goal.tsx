@@ -272,6 +272,7 @@ function EconomicsSection({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   return (
     <LazyDetails
+      storageKey={`${projectId}:starting-point:project-goal:economics`}
       className="rounded-lg border border-line"
       bodyClassName="border-t border-line p-4"
       summary={<summary className="cursor-pointer px-4 py-2 text-sm font-medium">{t("startingPoint.goal.economics")}</summary>}
