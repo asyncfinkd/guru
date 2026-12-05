@@ -62,10 +62,23 @@ Company-wide; the single source of the project goal used later by Forecasting (g
 - **Экономические параметры компании** (collapsible): «Средний чек», «Целевой CPA» — money, project-level, versioned separately.
 - **Status:** no active goal has any field filled → «Не начато»; all 6 fields of the primary goal filled → «Готово»; otherwise «В работе». Economics do not affect the status.
 
+### Цель бренда (`brand-purpose`)
+Company-wide («Весь проект»). Lead: «Опишите практическую пользу бренда и более высокий смысл, затем вручную соберите из них единую формулировку цели бренда.»
+
+| Field | Label | Hint | Placeholder |
+|---|---|---|---|
+| `functional` | Функциональная цель | Какую практическую пользу бренд создаёт для клиентов и общества. | Например: помогать выбирать долговечные вещи с понятным происхождением |
+| `higher` | Высшая цель | Какое позитивное изменение бренд стремится поддерживать в долгосрочной перспективе. | Например: сделать осознанное потребление естественной частью повседневной жизни |
+| `unified` | Единая формулировка цели бренда | Самостоятельная формулировка — функциональная и высшая цели автоматически не склеиваются. | Сформулируйте цель бренда одним предложением |
+
+- Text, trimmed, ≤ 2000 chars each; the unified text is written by hand, never glued from the other two.
+- Saved automatically, versioned (`If-Match`, 0 = never saved).
+- **Status:** none filled → «Не начато»; all three → «Готово»; otherwise «В работе».
+
 ### Block statuses and gate progress
 - Statuses: «Не начато», «В работе», «Готово», «Проблема», «Не требуется».
 - **Базовые сведения**: required facts are name, niche, website, geography (description optional). None filled → «Не начато»; all four → «Готово»; otherwise «В работе».
-- **Цель проекта и ограничения**: see its section above.
+- **Цель проекта и ограничения**, **Цель бренда**: see their sections above.
 - Other blocks: rules land with their slices; until then «Не начато».
 - **Gate progress** (sidebar «N блоков, прогресс X%»): N = counted blocks (9 for Gate 0); X = round(100 · (ready + not_required + 0.5 · (in_progress + problem)) / N).
 - The product block counts for the selected product; with no product it is «Не начато».

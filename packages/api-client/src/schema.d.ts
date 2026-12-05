@@ -124,6 +124,23 @@ export interface paths {
         patch: operations["update_project"];
         trace?: never;
     };
+    "/api/projects/{id}/brand-purpose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_brand_purpose"];
+        /** Replace the brand purpose. Requires `If-Match: <version>` (0 for the first save). */
+        put: operations["save_brand_purpose"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/catalog": {
         parameters: {
             query?: never;
@@ -382,6 +399,26 @@ export interface components {
     schemas: {
         /** @enum {string} */
         BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
+        BrandPurpose: {
+            /** @description «Функциональная цель». */
+            functional?: string | null;
+            /** @description «Высшая цель». */
+            higher?: string | null;
+            /** @description «Единая формулировка цели бренда». */
+            unified?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /**
+             * Format: int64
+             * @description 0 when never saved. Send it back in `If-Match`.
+             */
+            version: number;
+        };
+        BrandPurposeRequest: {
+            functional?: string | null;
+            higher?: string | null;
+            unified?: string | null;
+        };
         Catalog: {
             categories: components["schemas"]["Category"][];
             products: components["schemas"]["Product"][];
@@ -893,6 +930,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_brand_purpose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPurpose"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_brand_purpose: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Current version (0 if never saved) */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandPurposeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPurpose"];
                 };
             };
             404: {

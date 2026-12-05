@@ -2,6 +2,7 @@
 //!
 //! Every rule here is documented in `docs/domain/*`; tests reference the doc section.
 
+pub mod brand;
 pub mod catalog;
 pub mod gate;
 pub mod gate0;

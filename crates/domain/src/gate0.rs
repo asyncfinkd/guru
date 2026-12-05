@@ -113,12 +113,14 @@ pub fn basic_info_status(f: BasicFacts) -> BlockStatus {
 #[derive(Debug, Clone, Copy)]
 pub struct Computed {
     pub project_goal: BlockStatus,
+    pub brand_purpose: BlockStatus,
 }
 
 impl Default for Computed {
     fn default() -> Self {
         Computed {
             project_goal: BlockStatus::NotStarted,
+            brand_purpose: BlockStatus::NotStarted,
         }
     }
 }
@@ -131,6 +133,7 @@ pub fn block_statuses(basic: BasicFacts, computed: Computed) -> Vec<(Block, Bloc
             let s = match b {
                 Block::BasicInfo => basic_info_status(basic),
                 Block::ProjectGoal => computed.project_goal,
+                Block::BrandPurpose => computed.brand_purpose,
                 Block::Usp => BlockStatus::NotRequired,
                 _ => BlockStatus::NotStarted,
             };
@@ -218,6 +221,7 @@ mod tests {
         assert_eq!(progress(&[]), 0);
         let goal_ready = Computed {
             project_goal: BlockStatus::Ready,
+            ..Computed::default()
         };
         // two ready of 9 → 22.2% → 22
         assert_eq!(progress(&block_statuses(all, goal_ready)), 22);

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Card, SelectField } from "../../components/ui";
 import { catalogQuery, errorMessage, profileQuery, projectQuery, startingPointStatusQuery } from "../../lib/api";
 import { productsInCategory } from "../passport/catalog-groups";
+import { BrandPurposeBlock } from "./brand-purpose";
 import { ProjectGoalBlock } from "./project-goal";
 
 const pillStyles: Record<BlockStatus, string> = {
@@ -89,6 +90,8 @@ function CompanySection({ projectId, status }: { projectId: string; status: Star
                 <BasicInfo projectId={projectId} />
               ) : b.key === "project-goal" ? (
                 <ProjectGoalBlock projectId={projectId} />
+              ) : b.key === "brand-purpose" ? (
+                <BrandPurposeBlock projectId={projectId} />
               ) : (
                 <p className="text-sm text-ink-muted">{t("startingPoint.gate.notBuilt")}</p>
               )}

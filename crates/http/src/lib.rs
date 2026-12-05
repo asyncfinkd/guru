@@ -52,6 +52,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::projects::router())
                 .merge(routes::starting_point::router())
                 .merge(routes::goals::router())
+                .merge(routes::brand::router())
                 .fallback(|| async { ApiError::NotFound }),
         )
         .with_state(state)

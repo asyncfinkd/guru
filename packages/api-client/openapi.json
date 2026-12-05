@@ -415,6 +415,146 @@
         }
       }
     },
+    "/api/projects/{id}/brand-purpose": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "operationId": "get_brand_purpose",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandPurpose"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Replace the brand purpose. Requires `If-Match: <version>` (0 for the first save).",
+        "operationId": "save_brand_purpose",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version (0 if never saved)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandPurposeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandPurpose"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/catalog": {
       "get": {
         "tags": [
@@ -1605,6 +1745,70 @@
           "problem",
           "not_required"
         ]
+      },
+      "BrandPurpose": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "functional": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Функциональная цель»."
+          },
+          "higher": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Высшая цель»."
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Единая формулировка цели бренда»."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 when never saved. Send it back in `If-Match`."
+          }
+        }
+      },
+      "BrandPurposeRequest": {
+        "type": "object",
+        "properties": {
+          "functional": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "higher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "Catalog": {
         "type": "object",

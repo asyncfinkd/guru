@@ -618,8 +618,12 @@ pub async fn get_status(
             is_primary: *is_primary,
         })
         .collect();
+    let brand_purpose = guru_db::brand::get(&state.pool, user.id, project_id).await?;
     let computed = gate0::Computed {
         project_goal: guru_domain::goal::status(&active),
+        brand_purpose: guru_domain::brand::status(&crate::routes::brand::domain_of(
+            brand_purpose.as_ref(),
+        )),
     };
     let statuses = gate0::block_statuses(facts, computed);
     Ok(Json(StartingPointStatus {
