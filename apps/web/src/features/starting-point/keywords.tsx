@@ -96,9 +96,8 @@ export function KeywordFoundationBlock({ projectId, product }: { projectId: stri
     <div className="flex flex-col gap-4">
       {!product && (
         <>
-          <p className="text-sm text-ink-muted">{t("startingPoint.keywords.lead")}</p>
           <div>
-            <strong className="text-sm">{t("startingPoint.keywords.scope")}</strong>
+            <strong className="text-sm">{t("startingPoint.keywords.scopeTitle")}</strong>
           </div>
         </>
       )}

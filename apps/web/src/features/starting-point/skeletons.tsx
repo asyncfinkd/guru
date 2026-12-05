@@ -154,10 +154,7 @@ export function CompanyBlocksSkeleton() {
   return (
     <Loading className="flex flex-col gap-2">
       {Array.from({ length: 5 }, (_, i) => (
-        <div
-          key={i}
-          className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4"
-        >
+        <div key={i} className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4">
           <Skeleton className="h-4 w-48" />
           <Skeleton className="h-5 w-20 rounded-full" />
         </div>

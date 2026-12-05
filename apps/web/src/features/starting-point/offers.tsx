@@ -60,7 +60,6 @@ export function OffersBlock({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-ink-muted">{t("startingPoint.offers.lead")}</p>
       <div>
         <strong className="text-sm">{t("startingPoint.offers.title")}</strong>
         <p className="text-xs text-ink-muted">{t("startingPoint.offers.count", { count: offers.data.length })}</p>

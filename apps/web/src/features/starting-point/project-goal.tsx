@@ -67,7 +67,21 @@ export function ProjectGoalBlock({ projectId }: { projectId: string }) {
     <div className="flex flex-col gap-4">
       {active.length === 0 && archived.length === 0 ? (
         // A project without goals shows one empty primary goal; it is created on the first saved field.
-        <GoalEntry projectId={projectId} goal={null} heading={t("startingPoint.goal.primary")} />
+        <GoalEntry
+          projectId={projectId}
+          goal={null}
+          heading={t("startingPoint.goal.primary")}
+          actions={
+            <>
+              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">
+                {t("startingPoint.goal.primaryBadge")}
+              </span>
+              <Button variant="ghost" className="!h-8" disabled>
+                {t("startingPoint.goal.archive")}
+              </Button>
+            </>
+          }
+        />
       ) : (
         active.map((g, i) => (
           <GoalEntry

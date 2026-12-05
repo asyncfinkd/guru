@@ -1,6 +1,6 @@
 import { ApiError, type CompanyUsp, type UspVariant, unwrap } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Button, TextAreaField } from "../../components/ui";
@@ -120,6 +120,7 @@ function UspForm({ projectId, initial }: { projectId: string; initial: CompanyUs
       rows={2}
       label={t(`startingPoint.usp.fields.${key}`)}
       hint={t(`startingPoint.usp.hints.${key}`)}
+      hintAbove={key !== "unified"}
       placeholder={t(`startingPoint.usp.placeholders.${key}`)}
       value={draft[key]}
       error={fieldError(error, key)}
@@ -136,7 +137,16 @@ function UspForm({ projectId, initial }: { projectId: string; initial: CompanyUs
   return (
     <div className="flex flex-col gap-4">
       {conflict && <Alert>{t("startingPoint.usp.conflict")}</Alert>}
-      <div className="flex flex-col gap-4">{PARTS.map((key) => field(key))}</div>
+      <div className="flex flex-col gap-1">
+        {PARTS.map((key) => (
+          <Fragment key={key}>
+            {field(key)}
+            <span aria-hidden="true" className="text-center text-ink-faint">
+              ↓
+            </span>
+          </Fragment>
+        ))}
+      </div>
       <div className="flex flex-col gap-2">
         {field("unified")}
         <p className="text-xs text-ink-faint">{t("startingPoint.usp.example")}</p>

@@ -105,7 +105,10 @@ function SingleLineText({
 
 export function Alert({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="rounded-lg border border-status-problem/30 bg-status-problem/5 px-3 py-2 text-sm text-status-problem">
+    <div
+      role="alert"
+      className="rounded-lg border border-status-problem/30 bg-status-problem/5 px-3 py-2 text-sm text-status-problem"
+    >
       {children}
     </div>
   );
@@ -128,6 +131,7 @@ function FieldShell({
   hint,
   children,
   className = "",
+  hintAbove = false,
 }: {
   id: string;
   label: string;
@@ -135,9 +139,15 @@ function FieldShell({
   hint?: string;
   children: ReactNode;
   className?: string;
+  hintAbove?: boolean;
 }) {
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
+      {hintAbove && hint && (
+        <p id={`${id}-hint`} className="text-xs text-ink-muted">
+          {hint}
+        </p>
+      )}
       <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
       </label>
@@ -146,7 +156,7 @@ function FieldShell({
         <p id={`${id}-error`} className="text-sm text-status-problem">
           {error}
         </p>
-      ) : hint ? (
+      ) : hint && !hintAbove ? (
         <p id={`${id}-hint`} className="text-xs text-ink-muted">
           {hint}
         </p>
@@ -193,13 +203,14 @@ export function TextAreaField({
   hint,
   className = "",
   onInput,
+  hintAbove,
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string }) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string; hintAbove?: boolean }) {
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
   useAutoGrow(ref, props.value);
   return (
-    <FieldShell id={id} label={label} error={error} hint={hint} className={className}>
+    <FieldShell id={id} label={label} error={error} hint={hint} className={className} hintAbove={hintAbove}>
       <textarea
         ref={ref}
         id={id}

@@ -230,18 +230,7 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
   return (
     <section>
       <SectionHeader title={t("startingPoint.gate.product")} lead={t("startingPoint.gate.productLead")} />
-      {products.length === 0 ? (
-        <Card className="flex flex-col items-start gap-3 p-5">
-          <p className="text-sm text-ink-muted">{t("startingPoint.gate.noProducts")}</p>
-          <Link
-            to="/projects/$projectId/passport"
-            params={{ projectId }}
-            className="text-sm font-medium text-brand hover:underline"
-          >
-            {t("startingPoint.gate.openPassport")}
-          </Link>
-        </Card>
-      ) : (
+      {
         <Card className="flex flex-col gap-4 p-5">
           <div>
             <SelectField
@@ -249,7 +238,9 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
               value={categoryId ?? "__none"}
               onChange={(e) => chooseCategory(e.target.value === "__none" ? null : e.target.value)}
             >
-              <option value="__none">{t("startingPoint.gate.choose")}</option>
+              <option value="__none">
+                {options.length ? t("startingPoint.gate.choose") : t("startingPoint.gate.createCategoryFirst")}
+              </option>
               {options.map((o) => {
                 const ps = productsInCategory(products, o.id);
                 return (
@@ -279,14 +270,16 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
             disabled={categoryId === null}
             onChange={(e) => setProductId(e.target.value || null)}
           >
-            <option value="">{t("startingPoint.gate.choose")}</option>
+            <option value="">
+              {categoryId === null ? t("startingPoint.gate.pickCategoryFirst") : t("startingPoint.gate.choose")}
+            </option>
             {filtered.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} · {productSuffix(p)}
               </option>
             ))}
           </SelectField>
-          {categoryId !== null && (
+          {
             <div className="flex gap-2" role="group">
               {(
                 [
@@ -311,9 +304,9 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
                 </button>
               ))}
             </div>
-          )}
+          }
         </Card>
-      )}
+      }
       <div className="mt-2">
         <Block
           storageKey={`${projectId}:starting-point:product`}
@@ -323,7 +316,9 @@ function ProductSection({ projectId, status }: { projectId: string; status: Star
           {selected ? (
             <ProductBlock projectId={projectId} product={selected} />
           ) : (
-            <p className="text-sm text-ink-muted">{t("startingPoint.gate.pickProductFirst")}</p>
+            <p className="text-sm text-ink-muted">
+              {products.length ? t("startingPoint.gate.pickProductFirst") : t("startingPoint.gate.addProductFirst")}
+            </p>
           )}
         </Block>
       </div>

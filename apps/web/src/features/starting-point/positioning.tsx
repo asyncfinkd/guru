@@ -77,6 +77,7 @@ function PositioningForm({ projectId, initial }: { projectId: string; initial: C
       rows={2}
       label={t(`startingPoint.positioning.fields.${key}`)}
       hint={t(`startingPoint.positioning.hints.${key}`)}
+      hintAbove={key !== "unified"}
       placeholder={t(`startingPoint.positioning.placeholders.${key}`)}
       value={draft[key]}
       error={fieldError(error, key)}
@@ -92,13 +93,14 @@ function PositioningForm({ projectId, initial }: { projectId: string; initial: C
     <div className="flex flex-col gap-4">
       <div>
         <strong className="text-sm">{t("startingPoint.positioning.scope")}</strong>
-        <p className="mt-1 text-sm text-ink-muted">{t("startingPoint.positioning.lead")}</p>
       </div>
       {conflict && <Alert>{t("startingPoint.positioning.conflict")}</Alert>}
       <div className="flex flex-col gap-4">
-        {field("category")}
-        {field("key_difference")}
-        {field("basis")}
+        <div className="grid gap-4 md:grid-cols-3">
+          {field("category")}
+          {field("key_difference")}
+          {field("basis")}
+        </div>
         {field("unified")}
       </div>
       {!!error && !isFieldError(error) && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}

@@ -76,6 +76,7 @@ function BrandPurposeForm({ projectId, initial }: { projectId: string; initial: 
       rows={2}
       label={t(`startingPoint.brand.fields.${key}`)}
       hint={t(`startingPoint.brand.hints.${key}`)}
+      hintAbove
       placeholder={t(`startingPoint.brand.placeholders.${key}`)}
       value={draft[key]}
       error={fieldError(error, key)}
@@ -91,12 +92,13 @@ function BrandPurposeForm({ projectId, initial }: { projectId: string; initial: 
     <div className="flex flex-col gap-4">
       <div>
         <strong className="text-sm">{t("startingPoint.brand.scope")}</strong>
-        <p className="mt-1 text-sm text-ink-muted">{t("startingPoint.brand.lead")}</p>
       </div>
       {conflict && <Alert>{t("startingPoint.brand.conflict")}</Alert>}
       <div className="flex flex-col gap-4">
-        {field("functional")}
-        {field("higher")}
+        <div className="grid gap-4 md:grid-cols-2">
+          {field("functional")}
+          {field("higher")}
+        </div>
         {field("unified")}
       </div>
       {!!error && !isFieldError(error) && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
