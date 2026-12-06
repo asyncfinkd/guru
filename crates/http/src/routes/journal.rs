@@ -123,7 +123,7 @@ pub struct JournalPositionInput {
 const TASK_MAX: usize = 2000;
 const RESULT_MAX: usize = 20000;
 
-fn to_task(r: &Row) -> Task {
+pub(crate) fn to_task(r: &Row) -> Task {
     Task {
         id: r.id,
         section: Section::parse(&r.section).unwrap_or(Section::New),
@@ -141,7 +141,7 @@ fn to_task(r: &Row) -> Task {
     }
 }
 
-fn to_row(t: &Task) -> Row {
+pub(crate) fn to_row(t: &Task) -> Row {
     Row {
         id: t.id,
         section: t.section.key().into(),

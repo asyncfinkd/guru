@@ -277,6 +277,27 @@ export type AladdinForecast = Schemas["AladdinForecast"];
 export type AladdinRecommendationKind = Schemas["AladdinRecommendationKind"];
 export type AladdinMissing = Schemas["AladdinMissing"];
 export type AladdinProductGap = Schemas["AladdinProductGap"];
+export type MarketingCalendar = Schemas["MarketingCalendar"];
+export type CalendarView = Schemas["CalendarView"];
+export type CalendarCard = Schemas["CalendarCard"];
+export type CalendarEventCard = Schemas["CalendarEventCard"];
+export type CalendarTemplateCard = Schemas["CalendarTemplateCard"];
+export type CalendarTemplateDate = Schemas["CalendarTemplateDate"];
+export type CalendarPlanView = Schemas["CalendarPlanView"];
+export type CalendarPreparation = Schemas["CalendarPreparation"];
+export type CalendarDayMarks = Schemas["CalendarDayMarks"];
+export type CalendarDue = Schemas["CalendarDue"];
+export type CalendarQuarter = Schemas["CalendarQuarter"];
+export type CalendarScope = Schemas["CalendarScope"];
+export type CalendarRange = Schemas["CalendarRange"];
+export type CalendarEventType = Schemas["CalendarEventType"];
+export type CalendarCardStatus = Schemas["CalendarCardStatus"];
+export type CalendarDecision = Schemas["CalendarDecision"];
+export type CalendarPlanStatus = Schemas["CalendarPlanStatus"];
+export type CalendarAction = Schemas["CalendarAction"];
+export type CalendarAiLimit = Schemas["CalendarAiLimit"];
+export type CalendarEventInput = Schemas["CalendarEventInput"];
+export type CalendarPlanInput = Schemas["CalendarPlanInput"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

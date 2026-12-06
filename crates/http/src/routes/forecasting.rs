@@ -1,7 +1,7 @@
 //! Gate 5 «Стратегия и прогнозирование» · Компания: «Цель и период» and «Исходные показатели»
 //! (docs/domain/02-gates-3-5.md «Цель и период · Исходные показатели (live 2.3.526)»). The goal is the primary
 //! active company goal of Gate 0; the forecast period is stored per scope. Evaluation (campaign registry, approved
-//! budgets), the calendar and the passport data sources are not ported, so the registry is empty, there is no budget
+//! budgets) and the passport data sources are not ported, so the registry is empty, there is no budget
 //! and no comparable measurement.
 //!
 //! «Маркетинговая воронка 5A» (02 «Маркетинговая воронка 5A · Компания»): the company stages read the real
@@ -130,16 +130,31 @@ async fn view(
     let goal = domain::goal(primary.as_ref(), &timing, today);
     // No product has an approved budget for the exact period yet (Evaluation and the campaign plans are not ported).
     let budgets = vec![None; products.len()];
+    // docs 03 «Gate 5 counts»: the company calendar over the forecast period.
+    let calendar = match timing.after.as_ref().filter(|_| timing.planned) {
+        Some(range) => match (
+            guru_domain::passport_metrics::date(&range.start),
+            guru_domain::passport_metrics::date(&range.end),
+        ) {
+            (Some(from), Some(to)) => {
+                let (planned, done) =
+                    crate::routes::calendar::forecast_counts(state, user, pid, from, to).await?;
+                Some(ForecastCalendar { planned, done })
+            }
+            _ => Some(ForecastCalendar {
+                planned: 0,
+                done: 0,
+            }),
+        },
+        None => None,
+    };
     Ok(CompanyForecast {
         today: today.format("%Y-%m-%d").to_string(),
         inputs: ForecastInputs {
             budget: domain::company_budget(timing.planned, &budgets),
             desired_cpl: goal.desired_cpl.map(|d| d.normalize()),
             campaigns: 0,
-            calendar: timing.planned.then_some(ForecastCalendar {
-                planned: 0,
-                done: 0,
-            }),
+            calendar,
         },
         goal: ForecastGoal {
             metric: goal.metric.map(Into::into),

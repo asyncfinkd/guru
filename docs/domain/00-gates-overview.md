@@ -16,7 +16,7 @@ Storage IDs (`gate-0…gate-8`) and the **displayed** gate number differ. The on
 | **gate-4** | **3** | Реализация / Implementation | gate4-* |
 | **gate-5** | **4** | Оценка и оптимизация / Evaluation & optimization | gate5-optimization.js |
 | **gate-3** (gate-8 is `aliasOf`) | **5** | Стратегия и прогнозирование / Strategy & forecasting | gate3-readonly-5a, gate8-* |
-| gate-6 | 7 (hidden from nav; embedded in gate-4 page) | Маркетинговый календарь / Marketing calendar | app.js |
+| gate-6 | 7 (hidden from nav; embedded at the bottom of the gate-4 page — slug `calendar` redirects there) | Маркетинговый календарь / Marketing calendar | app.js |
 | gate-7 | **6** (legacy showed 8) | Отчёты и журнал выполнения / Reports & journal | app.js |
 
 Legacy showed Reports as 8 and skipped 6. **The rewrite numbers the visible gates 0–6 without gaps** (decision 2026-12-05): Reports is 6; the calendar keeps 7 but is hidden from navigation.

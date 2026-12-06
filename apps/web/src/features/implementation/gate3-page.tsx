@@ -6,12 +6,14 @@ import { Card } from "../../components/ui";
 import { ProductPicker } from "../starting-point/product-picker";
 import { ContentPlanBlock } from "./content-plan";
 import { VisualizationBlock } from "./content-plan-visualization";
+import { MarketingCalendarBlock } from "./marketing-calendar";
 import { MessageBlock } from "./message-block";
 
 const k = "implementation";
 
 /** Gate 3 «Реализация» (docs/domain/02-gates-3-5.md «Gate 3 · Реализация»): the company section and the product
- * section (the shared «категория → позиция» selector), each opening with «Что мы доносим до клиента». */
+ * section (the shared «категория → позиция» selector), each opening with «Что мы доносим до клиента», then the
+ * «Маркетинговый календарь событий» (docs/domain/03-calendar-reports-tools.md). */
 export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
   const { t } = useTranslation();
   // «Приоритеты продвижения» is a view setting shared by the content plan and its visualization.
@@ -60,6 +62,7 @@ export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId
           }
         </ProductPicker>
       </section>
+      <MarketingCalendarBlock projectId={projectId} />
     </div>
   );
 }

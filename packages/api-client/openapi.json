@@ -555,6 +555,467 @@
         }
       }
     },
+    "/api/projects/{id}/calendar": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The calendar for a view: the quarter with its marks, the selected day, «План периода», the undated entries, the\ndue lists and the form's options.",
+        "operationId": "get_calendar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "«Представление» (default «Все события»).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/CalendarScope"
+                }
+              ]
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "description": "«Выбранный продукт» (product scope; default the first product).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "description": "The selected day `YYYY-MM-DD` (default today).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "description": "«Показать» (default «Квартал»).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/CalendarRange"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tool",
+            "in": "query",
+            "description": "«Платформа»: a tool id.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingCalendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/calendar/events": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "«Утвердить мероприятие»: a new planned event.",
+        "operationId": "add_calendar_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarEventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEventCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/calendar/events/{event}": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "«Сохранить изменения»: 409 when the event changed since the page read it; 422 `date_locked` / `owner_locked`\nwhen a task or an execution fixes the date, the repetition, the products or the tool.",
+        "operationId": "edit_calendar_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarEventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/calendar/events/{event}/actions": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "«Взять в работу», «Отметить выполненным», «Отменить», «Отменить серию» or «Создать связанную задачу» on one\noccurrence.",
+        "operationId": "act_on_calendar_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarActionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/calendar/note": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "«Сохранить примечание»: «Примечание о периоде».",
+        "operationId": "set_calendar_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarNoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/calendar/plans": {
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "«Сохранить план» of a catalogue occasion for the company or a product; an empty plan is removed.",
+        "operationId": "set_calendar_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarPlanInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/catalog": {
       "get": {
         "tags": [
@@ -16670,6 +17131,931 @@
           }
         }
       },
+      "CalendarAction": {
+        "type": "string",
+        "description": "A button on an event card.",
+        "enum": [
+          "working",
+          "done",
+          "cancelled",
+          "series",
+          "task"
+        ]
+      },
+      "CalendarActionInput": {
+        "type": "object",
+        "required": [
+          "action",
+          "date",
+          "revision"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CalendarAction"
+          },
+          "date": {
+            "type": "string",
+            "description": "The occurrence `YYYY-MM-DD`."
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarAiLimit": {
+        "type": "string",
+        "description": "Why «ИИ · Предложить план» is unavailable (the AI planner is not ported, so it always is).",
+        "enum": [
+          "period",
+          "tool"
+        ]
+      },
+      "CalendarCard": {
+        "type": "object",
+        "description": "One card: an occurrence of an event or a catalogue occasion.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "event": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarEventCard"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/CalendarCardStatus"
+          },
+          "template": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarTemplateCard"
+              }
+            ]
+          }
+        }
+      },
+      "CalendarCardStatus": {
+        "type": "string",
+        "description": "The status shown on a card: an event's status, or a catalogue occasion («Календарный повод»).",
+        "enum": [
+          "planned",
+          "working",
+          "done",
+          "cancelled",
+          "reference"
+        ]
+      },
+      "CalendarDayMarks": {
+        "type": "object",
+        "description": "Marks of a day in the quarter grid.",
+        "required": [
+          "date",
+          "event",
+          "prep"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "event": {
+            "type": "boolean",
+            "description": "«Мероприятие»."
+          },
+          "holiday": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Праздник»: `MM-DD`."
+          },
+          "prep": {
+            "type": "boolean",
+            "description": "«Подготовка»."
+          }
+        }
+      },
+      "CalendarDecision": {
+        "type": "string",
+        "description": "«Решение» of a plan for a catalogue occasion.",
+        "enum": [
+          "use",
+          "not_use",
+          "question"
+        ]
+      },
+      "CalendarDue": {
+        "type": "object",
+        "description": "«Ближайшее» / a «Просроченные действия» entry.",
+        "required": [
+          "date",
+          "event",
+          "title"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "event": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarEventCard": {
+        "type": "object",
+        "description": "An event on a card.",
+        "required": [
+          "id",
+          "title",
+          "base_date",
+          "preparation_late",
+          "type",
+          "tool",
+          "format",
+          "details",
+          "product_ids",
+          "yearly",
+          "actions",
+          "editable",
+          "revision"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarAction"
+            }
+          },
+          "base_date": {
+            "type": "string",
+            "format": "date",
+            "description": "The stored date (the form; a yearly event's first day)."
+          },
+          "base_preparation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The stored «Начать подготовку»."
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "«Выполнено …»."
+          },
+          "details": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "«Редактировать мероприятие» (not for a cancelled series or one-off)."
+          },
+          "format": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "preparation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The preparation day of this occurrence: «Подготовка к …»."
+          },
+          "preparation_late": {
+            "type": "boolean",
+            "description": "«· срок прошёл»."
+          },
+          "product_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "revision": {
+            "type": "string"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarSource"
+              }
+            ]
+          },
+          "task": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "«Открыть задачу»."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string",
+            "description": "A [`TOOLS`] id, or empty."
+          },
+          "type": {
+            "$ref": "#/components/schemas/CalendarEventType"
+          },
+          "yearly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CalendarEventCreated": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CalendarEventInput": {
+        "type": "object",
+        "description": "«Добавить действие» / «Редактировать мероприятие».",
+        "required": [
+          "title",
+          "date",
+          "type"
+        ],
+        "properties": {
+          "checked": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`."
+          },
+          "details": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "geography": {
+            "type": "string"
+          },
+          "preparation": {
+            "type": "string",
+            "description": "«Начать подготовку»: `YYYY-MM-DD` or empty."
+          },
+          "product_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Empty = «Компания»."
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Edits: the revision the page read."
+          },
+          "source": {
+            "type": "string",
+            "description": "«Источник внешнего события»: «Ссылка», «Дата проверки», «География события»."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string",
+            "description": "A tool id or empty («Без инструмента»)."
+          },
+          "type": {
+            "type": "string"
+          },
+          "yearly": {
+            "type": "boolean",
+            "description": "«Ежегодно в тот же день»."
+          }
+        }
+      },
+      "CalendarEventStatus": {
+        "type": "string",
+        "description": "The execution status of an event or of one occurrence of a yearly event.",
+        "enum": [
+          "planned",
+          "working",
+          "done",
+          "cancelled"
+        ]
+      },
+      "CalendarEventType": {
+        "type": "string",
+        "description": "«Тип».",
+        "enum": [
+          "campaign",
+          "content",
+          "review",
+          "internal",
+          "external"
+        ]
+      },
+      "CalendarNoteInput": {
+        "type": "object",
+        "required": [
+          "period"
+        ],
+        "properties": {
+          "period": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarPlanInput": {
+        "type": "object",
+        "description": "«Сохранить план» of an occasion.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarDecision",
+                "description": "`null` = «Выбрать решение»."
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "The stored key, `q4__unity_day`."
+          },
+          "preparation": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` = «Компания»."
+          }
+        }
+      },
+      "CalendarPlanStatus": {
+        "type": "string",
+        "description": "The status pill of a saved plan (legacy `gate6EventStatus`).",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ready_prepare",
+          "ready_launch",
+          "problem",
+          "excluded"
+        ]
+      },
+      "CalendarPlanView": {
+        "type": "object",
+        "description": "A saved or prospective plan on an occasion card.",
+        "required": [
+          "stored",
+          "yearless",
+          "campaign",
+          "preparation"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarDecision"
+              }
+            ]
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` = «Компания»."
+          },
+          "preparation": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarPlanStatus",
+                "description": "The pill and the decision, once anything was saved."
+              }
+            ]
+          },
+          "stored": {
+            "type": "boolean",
+            "description": "`false`: the empty «Запланировать» form of the shown owner."
+          },
+          "yearless": {
+            "type": "boolean",
+            "description": "«План из прежней таблицы · год не указан»: the plan has no year of its own."
+          }
+        }
+      },
+      "CalendarPreparation": {
+        "type": "object",
+        "description": "«Подготовка · …» on the selected day.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "event": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The event, or `null` for an occasion."
+          },
+          "event_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "«мероприятие …», or `null`: «дата мероприятия уточняется»."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The occasion's `ru.json` key."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarQuarter": {
+        "type": "object",
+        "description": "A quarter: three months, its first and last day, «N-й квартал YYYY».",
+        "required": [
+          "number",
+          "year",
+          "start",
+          "end",
+          "months"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "The first day of each month."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CalendarRange": {
+        "type": "string",
+        "description": "«Показать»: the period of «План периода».",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "quarter"
+        ]
+      },
+      "CalendarScope": {
+        "type": "string",
+        "description": "«Представление».",
+        "enum": [
+          "all",
+          "company",
+          "product",
+          "tool"
+        ]
+      },
+      "CalendarSource": {
+        "type": "object",
+        "description": "«Источник внешнего события».",
+        "required": [
+          "href",
+          "checked",
+          "geography"
+        ],
+        "properties": {
+          "checked": {
+            "type": "string",
+            "format": "date"
+          },
+          "geography": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarTemplateCard": {
+        "type": "object",
+        "description": "A catalogue occasion on a card.",
+        "required": [
+          "key",
+          "name",
+          "holiday",
+          "reference",
+          "plans"
+        ],
+        "properties": {
+          "holiday": {
+            "type": "boolean",
+            "description": "The selected day is an official holiday of this occasion: «Россия · Минтруд России · статья 112 ТК РФ»."
+          },
+          "key": {
+            "type": "string",
+            "description": "The stored key, `q4__unity_day`."
+          },
+          "label": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarTemplateDate",
+                "description": "Undated occasions: «октябрь», «27 июня», «подвижная дата»."
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The `ru.json` key, `unity_day`."
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarPlanView"
+            }
+          },
+          "reference": {
+            "type": "boolean",
+            "description": "«Памятная дата · Россия · Минпросвещения России» (12 December)."
+          }
+        }
+      },
+      "CalendarTemplateDate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«4 ноября».",
+            "required": [
+              "month",
+              "day",
+              "kind"
+            ],
+            "properties": {
+              "day": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "day"
+                ]
+              },
+              "month": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«13–14 сентября» (never placed on a day: the year-dependent reference text has no year).",
+            "required": [
+              "month",
+              "from",
+              "to",
+              "kind"
+            ],
+            "properties": {
+              "from": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "days"
+                ]
+              },
+              "month": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "to": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«октябрь»: a month without a day.",
+            "required": [
+              "month",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "month"
+                ]
+              },
+              "month": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«подвижная дата» (Масленица, Пасха).",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "movable"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How a catalogue occasion is dated."
+      },
+      "CalendarView": {
+        "type": "object",
+        "required": [
+          "today",
+          "quarter",
+          "date",
+          "scope",
+          "range",
+          "marks",
+          "overdue_count",
+          "overdue",
+          "day",
+          "day_preparations",
+          "period_from",
+          "period_to",
+          "period_count",
+          "period",
+          "undated",
+          "tool_options",
+          "form_tools",
+          "ai_limit"
+        ],
+        "properties": {
+          "ai_limit": {
+            "$ref": "#/components/schemas/CalendarAiLimit"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The selected day («События …»)."
+          },
+          "day": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarCard"
+            }
+          },
+          "day_holiday": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An official holiday of the selected day not tied to a shown occasion: «<title> · Россия · …»."
+          },
+          "day_preparations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarPreparation"
+            }
+          },
+          "form_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Инструмент» of the form."
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarDayMarks"
+            },
+            "description": "Days of the quarter with a mark."
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarDue"
+              }
+            ]
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarDue"
+            }
+          },
+          "overdue_count": {
+            "type": "integer",
+            "description": "«Просрочено N»; the list shows the first 30.",
+            "minimum": 0
+          },
+          "period": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarCard"
+            },
+            "description": "The period's occurrences not on the selected day."
+          },
+          "period_count": {
+            "type": "integer",
+            "description": "«… · N»: every occurrence of the period, the selected day's included.",
+            "minimum": 0
+          },
+          "period_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_to": {
+            "type": "string",
+            "format": "date"
+          },
+          "product": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The product of «Выбранный продукт» (product scope)."
+          },
+          "quarter": {
+            "$ref": "#/components/schemas/CalendarQuarter"
+          },
+          "quarter_back": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "‹ «Предыдущий квартал» / › «Следующий квартал»: the first day of that quarter (none outside 1901–2099)."
+          },
+          "quarter_forward": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "range": {
+            "$ref": "#/components/schemas/CalendarRange"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CalendarScope"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tool_options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Платформа»: the tools the entries use (and the chosen one)."
+          },
+          "undated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarCard"
+            },
+            "description": "«Периоды и записи без точной даты»."
+          }
+        }
+      },
       "Case": {
         "type": "object",
         "description": "A case card of «Кейсы».",
@@ -22695,6 +24081,39 @@
           "withdrawal_right",
           "refund"
         ]
+      },
+      "MarketingCalendar": {
+        "type": "object",
+        "description": "The calendar as the page shows it.",
+        "required": [
+          "time",
+          "zone",
+          "products",
+          "note",
+          "view"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "«Примечание о периоде»."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarProduct"
+            }
+          },
+          "time": {
+            "type": "string",
+            "description": "«Сегодня … в HH:MM · <zone> (часовой пояс проекта)»."
+          },
+          "view": {
+            "$ref": "#/components/schemas/CalendarView"
+          },
+          "zone": {
+            "type": "string"
+          }
+        }
       },
       "MarketingSystem": {
         "type": "object",

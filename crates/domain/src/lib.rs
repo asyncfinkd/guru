@@ -27,6 +27,7 @@ pub mod keyword;
 pub mod legal_check;
 pub mod legal_protection;
 pub mod marketing;
+pub mod marketing_calendar;
 pub mod marketing_view;
 pub mod metrika_company;
 pub mod money;

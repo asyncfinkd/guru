@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { CompanyAladdinParts, companyAladdinQuery } from "./company-aladdin";
+import { CALENDAR_ANCHOR } from "../implementation/marketing-calendar-query";
 
 const k = "forecasting";
 const LENGTHS: PassportPeriodLength[] = ["7", "14", "28", "custom"];
@@ -294,7 +295,8 @@ function InputsPart({ projectId, data }: { projectId: string; data: CompanyForec
           {" · "}
           <Link
             to="/projects/$projectId/gates/$gateSlug"
-            params={{ projectId, gateSlug: "calendar" }}
+            params={{ projectId, gateSlug: "implementation" }}
+            hash={CALENDAR_ANCHOR}
             className={linkCls}
           >
             {t(`${k}.inputs.calendarLink`)}

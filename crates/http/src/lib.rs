@@ -61,6 +61,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::starting_point::router())
                 .merge(routes::goals::router())
                 .merge(routes::brand::router())
+                .merge(routes::calendar::router())
                 .merge(routes::segments::router())
                 .merge(routes::positioning::router())
                 .merge(routes::usp::router())

@@ -141,6 +141,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The calendar for a view: the quarter with its marks, the selected day, «План периода», the undated entries, the
+         *     due lists and the form's options.
+         */
+        get: operations["get_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/calendar/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Утвердить мероприятие»: a new planned event. */
+        post: operations["add_calendar_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/calendar/events/{event}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * «Сохранить изменения»: 409 when the event changed since the page read it; 422 `date_locked` / `owner_locked`
+         *     when a task or an execution fixes the date, the repetition, the products or the tool.
+         */
+        put: operations["edit_calendar_event"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/calendar/events/{event}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Взять в работу», «Отметить выполненным», «Отменить», «Отменить серию» or «Создать связанную задачу» on one
+         *     occurrence.
+         */
+        post: operations["act_on_calendar_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/calendar/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Сохранить примечание»: «Примечание о периоде». */
+        put: operations["set_calendar_note"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/calendar/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Сохранить план» of a catalogue occasion for the company or a product; an empty plan is removed. */
+        put: operations["set_calendar_plan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/catalog": {
         parameters: {
             query?: never;
@@ -3796,6 +3907,320 @@ export interface components {
             higher?: string | null;
             unified?: string | null;
         };
+        /**
+         * @description A button on an event card.
+         * @enum {string}
+         */
+        CalendarAction: "working" | "done" | "cancelled" | "series" | "task";
+        CalendarActionInput: {
+            action: components["schemas"]["CalendarAction"];
+            /** @description The occurrence `YYYY-MM-DD`. */
+            date: string;
+            revision: string;
+        };
+        /**
+         * @description Why «ИИ · Предложить план» is unavailable (the AI planner is not ported, so it always is).
+         * @enum {string}
+         */
+        CalendarAiLimit: "period" | "tool";
+        /** @description One card: an occurrence of an event or a catalogue occasion. */
+        CalendarCard: {
+            /** Format: date */
+            date?: string | null;
+            event?: null | components["schemas"]["CalendarEventCard"];
+            status: components["schemas"]["CalendarCardStatus"];
+            template?: null | components["schemas"]["CalendarTemplateCard"];
+        };
+        /**
+         * @description The status shown on a card: an event's status, or a catalogue occasion («Календарный повод»).
+         * @enum {string}
+         */
+        CalendarCardStatus: "planned" | "working" | "done" | "cancelled" | "reference";
+        /** @description Marks of a day in the quarter grid. */
+        CalendarDayMarks: {
+            /** Format: date */
+            date: string;
+            /** @description «Мероприятие». */
+            event: boolean;
+            /** @description «Праздник»: `MM-DD`. */
+            holiday?: string | null;
+            /** @description «Подготовка». */
+            prep: boolean;
+        };
+        /**
+         * @description «Решение» of a plan for a catalogue occasion.
+         * @enum {string}
+         */
+        CalendarDecision: "use" | "not_use" | "question";
+        /** @description «Ближайшее» / a «Просроченные действия» entry. */
+        CalendarDue: {
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            event: string;
+            title: string;
+        };
+        /** @description An event on a card. */
+        CalendarEventCard: {
+            actions: components["schemas"]["CalendarAction"][];
+            /**
+             * Format: date
+             * @description The stored date (the form; a yearly event's first day).
+             */
+            base_date: string;
+            /**
+             * Format: date
+             * @description The stored «Начать подготовку».
+             */
+            base_preparation?: string | null;
+            /**
+             * Format: date-time
+             * @description «Выполнено …».
+             */
+            completed_at?: string | null;
+            details: string;
+            /** @description «Редактировать мероприятие» (not for a cancelled series or one-off). */
+            editable: boolean;
+            format: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description The preparation day of this occurrence: «Подготовка к …».
+             */
+            preparation?: string | null;
+            /** @description «· срок прошёл». */
+            preparation_late: boolean;
+            product_ids: string[];
+            revision: string;
+            source?: null | components["schemas"]["CalendarSource"];
+            /**
+             * Format: uuid
+             * @description «Открыть задачу».
+             */
+            task?: string | null;
+            title: string;
+            /** @description A [`TOOLS`] id, or empty. */
+            tool: string;
+            type: components["schemas"]["CalendarEventType"];
+            yearly: boolean;
+        };
+        CalendarEventCreated: {
+            /** Format: uuid */
+            id: string;
+        };
+        /** @description «Добавить действие» / «Редактировать мероприятие». */
+        CalendarEventInput: {
+            checked?: string;
+            /** @description `YYYY-MM-DD`. */
+            date: string;
+            details?: string;
+            format?: string;
+            geography?: string;
+            /** @description «Начать подготовку»: `YYYY-MM-DD` or empty. */
+            preparation?: string;
+            /** @description Empty = «Компания». */
+            product_ids?: string[];
+            /** @description Edits: the revision the page read. */
+            revision?: string | null;
+            /** @description «Источник внешнего события»: «Ссылка», «Дата проверки», «География события». */
+            source?: string;
+            title: string;
+            /** @description A tool id or empty («Без инструмента»). */
+            tool?: string;
+            type: string;
+            /** @description «Ежегодно в тот же день». */
+            yearly?: boolean;
+        };
+        /**
+         * @description The execution status of an event or of one occurrence of a yearly event.
+         * @enum {string}
+         */
+        CalendarEventStatus: "planned" | "working" | "done" | "cancelled";
+        /**
+         * @description «Тип».
+         * @enum {string}
+         */
+        CalendarEventType: "campaign" | "content" | "review" | "internal" | "external";
+        CalendarNoteInput: {
+            period: string;
+        };
+        /** @description «Сохранить план» of an occasion. */
+        CalendarPlanInput: {
+            campaign?: string;
+            decision?: null | components["schemas"]["CalendarDecision"];
+            /** @description The stored key, `q4__unity_day`. */
+            key: string;
+            preparation?: string;
+            /**
+             * Format: uuid
+             * @description `null` = «Компания».
+             */
+            product_id?: string | null;
+        };
+        /**
+         * @description The status pill of a saved plan (legacy `gate6EventStatus`).
+         * @enum {string}
+         */
+        CalendarPlanStatus: "not_started" | "in_progress" | "ready_prepare" | "ready_launch" | "problem" | "excluded";
+        /** @description A saved or prospective plan on an occasion card. */
+        CalendarPlanView: {
+            campaign: string;
+            decision?: null | components["schemas"]["CalendarDecision"];
+            /**
+             * Format: uuid
+             * @description `null` = «Компания».
+             */
+            owner?: string | null;
+            preparation: string;
+            status?: null | components["schemas"]["CalendarPlanStatus"];
+            /** @description `false`: the empty «Запланировать» form of the shown owner. */
+            stored: boolean;
+            /** @description «План из прежней таблицы · год не указан»: the plan has no year of its own. */
+            yearless: boolean;
+        };
+        /** @description «Подготовка · …» on the selected day. */
+        CalendarPreparation: {
+            /**
+             * Format: uuid
+             * @description The event, or `null` for an occasion.
+             */
+            event?: string | null;
+            /**
+             * Format: date
+             * @description «мероприятие …», or `null`: «дата мероприятия уточняется».
+             */
+            event_date?: string | null;
+            /** Format: uuid */
+            owner?: string | null;
+            /** @description The occasion's `ru.json` key. */
+            template?: string | null;
+            title: string;
+        };
+        CalendarProduct: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description A quarter: three months, its first and last day, «N-й квартал YYYY». */
+        CalendarQuarter: {
+            /** Format: date */
+            end: string;
+            /** @description The first day of each month. */
+            months: string[];
+            /** Format: int32 */
+            number: number;
+            /** Format: date */
+            start: string;
+            /** Format: int32 */
+            year: number;
+        };
+        /**
+         * @description «Показать»: the period of «План периода».
+         * @enum {string}
+         */
+        CalendarRange: "day" | "week" | "month" | "quarter";
+        /**
+         * @description «Представление».
+         * @enum {string}
+         */
+        CalendarScope: "all" | "company" | "product" | "tool";
+        /** @description «Источник внешнего события». */
+        CalendarSource: {
+            /** Format: date */
+            checked: string;
+            geography: string;
+            href: string;
+        };
+        /** @description A catalogue occasion on a card. */
+        CalendarTemplateCard: {
+            /** @description The selected day is an official holiday of this occasion: «Россия · Минтруд России · статья 112 ТК РФ». */
+            holiday: boolean;
+            /** @description The stored key, `q4__unity_day`. */
+            key: string;
+            label?: null | components["schemas"]["CalendarTemplateDate"];
+            /** @description The `ru.json` key, `unity_day`. */
+            name: string;
+            plans: components["schemas"]["CalendarPlanView"][];
+            /** @description «Памятная дата · Россия · Минпросвещения России» (12 December). */
+            reference: boolean;
+        };
+        /** @description How a catalogue occasion is dated. */
+        CalendarTemplateDate: {
+            /** Format: int32 */
+            day: number;
+            /** @enum {string} */
+            kind: "day";
+            /** Format: int32 */
+            month: number;
+        } | {
+            /** Format: int32 */
+            from: number;
+            /** @enum {string} */
+            kind: "days";
+            /** Format: int32 */
+            month: number;
+            /** Format: int32 */
+            to: number;
+        } | {
+            /** @enum {string} */
+            kind: "month";
+            /** Format: int32 */
+            month: number;
+        } | {
+            /** @enum {string} */
+            kind: "movable";
+        };
+        CalendarView: {
+            ai_limit: components["schemas"]["CalendarAiLimit"];
+            /**
+             * Format: date
+             * @description The selected day («События …»).
+             */
+            date: string;
+            day: components["schemas"]["CalendarCard"][];
+            /** @description An official holiday of the selected day not tied to a shown occasion: «<title> · Россия · …». */
+            day_holiday?: string | null;
+            day_preparations: components["schemas"]["CalendarPreparation"][];
+            /** @description «Инструмент» of the form. */
+            form_tools: string[];
+            /** @description Days of the quarter with a mark. */
+            marks: components["schemas"]["CalendarDayMarks"][];
+            next?: null | components["schemas"]["CalendarDue"];
+            overdue: components["schemas"]["CalendarDue"][];
+            /** @description «Просрочено N»; the list shows the first 30. */
+            overdue_count: number;
+            /** @description The period's occurrences not on the selected day. */
+            period: components["schemas"]["CalendarCard"][];
+            /** @description «… · N»: every occurrence of the period, the selected day's included. */
+            period_count: number;
+            /** Format: date */
+            period_from: string;
+            /** Format: date */
+            period_to: string;
+            /**
+             * Format: uuid
+             * @description The product of «Выбранный продукт» (product scope).
+             */
+            product?: string | null;
+            quarter: components["schemas"]["CalendarQuarter"];
+            /**
+             * Format: date
+             * @description ‹ «Предыдущий квартал» / › «Следующий квартал»: the first day of that quarter (none outside 1901–2099).
+             */
+            quarter_back?: string | null;
+            /** Format: date */
+            quarter_forward?: string | null;
+            range: components["schemas"]["CalendarRange"];
+            scope: components["schemas"]["CalendarScope"];
+            /** Format: date */
+            today: string;
+            tool?: string | null;
+            /** @description «Платформа»: the tools the entries use (and the chosen one). */
+            tool_options: string[];
+            /** @description «Периоды и записи без точной даты». */
+            undated: components["schemas"]["CalendarCard"][];
+        };
         /** @description A case card of «Кейсы». */
         Case: {
             category?: string;
@@ -5547,6 +5972,16 @@ export interface components {
          * @enum {string}
          */
         Marker: "pd" | "operator" | "company" | "inn" | "ogrn" | "regno" | "email" | "phone" | "address" | "purposes" | "rights" | "retention" | "cookies" | "law152" | "consent" | "withdraw" | "legal_basis" | "recipients" | "complaint" | "offer" | "price" | "payment" | "delivery" | "returns" | "period" | "site_rules" | "user_duties" | "moderation_rules" | "user_appeals" | "days14" | "withdrawal_right" | "refund";
+        /** @description The calendar as the page shows it. */
+        MarketingCalendar: {
+            /** @description «Примечание о периоде». */
+            note: string;
+            products: components["schemas"]["CalendarProduct"][];
+            /** @description «Сегодня … в HH:MM · <zone> (часовой пояс проекта)». */
+            time: string;
+            view: components["schemas"]["CalendarView"];
+            zone: string;
+        };
         MarketingSystem: {
             channels: components["schemas"]["ChannelItem"][];
             infra: components["schemas"]["InfraItem"][];
@@ -8608,6 +9043,285 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_calendar: {
+        parameters: {
+            query?: {
+                /** @description «Представление» (default «Все события»). */
+                scope?: null | components["schemas"]["CalendarScope"];
+                /** @description «Выбранный продукт» (product scope; default the first product). */
+                product?: string | null;
+                /** @description The selected day `YYYY-MM-DD` (default today). */
+                date?: string | null;
+                /** @description «Показать» (default «Квартал»). */
+                range?: null | components["schemas"]["CalendarRange"];
+                /** @description «Платформа»: a tool id. */
+                tool?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketingCalendar"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_calendar_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarEventInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEventCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_calendar_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                event: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarEventInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    act_on_calendar_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                event: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarActionInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_calendar_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarNoteInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_calendar_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarPlanInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

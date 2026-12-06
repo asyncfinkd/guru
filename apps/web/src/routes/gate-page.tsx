@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { Navigate, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { Card } from "../components/ui";
@@ -8,6 +8,7 @@ import { Gate5Page } from "../features/forecasting/gate5-page";
 import { GATE_PHASE } from "../features/gates/phases";
 import { Gate4Page } from "../features/evaluation/gate4-page";
 import { Gate3Page } from "../features/implementation/gate3-page";
+import { CALENDAR_ANCHOR } from "../features/implementation/marketing-calendar-query";
 import { Gate6Page } from "../features/reports/gate6-page";
 import { Gate0Page } from "../features/starting-point/gate0-page";
 import { Gate2Page } from "../features/traffic/gate2-page";
@@ -33,6 +34,16 @@ export function GatePage() {
   if (gate.slug === "forecasting") return <Gate5Page gate={gate} projectId={projectId} />;
   if (gate.slug === "evaluation") return <Gate4Page gate={gate} projectId={projectId} />;
   if (gate.slug === "reports") return <Gate6Page gate={gate} projectId={projectId} />;
+  // The calendar has no page of its own: it is embedded at the bottom of «Реализация».
+  if (gate.slug === "calendar")
+    return (
+      <Navigate
+        to="/projects/$projectId/gates/$gateSlug"
+        params={{ projectId, gateSlug: "implementation" }}
+        hash={CALENDAR_ANCHOR}
+        replace
+      />
+    );
 
   return (
     <div className="max-w-3xl">

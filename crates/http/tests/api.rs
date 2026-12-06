@@ -11075,3 +11075,445 @@ async fn forecasting_company_aladdin(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/03-calendar-reports-tools.md «Маркетинговый календарь событий»: the view, events and their actions,
+/// the linked journal task, plans of catalogue occasions, the period note and the Gate 5 counts.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn marketing_calendar_lifecycle(pool: PgPool) {
+    use chrono::Datelike;
+    let app = app(pool, true);
+    let cookie = register(&app, "calendar@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}/calendar");
+    let events = format!("{base}/events");
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эспрессо"})),
+        None,
+    )
+    .await;
+    assert_eq!(product.status, StatusCode::CREATED, "{:?}", product.body);
+    let product = product.body["id"].as_str().unwrap().to_owned();
+
+    // The default view: today in the project zone, «Все события», «Квартал».
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["zone"], "Europe/Moscow");
+    assert_eq!(r.body["note"], "");
+    assert_eq!(r.body["products"][0]["name"], "Эспрессо");
+    let view = &r.body["view"];
+    assert_eq!(view["scope"], "all");
+    assert_eq!(view["range"], "quarter");
+    assert_eq!(view["date"], view["today"]);
+    assert_eq!(view["overdue_count"], 0);
+    let today =
+        chrono::NaiveDate::parse_from_str(view["today"].as_str().unwrap(), "%Y-%m-%d").unwrap();
+    let day = |n: i64| {
+        (today + chrono::Duration::days(n))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}?date=2026-13-01"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let add = async |body: Value| call(&app, "POST", &events, c, Some(body), None).await;
+    // «Проверьте название, дату, срок подготовки, платформу и выбранные продукты.»
+    for body in [
+        json!({"title": " ", "date": day(5), "type": "internal"}),
+        json!({"title": "X", "date": day(5), "preparation": day(6), "type": "internal"}),
+        json!({"title": "X", "date": day(5), "type": "internal", "tool": "nope"}),
+        json!({"title": "X", "date": day(5), "type": "internal", "product_ids": [uuid::Uuid::nil()]}),
+        json!({"title": "X", "date": "2026-02-30", "type": "internal"}),
+    ] {
+        let r = add(body).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+        assert_eq!(r.body["error"]["details"]["field"], "event");
+    }
+    // An external event needs a checked source.
+    let r = add(json!({"title": "Выставка", "date": day(6), "type": "external"})).await;
+    assert_eq!(r.body["error"]["details"]["field"], "source");
+    let r = add(json!({"title": "Выставка", "date": day(6), "type": "external", "source": "https://example.com/expo",
+        "checked": day(0), "geography": "Москва"}))
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+
+    let r = add(
+        json!({"title": "Запуск акции", "date": day(5), "preparation": day(2), "type": "campaign",
+        "tool": "yandex_direct", "format": "Баннер", "details": "Подготовить макеты"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let a = r.body["id"].as_str().unwrap().to_owned();
+    let card = async |date: &str, id: &str| {
+        let r = call(
+            &app,
+            "GET",
+            &format!("{base}?date={date}&range=day"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body["view"]["day"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["event"]["id"] == id)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let x = card(&day(5), &a).await;
+    assert_eq!(x["status"], "planned");
+    assert_eq!(x["event"]["preparation"], day(2));
+    assert_eq!(x["event"]["tool"], "yandex_direct");
+    assert_eq!(x["event"]["type"], "campaign");
+    assert_eq!(
+        x["event"]["actions"],
+        json!(["working", "done", "cancelled", "task"])
+    );
+    assert_eq!(x["event"]["editable"], true);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}?date={}&range=day", day(6)),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let ext = r.body["view"]["day"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["event"]["title"] == "Выставка")
+        .unwrap()["event"]
+        .clone();
+    assert_eq!(ext["source"]["href"], "https://example.com/expo");
+    assert_eq!(ext["source"]["geography"], "Москва");
+    // «Платформа» filters by the tool.
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}?date={}&tool=vk_ads", day(5)),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert!(
+        r.body["view"]["day"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["event"]["id"] != a.as_str())
+    );
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}?date={}&tool=yandex_direct", day(5)),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert!(
+        r.body["view"]["day"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["event"]["id"] == a.as_str())
+    );
+
+    // Edits need the revision the page read.
+    let edit = |title: &str, date: String, revision: &Value, extra: Value| {
+        let mut body = json!({"title": title, "date": date, "preparation": day(2), "type": "campaign",
+            "tool": "yandex_direct", "revision": revision});
+        for (k, v) in extra.as_object().unwrap() {
+            body[k] = v.clone();
+        }
+        let (app, uri) = (&app, format!("{events}/{a}"));
+        async move { call(app, "PUT", &uri, c, Some(body), None).await }
+    };
+    let r = edit("Запуск", day(5), &json!("1"), json!({})).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = edit(
+        "Запуск акции весной",
+        day(5),
+        &x["event"]["revision"],
+        json!({}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = edit("Повтор", day(5), &x["event"]["revision"], json!({})).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let x = card(&day(5), &a).await;
+    assert_eq!(x["event"]["title"], "Запуск акции весной");
+    assert_eq!(x["event"]["format"], "");
+
+    // Actions: in work, then a linked task due on the preparation day.
+    let act = |action: &str, date: String, revision: &Value| {
+        let body = json!({"action": action, "date": date, "revision": revision});
+        let (app, uri) = (&app, format!("{events}/{a}/actions"));
+        async move { call(app, "POST", &uri, c, Some(body), None).await }
+    };
+    let r = act("working", day(5), &x["event"]["revision"]).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = act("done", day(5), &x["event"]["revision"]).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let x = card(&day(5), &a).await;
+    assert_eq!(x["status"], "working");
+    let r = act("working", day(5), &x["event"]["revision"]).await;
+    assert_eq!(r.body["error"]["details"]["field"], "action");
+    let r = act("series", day(5), &x["event"]["revision"]).await;
+    assert_eq!(r.body["error"]["details"]["field"], "action");
+    let r = act("task", day(5), &x["event"]["revision"]).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let j = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/journal"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let task = j.body["sections"][0]["tasks"][0].clone();
+    assert_eq!(task["task"], "Запуск акции весной");
+    assert_eq!(task["date"], day(2));
+    let x = card(&day(5), &a).await;
+    assert_eq!(x["event"]["task"], task["id"]);
+    assert_eq!(x["event"]["actions"], json!(["done", "cancelled"]));
+    // A task fixes the date and the owner.
+    let r = edit(
+        "Запуск акции весной",
+        day(4),
+        &x["event"]["revision"],
+        json!({}),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "date_locked");
+    let r = edit(
+        "Запуск акции весной",
+        day(5),
+        &x["event"]["revision"],
+        json!({"product_ids": [product]}),
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "owner_locked");
+    let r = act("done", day(5), &x["event"]["revision"]).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let x = card(&day(5), &a).await;
+    assert_eq!(x["status"], "done");
+    assert!(x["event"]["completed_at"].is_string());
+    assert_eq!(x["event"]["actions"], json!([]));
+
+    // A yearly event keeps the status of each day.
+    let r = add(json!({"title": "Годовщина", "date": day(7), "type": "internal", "yearly": true}))
+        .await;
+    let y = r.body["id"].as_str().unwrap().to_owned();
+    let next = (today + chrono::Duration::days(7))
+        .with_year(today.year() + 1)
+        .unwrap_or(today + chrono::Duration::days(372))
+        .format("%Y-%m-%d")
+        .to_string();
+    let yx = card(&day(7), &y).await;
+    assert_eq!(
+        yx["event"]["actions"],
+        json!(["working", "done", "cancelled", "series", "task"])
+    );
+    let act_y = |action: &str, date: String, revision: &Value| {
+        let body = json!({"action": action, "date": date, "revision": revision});
+        let (app, uri) = (&app, format!("{events}/{y}/actions"));
+        async move { call(app, "POST", &uri, c, Some(body), None).await }
+    };
+    let r = act_y("done", day(7), &yx["event"]["revision"]).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    assert_eq!(card(&day(7), &y).await["status"], "done");
+    let yn = card(&next, &y).await;
+    assert_eq!(yn["status"], "planned");
+    let r = act_y("done", day(8), &yn["event"]["revision"]).await;
+    assert_eq!(r.body["error"]["details"]["field"], "action");
+    let r = act_y("series", next.clone(), &yn["event"]["revision"]).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let yn = card(&next, &y).await;
+    assert_eq!(yn["event"]["actions"], json!([]));
+    assert_eq!(yn["event"]["editable"], false);
+    let r = act_y("done", next.clone(), &yn["event"]["revision"]).await;
+    assert_eq!(r.body["error"]["details"]["field"], "action");
+
+    // Plans of catalogue occasions, per owner; an empty plan is removed.
+    let plans = format!("{base}/plans");
+    let plan = async |body: Value| call(&app, "PUT", &plans, c, Some(body), None).await;
+    let r = plan(json!({"key": "q9__nothing"})).await;
+    assert_eq!(r.body["error"]["details"]["field"], "key");
+    let r = plan(json!({"key": "q4__unity_day", "product_id": uuid::Uuid::nil()})).await;
+    assert_eq!(r.body["error"]["details"]["field"], "product_id");
+    let r = plan(json!({"key": "q4__unity_day", "decision": "use", "campaign": "Скидка"})).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = plan(json!({"key": "q4__unity_day", "product_id": product, "decision": "use"})).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let unity = format!("{}-11-04", today.year());
+    let occasion = async || {
+        let r = call(
+            &app,
+            "GET",
+            &format!("{base}?date={unity}&range=day"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        r.body["view"]["day"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["template"]["key"] == "q4__unity_day")
+            .cloned()
+            .unwrap()
+    };
+    let o = occasion().await;
+    assert_eq!(o["status"], "reference");
+    let company = o["template"]["plans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["owner"].is_null())
+        .unwrap()
+        .clone();
+    assert_eq!(company["stored"], true);
+    assert_eq!(company["decision"], "use");
+    assert_eq!(company["campaign"], "Скидка");
+    let r = plan(json!({"key": "q4__unity_day", "campaign": " "})).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let o = occasion().await;
+    assert!(
+        o["template"]["plans"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| !(p["owner"].is_null() && p["stored"] == true))
+    );
+
+    // «Примечание о периоде».
+    let note = format!("{base}/note");
+    let r = call(
+        &app,
+        "PUT",
+        &note,
+        c,
+        Some(json!({"period": "Сезон отпусков"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &note,
+        c,
+        Some(json!({"period": "x".repeat(501)})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["note"], "Сезон отпусков");
+
+    // Gate 5: the company calendar over the forecast period (product entries and plans do not count).
+    let forecast = format!("/api/projects/{project}/forecast/company");
+    for (key, value) in [("duration", "7".to_owned()), ("change", day(30))] {
+        let body = json!({"key": key, "value": value});
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{forecast}/period"),
+            c,
+            Some(body),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(&app, "GET", &forecast, c, None, None).await;
+    assert_eq!(
+        r.body["inputs"]["calendar"],
+        json!({"planned": 0, "done": 0})
+    );
+    let start = r.body["timing"]["after"]["start"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    add(json!({"title": "План", "date": start, "type": "internal"})).await;
+    add(json!({"title": "Продукт", "date": start, "type": "internal", "product_ids": [product]}))
+        .await;
+    let d = add(json!({"title": "Сделано", "date": start, "type": "internal"})).await;
+    let d = d.body["id"].as_str().unwrap().to_owned();
+    let dx = card(&start, &d).await;
+    let body = json!({"action": "done", "date": start, "revision": dx["event"]["revision"]});
+    let r = call(
+        &app,
+        "POST",
+        &format!("{events}/{d}/actions"),
+        c,
+        Some(body),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = call(&app, "GET", &forecast, c, None, None).await;
+    assert_eq!(
+        r.body["inputs"]["calendar"],
+        json!({"planned": 1, "done": 1})
+    );
+
+    // Other users see nothing.
+    let other = register(&app, "calendar-other@example.com").await;
+    let o = Some(other.as_str());
+    assert_eq!(
+        call(&app, "GET", &base, o, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let body = json!({"title": "X", "date": day(1), "type": "internal"});
+    let r = call(&app, "POST", &events, o, Some(body), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let body = json!({"action": "done", "date": day(5), "revision": "1"});
+    let r = call(
+        &app,
+        "POST",
+        &format!("{events}/{a}/actions"),
+        o,
+        Some(body),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &plans,
+        o,
+        Some(json!({"key": "q4__unity_day"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "PUT", &note, o, Some(json!({"period": ""})), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&app, "GET", &base, None, None, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}

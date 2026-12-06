@@ -2,6 +2,7 @@
 
 pub mod audience;
 pub mod brand;
+pub mod calendar;
 pub mod catalog;
 pub mod comparison;
 pub mod content_plan;
