@@ -8,7 +8,7 @@ import { trafficReadinessQuery } from "./traffic-query";
 
 const k = "traffic.metrikaField";
 
-const options: Record<Exclude<Field, "counter_id">, string[]> = {
+const options: Record<Exclude<Field, "counter_id" | "counter_check">, string[]> = {
   automatic_goals: ["yes", "no"],
   webvisor: ["yes", "no"],
   filter_mode: ["ip", "cookie", "off"],
@@ -39,6 +39,12 @@ export function MetrikaField({
   });
   const [draft, setDraft] = useState<string | null>(null);
   const label = t(`${k}.${field}`);
+  if (field === "counter_check")
+    return (
+      <p className="text-xs text-ink-muted">
+        {label}: <strong className="text-ink">{t(`${k}.check.${values.counter_check ?? "none"}`)}</strong>
+      </p>
+    );
   const cls = "w-64 rounded-lg border border-line bg-surface px-2 py-1 text-sm";
 
   return (

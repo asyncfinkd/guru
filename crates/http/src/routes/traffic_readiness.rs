@@ -502,7 +502,21 @@ async fn metrika_fields(
             .filter_mode
             .as_deref()
             .and_then(metrika::FilterMode::from_key),
+        counter_check: v
+            .counter_check
+            .as_deref()
+            .and_then(metrika::CounterCheck::from_key),
     })
+}
+
+fn metrika_values(f: &metrika::Fields) -> guru_db::metrika_company::Values {
+    guru_db::metrika_company::Values {
+        counter_id: f.counter_id.clone(),
+        automatic_goals: f.automatic_goals.map(|v| v.key().to_owned()),
+        webvisor: f.webvisor.map(|v| v.key().to_owned()),
+        filter_mode: f.filter_mode.map(|v| v.key().to_owned()),
+        counter_check: f.counter_check.map(|v| v.key().to_owned()),
+    }
 }
 
 /// Saves the «Яндекс Метрика · Компания» values; confirmations made for other values become «Требует повторной
@@ -518,19 +532,16 @@ pub async fn set_metrika_fields(
     Json(input): Json<metrika::Fields>,
 ) -> ApiResult<Json<TrafficReadiness>> {
     require_project(&state, &user, project_id).await?;
-    let f =
+    let mut f =
         metrika::normalize(input).map_err(|e| ApiError::validation("counter_id", e.to_string()))?;
-    guru_db::metrika_company::save(
-        &state.pool,
-        project_id,
-        &guru_db::metrika_company::Values {
-            counter_id: f.counter_id,
-            automatic_goals: f.automatic_goals.map(|v| v.key().to_owned()),
-            webvisor: f.webvisor.map(|v| v.key().to_owned()),
-            filter_mode: f.filter_mode.map(|v| v.key().to_owned()),
-        },
-    )
-    .await?;
+    // The counter check is set by 1.4 only; another counter ID clears it (legacy `g2wSetValue`).
+    let saved = metrika_fields(&state.pool, &user, project_id).await?;
+    f.counter_check = if saved.counter_id == f.counter_id {
+        saved.counter_check
+    } else {
+        None
+    };
+    guru_db::metrika_company::save(&state.pool, project_id, &metrika_values(&f)).await?;
     Ok(Json(build(&state, &user, project_id).await?))
 }
 
@@ -720,11 +731,23 @@ pub async fn set_service_step(
             &website,
         )
         .to_owned();
-        metrika::fingerprint(
-            step.id,
-            &site,
-            &metrika_fields(&state.pool, &user, project_id).await?,
-        )
+        let mut fields = metrika_fields(&state.pool, &user, project_id).await?;
+        // «Подтвердить сверку» needs the step's value (legacy `g2muRequiredValues`).
+        if input.result == Some(StepResult::Done) && !metrika::required_values(step.id, &fields) {
+            return Err(ApiError::validation(
+                "result",
+                "fill in the step value first",
+            ));
+        }
+        // 1.4 records the counter check before the fingerprint is taken.
+        if step.id == "s14"
+            && let Some(check) = input.result.and_then(metrika::CounterCheck::from_result)
+        {
+            fields.counter_check = Some(check);
+            guru_db::metrika_company::save(&state.pool, project_id, &metrika_values(&fields))
+                .await?;
+        }
+        metrika::fingerprint(step.id, &site, &fields)
     } else {
         String::new()
     };

@@ -7515,13 +7515,22 @@ async fn traffic_readiness_metrika(pool: PgPool) {
         .collect();
     assert_eq!(states, ["ready", "recheck", "recheck", "recheck"]);
     assert_eq!(m["sections"][0]["status"], "recheck");
+    // «Подтвердить сверку» needs the step value; 1.4 records the counter check, a new counter ID clears it.
     let r = mark("s23", json!("done")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert_eq!(r.body["metrika"]["counter_check"], Value::Null);
+    let r = mark("s14", json!("done")).await;
+    assert_eq!(r.body["metrika"]["counter_check"], "found");
     assert_eq!(
-        metrika(&r.body)["sections"][1]["steps"][2]["state"],
-        "in_progress"
+        metrika(&r.body)["sections"][0]["steps"][3]["state"],
+        "ready"
     );
-    let r = save(json!({"counter_id": "777", "automatic_goals": "yes", "webvisor": "no"})).await;
-    // The value changed after the confirmation: confirm again.
+    let r = mark("s14", json!("failed")).await;
+    assert_eq!(r.body["metrika"]["counter_check"], "not_found");
+    let r = save(json!({"counter_id": "778", "automatic_goals": "yes", "counter_check": "found"}))
+        .await;
+    assert_eq!(r.body["metrika"]["counter_check"], Value::Null);
+    let r = save(json!({"counter_id": "778", "automatic_goals": "yes", "webvisor": "no"})).await;
     assert_eq!(
         metrika(&r.body)["sections"][1]["steps"][2]["state"],
         "recheck"

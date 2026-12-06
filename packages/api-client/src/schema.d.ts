@@ -4190,13 +4190,19 @@ export interface components {
          */
         Metric: "vol" | "query_count" | "forecast_clicks" | "click_price" | "bid" | "forecast_budget";
         /**
+         * @description «Результат проверки счётчика» (legacy `counterCheck`), set by step 1.4.
+         * @enum {string}
+         */
+        MetrikaCounterCheck: "found" | "not_found";
+        /**
          * @description Which value a step edits.
          * @enum {string}
          */
-        MetrikaField: "counter_id" | "automatic_goals" | "webvisor" | "filter_mode";
+        MetrikaField: "counter_id" | "automatic_goals" | "webvisor" | "filter_mode" | "counter_check";
         /** @description The saved values of the block. */
         MetrikaFields: {
             automatic_goals?: null | components["schemas"]["MetrikaYesNo"];
+            counter_check?: null | components["schemas"]["MetrikaCounterCheck"];
             /** @description «ID счётчика» (1.2), trimmed; any text is kept, only digits count. */
             counter_id?: string | null;
             filter_mode?: null | components["schemas"]["MetrikaFilterMode"];

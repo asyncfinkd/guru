@@ -17673,6 +17673,14 @@
           "forecast_budget"
         ]
       },
+      "MetrikaCounterCheck": {
+        "type": "string",
+        "description": "«Результат проверки счётчика» (legacy `counterCheck`), set by step 1.4.",
+        "enum": [
+          "found",
+          "not_found"
+        ]
+      },
       "MetrikaField": {
         "type": "string",
         "description": "Which value a step edits.",
@@ -17680,7 +17688,8 @@
           "counter_id",
           "automatic_goals",
           "webvisor",
-          "filter_mode"
+          "filter_mode",
+          "counter_check"
         ]
       },
       "MetrikaFields": {
@@ -17695,6 +17704,17 @@
               {
                 "$ref": "#/components/schemas/MetrikaYesNo",
                 "description": "«Автоматические цели» (2.2)."
+              }
+            ]
+          },
+          "counter_check": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaCounterCheck",
+                "description": "Read-only: set by the 1.4 result and cleared when the counter ID changes."
               }
             ]
           },

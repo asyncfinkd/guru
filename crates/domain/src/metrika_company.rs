@@ -61,6 +61,41 @@ impl FilterMode {
     }
 }
 
+/// «Результат проверки счётчика» (legacy `counterCheck`), set by step 1.4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = MetrikaCounterCheck)]
+pub enum CounterCheck {
+    /// «Найден».
+    Found,
+    /// «Не найден».
+    NotFound,
+}
+
+impl CounterCheck {
+    pub fn key(self) -> &'static str {
+        match self {
+            CounterCheck::Found => "found",
+            CounterCheck::NotFound => "not_found",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Self> {
+        [CounterCheck::Found, CounterCheck::NotFound]
+            .into_iter()
+            .find(|v| v.key() == k)
+    }
+
+    /// 1.4 «Подтвердить сверку» → «Найден», «Проблема» → «Не найден»; clearing keeps the last result.
+    pub fn from_result(r: StepResult) -> Option<Self> {
+        match r {
+            StepResult::Done => Some(CounterCheck::Found),
+            StepResult::Failed => Some(CounterCheck::NotFound),
+            _ => None,
+        }
+    }
+}
+
 /// The saved values of the block.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[schema(as = MetrikaFields)]
@@ -73,6 +108,9 @@ pub struct Fields {
     pub webvisor: Option<YesNo>,
     /// «Фактический режим в Метрике» (2.4).
     pub filter_mode: Option<FilterMode>,
+    /// Read-only: set by the 1.4 result and cleared when the counter ID changes.
+    #[serde(default)]
+    pub counter_check: Option<CounterCheck>,
 }
 
 /// Which value a step edits.
@@ -84,6 +122,8 @@ pub enum Field {
     AutomaticGoals,
     Webvisor,
     FilterMode,
+    /// Read-only «Результат проверки счётчика» (1.4).
+    CounterCheck,
 }
 
 pub fn field(step_id: &str) -> Option<Field> {
@@ -92,6 +132,7 @@ pub fn field(step_id: &str) -> Option<Field> {
         "s22" => Some(Field::AutomaticGoals),
         "s23" => Some(Field::Webvisor),
         "s24" => Some(Field::FilterMode),
+        "s14" => Some(Field::CounterCheck),
         _ => None,
     }
 }
@@ -129,7 +170,12 @@ pub fn fingerprint(step_id: &str, site: &str, f: &Fields) -> String {
         "s11" => vec![site],
         "s12" => vec![counter],
         "s13" => vec![site, counter, platform],
-        "s14" => vec![site, counter, "", platform],
+        "s14" => vec![
+            site,
+            counter,
+            f.counter_check.map_or("", CounterCheck::key),
+            platform,
+        ],
         "s21" | "s25" | "s26" => vec![site, counter],
         "s22" => vec![yn(f.automatic_goals)],
         "s23" => vec![yn(f.webvisor)],
@@ -172,6 +218,7 @@ fn evidence(step_id: &str, f: &Fields) -> bool {
         "s22" => f.automatic_goals.is_some(),
         "s23" => f.webvisor.is_some(),
         "s24" => f.filter_mode.is_some(),
+        "s14" => f.counter_check.is_some(),
         _ => false,
     }
 }
@@ -192,6 +239,11 @@ pub fn step_state(
         Some(StepResult::Review) => StepState::Review,
         Some(StepResult::Failed) => StepState::Problem,
         Some(StepResult::Done) if !required_values(step_id, f) => StepState::InProgress,
+        Some(StepResult::Done)
+            if step_id == "s14" && f.counter_check != Some(CounterCheck::Found) =>
+        {
+            StepState::Recheck
+        }
         Some(StepResult::Done) => StepState::Ready,
         Some(StepResult::NotNeeded) => StepState::NotStarted,
         None if evidence(step_id, f) => StepState::Recheck,
@@ -209,6 +261,7 @@ mod tests {
             automatic_goals: Some(YesNo::Yes),
             webvisor: None,
             filter_mode: Some(FilterMode::Ip),
+            counter_check: None,
         }
     }
 
@@ -263,6 +316,30 @@ mod tests {
 
     #[test]
     fn metrika_step_state() {
+        let mut f = fields();
+        // 1.4 needs the counter found; a result without a confirmation needs one.
+        f.counter_check = Some(CounterCheck::Found);
+        let fp14 = fingerprint("s14", "", &f);
+        assert_eq!(fp14, r#"["","12345","found",""]"#);
+        assert_eq!(
+            step_state("s14", false, Some(StepResult::Done), &fp14, &fp14, &f),
+            StepState::Ready
+        );
+        assert_eq!(
+            step_state("s14", false, None, "", &fp14, &f),
+            StepState::Recheck
+        );
+        f.counter_check = Some(CounterCheck::NotFound);
+        let fp14 = fingerprint("s14", "", &f);
+        assert_eq!(
+            step_state("s14", false, Some(StepResult::Done), &fp14, &fp14, &f),
+            StepState::Recheck
+        );
+        assert_eq!(
+            CounterCheck::from_result(StepResult::Failed),
+            Some(CounterCheck::NotFound)
+        );
+        assert_eq!(CounterCheck::from_result(StepResult::Review), None);
         let f = fields();
         let fp = fingerprint("s12", "", &f);
         let done = Some(StepResult::Done);
