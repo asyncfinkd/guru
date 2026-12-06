@@ -1,7 +1,7 @@
 import ru from "@guru/content/locales/ru.json";
 import { describe, expect, it } from "vitest";
 
-import { stepAnchor, stepTitleKey } from "./sidebar-anchors";
+import { stepAnchor, stepTitle, stepTitleKey } from "./sidebar-anchors";
 
 const lookup = (path: string): unknown =>
   path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], ru);
@@ -15,11 +15,19 @@ describe("sidebar block lists (docs/domain/00 «Sidebar block lists»)", () => {
     expect(stepAnchor("traffic-readiness", "company-vk")).toEqual({ id: "g2-group-vk" });
     expect(stepAnchor("traffic-readiness", "company-domain")).toEqual({ id: "g2-company-domain" });
     expect(stepAnchor("evaluation", "setup")).toBeNull();
+    expect(stepAnchor("reports", "work:0190")).toEqual({ id: "journal-task-0190", parent: "journal-section-work" });
   });
 
   it("has a live title for every company step", () => {
     expect(lookup(stepTitleKey("analytics", "site-audit:thank-you"))).toBe("Thank you page · Компания");
     expect(lookup(stepTitleKey("starting-point", "keyword-foundation"))).toBe("Фундамент ключевых слов · Компания");
     expect(lookup(stepTitleKey("forecasting", "forecast"))).toBe("Прогноз · Компания");
+  });
+
+  it("titles a journal task by its name, «Задача» when it has none", () => {
+    const t = (key: string) => String(lookup(key));
+    expect(stepTitle(t, "reports", { key: "new:1", title: "Позвонить" })).toBe("Позвонить");
+    expect(stepTitle(t, "reports", { key: "new:1", title: " " })).toBe("Задача");
+    expect(stepTitle(t, "forecasting", { key: "forecast", title: null })).toBe("Прогноз · Компания");
   });
 });

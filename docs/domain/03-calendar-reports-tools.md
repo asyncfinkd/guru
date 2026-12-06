@@ -19,6 +19,30 @@ Hidden from nav; rendered at the bottom of the Implementation page.
 ### Task journal
 Sections: Новые / Регулярные задачи / В работе / Готово. Task: `task, where, date, result, status (not_started | regular | in_progress | ready), order, completedAt, campaign_id, directControlV1 (link to an Evaluation cycle), reportResultLink`. A recurring task, once completed, writes a record into Готово and moves to the next day; shown only on/after its date. Overdue = date < today and not ready. Tasks created from Forecasting recommendations and Evaluation decisions. Exports CSV / PDF (print).
 
+Live 2.3.526 (legacy `app.js` «v1.81 — простой список задач», mounted by `g7ReportMount` under the company report as «Все задачи проекта»). The journal is company-level only: a task has no product (legacy v2.3.0 note «схема не содержит product_id»); the product report only reads back tasks linked to a product («Для этого продукта пока нет задач с подтверждённой связью.»).
+
+**Page texts.** Heading «Все задачи проекта»; toolbar «+ Добавить задачу», «N задач · готово X%» (Russian plural of «задача»), «PDF», «CSV». Sections, each a disclosure «<Название> · Компания» with a hint and «N · Открыть ↓» / «N · Свернуть ↑» (N = rows the section shows); closed by default, the open state is remembered:
+- «Новые» — «Задачи, которые ещё не взяты в работу.»
+- «Регулярные задачи» — «Ежедневные задачи: после выполнения запись уходит в «Готово», а задача переносится на следующий день.»; under its rows «+ Добавить регулярную задачу».
+- «В работе» — «Задачи, которые выполняются сейчас.»
+- «Готово» — «Завершённые задачи и их результат.»
+
+Empty section: «В разделе «<Название>» задач пока нет.» Rows: header «Название · Срок · Статус»; a row is a drag handle («Перетащить задачу»), «Название» (placeholder «Название задачи»), «Срок» (date), the status select («Переместить задачу в раздел»), «Результат ↓» («Результат ✓» when filled; opens «Результат», placeholder «Что сделано и какой получен результат»), «×» («Удалить задачу»). The `where` field is kept in legacy data but not shown.
+
+**Adding.** «+ Добавить задачу»: an empty task at the top of «Новые» (status «Новая», due today; the others in the section move down), «Новые» opens, the title gets focus. «+ Добавить регулярную задачу»: the same at the top of «Регулярные задачи» as a recurring task. **«+ Новая задача»** (sidebar, any page): a composer «Новая задача» with «Что нужно сделать?», «Создать задачу» / «Закрыть»; an empty title only refocuses; otherwise the same as «+ Добавить задачу» with the typed (trimmed) title, and «Новые» opens.
+
+**Statuses.** The select of a one-off task: «Новые» (`not_started`) / «В работе» (`in_progress`) / «Готово» (`ready`); choosing one moves the task to the end of that section and renumbers both sections; «Готово» stamps the completion time once (moving back keeps it). A recurring task offers «Регулярная» / «Готово». Export labels: Новая, Регулярная, В работе, Готово.
+
+**Recurring tasks.** «Готово» on a recurring task writes a «Готово» record (same title and result, date = the task's date or today, linked to the task and that date) unless one exists for that date, then the task gets date = tomorrow and an empty result. «Регулярные задачи» shows a recurring task only when its date is empty or ≤ today. Deleting a recurring task asks «Удалить регулярную задачу? Она больше не будет появляться. Уже выполненные записи в «Готово» сохранятся.»; its records stay. Other tasks: «Удалить задачу без возможности восстановления?».
+
+**Order.** «Новые», «Регулярные задачи»: manual order (drag within the section), then creation time. «В работе»: dated tasks first by date, then manual order. «Готово»: newest completion first (no completion time → the due date at noon, then creation time).
+
+**Progress.** «N задач · готово X%»: N = tasks outside «Регулярные задачи» (records of recurring tasks included), X = round(100 · ready / N), 0 without tasks.
+
+**Export.** Columns «Название, Срок, Статус, Результат», every task (recurring ones included). CSV: comma-separated, a cell with `"` `,` `;` or a line break quoted, UTF-8 with BOM; PDF: a print window «<N. Gate> · Задачи и результаты» with the same table (blocked pop-up: «Браузер заблокировал окно печати. Разрешите всплывающие окна и повторите экспорт.»).
+
+**Rewrite** (`crates/domain/src/journal.rs`, `journal_tasks`, `/api/projects/{id}/journal…`, `apps/web/src/features/reports/`): as above, with these choices — «today» is the Moscow control day (legacy: the browser's date); the CSV is made by the server (`GET …/journal/export.csv`, file `guru-tasks.csv`, legacy `guru-gate7-tasks.csv`) and also gets the formula-injection guard below; tasks export oldest first (legacy: array order); the open sections are remembered per browser. Not ported yet: «Источник измеренного результата» under «Результат» (links a task to an Evaluation report snapshot; needs Evaluation), tasks created by Forecasting / Evaluation / Calendar, the journal events in «История развития», and the six report sections around the journal.
+
 **Sidebar count:** the gate's «N блоков» is the number of journal tasks (not the six report sections). Tasks in «Готово» count as ready, others by status (`regular` counts as not started). A new project has no tasks → «0 блоков, прогресс 0%». Formula: 00 «Gate progress in the sidebar».
 
 ### Report panel (company and product scope), six sections

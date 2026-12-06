@@ -323,9 +323,9 @@ pub fn forecasting(product_selected: bool) -> GateList {
     }
 }
 
-/// Gate 6 «Отчёты и журнал выполнения»: one unit per journal task; the journal is not ported, so no tasks.
-pub fn reports() -> GateList {
-    from_units(GateSlug::Reports, &[])
+/// Gate 6 «Отчёты и журнал выполнения»: one unit per journal task (`journal::sidebar_units`); all are company tasks.
+pub fn reports(units: &[Unit]) -> GateList {
+    from_units(GateSlug::Reports, units)
 }
 
 /// Gate 3 «Реализация»: not ported (its units depend on the launch campaigns and 5A tools).
@@ -510,7 +510,7 @@ mod tests {
             ["aware", "appeal", "ask", "act", "advocate", "forecast"]
         );
         assert_eq!(forecasting(false).summary.unwrap().blocks, 0);
-        let r = reports();
+        let r = reports(&[]);
         assert_eq!(r.summary.unwrap().blocks, 0);
         assert!(r.steps.is_empty());
         assert_eq!(implementation().summary, None);

@@ -9,6 +9,7 @@ pub mod goals;
 pub mod implementation_blog;
 pub mod implementation_message;
 pub mod implementation_tools;
+pub mod journal;
 pub mod jtbd;
 pub mod keywords;
 pub mod legal_page_checks;

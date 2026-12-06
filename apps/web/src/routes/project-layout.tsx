@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "../components/ui";
-import { reveal, stepAnchor, stepTitleKey } from "../features/gates/sidebar-anchors";
+import { reveal, stepAnchor, stepTitle } from "../features/gates/sidebar-anchors";
+import { QuickTask } from "../features/reports/quick-task";
 import { errorMessage, gatesQuery, projectQuery, sidebarQuery } from "../lib/api";
 import { AppHeader } from "./app-header";
 
@@ -35,6 +36,7 @@ export function ProjectLayout() {
               ← {t("projects.back")}
             </Link>
             <p className="mb-4 truncate px-2 text-lg font-semibold">{project.data?.name ?? " "}</p>
+            <QuickTask projectId={projectId} />
             <Link
               to="/projects/$projectId/passport"
               params={{ projectId }}
@@ -153,7 +155,7 @@ function GateLink({
           {steps.map((step) => {
             const anchor = stepAnchor(gate.slug, step.key);
             const done = step.status === "ready" || step.status === "not_required";
-            const title = t(stepTitleKey(gate.slug, step.key));
+            const title = stepTitle(t, gate.slug, step);
             return (
               <li key={step.key}>
                 <Link

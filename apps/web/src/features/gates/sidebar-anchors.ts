@@ -26,6 +26,11 @@ export function stepAnchor(slug: GateSlug, key: string): StepAnchor | null {
     case "traffic-readiness":
       if (key === "company-vk") return { id: "g2-group-vk" };
       return TRAFFIC_GROUP[key] ? { id: `g2-${key}`, parent: TRAFFIC_GROUP[key] } : { id: `g2-${key}` };
+    case "reports": {
+      // A journal task `<section>:<id>`: its row, inside its section.
+      const [section, id] = key.split(":");
+      return id ? { id: `journal-task-${id}`, parent: `journal-section-${section}` } : null;
+    }
     default:
       return null;
   }
@@ -34,6 +39,12 @@ export function stepAnchor(slug: GateSlug, key: string): StepAnchor | null {
 /** i18n key of a step's title (`site-audit:home` → `…analytics.site-audit.home`). */
 export function stepTitleKey(slug: GateSlug, key: string): string {
   return `gates.sidebar.steps.${slug}.${key.replace(":", ".")}`;
+}
+
+/** A step's title: its own (a journal task's «Название», empty → «Задача») or the block's by key. */
+export function stepTitle(t: (key: string) => string, slug: GateSlug, step: { key: string; title?: string | null }) {
+  if (step.title != null) return step.title.trim() || t("reports.journal.untitled");
+  return t(stepTitleKey(slug, step.key));
 }
 
 function openAt(id: string): HTMLElement | null {

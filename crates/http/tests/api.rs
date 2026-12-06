@@ -9358,3 +9358,231 @@ async fn implementation_company_blog(pool: PgPool) {
     let r = call(&app, "POST", &format!("{base}/articles"), o, None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/03-calendar-reports-tools.md «Task journal»: add, edit, statuses, recurring, order, delete, CSV,
+/// the sidebar units and tenancy.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn project_task_journal(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "journal@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}/journal");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["stats"],
+        json!({"total": 0, "ready": 0, "percent": 0})
+    );
+    let sections: Vec<&str> = r.body["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["section"].as_str().unwrap())
+        .collect();
+    assert_eq!(sections, ["new", "regular", "work", "done"]);
+    let today = r.body["today"].as_str().unwrap().to_owned();
+
+    let add = async |section: &str, task: &str| {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{base}/tasks"),
+            c,
+            Some(json!({"section": section, "task": task})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+        (
+            r.body["id"].as_str().unwrap().to_owned(),
+            r.body["journal"].clone(),
+        )
+    };
+    // «+ Добавить задачу» (empty) and «+ Новая задача» (typed): the newest is on top, due today.
+    let (a, _) = add("new", "").await;
+    let (b, j) = add("new", "  Позвонить поставщику  ").await;
+    let new = &j["sections"][0]["tasks"];
+    assert_eq!(new[0]["id"], b);
+    assert_eq!(new[0]["task"], "Позвонить поставщику");
+    assert_eq!(new[0]["date"], today);
+    assert_eq!(
+        new[0]["options"],
+        json!(["not_started", "in_progress", "ready"])
+    );
+    assert_eq!(new[1]["id"], a);
+    assert_eq!(j["stats"]["total"], 2);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/tasks"),
+        c,
+        Some(json!({"section": "done"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Row fields.
+    let field = async |id: &str, field: &str, value: &str| {
+        call(
+            &app,
+            "PUT",
+            &format!("{base}/tasks/{id}/field"),
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await
+    };
+    let r = field(&a, "task", "=Обновить прайс").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        field(&a, "date", "2026-13-01").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        field(&a, "result", "Готово, отправлено").await.status,
+        StatusCode::OK
+    );
+
+    // Statuses: «Готово» moves the task and counts.
+    let status = async |id: &str, status: &str| {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{base}/tasks/{id}/status"),
+            c,
+            Some(json!({"status": status})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    let j = status(&a, "ready").await;
+    assert_eq!(j["sections"][3]["tasks"][0]["id"], a);
+    assert_eq!(j["stats"], json!({"total": 2, "ready": 1, "percent": 50}));
+    let j = status(&b, "in_progress").await;
+    assert_eq!(j["sections"][2]["tasks"][0]["id"], b);
+
+    // A recurring task: «Готово» writes a record and the task waits for tomorrow.
+    let (reg, j) = add("regular", "").await;
+    assert_eq!(
+        j["sections"][1]["tasks"][0]["options"],
+        json!(["regular", "ready"])
+    );
+    assert_eq!(j["stats"]["total"], 2);
+    let j = status(&reg, "in_progress").await;
+    assert_eq!(j["sections"][1]["tasks"].as_array().unwrap().len(), 1);
+    let j = status(&reg, "ready").await;
+    assert!(j["sections"][1]["tasks"].as_array().unwrap().is_empty());
+    assert_eq!(j["sections"][3]["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(j["stats"], json!({"total": 3, "ready": 2, "percent": 67}));
+
+    // Drag order within «Новые».
+    let (x, _) = add("new", "X").await;
+    let (y, _) = add("new", "Y").await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/tasks/{y}/position"),
+        c,
+        Some(json!({"target": x, "after": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["sections"][0]["tasks"][0]["id"], x);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/tasks/{y}/position"),
+        c,
+        Some(json!({"target": b, "after": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // The sidebar: one unit per task (recurring included), titles from the tasks.
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/sidebar"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let reports = &r.body[6];
+    assert_eq!(reports["slug"], "reports");
+    assert_eq!(reports["blocks"], 6);
+    assert_eq!(reports["steps"][0]["key"], format!("new:{x}"));
+    assert_eq!(reports["steps"][0]["title"], "X");
+    assert_eq!(reports["steps"][2]["key"], format!("regular:{reg}"));
+
+    // CSV.
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("{base}/export.csv"))
+                .header(header::COOKIE, cookie.as_str())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(
+        res.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(text.starts_with("\u{feff}Название,Срок,Статус,Результат\n"));
+    assert!(text.contains("'=Обновить прайс,"));
+    assert!(text.contains(",Готово,\"Готово, отправлено\""));
+
+    // Delete.
+    let r = call(&app, "DELETE", &format!("{base}/tasks/{x}"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["sections"][0]["tasks"].as_array().unwrap().len(), 1);
+    let r = call(&app, "DELETE", &format!("{base}/tasks/{x}"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // Deleting the recurring task keeps its «Готово» record.
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{base}/tasks/{reg}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["sections"][3]["tasks"].as_array().unwrap().len(), 2);
+
+    // Other organizations see nothing.
+    let other = register(&app, "journal-other@example.com").await;
+    let o = Some(other.as_str());
+    assert_eq!(
+        call(&app, "GET", &base, o, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/tasks"),
+        o,
+        Some(json!({"section": "new"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "DELETE", &format!("{base}/tasks/{b}"), o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

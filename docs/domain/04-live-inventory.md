@@ -15,7 +15,7 @@ Legend for **Rewrite**: ✅ done · 🟡 in progress · ⬜ not started.
 |---|---|---|---|
 | Sidebar gate list «N. Название · K блоков, прогресс X%» with a disclosure per gate listing its blocks (deep links) | 🟡 counts, progress and the Компания-scope lists with deep links ✅ (Gates 0–2, 4, 5, Reports); Gate 3 (not ported) shows no count; Gate 2 counts Метрика as one unit (13 company units, live 14); product-scope lists come with the navigator | 00 «Gate progress in the sidebar», «Sidebar block lists» | Block list per gate = the navigator's steps of that gate. |
 | **«Навигатор»** panel: scope Компания / Продукт-Услуга; route «Запуск поисковой кампании в Яндекс Директе»; «Шаг N из 61»; status; «Выполнено N из 61 · X%» bar; «Что мешает готовности · Не хватает:» (deep links to the field); «Как считается готовность» («Выполнено: «Готово» и «Не требуется». Порядковый номер шага не участвует в проценте…»); «Следующее действие»; ◀ Назад / Далее ▶ / К текущему; «Вне расчёта: N» (blocks with mixed ownership, listed) | ⬜ | 00 «Readiness and the Сейчас guide», 03 «Сейчас guide» — gap: UI texts, the 61-step route, «Вне расчёта» | Server-computed readiness endpoint + panel. |
-| «+ Новая задача» (quick task from any page → journal) | ⬜ | 03 Task journal — gap: global entry point | |
+| «+ Новая задача» (quick task from any page → journal) | ✅ | 03 «Task journal · Adding» | Composer in the sidebar; opens «Новые» on the journal. |
 | Gate header: «Экспорт структуры и контента», «Экспорт всего проекта» | ⬜ | 03 Export | |
 | Product selector «Для какой категории…» / «Для какого продукта…», filters Все / Заполнены / Не заполнены, breadcrumb «Проект → Категория → Продукт» (Gates 2, 3) | ✅ Gates 0, 1 (one shared picker; Gate 1 suffix «✓ Заполнен» / «Не заполнен») · ⬜ others | 00 | Gate 4 uses a product-only selector «Для какого продукта / услуги оцениваем трафик?». |
 | «Автосохранение локально» / «Сохранено локально: HH:MM» | n/a | — | Server autosave; we show our own save state. |
@@ -147,7 +147,7 @@ Header «Техническая основа компании · N из 14 бл�
 |---|---|---|---|
 | Company | Точка отсчёта (снимок, «Зафиксировать точку отсчёта», «Текущая цель», «Показатели в Паспорте проекта →») | ⬜ | 03 |
 | Company | История развития · Динамика результатов · План, прогноз и факт · Эффективность и факторы · Журнал и выводы (Отчёт PDF / CSV) | ⬜ | 03 |
-| Company | Все задачи проекта: «+ Добавить задачу», «N задач · готово X%», PDF/CSV; Новые / Регулярные задачи / В работе / Готово · Компания (each «N · Открыть ↓») | ⬜ | 03 |
+| Company | Все задачи проекта: «+ Добавить задачу», «N задач · готово X%», PDF/CSV; Новые / Регулярные задачи / В работе / Готово · Компания (each «N · Открыть ↓») | 🟡 list, add (also recurring), title / date / result, statuses, recurring completion, drag order, delete, counts, PDF/CSV, sidebar units ✅; «Источник измеренного результата» (needs Evaluation) ⬜ | 03 «Task journal» |
 | Product | Same report for the selected product («Выберите продукт или услугу из Паспорта проекта.») | ⬜ | 03 |
 
 ---

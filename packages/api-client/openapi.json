@@ -2569,6 +2569,436 @@
         }
       }
     },
+    "/api/projects/{id}/journal": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The journal: «N задач · готово X%» and the four sections with the rows they show.",
+        "operationId": "get_journal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/journal/export.csv": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "«CSV»: every task as «Название, Срок, Статус, Результат».",
+        "operationId": "export_journal_csv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/journal/tasks": {
+      "post": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "A new task at the top of «Новые» (due today) or of «Регулярные задачи».",
+        "operationId": "add_journal_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalTaskInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalCreated"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/journal/tasks/{task_id}": {
+      "delete": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "«×»: delete a task for good (the «Готово» records of a recurring task stay).",
+        "operationId": "delete_journal_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/journal/tasks/{task_id}/field": {
+      "put": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "«Название», «Срок» (`YYYY-MM-DD` or empty) or «Результат» of a row.",
+        "operationId": "set_journal_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/journal/tasks/{task_id}/position": {
+      "put": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Drop a row before or after another row of its section.",
+        "operationId": "move_journal_task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalPositionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/journal/tasks/{task_id}/status": {
+      "put": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The status select: a one-off task moves to «Новые» / «В работе» / «Готово»; a recurring task «Готово» writes\nits record and moves to tomorrow.",
+        "operationId": "set_journal_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalStatusInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/jtbd/{jtbd_id}": {
       "delete": {
         "tags": [
@@ -18431,6 +18861,259 @@
           "navigational"
         ]
       },
+      "Journal": {
+        "type": "object",
+        "required": [
+          "today",
+          "stats",
+          "sections",
+          "export"
+        ],
+        "properties": {
+          "export": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalExportRow"
+            },
+            "description": "«PDF»: every task as «Название, Срок, Статус, Результат», oldest first (the CSV has the same rows)."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalSectionView"
+            },
+            "description": "«Новые», «Регулярные задачи», «В работе», «Готово»."
+          },
+          "stats": {
+            "$ref": "#/components/schemas/JournalStats",
+            "description": "«N задач · готово X%»."
+          },
+          "today": {
+            "type": "string",
+            "description": "The control day (`YYYY-MM-DD`) the view was made for."
+          }
+        }
+      },
+      "JournalCreated": {
+        "type": "object",
+        "required": [
+          "id",
+          "journal"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "journal": {
+            "$ref": "#/components/schemas/Journal"
+          }
+        }
+      },
+      "JournalExportRow": {
+        "type": "object",
+        "required": [
+          "task",
+          "date",
+          "status",
+          "result"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JournalStatus"
+          },
+          "task": {
+            "type": "string"
+          }
+        }
+      },
+      "JournalField": {
+        "type": "string",
+        "description": "The editable text fields of a row.",
+        "enum": [
+          "task",
+          "date",
+          "result"
+        ]
+      },
+      "JournalFieldInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/JournalField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "JournalPositionInput": {
+        "type": "object",
+        "required": [
+          "target",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "boolean",
+            "description": "Dropped on the lower half of the target row."
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The row it was dropped on (same section)."
+          }
+        }
+      },
+      "JournalSection": {
+        "type": "string",
+        "description": "The four sections, in the order the page shows them.",
+        "enum": [
+          "new",
+          "regular",
+          "work",
+          "done"
+        ]
+      },
+      "JournalSectionView": {
+        "type": "object",
+        "description": "A section with the rows it shows, in its order; the count «N · Открыть ↓» is their number.",
+        "required": [
+          "section",
+          "tasks"
+        ],
+        "properties": {
+          "section": {
+            "$ref": "#/components/schemas/JournalSection"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalTask"
+            }
+          }
+        }
+      },
+      "JournalStats": {
+        "type": "object",
+        "description": "«N задач · готово X%» (03 «Task journal · Progress»): recurring tasks are not counted; X = round(100 · ready / N).",
+        "required": [
+          "total",
+          "ready",
+          "percent"
+        ],
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "JournalStatus": {
+        "type": "string",
+        "description": "A task status. A recurring task is always `Regular`; the others follow their section.",
+        "enum": [
+          "not_started",
+          "regular",
+          "in_progress",
+          "ready"
+        ]
+      },
+      "JournalStatusInput": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/JournalStatus"
+          }
+        }
+      },
+      "JournalTask": {
+        "type": "object",
+        "description": "One row: «Название», «Срок», the status select, «Результат».",
+        "required": [
+          "id",
+          "section",
+          "status",
+          "task",
+          "date",
+          "result",
+          "recurring",
+          "options"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "`YYYY-MM-DD` or empty."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalStatus"
+            },
+            "description": "The options of the status select, in order (a recurring task: `regular`, `ready`; others: `not_started`,\n`in_progress`, `ready`)."
+          },
+          "recurring": {
+            "type": "boolean",
+            "description": "A daily recurring task."
+          },
+          "result": {
+            "type": "string"
+          },
+          "section": {
+            "$ref": "#/components/schemas/JournalSection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JournalStatus"
+          },
+          "task": {
+            "type": "string"
+          }
+        }
+      },
+      "JournalTaskInput": {
+        "type": "object",
+        "required": [
+          "section"
+        ],
+        "properties": {
+          "section": {
+            "$ref": "#/components/schemas/JournalSection",
+            "description": "`new` («+ Добавить задачу», «+ Новая задача») or `regular` («+ Добавить регулярную задачу»)."
+          },
+          "task": {
+            "type": "string",
+            "description": "The title; empty for the «+ Добавить …» buttons."
+          }
+        }
+      },
       "JtbdRequest": {
         "type": "object",
         "properties": {
@@ -24521,6 +25204,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step's own title when it has one (a journal task's «Название»; empty → «Задача»); `None`: the title is\nthe block's, by key."
           }
         }
       },

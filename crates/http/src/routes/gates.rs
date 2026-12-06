@@ -2,6 +2,7 @@ use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use guru_domain::gate0;
+use guru_domain::journal;
 use guru_domain::sidebar::{self, AnalyticsProduct, GateList, ProductPage};
 use guru_domain::site_audit::Decision;
 use guru_domain::traffic_services::ServiceStatus;
@@ -33,6 +34,9 @@ pub struct SidebarStep {
     /// Block key within the gate (e.g. `basic-info`, `site-audit:home`, `company-domain`, `aware`).
     pub key: String,
     pub status: BlockStatus,
+    /// The step's own title when it has one (a journal task's «Название»; empty → «Задача»); `None`: the title is
+    /// the block's, by key.
+    pub title: Option<String>,
 }
 
 /// One gate of the sidebar list: «N. Название · K блоков, прогресс X%» and its block list.
@@ -59,6 +63,7 @@ impl From<GateList> for SidebarGate {
                 .map(|s| SidebarStep {
                     key: s.key,
                     status: s.status.into(),
+                    title: None,
                 })
                 .collect(),
         }
@@ -227,6 +232,9 @@ pub async fn get_sidebar(
     };
     let gate2_units = sidebar::traffic(&company, &product_services);
 
+    // Reports: one unit per journal task.
+    let tasks = crate::routes::journal::load(&state, &user, project_id).await?;
+
     let lists = [
         sidebar::from_units(GateSlug::StartingPoint, &gate0_units),
         sidebar::from_units(GateSlug::Analytics, &gate1_units),
@@ -234,7 +242,17 @@ pub async fn get_sidebar(
         sidebar::implementation(),
         sidebar::evaluation(),
         sidebar::forecasting(selected.is_some()),
-        sidebar::reports(),
+        sidebar::reports(&journal::sidebar_units(&tasks)),
     ];
-    Ok(Json(lists.into_iter().map(SidebarGate::from).collect()))
+    let mut gates: Vec<SidebarGate> = lists.into_iter().map(SidebarGate::from).collect();
+    if let Some(reports) = gates.iter_mut().find(|g| g.slug == GateSlug::Reports) {
+        for step in &mut reports.steps {
+            let id = step.key.split_once(':').map(|(_, id)| id);
+            step.title = tasks
+                .iter()
+                .find(|t| Some(t.id.to_string().as_str()) == id)
+                .map(|t| t.task.clone());
+        }
+    }
+    Ok(Json(gates))
 }

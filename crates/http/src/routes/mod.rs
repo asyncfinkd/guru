@@ -10,6 +10,7 @@ pub mod health;
 pub mod implementation;
 pub mod implementation_blog;
 pub mod implementation_tools;
+pub mod journal;
 pub mod jtbd;
 pub mod keywords;
 pub mod legal_protection;

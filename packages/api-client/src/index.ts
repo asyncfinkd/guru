@@ -206,6 +206,15 @@ export type ProductFoundation = Schemas["ProductFoundation"];
 export type ProductSelection = Schemas["ProductSelection"];
 export type UspVariant = Schemas["UspVariant"];
 export type CompanySegment = Schemas["CompanySegment"];
+export type Journal = Schemas["Journal"];
+export type JournalCreated = Schemas["JournalCreated"];
+export type JournalExportRow = Schemas["JournalExportRow"];
+export type JournalField = Schemas["JournalField"];
+export type JournalSection = Schemas["JournalSection"];
+export type JournalSectionView = Schemas["JournalSectionView"];
+export type JournalStats = Schemas["JournalStats"];
+export type JournalStatus = Schemas["JournalStatus"];
+export type JournalTask = Schemas["JournalTask"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

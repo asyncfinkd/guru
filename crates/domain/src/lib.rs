@@ -16,6 +16,7 @@ pub mod implementation_blog;
 pub mod implementation_message;
 pub mod implementation_tools;
 pub mod intent;
+pub mod journal;
 pub mod keyword;
 pub mod legal_check;
 pub mod legal_protection;

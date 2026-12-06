@@ -644,6 +644,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The journal: «N задач · готово X%» and the four sections with the rows they show. */
+        get: operations["get_journal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/journal/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «CSV»: every task as «Название, Срок, Статус, Результат». */
+        get: operations["export_journal_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/journal/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new task at the top of «Новые» (due today) or of «Регулярные задачи». */
+        post: operations["add_journal_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/journal/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «×»: delete a task for good (the «Готово» records of a recurring task stay). */
+        delete: operations["delete_journal_task"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/journal/tasks/{task_id}/field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Название», «Срок» (`YYYY-MM-DD` or empty) or «Результат» of a row. */
+        put: operations["set_journal_field"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/journal/tasks/{task_id}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Drop a row before or after another row of its section. */
+        put: operations["move_journal_task"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/journal/tasks/{task_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The status select: a one-off task moves to «Новые» / «В работе» / «Готово»; a recurring task «Готово» writes
+         *     its record and moves to tomorrow.
+         */
+        put: operations["set_journal_status"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/jtbd/{jtbd_id}": {
         parameters: {
             query?: never;
@@ -4379,6 +4501,96 @@ export interface components {
         };
         /** @enum {string} */
         Intent: "informational" | "commercial" | "transactional" | "navigational";
+        Journal: {
+            /** @description «PDF»: every task as «Название, Срок, Статус, Результат», oldest first (the CSV has the same rows). */
+            export: components["schemas"]["JournalExportRow"][];
+            /** @description «Новые», «Регулярные задачи», «В работе», «Готово». */
+            sections: components["schemas"]["JournalSectionView"][];
+            /** @description «N задач · готово X%». */
+            stats: components["schemas"]["JournalStats"];
+            /** @description The control day (`YYYY-MM-DD`) the view was made for. */
+            today: string;
+        };
+        JournalCreated: {
+            /** Format: uuid */
+            id: string;
+            journal: components["schemas"]["Journal"];
+        };
+        JournalExportRow: {
+            date: string;
+            result: string;
+            status: components["schemas"]["JournalStatus"];
+            task: string;
+        };
+        /**
+         * @description The editable text fields of a row.
+         * @enum {string}
+         */
+        JournalField: "task" | "date" | "result";
+        JournalFieldInput: {
+            field: components["schemas"]["JournalField"];
+            value: string;
+        };
+        JournalPositionInput: {
+            /** @description Dropped on the lower half of the target row. */
+            after: boolean;
+            /**
+             * Format: uuid
+             * @description The row it was dropped on (same section).
+             */
+            target: string;
+        };
+        /**
+         * @description The four sections, in the order the page shows them.
+         * @enum {string}
+         */
+        JournalSection: "new" | "regular" | "work" | "done";
+        /** @description A section with the rows it shows, in its order; the count «N · Открыть ↓» is their number. */
+        JournalSectionView: {
+            section: components["schemas"]["JournalSection"];
+            tasks: components["schemas"]["JournalTask"][];
+        };
+        /** @description «N задач · готово X%» (03 «Task journal · Progress»): recurring tasks are not counted; X = round(100 · ready / N). */
+        JournalStats: {
+            /** Format: int32 */
+            percent: number;
+            /** Format: int32 */
+            ready: number;
+            /** Format: int32 */
+            total: number;
+        };
+        /**
+         * @description A task status. A recurring task is always `Regular`; the others follow their section.
+         * @enum {string}
+         */
+        JournalStatus: "not_started" | "regular" | "in_progress" | "ready";
+        JournalStatusInput: {
+            status: components["schemas"]["JournalStatus"];
+        };
+        /** @description One row: «Название», «Срок», the status select, «Результат». */
+        JournalTask: {
+            /** @description `YYYY-MM-DD` or empty. */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The options of the status select, in order (a recurring task: `regular`, `ready`; others: `not_started`,
+             *     `in_progress`, `ready`).
+             */
+            options: components["schemas"]["JournalStatus"][];
+            /** @description A daily recurring task. */
+            recurring: boolean;
+            result: string;
+            section: components["schemas"]["JournalSection"];
+            status: components["schemas"]["JournalStatus"];
+            task: string;
+        };
+        JournalTaskInput: {
+            /** @description `new` («+ Добавить задачу», «+ Новая задача») or `regular` («+ Добавить регулярную задачу»). */
+            section: components["schemas"]["JournalSection"];
+            /** @description The title; empty for the «+ Добавить …» buttons. */
+            task?: string;
+        };
         JtbdRequest: {
             desired_action?: string | null;
             result?: string | null;
@@ -6163,6 +6375,11 @@ export interface components {
             /** @description Block key within the gate (e.g. `basic-info`, `site-audit:home`, `company-domain`, `aware`). */
             key: string;
             status: components["schemas"]["BlockStatus"];
+            /**
+             * @description The step's own title when it has one (a journal task's «Название»; empty → «Задача»); `None`: the title is
+             *     the block's, by key.
+             */
+            title?: string | null;
         };
         SiteAudit: {
             blog: components["schemas"]["BlogAudit"];
@@ -8641,6 +8858,277 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_journal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Journal"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_journal_csv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_journal_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalTaskInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalCreated"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_journal_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Journal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_journal_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Journal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_journal_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalPositionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Journal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_journal_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalStatusInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Journal"];
                 };
             };
             404: {
