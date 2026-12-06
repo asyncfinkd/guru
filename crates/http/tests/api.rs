@@ -7971,3 +7971,262 @@ async fn traffic_readiness_product_services(pool: PgPool) {
     let r = call(&app, "GET", &base, None, None, None).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_product_yandex(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let category = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Маргарита", "primary_category_id": category, "additional_category_ids": []})),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    let base = format!("{p}/products/{product}/traffic-readiness");
+    let svc = |body: &Value, id: &str| {
+        body["yandex"]["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let review = |s: &str, step: &str, result: &str| {
+        let (app, url) = (&app, format!("{base}/yandex/{s}/steps/{step}"));
+        let result = result.to_owned();
+        async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
+    };
+    let values = |body: Value| {
+        let (app, url) = (&app, format!("{base}/yandex/values"));
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let platform = |infra: Value, version: &str| {
+        let (app, url, product) = (&app, format!("{p}/marketing-system"), product.clone());
+        let version = version.to_owned();
+        async move {
+            call(
+                app,
+                "PUT",
+                &url,
+                c,
+                Some(json!({"platform": {"products": {product: "https://shop.example/margarita"}}, "infra": infra, "channels": []})),
+                Some(version.as_str()),
+            )
+            .await
+        }
+    };
+
+    // Three services, nothing can be confirmed yet.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let y = &r.body["yandex"];
+    assert_eq!(
+        (
+            y["ready"].as_u64(),
+            y["counted"].as_u64(),
+            y["not_needed"].as_u64()
+        ),
+        (Some(0), Some(3), Some(0))
+    );
+    let m = svc(&r.body, "product-yandex-metrika");
+    assert_eq!(
+        (m["total"].as_u64(), m["status"].as_str()),
+        (Some(3), Some("not_started"))
+    );
+    assert_eq!(m["steps"][0]["can_confirm"], false);
+    assert_eq!(
+        svc(&r.body, "product-yandex-direct")["extra_doc"]["label"],
+        "Параметры URL"
+    );
+    assert_eq!(
+        review("product-yandex-metrika", "counter", "passed")
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // The product URL, the company counter and its 1.4 check make the counter step confirmable.
+    assert_eq!(platform(json!([]), "0").await.status, StatusCode::OK);
+    let company = format!("{p}/traffic-readiness");
+    call(
+        &app,
+        "PUT",
+        &format!("{company}/metrika"),
+        c,
+        Some(json!({"counter_id": "123"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{company}/services/company-yandex-metrika/steps/s14"),
+        c,
+        Some(json!({"result": "done"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["metrika"]["counter_check"], "found");
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let m = svc(&r.body, "product-yandex-metrika");
+    assert_eq!(
+        (
+            m["steps"][0]["status"].as_str(),
+            m["steps"][0]["can_confirm"].as_bool()
+        ),
+        (Some("in_progress"), Some(true))
+    );
+    assert_eq!(r.body["yandex"]["counter_id"], "123");
+    let r = review("product-yandex-metrika", "counter", "passed").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let m = svc(&r.body, "product-yandex-metrika");
+    assert_eq!(
+        (
+            m["steps"][0]["status"].as_str(),
+            m["done"].as_u64(),
+            m["status"].as_str()
+        ),
+        (Some("ready"), Some(1), Some("in_progress"))
+    );
+    assert_eq!(m["steps"][0]["review"]["current"], true);
+    // The goal steps need the company goal registry.
+    assert_eq!(
+        review("product-yandex-metrika", "goal", "passed")
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    // Another counter: «Повторная сверка», the block «Требует внимания».
+    call(
+        &app,
+        "PUT",
+        &format!("{company}/metrika"),
+        c,
+        Some(json!({"counter_id": "124"})),
+        None,
+    )
+    .await;
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let m = svc(&r.body, "product-yandex-metrika");
+    assert_eq!(
+        (m["steps"][0]["status"].as_str(), m["status"].as_str()),
+        (Some("recheck"), Some("recheck"))
+    );
+    assert_eq!(m["steps"][0]["review"]["current"], false);
+
+    // Webmaster: «Нет» is a problem; «Да» can be confirmed and makes the block ready.
+    let r = values(json!({"indexed": "no", "checked_note": " 06.12 "})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        svc(&r.body, "product-yandex-webmaster")["status"],
+        "problem"
+    );
+    assert_eq!(r.body["yandex"]["checked_note"], "06.12");
+    let r =
+        values(json!({"indexed": "yes", "checked_note": "06.12", "main_action": "Заказ"})).await;
+    assert_eq!(
+        svc(&r.body, "product-yandex-webmaster")["status"],
+        "in_progress"
+    );
+    let r = review("product-yandex-webmaster", "indexing", "passed").await;
+    assert_eq!(svc(&r.body, "product-yandex-webmaster")["status"], "ready");
+    assert_eq!(
+        (r.body["yandex"]["ready"].as_u64(), r.body["ready"].as_u64()),
+        (Some(1), Some(1))
+    );
+    assert_eq!(
+        values(json!({"main_action": "x".repeat(501)})).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Direct: «Проблема» any time; Gate 0 «Яндекс Директ» «Не требуется» drops it.
+    let r = review("product-yandex-direct", "readiness", "failed").await;
+    assert_eq!(svc(&r.body, "product-yandex-direct")["status"], "problem");
+    assert_eq!(r.body["yandex"]["direct_account"], "not_started");
+    assert_eq!(
+        platform(
+            json!([{"key": "yandex-direct", "status": "not_needed"}]),
+            "1"
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        svc(&r.body, "product-yandex-direct")["status"],
+        "not_needed"
+    );
+    assert_eq!(
+        (
+            r.body["yandex"]["counted"].as_u64(),
+            r.body["yandex"]["not_needed"].as_u64()
+        ),
+        (Some(2), Some(1))
+    );
+    assert_eq!(
+        review("product-yandex-direct", "readiness", "failed")
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Not a website route: the group does not apply.
+    call(
+        &app,
+        "PUT",
+        &format!("{base}/services/product-landing/route"),
+        c,
+        Some(json!({"route": "messenger"})),
+        None,
+    )
+    .await;
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        (
+            r.body["yandex"]["counted"].as_u64(),
+            r.body["yandex"]["not_needed"].as_u64()
+        ),
+        (Some(0), Some(3))
+    );
+
+    assert_eq!(
+        review("nope", "counter", "failed").await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        review("product-yandex-metrika", "nope", "failed")
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let other = register(&app, "other@example.com").await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/yandex/values"),
+        Some(other.as_str()),
+        Some(json!({})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

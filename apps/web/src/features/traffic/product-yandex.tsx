@@ -1,0 +1,413 @@
+import {
+  type ProductTrafficReadiness,
+  type ProductYandexIndexed,
+  type ProductYandexResult,
+  type ProductYandexService,
+  type ProductYandexStatus,
+  type ProductYandexStep,
+  unwrap,
+} from "@guru/api-client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Alert } from "../../components/ui";
+import { api, errorMessage } from "../../lib/api";
+import { productTrafficQuery } from "./product-services";
+import { Pill } from "./traffic-ui";
+
+const k = "traffic.productYandex";
+
+/** «Яндекс · Продукт/Услуга» (legacy `gate2-yandex-product.js`): Метрика, Вебмастер and Директ of the chosen
+ * product, each step confirmed against its sources. */
+export function ProductYandexGroup({
+  projectId,
+  productId,
+  data,
+}: {
+  projectId: string;
+  productId: string;
+  data: ProductTrafficReadiness;
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const path = { id: projectId, product_id: productId };
+  const save = (next: ProductTrafficReadiness) =>
+    qc.setQueryData(productTrafficQuery(projectId, productId).queryKey, next);
+  const review = useMutation({
+    mutationFn: ({ service, step, result }: { service: string; step: string; result: ProductYandexResult }) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}", {
+          params: { path: { ...path, service_id: service, step_id: step } },
+          body: { result },
+        }),
+      ),
+    onSuccess: save,
+  });
+  const values = useMutation({
+    mutationFn: (body: {
+      main_action: string | null;
+      indexed: ProductYandexIndexed | null;
+      checked_note: string | null;
+    }) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values", {
+          params: { path },
+          body,
+        }),
+      ),
+    onSuccess: save,
+  });
+  const y = data.yandex;
+  const current = {
+    main_action: y.main_action || null,
+    indexed: y.indexed ?? null,
+    checked_note: y.checked_note || null,
+  };
+  const error = review.error ?? values.error;
+
+  return (
+    <details open className="rounded-xl border border-line bg-surface">
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4">
+        <span className="flex flex-col gap-0.5">
+          <span className="text-sm font-semibold">{t(`${k}.title`)}</span>
+          <small className="text-xs text-ink-muted">{t(`${k}.lead`)}</small>
+        </span>
+        <small className="text-xs text-ink-muted">
+          {t(`${k}.summary`, { done: y.ready, total: y.counted })}
+          {y.not_needed > 0 && t(`${k}.skipped`, { count: y.not_needed })}
+        </small>
+      </summary>
+      <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
+        {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+        {y.services.map((s) => (
+          <ServiceBlock
+            key={s.id}
+            service={s}
+            busy={review.isPending || values.isPending}
+            onReview={(step, result) => review.mutate({ service: s.id, step, result })}
+            sources={(step) => (
+              <Sources
+                projectId={projectId}
+                service={s.id}
+                step={step}
+                data={data}
+                disabled={values.isPending}
+                onValues={(patch) => values.mutate({ ...current, ...patch })}
+              />
+            )}
+          />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function statusLabel(t: (k: string) => string, status: ProductYandexStatus, block: boolean) {
+  return status === "recheck" ? t(`${k}.${block ? "needsAttention" : "recheck"}`) : undefined;
+}
+
+function ServiceBlock({
+  service,
+  busy,
+  onReview,
+  sources,
+}: {
+  service: ProductYandexService;
+  busy: boolean;
+  onReview: (step: string, result: ProductYandexResult) => void;
+  sources: (step: string) => ReactNode;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <details id={`g2-${service.id}`} open className="rounded-lg border border-line">
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium">{service.title}</span>
+          <small className="text-xs text-ink-muted">{service.purpose}</small>
+          <small className="text-xs text-ink-muted">
+            {t(`${k}.steps`, { done: service.done, total: service.total })}
+          </small>
+          <progress
+            className="h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink"
+            value={service.done}
+            max={service.total}
+            aria-label={t("traffic.progress")}
+          />
+        </span>
+        <Pill status={service.status} label={statusLabel(t, service.status, true)} />
+      </summary>
+      <ol className="flex flex-col gap-2 border-t border-line px-4 py-3">
+        {service.steps.map((step, i) => (
+          <Step
+            key={step.id}
+            service={service}
+            step={step}
+            number={i + 1}
+            busy={busy}
+            onReview={(r) => onReview(step.id, r)}
+            sources={sources(step.id)}
+            locale={i18n.language}
+          />
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function Step({
+  service,
+  step,
+  number,
+  busy,
+  onReview,
+  sources,
+  locale,
+}: {
+  service: ProductYandexService;
+  step: ProductYandexStep;
+  number: number;
+  busy: boolean;
+  onReview: (r: ProductYandexResult) => void;
+  sources: ReactNode;
+  locale: string;
+}) {
+  const { t } = useTranslation();
+  const notNeeded = step.status === "not_needed";
+  const saved = step.review;
+  return (
+    <li id={`g2-${service.id}-${step.id}`} className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3">
+      <div className="flex items-start gap-3">
+        <span className="w-6 shrink-0 text-xs font-semibold text-ink-muted">{number}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium">{step.title}</span>
+          <p className="text-sm text-ink-muted">{step.what}</p>
+        </div>
+        <Pill status={step.status} label={statusLabel(t, step.status, false)} />
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t("traffic.how")}</summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <p className="text-xs font-medium text-ink-muted">{t(`${k}.where`)}</p>
+          <ol className="list-decimal pl-5 text-sm">
+            {step.place.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ol>
+          <p className="text-xs font-medium text-ink-muted">{t(`${k}.compare`)}</p>
+          <ol className="list-decimal pl-5 text-sm">
+            {step.compare.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ol>
+          <p className="text-xs">
+            <a href={step.doc} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+              {t(`${k}.doc`)}
+            </a>
+            {service.extra_doc && (
+              <>
+                {" · "}
+                <a
+                  href={service.extra_doc.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {service.extra_doc.label} ↗
+                </a>
+              </>
+            )}
+          </p>
+        </div>
+      </details>
+      {sources}
+      {!notNeeded && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            {(["passed", "failed"] as const).map((r) => {
+              const pressed = saved?.result === r && saved.current;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={pressed}
+                  disabled={busy || (r === "passed" && !step.can_confirm)}
+                  onClick={() => onReview(r)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                    pressed
+                      ? r === "passed"
+                        ? "border-status-ready/40 text-status-ready"
+                        : "border-status-problem/40 text-status-problem"
+                      : "border-line"
+                  }`}
+                >
+                  {t(`${k}.${r}`)}
+                </button>
+              );
+            })}
+            {saved?.current && (
+              <span className="text-xs text-ink-muted">
+                {t(`${k}.checked`, { date: new Date(saved.checked_at).toLocaleDateString(locale) })}
+              </span>
+            )}
+          </div>
+          {!step.can_confirm && <p className="text-xs text-status-work">{t(`${k}.missing`)}</p>}
+        </>
+      )}
+      {saved && !saved.current && <p className="text-xs text-status-work">{t(`${k}.stale`)}</p>}
+    </li>
+  );
+}
+
+/** One source line (legacy `g2ypSourceHtml` `item`): the label, then the value as a link when it has one. */
+function Source({ label, value, href }: { label: string; value: string; href?: string }) {
+  const { t } = useTranslation();
+  const text = value || t(`${k}.unset`);
+  return (
+    <p className="flex flex-wrap gap-x-2 text-xs">
+      <span className="text-ink-muted">{label}</span>
+      {href ? (
+        <a href={href} className="underline underline-offset-2">
+          {text} ↗
+        </a>
+      ) : (
+        <strong>{text}</strong>
+      )}
+    </p>
+  );
+}
+
+/** The source lines and fields of a step (legacy `g2ypSourceHtml`). */
+function Sources({
+  projectId,
+  service,
+  step,
+  data,
+  disabled,
+  onValues,
+}: {
+  projectId: string;
+  service: string;
+  step: string;
+  data: ProductTrafficReadiness;
+  disabled: boolean;
+  onValues: (patch: {
+    main_action?: string | null;
+    indexed?: ProductYandexIndexed | null;
+    checked_note?: string | null;
+  }) => void;
+}) {
+  const { t } = useTranslation();
+  const y = data.yandex;
+  const [action, setAction] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const status = (key: string) =>
+    t(
+      `${k}.status.${["ready", "problem", "in_progress", "recheck", "not_needed"].includes(key) ? key : "not_started"}`,
+    );
+  const urlLabel = t(`${k}.url`);
+  const url = data.url ? (
+    <Source label={urlLabel} value={data.url} href={data.url} />
+  ) : (
+    <p className="flex flex-wrap gap-x-2 text-xs">
+      <span className="text-ink-muted">{urlLabel}</span>
+      <Link
+        to="/projects/$projectId/gates/$gateSlug"
+        params={{ projectId, gateSlug: "starting-point" }}
+        className="underline underline-offset-2"
+      >
+        {t(`${k}.openPlatform`)}
+      </Link>
+    </p>
+  );
+  const counter = <Source label={t(`${k}.counter`)} value={y.counter_id} href="#g2-company-yandex-metrika" />;
+  const noGoal = t(`${k}.noGoal`);
+  const input = "w-72 rounded-lg border border-line bg-surface px-2 py-1 text-sm";
+
+  if (service === "product-yandex-webmaster")
+    return (
+      <div className="flex flex-col gap-1">
+        {url}
+        <Source label={t(`${k}.siteChecks`)} value={status("not_started")} href="#g2-company-yandex-metrika" />
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-ink-muted">{t(`${k}.indexed`)}</span>
+          <select
+            className={input}
+            value={y.indexed ?? ""}
+            disabled={disabled}
+            onChange={(e) => onValues({ indexed: (e.target.value || null) as ProductYandexIndexed | null })}
+          >
+            <option value="">{t(`${k}.notChecked`)}</option>
+            <option value="yes">{t(`${k}.yes`)}</option>
+            <option value="no">{t(`${k}.no`)}</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-ink-muted">{t(`${k}.checkedNote`)}</span>
+          <input
+            className={input}
+            value={note ?? y.checked_note}
+            disabled={disabled}
+            onChange={(e) => setNote(e.target.value)}
+            onBlur={(e) => {
+              if (e.currentTarget.value.trim() !== y.checked_note) onValues({ checked_note: e.currentTarget.value });
+              setNote(null);
+            }}
+          />
+        </label>
+      </div>
+    );
+  if (service === "product-yandex-direct")
+    return (
+      <div className="flex flex-col gap-1">
+        {url}
+        <Source label={t(`${k}.directAccount`)} value={status(y.direct_account)} href="#g2-company-yandex-direct" />
+        {counter}
+        <Source label={t(`${k}.companyGoal`)} value={noGoal} href="#g2-company-yandex-metrika" />
+      </div>
+    );
+  if (step === "counter")
+    return (
+      <div className="flex flex-col gap-1">
+        {url}
+        {counter}
+      </div>
+    );
+  if (step === "goal")
+    return (
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-ink-muted">{t(`${k}.mainAction`)}</span>
+          <input
+            className={input}
+            value={action ?? y.main_action}
+            placeholder={t(`${k}.mainActionPlaceholder`)}
+            disabled={disabled}
+            onChange={(e) => setAction(e.target.value)}
+            onBlur={(e) => {
+              if (e.currentTarget.value.trim() !== y.main_action) onValues({ main_action: e.currentTarget.value });
+              setAction(null);
+            }}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-ink-muted">{t(`${k}.existingGoal`)}</span>
+          <select className={input} disabled value="">
+            <option value="">{t(`${k}.chooseGoal`)}</option>
+          </select>
+        </label>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-1">
+      <Source label={t(`${k}.chosenGoal`)} value={noGoal} />
+      <Source
+        label={t(`${k}.leadTest`)}
+        value={t(`${k}.${y.lead_passed ? "leadPassed" : "leadNone"}`)}
+        href="#g2-product-lead"
+      />
+      <Source label={t(`${k}.ecommerce`)} value={t(`${k}.ecommerceUnknown`)} href="#g2-company-yandex-metrika" />
+    </div>
+  );
+}

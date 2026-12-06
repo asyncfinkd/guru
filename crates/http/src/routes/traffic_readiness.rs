@@ -483,7 +483,7 @@ pub(crate) async fn build(
 }
 
 /// The saved «Яндекс Метрика · Компания» values (unknown stored keys read as unset).
-async fn metrika_fields(
+pub(crate) async fn metrika_fields(
     pool: &sqlx::PgPool,
     user: &CurrentUser,
     pid: Uuid,

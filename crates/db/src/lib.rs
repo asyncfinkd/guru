@@ -21,6 +21,7 @@ pub mod product_offers;
 pub mod product_selection;
 pub mod product_services;
 pub mod product_strategy;
+pub mod product_yandex;
 pub mod profiles;
 pub mod projects;
 pub mod segments;

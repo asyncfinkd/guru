@@ -5,12 +5,16 @@ use axum::extract::{Path, State};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
+use guru_domain::marketing::ToolStatus;
 use guru_domain::marketing::{channel_rows, infra_rows};
 use guru_domain::platform::Platform;
 use guru_domain::product_traffic::{
     self as domain, Evaluation, Extra, Inputs, Outcome, OutcomeError, Route, Saved,
 };
-use guru_domain::traffic_services::{self as company, ServiceStatus};
+use guru_domain::product_yandex::{
+    self as yandex, Indexed, Review as YandexReview, Status as YandexStatus,
+};
+use guru_domain::traffic_services::{self as company, ServiceStatus, StepState};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -20,7 +24,7 @@ use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::marketing::entries;
 use crate::routes::product_strategy::require_product;
-use crate::routes::traffic_readiness::build;
+use crate::routes::traffic_readiness::{build, metrika_fields};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -39,6 +43,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome",
             put(set_product_outcome),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}",
+            put(set_product_yandex_review),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/yandex/values",
+            put(set_product_yandex_values),
         )
 }
 
@@ -119,6 +131,81 @@ pub struct ProductTrafficReadiness {
     pub ready: usize,
     pub total: usize,
     pub services: Vec<ProductService>,
+    /// «Яндекс · Продукт/Услуга».
+    pub yandex: ProductYandexGroup,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductYandexReview {
+    pub result: YandexReview,
+    /// Made for the current sources; otherwise «Данные источника изменились…».
+    pub current: bool,
+    pub checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductYandexStep {
+    pub id: String,
+    pub title: String,
+    pub what: String,
+    /// «Где нажать / Как проверить».
+    pub place: Vec<String>,
+    /// «Сверка».
+    pub compare: Vec<String>,
+    /// «Официальная справка Яндекса ↗».
+    pub doc: String,
+    pub status: YandexStatus,
+    /// «Подтвердить сверку» is enabled; otherwise «Для подтверждения не хватает исходных данных…».
+    pub can_confirm: bool,
+    pub review: Option<ProductYandexReview>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductYandexService {
+    pub id: String,
+    pub title: String,
+    pub purpose: String,
+    pub service_url: String,
+    pub extra_doc: Option<ProductLink>,
+    pub status: YandexStatus,
+    pub done: usize,
+    pub total: usize,
+    pub steps: Vec<ProductYandexStep>,
+}
+
+/// «Яндекс · Продукт/Услуга · Аналитика, поиск и реклама выбранного продукта».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductYandexGroup {
+    /// «N из M разделов готово · K не требуется».
+    pub ready: usize,
+    pub counted: usize,
+    pub not_needed: usize,
+    /// «ID счётчика · компания».
+    pub counter_id: String,
+    /// «Основное действие продукта · сохранённое поле».
+    pub main_action: String,
+    /// «Страница в индексе».
+    pub indexed: Option<Indexed>,
+    /// «Когда и что проверялось».
+    pub checked_note: String,
+    /// «Тест заявки · сквозная проверка»: «Успешно подтверждён».
+    pub lead_passed: bool,
+    /// «Кабинет Директа · компания»: the company 1.1 status key.
+    pub direct_account: String,
+    pub services: Vec<ProductYandexService>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProductYandexReviewInput {
+    pub result: YandexReview,
+}
+
+/// The product's own values (all replaced).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProductYandexValuesInput {
+    pub main_action: Option<String>,
+    pub indexed: Option<Indexed>,
+    pub checked_note: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -138,12 +225,19 @@ pub struct ProductOutcomeInput {
 
 /// Everything the product's services depend on.
 struct Context {
+    product_id: Uuid,
     url: String,
     crm: String,
     lead_needed: bool,
     lead_upstream_problem: bool,
     marks: Vec<guru_db::product_services::Mark>,
     states: Vec<guru_db::product_services::ServiceState>,
+    metrika: guru_domain::metrika_company::Fields,
+    yandex: guru_db::product_yandex::Values,
+    reviews: Vec<guru_db::product_yandex::Review>,
+    direct_applicable: bool,
+    webmaster_applicable: bool,
+    direct_account: &'static str,
 }
 
 impl Context {
@@ -220,7 +314,47 @@ async fn load(
         .find(|r| r.name == "CRM")
         .and_then(|r| r.status)
         .is_some_and(|s| s.is_bad());
+    let direct = company_state
+        .services
+        .iter()
+        .find(|s| s.id == company::YANDEX_DIRECT.id);
+    // Legacy `g2directStepStatus("account")`: the company 1.1 state.
+    let direct_account = match direct {
+        Some(d) if d.status == ServiceStatus::NotNeeded => "not_needed",
+        Some(d) => d
+            .sections
+            .iter()
+            .flat_map(|x| x.steps.iter())
+            .find(|x| x.id == "s11")
+            .map_or("not_started", |x| match x.state {
+                StepState::Ready => "ready",
+                StepState::Problem => "problem",
+                StepState::Review | StepState::NeedsCheck => "needs_check",
+                StepState::Recheck => "recheck",
+                _ => "not_started",
+            }),
+        None => "not_started",
+    };
+    let off = |name: &str| {
+        infra
+            .iter()
+            .find(|r| r.name == name)
+            .is_some_and(|r| r.status == Some(ToolStatus::NotNeeded))
+    };
+    let seo_off = channels
+        .iter()
+        .find(|c| c.platform == "SEO" && c.kind == "Страницы сайта")
+        .is_some_and(|c| c.status == Some(ToolStatus::NotNeeded));
     Ok(Context {
+        product_id,
+        metrika: metrika_fields(pool, user, pid).await?,
+        yandex: guru_db::product_yandex::values(pool, user.id, pid, product_id)
+            .await?
+            .unwrap_or_default(),
+        reviews: guru_db::product_yandex::reviews(pool, user.id, pid, product_id).await?,
+        direct_applicable: company::needed(&company::YANDEX_DIRECT, &infra, &channels),
+        webmaster_applicable: !off("Яндекс Вебмастер") && !seo_off,
+        direct_account,
         url: platform
             .products
             .get(&product_id)
@@ -327,14 +461,120 @@ fn view(c: &Context) -> ProductTrafficReadiness {
         .iter()
         .map(|s| service_view(c, s))
         .collect();
+    let lead_passed = services
+        .iter()
+        .any(|s| s.id == domain::LEAD_ID && s.status == ServiceStatus::Ready);
+    let yandex = yandex_view(c, lead_passed);
     ProductTrafficReadiness {
         url: c.url.clone(),
         crm: c.crm.clone(),
         ready: services
             .iter()
             .filter(|s| s.status == ServiceStatus::Ready)
-            .count(),
+            .count()
+            + yandex.ready,
         total: domain::READINESS_UNITS,
+        services,
+        yandex,
+    }
+}
+
+impl Context {
+    fn source<'a>(&'a self, product_id: &'a str, lead_passed: bool) -> yandex::Source<'a> {
+        yandex::Source {
+            product_id,
+            route: self.route().0,
+            url: &self.url,
+            counter_id: self.metrika.counter_id.as_deref().unwrap_or_default(),
+            counter_check: self
+                .metrika
+                .counter_check
+                .map_or("", guru_domain::metrika_company::CounterCheck::key),
+            main_action: self.yandex.main_action.as_deref().unwrap_or_default(),
+            lead_passed,
+            indexed: self.yandex.indexed.as_deref().and_then(Indexed::from_key),
+            checked_note: self.yandex.checked_note.as_deref().unwrap_or_default(),
+            direct_applicable: self.direct_applicable,
+            webmaster_applicable: self.webmaster_applicable,
+            direct_account: self.direct_account,
+        }
+    }
+
+    fn review(&self, service: &str, step: &str) -> Option<&guru_db::product_yandex::Review> {
+        self.reviews
+            .iter()
+            .find(|r| r.service_id == service && r.step_id == step)
+    }
+}
+
+fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
+    let pid = c.product_id.to_string();
+    let source = c.source(&pid, lead_passed);
+    let services: Vec<ProductYandexService> = yandex::SERVICES
+        .iter()
+        .map(|s| {
+            let steps: Vec<ProductYandexStep> = s
+                .steps
+                .iter()
+                .map(|st| {
+                    let saved = c.review(s.id, st.id);
+                    let review = saved.and_then(|r| {
+                        YandexReview::from_key(&r.result).map(|x| (x, r.fingerprint.as_str()))
+                    });
+                    let current = saved.is_some_and(|r| {
+                        r.fingerprint == yandex::fingerprint(s.id, st.id, &source)
+                    });
+                    ProductYandexStep {
+                        id: st.id.to_owned(),
+                        title: st.title.to_owned(),
+                        what: st.what.to_owned(),
+                        place: st.place.iter().map(|x| (*x).to_owned()).collect(),
+                        compare: st.compare.iter().map(|x| (*x).to_owned()).collect(),
+                        doc: st.doc.to_owned(),
+                        status: yandex::step_status(s.id, st.id, &source, review),
+                        can_confirm: yandex::prerequisites(s.id, st.id, &source),
+                        review: saved.and_then(|r| {
+                            YandexReview::from_key(&r.result).map(|result| ProductYandexReview {
+                                result,
+                                current,
+                                checked_at: r.checked_at,
+                            })
+                        }),
+                    }
+                })
+                .collect();
+            let statuses: Vec<YandexStatus> = steps.iter().map(|x| x.status).collect();
+            ProductYandexService {
+                id: s.id.to_owned(),
+                title: s.title.to_owned(),
+                purpose: s.purpose.to_owned(),
+                service_url: s.service_url.to_owned(),
+                extra_doc: s.extra_doc.map(|(label, href)| ProductLink {
+                    label: label.to_owned(),
+                    href: href.to_owned(),
+                }),
+                status: yandex::service_status(&statuses),
+                done: statuses
+                    .iter()
+                    .filter(|x| **x == YandexStatus::Ready)
+                    .count(),
+                total: statuses.len(),
+                steps,
+            }
+        })
+        .collect();
+    let statuses: Vec<YandexStatus> = services.iter().map(|s| s.status).collect();
+    let (ready, counted, not_needed) = yandex::summary(&statuses);
+    ProductYandexGroup {
+        ready,
+        counted,
+        not_needed,
+        counter_id: c.metrika.counter_id.clone().unwrap_or_default(),
+        main_action: c.yandex.main_action.clone().unwrap_or_default(),
+        indexed: source.indexed,
+        checked_note: c.yandex.checked_note.clone().unwrap_or_default(),
+        lead_passed,
+        direct_account: c.direct_account.to_owned(),
         services,
     }
 }
@@ -458,5 +698,81 @@ pub async fn set_product_outcome(
         &context,
     )
     .await?;
+    respond(&state, &user, project_id, product_id).await
+}
+
+/// «Подтвердить сверку» (only when the sources allow it) / «Проблема» of a «Яндекс · Продукт/Услуга» step.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}", tag = "traffic-readiness",
+    request_body = ProductYandexReviewInput,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("service_id" = String, Path), ("step_id" = String, Path)),
+    responses((status = 200, body = ProductTrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_yandex_review(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id, service_id, step_id)): Path<(Uuid, Uuid, String, String)>,
+    Json(input): Json<ProductYandexReviewInput>,
+) -> ApiResult<Json<ProductTrafficReadiness>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    let service = yandex::service(&service_id).ok_or(ApiError::NotFound)?;
+    let step = service
+        .steps
+        .iter()
+        .find(|s| s.id == step_id)
+        .ok_or(ApiError::NotFound)?;
+    let c = load(&state, &user, project_id, product_id).await?;
+    let lead_passed = view(&c).yandex.lead_passed;
+    let pid = product_id.to_string();
+    let source = c.source(&pid, lead_passed);
+    if !yandex::applicable(service.id, &source) {
+        return Err(ApiError::validation("result", "the service is not needed"));
+    }
+    if input.result == YandexReview::Passed && !yandex::prerequisites(service.id, step.id, &source)
+    {
+        return Err(ApiError::validation("result", "the sources are not ready"));
+    }
+    let fingerprint = yandex::fingerprint(service.id, step.id, &source);
+    guru_db::product_yandex::save_review(
+        &state.pool,
+        project_id,
+        product_id,
+        service.id,
+        step.id,
+        input.result.key(),
+        &fingerprint,
+    )
+    .await?;
+    respond(&state, &user, project_id, product_id).await
+}
+
+/// «Основное действие продукта», «Страница в индексе» and «Когда и что проверялось».
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values", tag = "traffic-readiness",
+    request_body = ProductYandexValuesInput,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = ProductTrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_yandex_values(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<ProductYandexValuesInput>,
+) -> ApiResult<Json<ProductTrafficReadiness>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    let text = |field: &'static str, v: Option<&str>, max: usize| {
+        guru_domain::text::optional_text(v, max)
+            .map_err(|e| ApiError::validation(field, e.to_string()))
+    };
+    let values = guru_db::product_yandex::Values {
+        main_action: text(
+            "main_action",
+            input.main_action.as_deref(),
+            yandex::MAIN_ACTION_MAX_CHARS,
+        )?,
+        indexed: input.indexed.map(|i| i.key().to_owned()),
+        checked_note: text(
+            "checked_note",
+            input.checked_note.as_deref(),
+            yandex::CHECKED_NOTE_MAX_CHARS,
+        )?,
+    };
+    guru_db::product_yandex::save_values(&state.pool, project_id, product_id, &values).await?;
     respond(&state, &user, project_id, product_id).await
 }

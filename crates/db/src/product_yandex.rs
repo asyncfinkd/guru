@@ -1,0 +1,109 @@
+//! Gate 2 · «Яндекс · Продукт/Услуга»: the product's values and reviews. Reads are scoped by membership; writes
+//! run after the route checked the product (`require_product`).
+
+use chrono::{DateTime, Utc};
+use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
+
+use crate::project_access;
+
+#[derive(Debug, Clone, Default, FromRow)]
+pub struct Values {
+    pub main_action: Option<String>,
+    pub indexed: Option<String>,
+    pub checked_note: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Review {
+    pub service_id: String,
+    pub step_id: String,
+    pub result: String,
+    pub fingerprint: String,
+    pub checked_at: DateTime<Utc>,
+}
+
+pub async fn values(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> Result<Option<Values>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select y.main_action, y.indexed, y.checked_note from product_yandex y
+          where y.project_id = $1 and y.product_id = $2 and {}",
+        project_access("y.project_id", "$3")
+    ))
+    .bind(project_id)
+    .bind(product_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn save_values(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    v: &Values,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_yandex (product_id, project_id, main_action, indexed, checked_note)
+         values ($1, $2, $3, $4, $5)
+         on conflict (product_id) do update set main_action = excluded.main_action, indexed = excluded.indexed,
+           checked_note = excluded.checked_note",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .bind(&v.main_action)
+    .bind(&v.indexed)
+    .bind(&v.checked_note)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn reviews(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> Result<Vec<Review>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select r.service_id, r.step_id, r.result, r.fingerprint, r.checked_at from product_yandex_reviews r
+          where r.project_id = $1 and r.product_id = $2 and {} order by r.service_id, r.step_id",
+        project_access("r.project_id", "$3")
+    ))
+    .bind(project_id)
+    .bind(product_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Saves a review with its fingerprint.
+pub async fn save_review(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    service_id: &str,
+    step_id: &str,
+    result: &str,
+    fingerprint: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_yandex_reviews (product_id, project_id, service_id, step_id, result, fingerprint)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (product_id, service_id, step_id) do update
+           set result = excluded.result, fingerprint = excluded.fingerprint, checked_at = now()",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .bind(service_id)
+    .bind(step_id)
+    .bind(result)
+    .bind(fingerprint)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

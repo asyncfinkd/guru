@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
+import { ProductYandexGroup } from "./product-yandex";
 import { Pill } from "./traffic-ui";
 import { productHint, productNumbers } from "./traffic-view";
 
@@ -58,6 +59,7 @@ export function ProductServices({
       {landing && (
         <ProductService projectId={projectId} productId={productId} name={name} data={data} service={landing} />
       )}
+      <ProductYandexGroup projectId={projectId} productId={productId} data={data} />
       {lead && <ProductService projectId={projectId} productId={productId} name={name} data={data} service={lead} />}
       <Card className="px-6 py-6">
         <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>

@@ -6391,6 +6391,184 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Основное действие продукта», «Страница в индексе» and «Когда и что проверялось».",
+        "operationId": "set_product_yandex_values",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductYandexValuesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Подтвердить сверку» (only when the sources allow it) / «Проблема» of a «Яндекс · Продукт/Услуга» step.",
+        "operationId": "set_product_yandex_review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductYandexReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/unit-economics": {
       "get": {
         "tags": [
@@ -19827,6 +20005,14 @@
           }
         }
       },
+      "ProductIndexed": {
+        "type": "string",
+        "description": "«Страница в индексе».",
+        "enum": [
+          "yes",
+          "no"
+        ]
+      },
       "ProductJtbd": {
         "type": "object",
         "required": [
@@ -20380,6 +20566,14 @@
           }
         }
       },
+      "ProductReviewResult": {
+        "type": "string",
+        "description": "«Подтвердить сверку» / «Проблема».",
+        "enum": [
+          "passed",
+          "failed"
+        ]
+      },
       "ProductRouteInput": {
         "type": "object",
         "required": [
@@ -20666,7 +20860,8 @@
           "crm",
           "ready",
           "total",
-          "services"
+          "services",
+          "yandex"
         ],
         "properties": {
           "crm": {
@@ -20691,6 +20886,10 @@
           "url": {
             "type": "string",
             "description": "The product URL from Gate 0 «Платформа»; empty = «URL не указан»."
+          },
+          "yandex": {
+            "$ref": "#/components/schemas/ProductYandexGroup",
+            "description": "«Яндекс · Продукт/Услуга»."
           }
         }
       },
@@ -20741,6 +20940,258 @@
           },
           "status": {
             "$ref": "#/components/schemas/UnitStatus"
+          }
+        }
+      },
+      "ProductYandexGroup": {
+        "type": "object",
+        "description": "«Яндекс · Продукт/Услуга · Аналитика, поиск и реклама выбранного продукта».",
+        "required": [
+          "ready",
+          "counted",
+          "not_needed",
+          "counter_id",
+          "main_action",
+          "checked_note",
+          "lead_passed",
+          "direct_account",
+          "services"
+        ],
+        "properties": {
+          "checked_note": {
+            "type": "string",
+            "description": "«Когда и что проверялось»."
+          },
+          "counted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "counter_id": {
+            "type": "string",
+            "description": "«ID счётчика · компания»."
+          },
+          "direct_account": {
+            "type": "string",
+            "description": "«Кабинет Директа · компания»: the company 1.1 status key."
+          },
+          "indexed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductIndexed",
+                "description": "«Страница в индексе»."
+              }
+            ]
+          },
+          "lead_passed": {
+            "type": "boolean",
+            "description": "«Тест заявки · сквозная проверка»: «Успешно подтверждён»."
+          },
+          "main_action": {
+            "type": "string",
+            "description": "«Основное действие продукта · сохранённое поле»."
+          },
+          "not_needed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "description": "«N из M разделов готово · K не требуется».",
+            "minimum": 0
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductYandexService"
+            }
+          }
+        }
+      },
+      "ProductYandexReview": {
+        "type": "object",
+        "required": [
+          "result",
+          "current",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Made for the current sources; otherwise «Данные источника изменились…»."
+          },
+          "result": {
+            "$ref": "#/components/schemas/ProductReviewResult"
+          }
+        }
+      },
+      "ProductYandexReviewInput": {
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/ProductReviewResult"
+          }
+        }
+      },
+      "ProductYandexService": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "purpose",
+          "service_url",
+          "status",
+          "done",
+          "total",
+          "steps"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "extra_doc": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductLink"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "service_url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProductYandexStatus"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductYandexStep"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProductYandexStatus": {
+        "type": "string",
+        "description": "A step's status (legacy `g2ypStepStatus`).",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ready",
+          "problem",
+          "not_needed",
+          "recheck"
+        ]
+      },
+      "ProductYandexStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "what",
+          "place",
+          "compare",
+          "doc",
+          "status",
+          "can_confirm"
+        ],
+        "properties": {
+          "can_confirm": {
+            "type": "boolean",
+            "description": "«Подтвердить сверку» is enabled; otherwise «Для подтверждения не хватает исходных данных…»."
+          },
+          "compare": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Сверка»."
+          },
+          "doc": {
+            "type": "string",
+            "description": "«Официальная справка Яндекса ↗»."
+          },
+          "id": {
+            "type": "string"
+          },
+          "place": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Где нажать / Как проверить»."
+          },
+          "review": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductYandexReview"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProductYandexStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductYandexValuesInput": {
+        "type": "object",
+        "description": "The product's own values (all replaced).",
+        "properties": {
+          "checked_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "indexed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductIndexed"
+              }
+            ]
+          },
+          "main_action": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

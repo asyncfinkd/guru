@@ -1291,6 +1291,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Основное действие продукта», «Страница в индексе» and «Когда и что проверялось». */
+        put: operations["set_product_yandex_values"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Подтвердить сверку» (only when the sources allow it) / «Проблема» of a «Яндекс · Продукт/Услуга» step. */
+        put: operations["set_product_yandex_review"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/unit-economics": {
         parameters: {
             query?: never;
@@ -4831,6 +4865,11 @@ export interface components {
             target?: string | null;
             weeks?: string | null;
         };
+        /**
+         * @description «Страница в индексе».
+         * @enum {string}
+         */
+        ProductIndexed: "yes" | "no";
         ProductJtbd: {
             /** @description «Какой клиент хочет». */
             desired_action?: string | null;
@@ -4993,6 +5032,11 @@ export interface components {
             /** Format: uuid */
             primary_category_id?: string | null;
         };
+        /**
+         * @description «Подтвердить сверку» / «Проблема».
+         * @enum {string}
+         */
+        ProductReviewResult: "passed" | "failed";
         ProductRouteInput: {
             route: components["schemas"]["Route"];
         };
@@ -5081,6 +5125,8 @@ export interface components {
             total: number;
             /** @description The product URL from Gate 0 «Платформа»; empty = «URL не указан». */
             url: string;
+            /** @description «Яндекс · Продукт/Услуга». */
+            yandex: components["schemas"]["ProductYandexGroup"];
         };
         ProductUnitEconomics: {
             calc: components["schemas"]["UnitCalculation"];
@@ -5096,6 +5142,72 @@ export interface components {
             /** @description False until the first change: the model is the first-opening seed. */
             saved: boolean;
             status: components["schemas"]["UnitStatus"];
+        };
+        /** @description «Яндекс · Продукт/Услуга · Аналитика, поиск и реклама выбранного продукта». */
+        ProductYandexGroup: {
+            /** @description «Когда и что проверялось». */
+            checked_note: string;
+            counted: number;
+            /** @description «ID счётчика · компания». */
+            counter_id: string;
+            /** @description «Кабинет Директа · компания»: the company 1.1 status key. */
+            direct_account: string;
+            indexed?: null | components["schemas"]["ProductIndexed"];
+            /** @description «Тест заявки · сквозная проверка»: «Успешно подтверждён». */
+            lead_passed: boolean;
+            /** @description «Основное действие продукта · сохранённое поле». */
+            main_action: string;
+            not_needed: number;
+            /** @description «N из M разделов готово · K не требуется». */
+            ready: number;
+            services: components["schemas"]["ProductYandexService"][];
+        };
+        ProductYandexReview: {
+            /** Format: date-time */
+            checked_at: string;
+            /** @description Made for the current sources; otherwise «Данные источника изменились…». */
+            current: boolean;
+            result: components["schemas"]["ProductReviewResult"];
+        };
+        ProductYandexReviewInput: {
+            result: components["schemas"]["ProductReviewResult"];
+        };
+        ProductYandexService: {
+            done: number;
+            extra_doc?: null | components["schemas"]["ProductLink"];
+            id: string;
+            purpose: string;
+            service_url: string;
+            status: components["schemas"]["ProductYandexStatus"];
+            steps: components["schemas"]["ProductYandexStep"][];
+            title: string;
+            total: number;
+        };
+        /**
+         * @description A step's status (legacy `g2ypStepStatus`).
+         * @enum {string}
+         */
+        ProductYandexStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_needed" | "recheck";
+        ProductYandexStep: {
+            /** @description «Подтвердить сверку» is enabled; otherwise «Для подтверждения не хватает исходных данных…». */
+            can_confirm: boolean;
+            /** @description «Сверка». */
+            compare: string[];
+            /** @description «Официальная справка Яндекса ↗». */
+            doc: string;
+            id: string;
+            /** @description «Где нажать / Как проверить». */
+            place: string[];
+            review?: null | components["schemas"]["ProductYandexReview"];
+            status: components["schemas"]["ProductYandexStatus"];
+            title: string;
+            what: string;
+        };
+        /** @description The product's own values (all replaced). */
+        ProductYandexValuesInput: {
+            checked_note?: string | null;
+            indexed?: null | components["schemas"]["ProductIndexed"];
+            main_action?: string | null;
         };
         Project: {
             /** Format: date-time */
@@ -10068,6 +10180,108 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProductStepInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_yandex_values: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductYandexValuesInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_yandex_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                service_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductYandexReviewInput"];
             };
         };
         responses: {
