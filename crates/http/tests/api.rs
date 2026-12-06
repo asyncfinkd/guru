@@ -7114,3 +7114,99 @@ async fn traffic_readiness_company_services(pool: PgPool) {
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_domain_check(pool: PgPool) {
+    use guru_domain::site_check;
+
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let check = format!("{base}/site-check");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["domain"]["status"], "not_started");
+    assert_eq!(r.body["domain"]["address"], "");
+    assert_eq!(r.body["domain"]["history_count"], 0);
+    assert!(r.body["domain"]["latest"].is_null());
+
+    // No passport website: nothing to check.
+    let r = call(&app, "POST", &check, c, None, None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // A non-public name is refused without touching the network, and still lands in the history.
+    let profile = format!("/api/projects/{project}/profile");
+    let r = call(
+        &app,
+        "PUT",
+        &profile,
+        c,
+        Some(json!({"website": "shop.local"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "POST", &check, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let d = &r.body["domain"];
+    assert_eq!(d["status"], "in_progress");
+    assert_eq!(d["address"], "");
+    assert_eq!(d["history_count"], 1);
+    assert_eq!(d["latest"]["result"], "unknown");
+    assert_eq!(d["latest"]["issues"][0]["code"], "invalid_domain");
+    // One check at a time, not more often than every 1.5 s.
+    let r = call(&app, "POST", &check, c, None, None).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
+    assert_eq!(r.body["error"]["code"], "busy");
+
+    // A passed check of the current address makes the block ready.
+    let r = call(
+        &app,
+        "PUT",
+        &profile,
+        c,
+        Some(json!({"website": "pizza.ru"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let t = site_check::target("pizza.ru").unwrap();
+    let now = chrono::Utc::now();
+    let chains = site_check::entry_urls(&t)
+        .iter()
+        .map(|u| {
+            let mut c = site_check::Chain::new(u);
+            c.result = site_check::Verdict::Passed;
+            c.final_url = Some(t.url.clone());
+            c.code = Some(200);
+            c
+        })
+        .collect();
+    let o = site_check::finish(&t, chains, 5, now, now);
+    let pid: uuid::Uuid = project.parse().unwrap();
+    guru_db::site_checks::insert(
+        &pool,
+        pid,
+        &o.target,
+        "passed",
+        now,
+        &serde_json::to_value(&o).unwrap(),
+    )
+    .await
+    .unwrap();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let d = &r.body["domain"];
+    assert_eq!(d["address"], "pizza.ru");
+    assert_eq!(d["status"], "ready");
+    assert_eq!(d["current"], true);
+    assert_eq!(d["history_count"], 2);
+    assert_eq!(d["history"][1]["observation"]["result"], "unknown");
+
+    // Another organization can neither read nor run it.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "POST", &check, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

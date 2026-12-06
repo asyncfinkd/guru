@@ -9,27 +9,18 @@ import {
   type TrafficStepState,
   unwrap,
 } from "@guru/api-client";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
+import { DomainBlock } from "./domain-block";
+import { trafficReadinessQuery } from "./traffic-query";
 import { currentStep, stepOffsets, sectionProgress, stepAnchor, stepNumber, stepTitle } from "./traffic-view";
 
 const k = "traffic";
-
-export const trafficReadinessQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ["project", projectId, "traffic-readiness"],
-    queryFn: () =>
-      unwrap(
-        api.GET("/api/projects/{id}/traffic-readiness", {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
 
 const pillStyles: Record<TrafficServiceStatus, string> = {
   not_started: "border-line text-ink-muted",
@@ -85,6 +76,12 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
         {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
         {data && (
           <div className="flex flex-col gap-2">
+            <DomainBlock
+              projectId={projectId}
+              domain={data.domain}
+              title={t(`${k}.companyTitle`, { title: t(`${k}.domain.title`) })}
+              pill={<Pill status={data.domain.status} />}
+            />
             <YandexGroup projectId={projectId} data={data} services={yandex} />
             {["company-telegram-ads", "company-meta-ads"].map((id) => {
               const s = byId(id);

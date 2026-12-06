@@ -13,6 +13,7 @@ guru-domain = { path = "crates/domain" }
 guru-db = { path = "crates/db" }
 guru-auth = { path = "crates/auth" }
 guru-http = { path = "crates/http" }
+guru-integrations = { path = "crates/integrations" }
 
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std"] }

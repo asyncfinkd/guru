@@ -2258,6 +2258,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/site-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Проверить сайт»: checks the passport website over the network (up to 20 s) and keeps the result in the
+         *     history, an inconclusive one included; answers the whole Gate 2 company state.
+         */
+        post: operations["run_site_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unit-economics": {
         parameters: {
             query?: never;
@@ -3161,6 +3181,19 @@ export interface components {
             reason: components["schemas"]["SkipReason"];
             /** Format: int32 */
             row: number;
+        };
+        /** @description «Домен и HTTPS · Компания»: the automatic check of the passport website. */
+        DomainService: {
+            /** @description «Адрес»: the host checked; empty → «Не указан в Паспорте проекта» and no check. */
+            address: string;
+            /** @description The latest check still describes the site (same address, under 24 hours, no certificate expired since). */
+            current: boolean;
+            /** @description The newest checks first, at most [`HISTORY`]. */
+            history: components["schemas"]["SiteCheckEntry"][];
+            /** @description «История: N». */
+            history_count: number;
+            latest?: null | components["schemas"]["SiteCheckObservation"];
+            status: components["schemas"]["ServiceStatus"];
         };
         EconomicsRequest: {
             average_check?: string | null;
@@ -4944,6 +4977,114 @@ export interface components {
         SiteAuditNeededInput: {
             page_needed: components["schemas"]["PageNeeded"];
         };
+        /** @description What the TLS handshake showed about the server certificate (legacy `certificate`). */
+        SiteCheckCertificate: {
+            /** @description The verifier accepted the certificate for this host. */
+            authorized: boolean;
+            /**
+             * Format: int64
+             * @description Whole days left.
+             */
+            days?: number | null;
+            /** @description The verifier's error, empty when authorized. */
+            error: string;
+            /** @description SHA-256 of the certificate, `AB:CD:…`. */
+            fingerprint: string;
+            issuer: string;
+            /** @description The certificate names the host. */
+            match: boolean;
+            protocol: string;
+            /** @description `DNS:a, DNS:b`. */
+            san: string;
+            subject: string;
+            /** @description The chain leads to a trusted root (null: the verifier stopped on another error first). */
+            trust?: boolean | null;
+            /** @description Now is within the validity dates (null: dates unreadable). */
+            valid?: boolean | null;
+            /** Format: date-time */
+            valid_from?: string | null;
+            /** Format: date-time */
+            valid_to?: string | null;
+        };
+        /** @description The walk from one entry address. */
+        SiteCheckChain: {
+            /** Format: int32 */
+            code?: number | null;
+            error?: null | components["schemas"]["SiteCheckIssue"];
+            final_url?: string | null;
+            hops: components["schemas"]["SiteCheckHop"][];
+            result: components["schemas"]["SiteCheckVerdict"];
+            start: string;
+        };
+        /** @description One stored check («История»). */
+        SiteCheckEntry: {
+            /** Format: uuid */
+            id: string;
+            observation: components["schemas"]["SiteCheckObservation"];
+        };
+        /**
+         * @description Why a chain stopped (legacy `failure` codes).
+         * @enum {string}
+         */
+        SiteCheckFailure: "tls_invalid" | "http_error" | "redirect_loop" | "redirect_limit" | "redirect_target" | "redirect_wrong" | "private_address" | "invalid_domain" | "timeout" | "network" | "request_limit";
+        /** @description One answered request. */
+        SiteCheckHop: {
+            certificate?: null | components["schemas"]["SiteCheckCertificate"];
+            /**
+             * Format: int32
+             * @description The HTTP status; null when TLS stopped the request.
+             */
+            code?: number | null;
+            error?: null | components["schemas"]["SiteCheckFailure"];
+            ip: string;
+            location: string;
+            url: string;
+        };
+        SiteCheckIssue: {
+            code: components["schemas"]["SiteCheckFailure"];
+            message: string;
+            /** @description The entry address of the chain. */
+            url: string;
+        };
+        SiteCheckLimits: {
+            max_hops: number;
+            /** Format: int32 */
+            max_requests: number;
+            /** Format: int64 */
+            total_ms: number;
+        };
+        /** @description One check of the site: «Общий результат» and «Детали проверки». */
+        SiteCheckObservation: {
+            certificate?: null | components["schemas"]["SiteCheckCertificate"];
+            certificates: components["schemas"]["SiteCheckUrlCertificate"][];
+            chains: components["schemas"]["SiteCheckChain"][];
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: date-time */
+            completed_at: string;
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: int32 */
+            http_code?: number | null;
+            https: components["schemas"]["SiteCheckVerdict"];
+            issues: components["schemas"]["SiteCheckIssue"][];
+            limits: components["schemas"]["SiteCheckLimits"];
+            note: string;
+            policy: string;
+            redirects: components["schemas"]["SiteCheckVerdict"];
+            /** Format: int32 */
+            requests: number;
+            result: components["schemas"]["SiteCheckVerdict"];
+            /** @description The canonical `https://host/` checked. */
+            target: string;
+            /** Format: int32 */
+            version: number;
+        };
+        SiteCheckUrlCertificate: components["schemas"]["SiteCheckCertificate"] & {
+            url: string;
+        };
+        /** @enum {string} */
+        SiteCheckVerdict: "passed" | "failed" | "unknown";
         /** @enum {string} */
         SiteFunctions: "informational" | "own_shop" | "service" | "ugc" | "aggregator" | "consumer_aggregator" | "digital_platform" | "social_network" | "both";
         /**
@@ -5014,6 +5155,8 @@ export interface components {
         TrafficReadiness: {
             /** @description «CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»). */
             crm: string;
+            /** @description «Домен и HTTPS · Компания». */
+            domain: components["schemas"]["DomainService"];
             google: components["schemas"]["ServiceGroup"];
             /** @description Company services in live order. */
             services: components["schemas"]["TrafficService"][];
@@ -12385,6 +12528,59 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_site_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

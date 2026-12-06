@@ -10879,6 +10879,78 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/site-check": {
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Проверить сайт»: checks the passport website over the network (up to 20 s) and keeps the result in the\nhistory, an inconclusive one included; answers the whole Gate 2 company state.",
+        "operationId": "run_site_check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/unit-economics": {
       "get": {
         "tags": [
@@ -13836,6 +13908,53 @@
           "row": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DomainService": {
+        "type": "object",
+        "description": "«Домен и HTTPS · Компания»: the automatic check of the passport website.",
+        "required": [
+          "status",
+          "address",
+          "current",
+          "history_count",
+          "history"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "«Адрес»: the host checked; empty → «Не указан в Паспорте проекта» and no check."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The latest check still describes the site (same address, under 24 hours, no certificate expired since)."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheckEntry"
+            },
+            "description": "The newest checks first, at most [`HISTORY`]."
+          },
+          "history_count": {
+            "type": "integer",
+            "description": "«История: N».",
+            "minimum": 0
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteCheckObservation",
+                "description": "The latest check («Общий результат»)."
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
           }
         }
       },
@@ -20083,6 +20202,393 @@
           }
         }
       },
+      "SiteCheckCertificate": {
+        "type": "object",
+        "description": "What the TLS handshake showed about the server certificate (legacy `certificate`).",
+        "required": [
+          "match",
+          "fingerprint",
+          "issuer",
+          "subject",
+          "san",
+          "authorized",
+          "error",
+          "protocol"
+        ],
+        "properties": {
+          "authorized": {
+            "type": "boolean",
+            "description": "The verifier accepted the certificate for this host."
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Whole days left."
+          },
+          "error": {
+            "type": "string",
+            "description": "The verifier's error, empty when authorized."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "SHA-256 of the certificate, `AB:CD:…`."
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "match": {
+            "type": "boolean",
+            "description": "The certificate names the host."
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "san": {
+            "type": "string",
+            "description": "`DNS:a, DNS:b`."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "trust": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The chain leads to a trusted root (null: the verifier stopped on another error first)."
+          },
+          "valid": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Now is within the validity dates (null: dates unreadable)."
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SiteCheckChain": {
+        "type": "object",
+        "description": "The walk from one entry address.",
+        "required": [
+          "start",
+          "hops",
+          "result"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteCheckIssue"
+              }
+            ]
+          },
+          "final_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheckHop"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "start": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteCheckEntry": {
+        "type": "object",
+        "description": "One stored check («История»).",
+        "required": [
+          "id",
+          "observation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "observation": {
+            "$ref": "#/components/schemas/SiteCheckObservation"
+          }
+        }
+      },
+      "SiteCheckFailure": {
+        "type": "string",
+        "description": "Why a chain stopped (legacy `failure` codes).",
+        "enum": [
+          "tls_invalid",
+          "http_error",
+          "redirect_loop",
+          "redirect_limit",
+          "redirect_target",
+          "redirect_wrong",
+          "private_address",
+          "invalid_domain",
+          "timeout",
+          "network",
+          "request_limit"
+        ]
+      },
+      "SiteCheckHop": {
+        "type": "object",
+        "description": "One answered request.",
+        "required": [
+          "url",
+          "location",
+          "ip"
+        ],
+        "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteCheckCertificate"
+              }
+            ]
+          },
+          "code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The HTTP status; null when TLS stopped the request.",
+            "minimum": 0
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteCheckFailure",
+                "description": "`tls_invalid` when no request was sent because the certificate failed."
+              }
+            ]
+          },
+          "ip": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteCheckIssue": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "url"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/SiteCheckFailure"
+          },
+          "message": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The entry address of the chain."
+          }
+        }
+      },
+      "SiteCheckLimits": {
+        "type": "object",
+        "required": [
+          "total_ms",
+          "max_requests",
+          "max_hops"
+        ],
+        "properties": {
+          "max_hops": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_requests": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "SiteCheckObservation": {
+        "type": "object",
+        "description": "One check of the site: «Общий результат» and «Детали проверки».",
+        "required": [
+          "version",
+          "policy",
+          "target",
+          "checked_at",
+          "completed_at",
+          "result",
+          "https",
+          "redirects",
+          "certificates",
+          "chains",
+          "issues",
+          "requests",
+          "duration_ms",
+          "limits",
+          "note"
+        ],
+        "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteCheckCertificate",
+                "description": "The canonical address' certificate."
+              }
+            ]
+          },
+          "certificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheckUrlCertificate"
+            }
+          },
+          "chains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheckChain"
+            }
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "http_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "https": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteCheckIssue"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SiteCheckLimits"
+          },
+          "note": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "redirects": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "result": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "target": {
+            "type": "string",
+            "description": "The canonical `https://host/` checked."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SiteCheckUrlCertificate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SiteCheckCertificate"
+          },
+          {
+            "type": "object",
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "SiteCheckVerdict": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "unknown"
+        ]
+      },
       "SiteFunctions": {
         "type": "string",
         "enum": [
@@ -20297,12 +20803,17 @@
           "website",
           "crm",
           "services",
-          "google"
+          "google",
+          "domain"
         ],
         "properties": {
           "crm": {
             "type": "string",
             "description": "«CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»)."
+          },
+          "domain": {
+            "$ref": "#/components/schemas/DomainService",
+            "description": "«Домен и HTTPS · Компания»."
           },
           "google": {
             "$ref": "#/components/schemas/ServiceGroup"

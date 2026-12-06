@@ -41,6 +41,8 @@ pub enum ApiError {
     },
     #[error("precondition required")]
     PreconditionRequired,
+    #[error("busy")]
+    Busy(&'static str),
     #[error("version conflict")]
     Conflict(serde_json::Value),
     #[error(transparent)]
@@ -99,6 +101,12 @@ impl ApiError {
                 StatusCode::PRECONDITION_REQUIRED,
                 "precondition_required",
                 "Нужен заголовок If-Match с текущей версией.".into(),
+                None,
+            ),
+            ApiError::Busy(message) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "busy",
+                (*message).into(),
                 None,
             ),
             ApiError::Conflict(current) => (

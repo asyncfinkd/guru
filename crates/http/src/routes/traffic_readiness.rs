@@ -1,10 +1,16 @@
 //! Gate 2 «Готовность к трафику»: the step-by-step company services and their «Готово» marks.
 //! Rules: docs/domain/01-gates-0-2.md «Gate 2 · Готовность к трафику»; catalogue: `guru_domain::traffic_services`.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
 use axum::extract::{Path, State};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use chrono::Utc;
 use guru_domain::marketing::{channel_rows, infra_rows};
+use guru_domain::site_check::{self as site_check, Observation, Verdict};
 use guru_domain::traffic_services::{self as domain, ServiceStatus, StepResult, StepState, Target};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -25,6 +31,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}",
             put(set_service_step),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/site-check",
+            post(run_site_check),
         )
 }
 
@@ -117,7 +127,35 @@ pub struct TrafficReadiness {
     /// Company services in live order.
     pub services: Vec<TrafficService>,
     pub google: ServiceGroup,
+    /// «Домен и HTTPS · Компания».
+    pub domain: DomainService,
 }
+
+/// One stored check («История»).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SiteCheckEntry {
+    pub id: Uuid,
+    pub observation: Observation,
+}
+
+/// «Домен и HTTPS · Компания»: the automatic check of the passport website.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DomainService {
+    pub status: ServiceStatus,
+    /// «Адрес»: the host checked; empty → «Не указан в Паспорте проекта» and no check.
+    pub address: String,
+    /// The latest check («Общий результат»).
+    pub latest: Option<Observation>,
+    /// The latest check still describes the site (same address, under 24 hours, no certificate expired since).
+    pub current: bool,
+    /// «История: N».
+    pub history_count: usize,
+    /// The newest checks first, at most [`HISTORY`].
+    pub history: Vec<SiteCheckEntry>,
+}
+
+/// How many checks the history shows.
+pub const HISTORY: usize = 50;
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ServiceStepInput {
@@ -245,6 +283,7 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
         .map(|s| s.status)
         .collect();
     let g = domain::group(&google);
+    let domain = domain_service(state, user, pid, &website).await?;
     Ok(TrafficReadiness {
         website,
         crm,
@@ -255,7 +294,128 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
             applicable: g.applicable,
             total: g.total,
         },
+        domain,
     })
+}
+
+async fn domain_service(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    website: &str,
+) -> ApiResult<DomainService> {
+    let rows = guru_db::site_checks::list(&state.pool, user.id, pid).await?;
+    let history: Vec<SiteCheckEntry> = rows
+        .iter()
+        .take(HISTORY)
+        .filter_map(|r| {
+            serde_json::from_value(r.observation.0.clone())
+                .ok()
+                .map(|observation| SiteCheckEntry {
+                    id: r.id,
+                    observation,
+                })
+        })
+        .collect();
+    let latest = history.first().map(|h| h.observation.clone());
+    let target = site_check::passport_target(website);
+    let now = Utc::now();
+    Ok(DomainService {
+        status: site_check::status(latest.as_ref(), &target, now),
+        address: site_check::target(website)
+            .map(|t| t.host)
+            .unwrap_or_default(),
+        current: latest
+            .as_ref()
+            .is_some_and(|o| site_check::current(o, &target, now)),
+        latest,
+        history_count: rows.len(),
+        history,
+    })
+}
+
+/// One check at a time per project, and not more often than every 1.5 s (legacy budget).
+fn checks() -> &'static Mutex<HashMap<Uuid, (bool, Instant)>> {
+    static CHECKS: OnceLock<Mutex<HashMap<Uuid, (bool, Instant)>>> = OnceLock::new();
+    CHECKS.get_or_init(Default::default)
+}
+
+/// Holds the project's check slot; frees it even when the request is dropped.
+struct Slot(Uuid);
+
+impl Slot {
+    fn take(project: Uuid) -> ApiResult<Slot> {
+        let mut map = checks().lock().unwrap_or_else(|p| p.into_inner());
+        let busy = map
+            .get(&project)
+            .is_some_and(|(busy, last)| *busy || last.elapsed() < Duration::from_millis(1500));
+        if busy {
+            return Err(ApiError::Busy(
+                "Проверка уже выполняется. Подождите и повторите.",
+            ));
+        }
+        map.insert(project, (true, Instant::now()));
+        Ok(Slot(project))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut map = checks().lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(entry) = map.get_mut(&self.0) {
+            entry.0 = false;
+        }
+    }
+}
+
+/// «Проверить сайт»: checks the passport website over the network (up to 20 s) and keeps the result in the
+/// history, an inconclusive one included; answers the whole Gate 2 company state.
+#[utoipa::path(post, path = "/api/projects/{id}/traffic-readiness/site-check", tag = "traffic-readiness",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
+pub async fn run_site_check(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(&state, &user, project_id).await?;
+    let website = guru_db::profiles::get(&state.pool, user.id, project_id)
+        .await?
+        .and_then(|p| p.website)
+        .map(|w| w.trim().to_owned())
+        .unwrap_or_default();
+    if website.is_empty() {
+        return Err(ApiError::validation(
+            "website",
+            "Укажите сайт в Паспорте проекта.",
+        ));
+    }
+    let slot = Slot::take(project_id)?;
+    let observation = match guru_integrations::site_check::probe(&website).await {
+        Ok(o) => o,
+        Err(code) => {
+            let target: String = website.chars().take(300).collect();
+            site_check::inconclusive(&target, code, Utc::now())
+        }
+    };
+    drop(slot);
+    let result = match observation.result {
+        Verdict::Passed => "passed",
+        Verdict::Failed => "failed",
+        Verdict::Unknown => "unknown",
+    };
+    let json = serde_json::to_value(&observation).map_err(|e| ApiError::Internal(e.to_string()))?;
+    guru_db::site_checks::insert(
+        &state.pool,
+        project_id,
+        &observation.target,
+        result,
+        observation.checked_at,
+        &json,
+    )
+    .await?;
+    Ok(Json(build(&state, &user, project_id).await?))
 }
 
 #[utoipa::path(get, path = "/api/projects/{id}/traffic-readiness", tag = "traffic-readiness", params(("id" = Uuid, Path)),

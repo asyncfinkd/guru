@@ -10,6 +10,7 @@ description = "axum routers, extractors, error mapping, OpenAPI."
 guru-auth.workspace = true
 guru-db.workspace = true
 guru-domain.workspace = true
+guru-integrations.workspace = true
 
 axum.workspace = true
 axum-extra.workspace = true
