@@ -1168,6 +1168,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Что мы доносим до клиента · Продукт/Услуга»: the product's own stages, variants and choices; the offer it
+         *     needs is one of the product's offers («Gate 0 · Оффер продукта»).
+         */
+        get: operations["get_product_message"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/message/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Выбрать» / «Снять выбор» for the product's message. */
+        put: operations["set_product_message_choice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/message/variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Применить вариант» for the product's message. */
+        put: operations["set_product_message_variant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/jtbd": {
         parameters: {
             query?: never;
@@ -3094,19 +3148,6 @@ export interface components {
             /** @description Archived goals by creation. */
             archived: components["schemas"]["CompanyGoal"][];
         };
-        CompanyMessage: {
-            /**
-             * Format: int32
-             * @description «Выбрано N из 3».
-             */
-            chosen: number;
-            label: components["schemas"]["MessageLabel"];
-            /** @description A current company offer exists; otherwise «Источники сообщения» asks for one. */
-            offer_ready: boolean;
-            /** @description «Знакомство», «Выбор», «Удержание». */
-            stages: components["schemas"]["MessageStageView"][];
-            status: components["schemas"]["BlockStatus"];
-        };
         CompanyOffer: {
             /** @description «Альтернативный CTA». */
             cta_alternative?: string | null;
@@ -3975,6 +4016,22 @@ export interface components {
         HubSection: "hero" | "showcase" | "lead_magnet" | "trust" | "links" | "final_cta" | "page_heading" | "seo";
         HubSectionState: {
             section: components["schemas"]["HubSection"];
+            status: components["schemas"]["BlockStatus"];
+        };
+        ImplementationMessage: {
+            /**
+             * Format: int32
+             * @description «Выбрано N из 3».
+             */
+            chosen: number;
+            label: components["schemas"]["MessageLabel"];
+            /**
+             * @description A current offer exists (company: «Оффер компании»; product: «Оффер продукта»); otherwise «Источники
+             *     сообщения» asks for one.
+             */
+            offer_ready: boolean;
+            /** @description «Знакомство», «Выбор», «Удержание». */
+            stages: components["schemas"]["MessageStageView"][];
             status: components["schemas"]["BlockStatus"];
         };
         /** @enum {string} */
@@ -7919,7 +7976,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompanyMessage"];
+                    "application/json": components["schemas"]["ImplementationMessage"];
                 };
             };
             401: {
@@ -7960,7 +8017,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompanyMessage"];
+                    "application/json": components["schemas"]["ImplementationMessage"];
                 };
             };
             401: {
@@ -8009,7 +8066,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompanyMessage"];
+                    "application/json": components["schemas"]["ImplementationMessage"];
                 };
             };
             401: {
@@ -10038,6 +10095,144 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImplementationMessage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_message_choice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageChoiceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImplementationMessage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_message_variant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageVariantInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImplementationMessage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

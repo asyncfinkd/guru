@@ -8797,3 +8797,147 @@ async fn implementation_company_message(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/02-gates-3-5.md «Что мы доносим до клиента · Продукт/Услуга».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_product_message(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let product = |name: &'static str| {
+        let (app, url) = (&app, format!("{p}/products"));
+        async move {
+            let r = call(app, "POST", &url, c, Some(json!({"name": name})), None).await;
+            assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+            r.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let pizza = product("Маргарита").await;
+    let pasta = product("Карбонара").await;
+    let base = format!("{p}/products/{pizza}/implementation/message");
+
+    // Nothing saved: three empty stages, «Черновик», «Выбрано 0 из 3», no product offer.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["label"], "draft");
+    assert_eq!(r.body["chosen"], 0);
+    assert_eq!(r.body["offer_ready"], false);
+    assert_eq!(r.body["stages"].as_array().unwrap().len(), 3);
+
+    // Writing and choosing work as for the company, but only for this product.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/variant"),
+        c,
+        Some(json!({"stage": "consider", "variant": 2, "text": " Тонкое тесто "})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["stages"][1]["variants"][2]["text"], "Тонкое тесто");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/choice"),
+        c,
+        Some(json!({"stage": "consider", "variant": 2})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["stages"][1]["selected"], 2);
+    assert_eq!(r.body["status"], "in_progress");
+    assert_eq!(r.body["chosen"], 1);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/choice"),
+        c,
+        Some(json!({"stage": "discover", "variant": 0})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let other_product = format!("{p}/products/{pasta}/implementation/message");
+    let r = call(&app, "GET", &other_product, c, None, None).await;
+    assert_eq!(r.body["chosen"], 0);
+    assert_eq!(r.body["stages"][1]["variants"][2]["text"], "");
+    let company = call(
+        &app,
+        "GET",
+        &format!("{p}/implementation/message"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(company.body["chosen"], 0);
+    assert_eq!(company.body["stages"][1]["variants"][2]["text"], "");
+
+    // A product offer with its unified wording makes the offer current — for that product only.
+    let offer = call(
+        &app,
+        "POST",
+        &format!("{p}/products/{pizza}/offers"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(offer.status, StatusCode::CREATED, "{:?}", offer.body);
+    let offer_id = offer.body["id"].as_str().unwrap().to_owned();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["offer_ready"], false);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/product-offers/{offer_id}"),
+        c,
+        Some(json!({"unified": "Пицца за 30 минут"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        call(&app, "GET", &base, c, None, None).await.body["offer_ready"],
+        true
+    );
+    assert_eq!(
+        call(&app, "GET", &other_product, c, None, None).await.body["offer_ready"],
+        false
+    );
+
+    // An unknown product and other organizations see nothing.
+    let unknown =
+        format!("{p}/products/00000000-0000-0000-0000-000000000000/implementation/message");
+    let r = call(&app, "GET", &unknown, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{unknown}/variant"),
+        c,
+        Some(json!({"stage": "discover", "variant": 0, "text": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/choice"),
+        Some(other.as_str()),
+        Some(json!({"stage": "consider", "variant": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

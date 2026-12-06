@@ -2088,7 +2088,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CompanyMessage"
+                  "$ref": "#/components/schemas/ImplementationMessage"
                 }
               }
             }
@@ -2150,7 +2150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CompanyMessage"
+                  "$ref": "#/components/schemas/ImplementationMessage"
                 }
               }
             }
@@ -2222,7 +2222,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CompanyMessage"
+                  "$ref": "#/components/schemas/ImplementationMessage"
                 }
               }
             }
@@ -5422,6 +5422,229 @@
             }
           },
           "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/message": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Что мы доносим до клиента · Продукт/Услуга»: the product's own stages, variants and choices; the offer it\nneeds is one of the product's offers («Gate 0 · Оффер продукта»).",
+        "operationId": "get_product_message",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImplementationMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/message/choice": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Выбрать» / «Снять выбор» for the product's message.",
+        "operationId": "set_product_message_choice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageChoiceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImplementationMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/message/variant": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Применить вариант» for the product's message.",
+        "operationId": "set_product_message_variant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageVariantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImplementationMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "",
             "content": {
               "application/json": {
@@ -13893,41 +14116,6 @@
           }
         }
       },
-      "CompanyMessage": {
-        "type": "object",
-        "required": [
-          "status",
-          "label",
-          "chosen",
-          "offer_ready",
-          "stages"
-        ],
-        "properties": {
-          "chosen": {
-            "type": "integer",
-            "format": "int32",
-            "description": "«Выбрано N из 3».",
-            "minimum": 0
-          },
-          "label": {
-            "$ref": "#/components/schemas/MessageLabel"
-          },
-          "offer_ready": {
-            "type": "boolean",
-            "description": "A current company offer exists; otherwise «Источники сообщения» asks for one."
-          },
-          "stages": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MessageStageView"
-            },
-            "description": "«Знакомство», «Выбор», «Удержание»."
-          },
-          "status": {
-            "$ref": "#/components/schemas/BlockStatus"
-          }
-        }
-      },
       "CompanyOffer": {
         "type": "object",
         "required": [
@@ -16944,6 +17132,41 @@
         "properties": {
           "section": {
             "$ref": "#/components/schemas/HubSection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "ImplementationMessage": {
+        "type": "object",
+        "required": [
+          "status",
+          "label",
+          "chosen",
+          "offer_ready",
+          "stages"
+        ],
+        "properties": {
+          "chosen": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Выбрано N из 3».",
+            "minimum": 0
+          },
+          "label": {
+            "$ref": "#/components/schemas/MessageLabel"
+          },
+          "offer_ready": {
+            "type": "boolean",
+            "description": "A current offer exists (company: «Оффер компании»; product: «Оффер продукта»); otherwise «Источники\nсообщения» asks for one."
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageStageView"
+            },
+            "description": "«Знакомство», «Выбор», «Удержание»."
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"

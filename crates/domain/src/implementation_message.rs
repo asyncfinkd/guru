@@ -1,11 +1,30 @@
 //! Gate 3 «Реализация» · «Что мы доносим до клиента» (docs/domain/02-gates-3-5.md
-//! «Что мы доносим до клиента · Компания»): three 5A stages, each with three variant slots; one variant per stage is
-//! chosen. The block status and «Выбрано N из 3» follow the choices.
+//! «Что мы доносим до клиента · Компания» and «… · Продукт/Услуга»): three 5A stages, each with three variant slots;
+//! one variant per stage is chosen. The block status and «Выбрано N из 3» follow the choices. The company and every
+//! product of the catalog each have their own message.
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use uuid::Uuid;
 
 use crate::gate0::BlockStatus;
+
+/// Whose message it is: the company's or one catalog product's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Company,
+    Product(Uuid),
+}
+
+impl Scope {
+    /// The stored scope: `company` or `product:<uuid>`.
+    pub fn key(self) -> String {
+        match self {
+            Scope::Company => "company".to_owned(),
+            Scope::Product(id) => format!("product:{id}"),
+        }
+    }
+}
 
 /// A stage of the message, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
@@ -152,7 +171,8 @@ pub struct OfferLink {
 }
 
 /// «Для генерации нужен актуальный оффер …» is shown until a company offer with text exists whose segment
-/// (when it names one) is active and described.
+/// (when it names one) is active and described. For a product: one of its own offers with text (product offers
+/// name no segment, so `segment` is `None`).
 pub fn has_current_offer(offers: &[OfferLink]) -> bool {
     offers
         .iter()
@@ -244,6 +264,27 @@ mod tests {
         // No space past half the limit: a hard cut.
         let solid = "я".repeat(120);
         assert_eq!(excerpt(&solid, CARD_MAX), format!("{}…", "я".repeat(110)));
+    }
+
+    #[test]
+    fn message_product_scope_key() {
+        let id = Uuid::nil();
+        assert_eq!(Scope::Company.key(), "company");
+        assert_eq!(
+            Scope::Product(id).key(),
+            "product:00000000-0000-0000-0000-000000000000"
+        );
+    }
+
+    #[test]
+    fn message_product_current_offer() {
+        let product = |text: bool| OfferLink {
+            has_text: text,
+            segment: None,
+        };
+        assert!(!has_current_offer(&[]));
+        assert!(!has_current_offer(&[product(false)]));
+        assert!(has_current_offer(&[product(false), product(true)]));
     }
 
     #[test]

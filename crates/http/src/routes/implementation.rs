@@ -1,12 +1,12 @@
-//! Gate 3 «Реализация» · «Что мы доносим до клиента · Компания» (docs/domain/02-gates-3-5.md «Что мы доносим до
-//! клиента · Компания»): three stages × three variants, «Выбрать» / «Редактировать», «Выбрано N из 3».
+//! Gate 3 «Реализация» · «Что мы доносим до клиента · Компания» and «… · Продукт/Услуга» (docs/domain/02-gates-3-5.md):
+//! three stages × three variants, «Выбрать» / «Редактировать», «Выбрано N из 3», for the company and per product.
 
 use axum::extract::{Path, State};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use guru_db::implementation_message::Row;
 use guru_domain::implementation_message::{
-    self as domain, Label, MessageError, OfferLink, Stage, StageRecord, VARIANTS,
+    self as domain, Label, MessageError, OfferLink, Scope, Stage, StageRecord, VARIANTS,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -15,9 +15,8 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::product_strategy::require_product;
 use crate::routes::starting_point::{BlockStatus, require_project};
-
-const COMPANY: &str = "company";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -32,6 +31,18 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/implementation/message/choice",
             put(set_company_message_choice),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/message",
+            get(get_product_message),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/message/variant",
+            put(set_product_message_variant),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/message/choice",
+            put(set_product_message_choice),
         )
 }
 
@@ -53,12 +64,14 @@ pub struct MessageStageView {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct CompanyMessage {
+#[schema(as = ImplementationMessage)]
+pub struct Message {
     pub status: BlockStatus,
     pub label: Label,
     /// «Выбрано N из 3».
     pub chosen: u8,
-    /// A current company offer exists; otherwise «Источники сообщения» asks for one.
+    /// A current offer exists (company: «Оффер компании»; product: «Оффер продукта»); otherwise «Источники
+    /// сообщения» asks for one.
     pub offer_ready: bool,
     /// «Знакомство», «Выбор», «Удержание».
     pub stages: Vec<MessageStageView>,
@@ -97,18 +110,38 @@ async fn records(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,
+    scope: Scope,
 ) -> ApiResult<Vec<(Stage, StageRecord)>> {
-    let rows = guru_db::implementation_message::list(&state.pool, user.id, pid, COMPANY).await?;
+    let rows =
+        guru_db::implementation_message::list(&state.pool, user.id, pid, &scope.key()).await?;
     Ok(Stage::ALL
         .into_iter()
         .map(|s| (s, record(rows.iter().find(|r| r.stage == s.key()))))
         .collect())
 }
 
-async fn offer_ready(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<bool> {
+async fn offer_ready(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+) -> ApiResult<bool> {
     let pool = &state.pool;
-    let segments = guru_db::segments::list(pool, user.id, pid).await?;
     let filled = |s: &Option<String>| s.as_deref().is_some_and(|v| !v.trim().is_empty());
+    if let Scope::Product(product_id) = scope {
+        // Product offers name no segment: an offer of the product with its unified wording is current.
+        let offers: Vec<OfferLink> = guru_db::product_offers::list_for_project(pool, user.id, pid)
+            .await?
+            .iter()
+            .filter(|o| o.product_id == product_id)
+            .map(|o| OfferLink {
+                has_text: filled(&o.unified),
+                segment: None,
+            })
+            .collect();
+        return Ok(domain::has_current_offer(&offers));
+    }
+    let segments = guru_db::segments::list(pool, user.id, pid).await?;
     let offers: Vec<OfferLink> = guru_db::offers::list(pool, user.id, pid)
         .await?
         .iter()
@@ -124,15 +157,15 @@ async fn offer_ready(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResu
     Ok(domain::has_current_offer(&offers))
 }
 
-async fn view(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<CompanyMessage> {
-    let records = records(state, user, pid).await?;
+async fn view(state: &AppState, user: &CurrentUser, pid: Uuid, scope: Scope) -> ApiResult<Message> {
+    let records = records(state, user, pid, scope).await?;
     let plain: Vec<StageRecord> = records.iter().map(|(_, r)| r.clone()).collect();
     let (status, label) = domain::status(&plain);
-    Ok(CompanyMessage {
+    Ok(Message {
         status: status.into(),
         label,
         chosen: domain::chosen(&plain) as u8,
-        offer_ready: offer_ready(state, user, pid).await?,
+        offer_ready: offer_ready(state, user, pid, scope).await?,
         stages: records
             .into_iter()
             .map(|(stage, r)| MessageStageView {
@@ -159,13 +192,33 @@ fn invalid(e: MessageError) -> ApiError {
     ApiError::validation(field, e.to_string())
 }
 
-async fn save(state: &AppState, pid: Uuid, stage: Stage, record: &StageRecord) -> ApiResult<()> {
+async fn save(
+    state: &AppState,
+    pid: Uuid,
+    scope: Scope,
+    stage: Stage,
+    record: &StageRecord,
+) -> ApiResult<()> {
     let row = Row {
         stage: stage.key().into(),
         variants: record.variants.to_vec(),
         selected: record.selected.map(|s| s as i16),
     };
-    guru_db::implementation_message::save(&state.pool, pid, COMPANY, &row).await?;
+    guru_db::implementation_message::save(&state.pool, pid, &scope.key(), &row).await?;
+    Ok(())
+}
+
+/// The project (and, for a product, the product in it) must be open to the user.
+async fn require_scope(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+) -> ApiResult<()> {
+    require_project(state, user, pid).await?;
+    if let Scope::Product(product_id) = scope {
+        require_product(state, user, pid, product_id).await?;
+    }
     Ok(())
 }
 
@@ -173,10 +226,11 @@ async fn current(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,
+    scope: Scope,
     stage: Stage,
 ) -> ApiResult<StageRecord> {
-    require_project(state, user, pid).await?;
-    Ok(records(state, user, pid)
+    require_scope(state, user, pid, scope).await?;
+    Ok(records(state, user, pid, scope)
         .await?
         .into_iter()
         .find(|(s, _)| *s == stage)
@@ -184,54 +238,124 @@ async fn current(
         .unwrap_or_default())
 }
 
+async fn get_message(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+) -> ApiResult<Json<Message>> {
+    require_scope(state, user, pid, scope).await?;
+    Ok(Json(view(state, user, pid, scope).await?))
+}
+
+async fn set_variant(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    input: MessageVariantInput,
+) -> ApiResult<Json<Message>> {
+    let record = current(state, user, pid, scope, input.stage).await?;
+    if let Some(next) =
+        domain::apply_text(&record, input.variant.into(), &input.text).map_err(invalid)?
+    {
+        save(state, pid, scope, input.stage, &next).await?;
+    }
+    Ok(Json(view(state, user, pid, scope).await?))
+}
+
+async fn set_choice(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    input: MessageChoiceInput,
+) -> ApiResult<Json<Message>> {
+    let record = current(state, user, pid, scope, input.stage).await?;
+    let next = domain::choose(&record, input.variant.map(usize::from)).map_err(invalid)?;
+    if next != record {
+        save(state, pid, scope, input.stage, &next).await?;
+    }
+    Ok(Json(view(state, user, pid, scope).await?))
+}
+
 /// «Что мы доносим до клиента · Компания»: the stages, their variants and choices, the status and the count.
 #[utoipa::path(get, path = "/api/projects/{id}/implementation/message", tag = "implementation",
     params(("id" = Uuid, Path)),
-    responses((status = 200, body = CompanyMessage), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = Message), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn get_company_message(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
-) -> ApiResult<Json<CompanyMessage>> {
-    require_project(&state, &user, id).await?;
-    Ok(Json(view(&state, &user, id).await?))
+) -> ApiResult<Json<Message>> {
+    get_message(&state, &user, id, Scope::Company).await
 }
 
 /// «Применить вариант»: saves the text of one slot (trimmed, 1–240 characters); the stage's choice is kept.
 #[utoipa::path(put, path = "/api/projects/{id}/implementation/message/variant", tag = "implementation",
     request_body = MessageVariantInput,
     params(("id" = Uuid, Path)),
-    responses((status = 200, body = CompanyMessage), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = Message), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn set_company_message_variant(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
     Json(input): Json<MessageVariantInput>,
-) -> ApiResult<Json<CompanyMessage>> {
-    let record = current(&state, &user, id, input.stage).await?;
-    if let Some(next) =
-        domain::apply_text(&record, input.variant.into(), &input.text).map_err(invalid)?
-    {
-        save(&state, id, input.stage, &next).await?;
-    }
-    Ok(Json(view(&state, &user, id).await?))
+) -> ApiResult<Json<Message>> {
+    set_variant(&state, &user, id, Scope::Company, input).await
 }
 
 /// «Выбрать» / «Снять выбор»: chooses a slot with text for the stage, or clears the choice.
 #[utoipa::path(put, path = "/api/projects/{id}/implementation/message/choice", tag = "implementation",
     request_body = MessageChoiceInput,
     params(("id" = Uuid, Path)),
-    responses((status = 200, body = CompanyMessage), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = Message), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn set_company_message_choice(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
     Json(input): Json<MessageChoiceInput>,
-) -> ApiResult<Json<CompanyMessage>> {
-    let record = current(&state, &user, id, input.stage).await?;
-    let next = domain::choose(&record, input.variant.map(usize::from)).map_err(invalid)?;
-    if next != record {
-        save(&state, id, input.stage, &next).await?;
-    }
-    Ok(Json(view(&state, &user, id).await?))
+) -> ApiResult<Json<Message>> {
+    set_choice(&state, &user, id, Scope::Company, input).await
+}
+
+/// «Что мы доносим до клиента · Продукт/Услуга»: the product's own stages, variants and choices; the offer it
+/// needs is one of the product's offers («Gate 0 · Оффер продукта»).
+#[utoipa::path(get, path = "/api/projects/{id}/products/{product_id}/implementation/message", tag = "implementation",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = Message), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_product_message(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Message>> {
+    get_message(&state, &user, id, Scope::Product(product_id)).await
+}
+
+/// «Применить вариант» for the product's message.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/message/variant", tag = "implementation",
+    request_body = MessageVariantInput,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = Message), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_message_variant(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<MessageVariantInput>,
+) -> ApiResult<Json<Message>> {
+    set_variant(&state, &user, id, Scope::Product(product_id), input).await
+}
+
+/// «Выбрать» / «Снять выбор» for the product's message.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/message/choice", tag = "implementation",
+    request_body = MessageChoiceInput,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = Message), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_message_choice(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<MessageChoiceInput>,
+) -> ApiResult<Json<Message>> {
+    set_choice(&state, &user, id, Scope::Product(product_id), input).await
 }

@@ -1,13 +1,13 @@
-import { type CompanyMessage, type MessageStage, type MessageStageView, unwrap } from "@guru/api-client";
+import type { ImplementationMessage, MessageStage, MessageStageView } from "@guru/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Button, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
+import { errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
-import { companyMessageQuery } from "./message-query";
+import { type MessageScope, messageQuery, putMessageChoice, putMessageVariant } from "./message-query";
 
 const k = "implementation.message";
 const linkCls = "text-xs font-medium underline underline-offset-2";
@@ -24,22 +24,47 @@ const METHODS = [
 
 type Editing = { stage: MessageStage; variant: number } | null;
 
+/** The scope as the block shows it: ids, the title, the count prefix and the offer link. */
+type Shown = MessageScope & { anchor: string; productName?: string };
+
 /**
- * «Что мы доносим до клиента · Компания» (docs/domain/02-gates-3-5.md «Что мы доносим до клиента · Компания»):
- * three stages, each a carousel of three variants with «Выбрать» / «Редактировать»; «Выбрано N из 3».
+ * «Что мы доносим до клиента · Компания» / «· Продукт/Услуга» (docs/domain/02-gates-3-5.md «Что мы доносим до
+ * клиента · Компания» and «… · Продукт/Услуга»): three stages, each a carousel of three variants with «Выбрать» /
+ * «Редактировать»; «Выбрано N из 3». `productId` + `productName` show the selected product's message.
  */
-export function CompanyMessageBlock({ projectId }: { projectId: string }) {
+export function MessageBlock({
+  projectId,
+  productId,
+  productName,
+}: {
+  projectId: string;
+  productId?: string;
+  productName?: string;
+}) {
   const { t } = useTranslation();
-  const query = useQuery(companyMessageQuery(projectId));
+  const scope: Shown = {
+    projectId,
+    productId,
+    productName,
+    anchor: productId ? "g4-product-message" : "g4-company-message",
+  };
+  const query = useQuery(messageQuery(scope));
   const [editing, setEditing] = useState<Editing>(null);
   const data = query.data;
+  const product = productId !== undefined;
 
   return (
-    <details open id="g4-company-message" className="rounded-xl border border-line bg-surface">
+    <details open id={scope.anchor} className="rounded-xl border border-line bg-surface">
       <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-5 py-4">
-        <span className="text-sm font-medium">{t(`${k}.title`)}</span>
+        <span className="text-sm font-medium">{t(product ? `${k}.productTitle` : `${k}.title`)}</span>
         {data && <StatusPill status={data.status} label={t(`${k}.label.${data.label}`)} />}
-        {data && <span className="ml-auto text-xs text-ink-muted">{t(`${k}.progress`, { n: data.chosen })}</span>}
+        {data && (
+          <span className="ml-auto text-xs text-ink-muted">
+            {product
+              ? t(`${k}.productProgress`, { name: productName, n: data.chosen })
+              : t(`${k}.progress`, { n: data.chosen })}
+          </span>
+        )}
       </summary>
       <div className="flex flex-col gap-5 border-t border-line px-5 py-4 text-sm">
         {query.isPending && <Skeleton className="h-40" />}
@@ -57,10 +82,10 @@ export function CompanyMessageBlock({ projectId }: { projectId: string }) {
                     <Link
                       to="/projects/$projectId/gates/$gateSlug"
                       params={{ projectId, gateSlug: "starting-point" }}
-                      hash="gate0-block-offer"
+                      hash={product ? "gate0-block-product" : "gate0-block-offer"}
                       className={linkCls}
                     >
-                      {t(`${k}.offerLink`)}
+                      {t(product ? `${k}.productOfferLink` : `${k}.offerLink`)}
                     </Link>
                   </p>
                 </section>
@@ -68,7 +93,7 @@ export function CompanyMessageBlock({ projectId }: { projectId: string }) {
               {data.stages.map((stage, i) => (
                 <Stage
                   key={stage.stage}
-                  projectId={projectId}
+                  scope={scope}
                   number={i + 1}
                   view={stage}
                   editing={editing?.stage === stage.stage ? editing.variant : null}
@@ -110,13 +135,13 @@ function Logic() {
 }
 
 function Stage({
-  projectId,
+  scope,
   number,
   view,
   editing,
   setEditing,
 }: {
-  projectId: string;
+  scope: Shown;
   number: number;
   view: MessageStageView;
   editing: number | null;
@@ -130,14 +155,8 @@ function Stage({
   const [active, setActive] = useState(selected ?? 1);
   const move = (next: number) => setActive(Math.max(0, Math.min(2, next)));
   const choose = useMutation({
-    mutationFn: (variant: number | null) =>
-      unwrap(
-        api.PUT("/api/projects/{id}/implementation/message/choice", {
-          params: { path: { id: projectId } },
-          body: { stage: view.stage, variant },
-        }),
-      ),
-    onSuccess: (next: CompanyMessage) => qc.setQueryData(companyMessageQuery(projectId).queryKey, next),
+    mutationFn: (variant: number | null) => putMessageChoice(scope, { stage: view.stage, variant }),
+    onSuccess: (next: ImplementationMessage) => qc.setQueryData(messageQuery(scope).queryKey, next),
   });
   const published = selected !== null ? view.variants[selected]?.text : "";
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -149,7 +168,7 @@ function Stage({
   };
 
   return (
-    <section id={`g4-company-message-${view.stage}`} className="flex flex-col gap-3 rounded-lg border border-line p-4">
+    <section id={`${scope.anchor}-${view.stage}`} className="flex flex-col gap-3 rounded-lg border border-line p-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <small className="text-xs text-ink-muted">{t(`${k}.stageNumber`, { n: number })}</small>
@@ -253,7 +272,7 @@ function Stage({
       {editing !== null && (
         <VariantEditor
           key={editing}
-          projectId={projectId}
+          scope={scope}
           stage={view.stage}
           variant={editing}
           initial={view.variants[editing]?.text ?? ""}
@@ -265,13 +284,13 @@ function Stage({
 }
 
 function VariantEditor({
-  projectId,
+  scope,
   stage,
   variant,
   initial,
   close,
 }: {
-  projectId: string;
+  scope: MessageScope;
   stage: MessageStage;
   variant: number;
   initial: string;
@@ -281,15 +300,9 @@ function VariantEditor({
   const qc = useQueryClient();
   const [text, setText] = useState(initial);
   const save = useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.PUT("/api/projects/{id}/implementation/message/variant", {
-          params: { path: { id: projectId } },
-          body: { stage, variant, text },
-        }),
-      ),
-    onSuccess: (next: CompanyMessage) => {
-      qc.setQueryData(companyMessageQuery(projectId).queryKey, next);
+    mutationFn: () => putMessageVariant(scope, { stage, variant, text }),
+    onSuccess: (next: ImplementationMessage) => {
+      qc.setQueryData(messageQuery(scope).queryKey, next);
       close();
     },
   });

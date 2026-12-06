@@ -1,15 +1,50 @@
-import { unwrap } from "@guru/api-client";
+import { type ImplementationMessage, type MessageStage, unwrap } from "@guru/api-client";
 import { queryOptions } from "@tanstack/react-query";
 
 import { api } from "../../lib/api";
 
-export const companyMessageQuery = (projectId: string) =>
+/** Whose message: the company's (`productId` absent) or one catalog product's. */
+export type MessageScope = { projectId: string; productId?: string };
+
+export const messageQuery = ({ projectId, productId }: MessageScope) =>
   queryOptions({
-    queryKey: ["project", projectId, "implementation", "message"],
+    queryKey: productId
+      ? ["project", projectId, "products", productId, "implementation", "message"]
+      : ["project", projectId, "implementation", "message"],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/implementation/message", {
-          params: { path: { id: projectId } },
-        }),
+        productId
+          ? api.GET("/api/projects/{id}/products/{product_id}/implementation/message", {
+              params: { path: { id: projectId, product_id: productId } },
+            })
+          : api.GET("/api/projects/{id}/implementation/message", { params: { path: { id: projectId } } }),
       ),
   });
+
+/** «Применить вариант». */
+export const putMessageVariant = (
+  { projectId, productId }: MessageScope,
+  body: { stage: MessageStage; variant: number; text: string },
+): Promise<ImplementationMessage> =>
+  unwrap(
+    productId
+      ? api.PUT("/api/projects/{id}/products/{product_id}/implementation/message/variant", {
+          params: { path: { id: projectId, product_id: productId } },
+          body,
+        })
+      : api.PUT("/api/projects/{id}/implementation/message/variant", { params: { path: { id: projectId } }, body }),
+  );
+
+/** «Выбрать» / «Снять выбор» (`variant: null`). */
+export const putMessageChoice = (
+  { projectId, productId }: MessageScope,
+  body: { stage: MessageStage; variant: number | null },
+): Promise<ImplementationMessage> =>
+  unwrap(
+    productId
+      ? api.PUT("/api/projects/{id}/products/{product_id}/implementation/message/choice", {
+          params: { path: { id: projectId, product_id: productId } },
+          body,
+        })
+      : api.PUT("/api/projects/{id}/implementation/message/choice", { params: { path: { id: projectId } }, body }),
+  );
