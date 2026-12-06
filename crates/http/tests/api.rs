@@ -9973,3 +9973,201 @@ async fn forecasting_company_goal_and_period(pool: PgPool) {
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(r.body["settings"]["change"], day(23));
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_content_plan_visualization(pool: PgPool) {
+    use chrono::{Datelike, Duration};
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/implementation/plan");
+    let viz = format!("{base}/visualization");
+    let today = chrono::Utc::now().date_naive();
+    let monday = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+    let iso = |d: chrono::NaiveDate| d.format("%Y-%m-%d").to_string();
+
+    // An empty plan: one week, «Обязательный минимум», nothing planned.
+    let r = call(&app, "GET", &viz, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["ideas"], 0);
+    assert_eq!(
+        r.body["coverage"],
+        json!({"covered": 0, "total": 6, "campaign": "not_confirmed"})
+    );
+    let rows: Vec<&str> = r.body["summary"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["row"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "short_video",
+            "paid_reach",
+            "case",
+            "article",
+            "paid_search"
+        ]
+    );
+    assert_eq!(
+        r.body["summary"][0]["plan"],
+        json!({"text": "per_period", "n": 2})
+    );
+    assert_eq!(r.body["quarter"]["target"], 50);
+    assert_eq!(r.body["unused_pairs"].as_array().unwrap().len(), 21);
+    assert_eq!(r.body["stale_topics"].as_array().unwrap().len(), 6);
+    assert_eq!(r.body["week"]["start"], iso(monday));
+    assert_eq!(
+        r.body["week"]["options"],
+        json!([{"start": iso(monday), "end": iso(monday + Duration::days(6))}])
+    );
+    assert_eq!(r.body["days"].as_array().unwrap().len(), 7);
+    assert_eq!(r.body["bank"], json!([]));
+    let r = call(&app, "GET", &format!("{viz}?priority=scale"), c, None, None).await;
+    assert_eq!(r.body["summary"], json!([]));
+
+    // A planned activity without a day is in the bank; with a day of the week it is on that day.
+    let message = format!("{p}/implementation/message");
+    call(
+        &app,
+        "PUT",
+        &format!("{message}/variant"),
+        c,
+        Some(json!({"stage": "discover", "variant": 0, "text": "Кофе"})),
+        None,
+    )
+    .await;
+    call(
+        &app,
+        "PUT",
+        &format!("{message}/choice"),
+        c,
+        Some(json!({"stage": "discover", "variant": 0})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/activities"),
+        c,
+        Some(json!({"row": "pr", "topic": "newsbreak"})),
+        None,
+    )
+    .await;
+    let pr = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(&app, "GET", &format!("{viz}?priority=all"), c, None, None).await;
+    assert_eq!(r.body["bank_total"], 1);
+    assert_eq!(r.body["bank"][0]["source"], "activity");
+    assert_eq!(r.body["bank"][0]["number"], 1);
+    assert_eq!(r.body["bank"][0]["kind"], "external");
+    assert_eq!(r.body["bank"][0]["options"].as_array().unwrap().len(), 7);
+    let pr_row = r.body["summary"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["row"] == "pr")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (pr_row["bank"].clone(), pr_row["planned"].clone()),
+        (json!(1), json!(0))
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/activities/{pr}"),
+        c,
+        Some(json!({"scheduled_date": iso(monday)})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &viz, c, None, None).await;
+    assert_eq!(r.body["bank"], json!([]));
+    assert_eq!(r.body["days"][0]["items"][0]["id"], pr.as_str());
+
+    // Blog articles: listed once they have a title (or a day); their day can be chosen here.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/implementation/blog/articles"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let article = r.body["articles"][0]["id"].as_str().unwrap().to_owned();
+    let r = call(&app, "GET", &viz, c, None, None).await;
+    assert_eq!(r.body["bank_total"], 0);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/implementation/blog/articles/{article}"),
+        c,
+        Some(json!({"op": "field", "field": "title", "value": "Как выбрать кофе"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &viz, c, None, None).await;
+    assert_eq!(r.body["bank"][0]["source"], "article");
+    assert_eq!(r.body["bank"][0]["title"], "Как выбрать кофе");
+    assert_eq!(r.body["bank"][0]["row"], "article");
+    let day = format!("{base}/articles/{article}");
+    let r = call(
+        &app,
+        "PUT",
+        &day,
+        c,
+        Some(json!({"scheduled_date": iso(monday + Duration::days(2))})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &viz, c, None, None).await;
+    assert_eq!(r.body["days"][2]["items"][0]["id"], article.as_str());
+    assert_eq!(r.body["coverage"]["covered"], 1);
+    let article_row = &r.body["summary"][3];
+    assert_eq!(article_row["row"], "article");
+    assert_eq!(article_row["planned"], 1);
+    // Back to the bank, then another week.
+    let body = json!({"scheduled_date": null});
+    let r = call(&app, "PUT", &day, c, Some(body), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let next = iso(monday + Duration::days(8));
+    let r = call(&app, "GET", &format!("{viz}?week={next}"), c, None, None).await;
+    assert_eq!(r.body["week"]["start"], iso(monday + Duration::days(7)));
+    assert_eq!(r.body["week"]["previous"], iso(monday));
+    assert_eq!(r.body["bank"][0]["id"], article.as_str());
+    assert_eq!(r.body["bank"][0]["options"].as_array().unwrap().len(), 14);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/articles/{}", uuid::Uuid::now_v7()),
+        c,
+        Some(json!({"scheduled_date": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Other organizations see nothing.
+    let other = register(&app, "other@example.com").await;
+    let o = Some(other.as_str());
+    let r = call(&app, "GET", &viz, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &day,
+        o,
+        Some(json!({"scheduled_date": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

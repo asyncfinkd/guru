@@ -7,6 +7,7 @@ pub mod brand;
 pub mod catalog;
 pub mod comparison;
 pub mod content_plan;
+pub mod content_plan_calendar;
 pub mod demand;
 pub mod description;
 pub mod forecasting;

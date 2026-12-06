@@ -65,6 +65,7 @@ export function PlanActivityCard({
           <label className="flex flex-col gap-1 self-start">
             <span className="text-xs text-ink-muted">{t(`${kp}.date`)}</span>
             <input
+              key={activity.scheduled_date ?? ""}
               type="date"
               className={field}
               defaultValue={activity.scheduled_date ?? ""}

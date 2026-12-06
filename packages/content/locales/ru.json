@@ -5125,7 +5125,6 @@
         "all": ""
       },
       "toCalendar": "К плану и календарю ↓",
-      "toCalendarMissing": "«Визуализация идей контент-плана» ещё не перенесена.",
       "baseTitle": "Состав базового плана",
       "baseFormat": "Формат для этапа «Выбор»",
       "baseFormats": {
@@ -5317,6 +5316,301 @@
       "scaleNoneText": "Для компании пока нет подтверждённого прибыльного результата кампании в Gate 4.",
       "toEvaluation": "К оценке эффективности",
       "openAll": "Открыть все форматы"
+    },
+    "viz": {
+      "title": "Визуализация идей контент-плана · Компания",
+      "lead": "Календарь показывает запланированные активности всех приоритетов.",
+      "ideas_one": "{{count}} идея",
+      "ideas_few": "{{count}} идеи",
+      "ideas_many": "{{count}} идей",
+      "ideas_other": "{{count}} идей",
+      "ideasCount_one": "{{count}} идея",
+      "ideasCount_few": "{{count}} идеи",
+      "ideasCount_many": "{{count}} идей",
+      "ideasCount_other": "{{count}} идей",
+      "todo": "Что нужно сделать",
+      "todoMeta": "{{period}} · {{priority}}",
+      "coverage": "Запланировано в базовом объёме: {{covered}} из {{total}} публикаций",
+      "campaign": {
+        "no_paid": "Без платного запуска",
+        "not_confirmed": "Реклама: готовность и бюджет не подтверждены"
+      },
+      "coverageLabel": "Покрытие обязательного плана публикаций",
+      "coverageNote": "Запланированные позиции по общим ориентирам форматов.",
+      "columns": {
+        "format": "Формат / активность",
+        "plan": "План",
+        "bank": "В банке",
+        "planned": "Запланировано",
+        "fact": "Факт",
+        "control": "Период обучения / контроль"
+      },
+      "days": "{{n}} дн.",
+      "noData": "Нет данных",
+      "scaleRow": "Условия масштабирования показаны в контент-плане. Все существующие активности доступны в календаре.",
+      "control": {
+        "short_video": {
+          "title": "По динамике просмотров",
+          "text": "Сравнивайте охват и удержание на одной площадке за сопоставимые периоды. Проверяйте подачу при устойчивом снижении.",
+          "links": [
+            {
+              "label": "YouTube Analytics",
+              "url": "https://support.google.com/youtube/answer/12220281"
+            },
+            {
+              "label": "Meta Insights",
+              "url": "https://en-gb.facebook.com/business/learn/lessons/instagram-insights-course"
+            }
+          ]
+        },
+        "case": {
+          "title": "Пока кейс достоверен",
+          "text": "Сравнивайте взаимодействия и актуализируйте материал при изменении фактов или предложения.",
+          "links": [
+            {
+              "label": "Meta Insights",
+              "url": "https://en-gb.facebook.com/business/learn/lessons/instagram-insights-course"
+            },
+            {
+              "label": "Google Search Central",
+              "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content"
+            }
+          ]
+        },
+        "carousel": {
+          "title": "По вовлечённости",
+          "text": "Сравнивайте сохранения, охват и репосты за одинаковые периоды на конкретной площадке.",
+          "links": [
+            {
+              "label": "Meta Insights",
+              "url": "https://en-gb.facebook.com/business/learn/lessons/instagram-insights-course"
+            }
+          ]
+        },
+        "article": {
+          "title": "До изменения информации",
+          "text": "Обновляйте устаревшие факты. Эффект изменений в поиске может занять от нескольких дней до нескольких месяцев.",
+          "links": [
+            {
+              "label": "Google Search Central",
+              "url": "https://developers.google.com/search/docs/appearance/core-updates"
+            }
+          ]
+        },
+        "stories": {
+          "title": "Срок показа · 24 ч / 6–48 ч",
+          "text": "В Instagram история видна 24 часа, либо дольше в Highlights. В Telegram стандарт — 24 часа, Premium также позволяет 6, 12 и 48 часов. Для VK проверьте конкретный формат.",
+          "links": [
+            {
+              "label": "Meta · Instagram Stories",
+              "url": "https://business-auth.facebook.com/business/learn/lessons/instagram-stories"
+            },
+            {
+              "label": "Telegram Stories",
+              "url": "https://telegram.org/tour/stories?setln=en"
+            }
+          ]
+        },
+        "long_video": {
+          "title": "По спросу и просмотрам",
+          "text": "Оценивайте удержание и интерес к теме. Опубликованное видео может снова набирать просмотры.",
+          "links": [
+            {
+              "label": "YouTube · рекомендации",
+              "url": "https://support.google.com/youtube/answer/141805?hl=en"
+            }
+          ]
+        },
+        "pr": {
+          "title": "По инфоповоду и цели",
+          "text": "Сопоставляйте охват публикаций, реакцию аудитории и результат с целью кампании.",
+          "links": [
+            {
+              "label": "AMEC · Integrated Evaluation Framework",
+              "url": "https://amecorg.com/amecframework/"
+            }
+          ]
+        },
+        "paid_reach": {
+          "title": "По стратегии и цели",
+          "text": "Для исторической медийной стратегии Яндекса с оплатой за просмотры действовали ориентиры от 5 дней обучения и от 14 дней размещения. Проверьте доступность стратегии в кабинете. Для задачи знания Яндекс рекомендует от трёх контактов в неделю. Проверяйте охват, частоту, CPM и целевой результат. Для конверсионной ЕПК используйте отдельные условия. В VK ориентир дневного бюджета в 3–5 фактических CPL на группу относится к лид-формам. Универсального срока обучения охватной рекламы VK документация не задаёт.",
+          "links": [
+            {
+              "label": "Яндекс · стратегия оплаты за просмотры",
+              "url": "https://b2b.yandex.ru/adv/news/platite-za-prosmotry-s-vysokoy-zametnostyu-s-novoy-strategiey-dlya-mediynykh-kampaniy"
+            },
+            {
+              "label": "Яндекс · медийные кампании",
+              "url": "https://b2b.yandex.ru/adv/edu/materials/cheklist-po-nastrojke-medijnyh-kampanij-s-video-v-direkte"
+            },
+            {
+              "label": "VK Education · лид-формы",
+              "url": "https://object2-ac.vk-apps.com/vk-education-0554ff56-27eb-4093-a702-685722cef6d9/media/17/79179b3a82924862ad5a7fc78a2e61ef.pdf"
+            },
+            {
+              "label": "Яндекс · Максимум конверсий",
+              "url": "https://yandex.ru/support/direct/ru/strategies/average-cpa"
+            },
+            {
+              "label": "Яндекс · недостаток конверсий",
+              "url": "https://yandex.ru/support/direct/ru/troubleshooting/conversions"
+            },
+            {
+              "label": "Яндекс · настройка ЕПК",
+              "url": "https://b2b.yandex.ru/adv/edu/materials/chto-takoe-epk-v-direct"
+            },
+            {
+              "label": "Яндекс · погрешность статистики",
+              "url": "https://yandex.ru/support/direct/ru/statistics/performance-stat-guide"
+            },
+            {
+              "label": "Яндекс · эксперименты",
+              "url": "https://yandex.ru/support/direct/ru/campaigns/experiments"
+            }
+          ]
+        },
+        "paid_search": {
+          "title": "ЕПК · контроль по стратегии",
+          "text": "Для «Максимума конверсий» на Поиске или в РСЯ Яндекс рекомендует первичную оценку через 7–14 дней. Ориентир для обучения — не менее 10 целевых конверсий в неделю. Для ЕПК планируйте проверку после 2–3 недель при достаточной статистике. При уровне 68% ориентировочная погрешность CPA составляет ±40% для 25 конверсий и ±20% для 100. Для A/B-теста проверьте минимум 10 конверсий в неделю на вариант, два полных бюджетных интервала и статистическую значимость. При недостатке данных продолжайте сбор. Для стратегии кликов эти условия обучения неприменимы.",
+          "links": [
+            {
+              "label": "Яндекс · Максимум конверсий",
+              "url": "https://yandex.ru/support/direct/ru/strategies/average-cpa"
+            },
+            {
+              "label": "Яндекс · недостаток конверсий",
+              "url": "https://yandex.ru/support/direct/ru/troubleshooting/conversions"
+            },
+            {
+              "label": "Яндекс · настройка ЕПК",
+              "url": "https://b2b.yandex.ru/adv/edu/materials/chto-takoe-epk-v-direct"
+            },
+            {
+              "label": "Яндекс · погрешность статистики",
+              "url": "https://yandex.ru/support/direct/ru/statistics/performance-stat-guide"
+            },
+            {
+              "label": "Яндекс · эксперименты",
+              "url": "https://yandex.ru/support/direct/ru/campaigns/experiments"
+            }
+          ]
+        },
+        "retarget": {
+          "title": "По стратегии и циклу конверсии",
+          "text": "Для «Максимума конверсий» на Поиске или в РСЯ Яндекс рекомендует первичную оценку через 7–14 дней. Ориентир для обучения — не менее 10 целевых конверсий в неделю. Для ЕПК планируйте проверку после 2–3 недель при достаточной статистике. При уровне 68% ориентировочная погрешность CPA составляет ±40% для 25 конверсий и ±20% для 100. Для A/B-теста проверьте минимум 10 конверсий в неделю на вариант, два полных бюджетных интервала и статистическую значимость. При недостатке данных продолжайте сбор. Для стратегии кликов эти условия обучения неприменимы. При изменении цели Google Search Smart Bidding дайте 1–2 цикла на стабилизацию, затем сравнивайте за 2 цикла или 2 недели, если этот срок дольше. Окно аудитории задаётся отдельно.",
+          "links": [
+            {
+              "label": "Яндекс · Максимум конверсий",
+              "url": "https://yandex.ru/support/direct/ru/strategies/average-cpa"
+            },
+            {
+              "label": "Яндекс · недостаток конверсий",
+              "url": "https://yandex.ru/support/direct/ru/troubleshooting/conversions"
+            },
+            {
+              "label": "Яндекс · настройка ЕПК",
+              "url": "https://b2b.yandex.ru/adv/edu/materials/chto-takoe-epk-v-direct"
+            },
+            {
+              "label": "Яндекс · погрешность статистики",
+              "url": "https://yandex.ru/support/direct/ru/statistics/performance-stat-guide"
+            },
+            {
+              "label": "Яндекс · эксперименты",
+              "url": "https://yandex.ru/support/direct/ru/campaigns/experiments"
+            },
+            {
+              "label": "Google · оценка Smart Bidding",
+              "url": "https://support.google.com/google-ads/answer/18864413?hl=en-GB"
+            },
+            {
+              "label": "Google · обучение",
+              "url": "https://support.google.com/google-ads/answer/13020501?hl=en-GB"
+            }
+          ]
+        },
+        "cart": {
+          "title": "1–2 ч после события",
+          "text": "Ориентир Mailchimp для первого напоминания. Учитывайте согласие, сервис и фактические возвраты к покупке.",
+          "links": [
+            {
+              "label": "Mailchimp · брошенные корзины",
+              "url": "https://mailchimp.com/marketing-glossary/abandoned-cart/"
+            }
+          ]
+        },
+        "email": {
+          "title": "По доставляемости",
+          "text": "Проверяйте состояние базы и реакцию на рассылку: доставки, переходы, отписки и жалобы.",
+          "links": [
+            {
+              "label": "Mailchimp · доставляемость",
+              "url": "https://mailchimp.com/resources/reputation-repair-deliverability-issues/"
+            },
+            {
+              "label": "Unisender · работа с базой",
+              "url": "https://www.unisender.com/ru/support/how-to-make/keep-email-list-up-to-date/"
+            }
+          ]
+        },
+        "loyalty": {
+          "title": "По условиям программы",
+          "text": "Проверяйте правила, сроки и ограничения промокодов, их использование и повторные продажи.",
+          "links": [
+            {
+              "label": "Tilda · промокоды",
+              "url": "https://help-ru.tilda.cc/online-store/promo-codes"
+            }
+          ]
+        }
+      },
+      "quarter": "Q{{q}} {{year}} · Основные публикации",
+      "quarterLeft": "Осталось: {{n}}",
+      "quarterLabel": "Прогресс квартальной цели",
+      "inBank": "В банке:",
+      "unusedFormats": "Форматы без использования",
+      "unusedTopics": "Темы без использования",
+      "allPairsUsed": "Все предусмотренные пары использовались",
+      "allTopicsUsed": "Все темы использовались за последние три недели",
+      "formatNames": {
+        "short_video": "Короткое вертикальное видео",
+        "case": "Фото / кейс",
+        "carousel": "Карусель / подборка",
+        "article": "Экспертный текст / статья",
+        "stories": "Stories",
+        "long_video": "Длинное видео"
+      },
+      "pair": "{{format}} → {{platform}}",
+      "calendar": "Недельный календарь идей",
+      "weekMeta": "{{week}} · понедельник–воскресенье",
+      "weekSame": "{{from}}–{{to}} {{month}} {{year}}",
+      "weekLabel": "{{from}} {{fromMonth}} – {{to}} {{month}} {{year}}",
+      "weekYears": "{{from}} {{fromMonth}} {{fromYear}} – {{to}} {{month}} {{year}}",
+      "week": "Неделя",
+      "prevWeek": "Предыдущая неделя",
+      "today": "Текущая неделя",
+      "nextWeek": "Следующая неделя",
+      "filterGroup": "Тип активности",
+      "filterAll": "Все",
+      "bank": "Банк идей",
+      "bankSub": "Ещё не размещены",
+      "bankEmpty": "Банк пуст",
+      "noActivities": "Нет активностей",
+      "empty": "Нет подходящих активностей",
+      "weekdays": [
+        "Понедельник",
+        "Вторник",
+        "Среда",
+        "Четверг",
+        "Пятница",
+        "Суббота",
+        "Воскресенье"
+      ],
+      "open": "Открыть",
+      "dayLabel": "День активности",
+      "toBank": "В банк",
+      "outside": "{{date}} · вне периода",
+      "untitled": "Статья без названия"
     }
   },
   "reports": {

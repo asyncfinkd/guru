@@ -2825,6 +2825,70 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/plan/articles/{article}": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«День активности» of a blog article in «Недельный календарь идей» (`null` = «Банк идей»).",
+        "operationId": "set_plan_article_date",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "article",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanArticleDateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/plan/base": {
       "put": {
         "tags": [
@@ -2998,6 +3062,87 @@
             }
           },
           "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/plan/visualization": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Визуализация идей контент-плана · Компания» for the plan's priority and a week.",
+        "operationId": "get_plan_visualization",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "description": "«Приоритеты продвижения» of the plan (default «Обязательный минимум»).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/PlanPriority"
+                }
+              ]
+            }
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "description": "A day of the week to show (default: the current week).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanVisualization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -22227,6 +22372,19 @@
           }
         }
       },
+      "PlanArticleDateInput": {
+        "type": "object",
+        "properties": {
+          "scheduled_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`null` moves the article to the idea bank."
+          }
+        }
+      },
       "PlanBaseAd": {
         "type": "string",
         "description": "«Основная реклама».",
@@ -22256,6 +22414,136 @@
           },
           "format": {
             "$ref": "#/components/schemas/PlanBaseFormat"
+          }
+        }
+      },
+      "PlanCalendarDateOption": {
+        "type": "object",
+        "description": "A day the card select («День активности») offers.",
+        "required": [
+          "date",
+          "outside"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "outside": {
+            "type": "boolean",
+            "description": "«· вне периода»."
+          }
+        }
+      },
+      "PlanCalendarDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "items"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanCalendarItem"
+            }
+          }
+        }
+      },
+      "PlanCalendarItem": {
+        "type": "object",
+        "required": [
+          "source",
+          "id",
+          "row",
+          "kind",
+          "title",
+          "options"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlanActivityKind"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Activities: «Идея №N».",
+            "minimum": 0
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanCalendarDateOption"
+            },
+            "description": "«День активности»."
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PlanCalendarSource"
+          },
+          "title": {
+            "type": "string",
+            "description": "Articles: «Главный заголовок статьи» (empty = «Статья без названия»)."
+          }
+        }
+      },
+      "PlanCalendarSource": {
+        "type": "string",
+        "description": "Where a calendar item comes from.",
+        "enum": [
+          "activity",
+          "article"
+        ]
+      },
+      "PlanCampaignCoverage": {
+        "type": "string",
+        "description": "The paid campaign line under the coverage.",
+        "enum": [
+          "no_paid",
+          "not_confirmed"
+        ]
+      },
+      "PlanCoverage": {
+        "type": "object",
+        "description": "«Запланировано в базовом объёме: N из M публикаций».",
+        "required": [
+          "covered",
+          "total",
+          "campaign"
+        ],
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/PlanCampaignCoverage"
+          },
+          "covered": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -22312,6 +22600,21 @@
           },
           "group": {
             "$ref": "#/components/schemas/ImplementationToolGroup"
+          }
+        }
+      },
+      "PlanFormatPair": {
+        "type": "object",
+        "required": [
+          "row",
+          "platform"
+        ],
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/PlanPlatform"
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
           }
         }
       },
@@ -22474,6 +22777,45 @@
           }
         }
       },
+      "PlanQuarterView": {
+        "type": "object",
+        "required": [
+          "quarter",
+          "year",
+          "published",
+          "target",
+          "left"
+        ],
+        "properties": {
+          "left": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Осталось».",
+            "minimum": 0
+          },
+          "published": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Published main publications of the quarter (publications are not ported: 0).",
+            "minimum": 0
+          },
+          "quarter": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1–4.",
+            "minimum": 0
+          },
+          "target": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PlanRow": {
         "type": "string",
         "description": "A row of a direction table: one of the six content formats or one of the seven promotion activities.",
@@ -22556,6 +22898,46 @@
           }
         }
       },
+      "PlanSummaryRowView": {
+        "type": "object",
+        "required": [
+          "row",
+          "base",
+          "plan",
+          "bank",
+          "planned",
+          "days"
+        ],
+        "properties": {
+          "bank": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«В банке».",
+            "minimum": 0
+          },
+          "base": {
+            "type": "boolean",
+            "description": "«Базовый план», else «Дополнительно»."
+          },
+          "days": {
+            "type": "boolean",
+            "description": "«Запланировано» counts days («N дн.»)."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanVolumeLine",
+            "description": "«План»."
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Запланировано».",
+            "minimum": 0
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          }
+        }
+      },
       "PlanToolDockInput": {
         "type": "object",
         "required": [
@@ -22614,6 +22996,84 @@
           }
         }
       },
+      "PlanVisualization": {
+        "type": "object",
+        "required": [
+          "priority",
+          "ideas",
+          "coverage",
+          "summary",
+          "quarter",
+          "bank_total",
+          "unused_pairs",
+          "stale_topics",
+          "week",
+          "bank",
+          "days"
+        ],
+        "properties": {
+          "bank": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanCalendarItem"
+            },
+            "description": "«Банк идей»."
+          },
+          "bank_total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«В банке».",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/PlanCoverage",
+            "description": "«Запланировано в базовом объёме»."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanCalendarDay"
+            },
+            "description": "Monday … Sunday."
+          },
+          "ideas": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«N идей»: formulated format ideas (AI-made on live, not ported: 0).",
+            "minimum": 0
+          },
+          "priority": {
+            "$ref": "#/components/schemas/PlanPriority"
+          },
+          "quarter": {
+            "$ref": "#/components/schemas/PlanQuarterView"
+          },
+          "stale_topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanTopic"
+            },
+            "description": "«Темы без использования»."
+          },
+          "summary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanSummaryRowView"
+            },
+            "description": "«Формат / активность» (empty for «Масштабирование»)."
+          },
+          "unused_pairs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanFormatPair"
+            },
+            "description": "«Форматы без использования»."
+          },
+          "week": {
+            "$ref": "#/components/schemas/PlanWeekView"
+          }
+        }
+      },
       "PlanVolumeLine": {
         "type": "object",
         "description": "A line of «Объём контента»; `n` fills the numbered texts.",
@@ -22657,6 +23117,63 @@
           "by_event",
           "none"
         ]
+      },
+      "PlanWeekOption": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date",
+            "description": "Sunday."
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "Monday."
+          }
+        }
+      },
+      "PlanWeekView": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "previous",
+          "next"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "next": {
+            "type": "string",
+            "format": "date"
+          },
+          "options": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PlanWeekOption"
+            },
+            "description": "«Неделя» choices; `null` = a date field (more than 52 weeks)."
+          },
+          "previous": {
+            "type": "string",
+            "format": "date"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "Monday of the shown week."
+          }
+        }
       },
       "PlatformInput": {
         "type": "object",

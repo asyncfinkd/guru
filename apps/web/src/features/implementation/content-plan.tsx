@@ -11,6 +11,7 @@ import { CompanyBlogBlock } from "./company-blog";
 import { CompanyToolsGuide, ToolGroup, companyToolsQuery } from "./company-tools";
 import { PlanDirection, pressed } from "./content-plan-direction";
 import { contentPlanQuery, kp, periodParts, usePlanMutations } from "./content-plan-query";
+import { openVisualization } from "./content-plan-reveal";
 
 const PRIORITIES: PlanPriority[] = ["base", "improve", "scale", "all"];
 const UNITS: PlanPeriodUnit[] = ["week", "month", "quarter", "year"];
@@ -23,9 +24,16 @@ const field = "rounded-lg border border-line bg-surface px-2 py-1 text-sm";
  * period, the priorities, the base composition, the progress, the three direction tables with their activities,
  * «Блог / SEO-статья · Инструменты реализации» under the plan and «Рекомендации по работе с инструментами».
  */
-export function ContentPlanBlock({ projectId }: { projectId: string }) {
+export function ContentPlanBlock({
+  projectId,
+  priority,
+  onPriority: setPriority,
+}: {
+  projectId: string;
+  priority: PlanPriority;
+  onPriority: (p: PlanPriority) => void;
+}) {
   const { t } = useTranslation();
-  const [priority, setPriority] = useState<PlanPriority>("base");
   const query = useQuery(contentPlanQuery(projectId, priority));
   const tools = useQuery(companyToolsQuery(projectId));
   const mutations = usePlanMutations(projectId);
@@ -176,7 +184,7 @@ function Priorities({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {hint && <small className="text-ink-muted">{hint}</small>}
-        <button type="button" className={smallBtn} disabled title={t(`${kp}.toCalendarMissing`)}>
+        <button type="button" className={smallBtn} onClick={openVisualization}>
           {t(`${kp}.toCalendar`)}
         </button>
       </div>
@@ -227,7 +235,8 @@ function Priorities({
   );
 }
 
-function Progress({ plan }: { plan: ContentPlan }) {
+/** «Базовая норма: N публикаций за период» and the company / product lines (also in the visualization). */
+export function Progress({ plan }: { plan: ContentPlan }) {
   const { t } = useTranslation();
   const lines = [
     ["progressCompany", plan.progress.company],

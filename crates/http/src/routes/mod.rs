@@ -3,6 +3,7 @@ pub mod auth;
 pub mod brand;
 pub mod comparison;
 pub mod content_plan;
+pub mod content_plan_calendar;
 pub mod demand;
 pub mod forecasting;
 pub mod foundation;

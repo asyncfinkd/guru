@@ -13,6 +13,7 @@ import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@ta
 import { api } from "../../lib/api";
 
 export const kp = "implementation.plan";
+export const kv = "implementation.viz";
 
 export const contentPlanQuery = (projectId: string, priority: PlanPriority) =>
   queryOptions({
@@ -71,6 +72,61 @@ export function usePlanMutations(projectId: string) {
     onSuccess,
   });
   return { period, base, add, date, remove, dock };
+}
+
+export const visualizationQuery = (projectId: string, priority: PlanPriority, week: string | undefined) =>
+  queryOptions({
+    queryKey: ["project", projectId, "implementation", "plan", "visualization", priority, week ?? "current"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/implementation/plan/visualization", {
+          params: { path: { id: projectId }, query: { priority, week } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+/** «День активности» of a blog article (`null` = «Банк идей»); the plan and the calendar are read again. */
+export function useArticleDate(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ article, scheduled_date }: { article: string; scheduled_date: string | null }) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/implementation/plan/articles/{article}", {
+          params: { path: { id: projectId, article } },
+          body: { scheduled_date },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["project", projectId, "implementation", "plan"] }),
+  });
+}
+
+const dayMonth = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
+const utc = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+/** «30 ноября» (legacy `Intl` `day: numeric, month: long`). */
+export const dayLabel = (iso: string) => dayMonth.format(utc(iso));
+
+/** The parts of a week label: «1–7 декабря 2026», «30 ноября – 6 декабря 2026», «28 декабря 2026 – 3 января 2027». */
+export function weekParts(start: string, end: string) {
+  const a = utc(start);
+  const b = utc(end);
+  const monthOf = (d: Date) => dayMonth.format(d).replace(/^\d+\s*/, "");
+  const key =
+    a.getUTCFullYear() !== b.getUTCFullYear()
+      ? "weekYears"
+      : a.getUTCMonth() === b.getUTCMonth()
+        ? "weekSame"
+        : "weekLabel";
+  return {
+    key,
+    from: a.getUTCDate(),
+    fromMonth: monthOf(a),
+    fromYear: a.getUTCFullYear(),
+    to: b.getUTCDate(),
+    month: monthOf(b),
+    year: b.getUTCFullYear(),
+  } as const;
 }
 
 const month = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });

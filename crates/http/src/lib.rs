@@ -94,6 +94,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::journal::router())
                 .merge(routes::content_plan::router())
                 .merge(routes::forecasting::router())
+                .merge(routes::content_plan_calendar::router())
                 .fallback(|| async { ApiError::NotFound })
                 .layer(axum::middleware::from_fn(request_log::log_request)),
         )

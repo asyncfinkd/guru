@@ -194,14 +194,14 @@ pub struct PlanToolDockInput {
     pub activity: Option<Uuid>,
 }
 
-struct Context {
-    disabled: BTreeSet<String>,
-    settings: Option<guru_db::content_plan::Settings>,
-    activities: Vec<Activity>,
-    messages: Vec<(Stage, Option<String>)>,
+pub(crate) struct Context {
+    pub(crate) disabled: BTreeSet<String>,
+    pub(crate) settings: Option<guru_db::content_plan::Settings>,
+    pub(crate) activities: Vec<Activity>,
+    pub(crate) messages: Vec<(Stage, Option<String>)>,
 }
 
-async fn context(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Context> {
+pub(crate) async fn context(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Context> {
     let pool = &state.pool;
     let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
     let (infra, channels, _) = entries(marketing.as_ref());
@@ -243,6 +243,30 @@ async fn context(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<C
     })
 }
 
+/// The saved period (from today, UTC) and the resolved base composition.
+pub(crate) fn period_and_base(
+    settings: Option<&guru_db::content_plan::Settings>,
+    disabled: &BTreeSet<String>,
+) -> (domain::Period, domain::Base) {
+    let (count, unit) = settings.map_or((1, PeriodUnit::Week), |s| {
+        (
+            u32::try_from(s.period_count).unwrap_or(1),
+            PeriodUnit::parse(&s.period_unit).unwrap_or_default(),
+        )
+    });
+    let period = domain::period(count, unit, chrono::Utc::now().date_naive());
+    let base = domain::base(
+        settings
+            .and_then(|s| s.base_format.as_deref())
+            .and_then(BaseFormat::parse),
+        settings
+            .and_then(|s| s.base_ad.as_deref())
+            .and_then(BaseAd::parse),
+        disabled,
+    );
+    (period, base)
+}
+
 fn group_visible(group: Group, disabled: &BTreeSet<String>) -> bool {
     tools::TOOLS
         .iter()
@@ -261,24 +285,7 @@ async fn view(
         activities,
         messages,
     } = context(state, user, pid).await?;
-    let (count, unit) = settings.as_ref().map_or((1, PeriodUnit::Week), |s| {
-        (
-            u32::try_from(s.period_count).unwrap_or(1),
-            PeriodUnit::parse(&s.period_unit).unwrap_or_default(),
-        )
-    });
-    let period = domain::period(count, unit, chrono::Utc::now().date_naive());
-    let base = domain::base(
-        settings
-            .as_ref()
-            .and_then(|s| s.base_format.as_deref())
-            .and_then(BaseFormat::parse),
-        settings
-            .as_ref()
-            .and_then(|s| s.base_ad.as_deref())
-            .and_then(BaseAd::parse),
-        &disabled,
-    );
+    let (period, base) = period_and_base(settings.as_ref(), &disabled);
 
     // «Создано» of the company: ready blog articles of the period. Publications are not ported («Опубликовано» 0).
     let blog = articles(guru_db::implementation_blog::list(&state.pool, user.id, pid).await?);

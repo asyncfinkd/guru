@@ -203,3 +203,46 @@ pub async fn set_dock(
     }
     Ok(())
 }
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ArticleDateRow {
+    pub article_id: Uuid,
+    pub scheduled_date: Option<NaiveDate>,
+}
+
+/// «Недельный календарь идей»: the days chosen for blog articles (`None` = moved to the bank).
+pub async fn article_dates(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<ArticleDateRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select d.article_id, d.scheduled_date from content_plan_article_dates d
+          where d.project_id = $1 and {} order by d.article_id",
+        project_access("d.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Places a blog article of the project on a day (`None` = the bank); false when the article is not the project's.
+pub async fn set_article_date(
+    pool: &PgPool,
+    project_id: Uuid,
+    article: Uuid,
+    date: Option<NaiveDate>,
+) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "insert into content_plan_article_dates (article_id, project_id, scheduled_date)
+         select a.id, a.project_id, $3 from blog_articles a where a.id = $2 and a.project_id = $1
+         on conflict (article_id) do update set scheduled_date = excluded.scheduled_date",
+    )
+    .bind(project_id)
+    .bind(article)
+    .bind(date)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}

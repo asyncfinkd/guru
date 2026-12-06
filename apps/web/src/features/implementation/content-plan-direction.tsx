@@ -12,20 +12,12 @@ import { useTranslation } from "react-i18next";
 import { smallBtn } from "./blog-parts";
 import { PlanActivityCard } from "./content-plan-activity";
 import { kp, type usePlanMutations } from "./content-plan-query";
+import { reveal } from "./content-plan-reveal";
 
 export const pressed = `${smallBtn} aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand`;
 const cell = "border-t border-line px-2 py-2 align-top";
 
 type Mutations = ReturnType<typeof usePlanMutations>;
-
-/** Opens (and scrolls to) a planned activity card. */
-function reveal(id: string) {
-  const card = document.querySelector<HTMLDetailsElement>(`[data-plan-activity="${id}"] > details`);
-  if (!card) return;
-  card.open = true;
-  card.scrollIntoView({ block: "nearest" });
-  card.querySelector("summary")?.focus({ preventScroll: true });
-}
 
 /**
  * One direction of the plan («Знакомство», «Выбор», «Удержание»): the table of formats and activities, then
@@ -51,7 +43,7 @@ export function PlanDirection({
   const anyCard = direction.activities.some((a) => a.visible);
   const plan = async (row: PlanRowView, topic: PlanTopic) => {
     const existing = row.topics.find((x) => x.topic === topic)?.activity;
-    if (existing) return reveal(existing);
+    if (existing) return void reveal(existing);
     const created = await mutations.add.mutateAsync({ row: row.row, topic });
     requestAnimationFrame(() => reveal(created.id));
   };

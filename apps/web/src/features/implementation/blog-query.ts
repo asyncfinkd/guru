@@ -17,7 +17,11 @@ export const companyBlogQuery = (projectId: string) =>
 /** «+ Добавить статью» and every article edit; the response replaces the cached block. */
 export function useBlogMutations(projectId: string) {
   const client = useQueryClient();
-  const onSuccess = (data: CompanyBlog) => client.setQueryData(companyBlogQuery(projectId).queryKey, data);
+  // The content plan and its calendar count and place the articles.
+  const onSuccess = (data: CompanyBlog) => {
+    client.setQueryData(companyBlogQuery(projectId).queryKey, data);
+    void client.invalidateQueries({ queryKey: ["project", projectId, "implementation", "plan"] });
+  };
   const add = useMutation({
     mutationFn: () =>
       unwrap(api.POST("/api/projects/{id}/implementation/blog/articles", { params: { path: { id: projectId } } })),

@@ -1,9 +1,11 @@
-import type { GateDefinition } from "@guru/api-client";
+import type { GateDefinition, PlanPriority } from "@guru/api-client";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Card } from "../../components/ui";
 import { ProductPicker } from "../starting-point/product-picker";
 import { ContentPlanBlock } from "./content-plan";
+import { VisualizationBlock } from "./content-plan-visualization";
 import { MessageBlock } from "./message-block";
 
 const k = "implementation";
@@ -12,6 +14,8 @@ const k = "implementation";
  * section (the shared «категория → позиция» selector), each opening with «Что мы доносим до клиента». */
 export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
   const { t } = useTranslation();
+  // «Приоритеты продвижения» is a view setting shared by the content plan and its visualization.
+  const [priority, setPriority] = useState<PlanPriority>("base");
   return (
     <div className="flex flex-col gap-10">
       <header>
@@ -25,7 +29,8 @@ export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId
         </div>
         <div className="flex flex-col gap-2">
           <MessageBlock projectId={projectId} />
-          <ContentPlanBlock projectId={projectId} />
+          <ContentPlanBlock projectId={projectId} priority={priority} onPriority={setPriority} />
+          <VisualizationBlock projectId={projectId} priority={priority} onPriority={setPriority} />
           <Card className="px-6 py-6">
             <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
           </Card>

@@ -693,6 +693,23 @@ export interface paths {
         patch: operations["set_plan_activity_date"];
         trace?: never;
     };
+    "/api/projects/{id}/implementation/plan/articles/{article}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «День активности» of a blog article in «Недельный календарь идей» (`null` = «Банк идей»). */
+        put: operations["set_plan_article_date"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/plan/base": {
         parameters: {
             query?: never;
@@ -737,6 +754,23 @@ export interface paths {
         get?: never;
         /** «Открыть инструмент»: docks a tool group under one of its activities, or parks it (`activity: null`). */
         put: operations["set_plan_tool_dock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/plan/visualization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Визуализация идей контент-плана · Компания» for the plan's priority and a week. */
+        get: operations["get_plan_visualization"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5483,6 +5517,13 @@ export interface components {
             /** @description Shown for the priority (follows its row). */
             visible: boolean;
         };
+        PlanArticleDateInput: {
+            /**
+             * Format: date
+             * @description `null` moves the article to the idea bank.
+             */
+            scheduled_date?: string | null;
+        };
         /**
          * @description «Основная реклама».
          * @enum {string}
@@ -5496,6 +5537,54 @@ export interface components {
         PlanBaseInput: {
             ad: components["schemas"]["PlanBaseAd"];
             format: components["schemas"]["PlanBaseFormat"];
+        };
+        /** @description A day the card select («День активности») offers. */
+        PlanCalendarDateOption: {
+            /** Format: date */
+            date: string;
+            /** @description «· вне периода». */
+            outside: boolean;
+        };
+        PlanCalendarDay: {
+            /** Format: date */
+            date: string;
+            items: components["schemas"]["PlanCalendarItem"][];
+        };
+        PlanCalendarItem: {
+            /** Format: date */
+            date?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PlanActivityKind"];
+            /**
+             * Format: int32
+             * @description Activities: «Идея №N».
+             */
+            number?: number | null;
+            /** @description «День активности». */
+            options: components["schemas"]["PlanCalendarDateOption"][];
+            row: components["schemas"]["PlanRow"];
+            source: components["schemas"]["PlanCalendarSource"];
+            /** @description Articles: «Главный заголовок статьи» (empty = «Статья без названия»). */
+            title: string;
+        };
+        /**
+         * @description Where a calendar item comes from.
+         * @enum {string}
+         */
+        PlanCalendarSource: "activity" | "article";
+        /**
+         * @description The paid campaign line under the coverage.
+         * @enum {string}
+         */
+        PlanCampaignCoverage: "no_paid" | "not_confirmed";
+        /** @description «Запланировано в базовом объёме: N из M публикаций». */
+        PlanCoverage: {
+            campaign: components["schemas"]["PlanCampaignCoverage"];
+            /** Format: int32 */
+            covered: number;
+            /** Format: int32 */
+            total: number;
         };
         PlanDirectionView: {
             /** @description «Сформированные идеи»: the planned activities of the direction, in planning order. */
@@ -5518,6 +5607,10 @@ export interface components {
              */
             activity: string;
             group: components["schemas"]["ImplementationToolGroup"];
+        };
+        PlanFormatPair: {
+            platform: components["schemas"]["PlanPlatform"];
+            row: components["schemas"]["PlanRow"];
         };
         PlanPeriodInput: {
             /**
@@ -5601,6 +5694,27 @@ export interface components {
              */
             remaining: number;
         };
+        PlanQuarterView: {
+            /**
+             * Format: int32
+             * @description «Осталось».
+             */
+            left: number;
+            /**
+             * Format: int32
+             * @description Published main publications of the quarter (publications are not ported: 0).
+             */
+            published: number;
+            /**
+             * Format: int32
+             * @description 1–4.
+             */
+            quarter: number;
+            /** Format: int32 */
+            target: number;
+            /** Format: int32 */
+            year: number;
+        };
         /**
          * @description A row of a direction table: one of the six content formats or one of the seven promotion activities.
          * @enum {string}
@@ -5625,6 +5739,25 @@ export interface components {
             /** @description «Объём контента»: the value and the note. */
             volume: components["schemas"]["PlanVolumeLine"];
         };
+        PlanSummaryRowView: {
+            /**
+             * Format: int32
+             * @description «В банке».
+             */
+            bank: number;
+            /** @description «Базовый план», else «Дополнительно». */
+            base: boolean;
+            /** @description «Запланировано» counts days («N дн.»). */
+            days: boolean;
+            /** @description «План». */
+            plan: components["schemas"]["PlanVolumeLine"];
+            /**
+             * Format: int32
+             * @description «Запланировано».
+             */
+            planned: number;
+            row: components["schemas"]["PlanRow"];
+        };
         PlanToolDockInput: {
             /**
              * Format: uuid
@@ -5646,6 +5779,33 @@ export interface components {
             activity?: string | null;
             topic: components["schemas"]["PlanTopic"];
         };
+        PlanVisualization: {
+            /** @description «Банк идей». */
+            bank: components["schemas"]["PlanCalendarItem"][];
+            /**
+             * Format: int32
+             * @description «В банке».
+             */
+            bank_total: number;
+            /** @description «Запланировано в базовом объёме». */
+            coverage: components["schemas"]["PlanCoverage"];
+            /** @description Monday … Sunday. */
+            days: components["schemas"]["PlanCalendarDay"][];
+            /**
+             * Format: int32
+             * @description «N идей»: formulated format ideas (AI-made on live, not ported: 0).
+             */
+            ideas: number;
+            priority: components["schemas"]["PlanPriority"];
+            quarter: components["schemas"]["PlanQuarterView"];
+            /** @description «Темы без использования». */
+            stale_topics: components["schemas"]["PlanTopic"][];
+            /** @description «Формат / активность» (empty for «Масштабирование»). */
+            summary: components["schemas"]["PlanSummaryRowView"][];
+            /** @description «Форматы без использования». */
+            unused_pairs: components["schemas"]["PlanFormatPair"][];
+            week: components["schemas"]["PlanWeekView"];
+        };
         /** @description A line of «Объём контента»; `n` fills the numbered texts. */
         PlanVolumeLine: {
             /** Format: int32 */
@@ -5657,6 +5817,33 @@ export interface components {
          * @enum {string}
          */
         PlanVolumeText: "per_period" | "up_to_per_period" | "active_days_per_period" | "per_week" | "plus_one_weekly" | "articles_per_week" | "active_days_per_week" | "once_per_month" | "one_two_per_month" | "if_needed" | "with_consents" | "when_ready" | "draft_available" | "media_plan" | "reach_note" | "search_note" | "audience_note" | "by_newsbreak" | "by_event" | "none";
+        PlanWeekOption: {
+            /**
+             * Format: date
+             * @description Sunday.
+             */
+            end: string;
+            /**
+             * Format: date
+             * @description Monday.
+             */
+            start: string;
+        };
+        PlanWeekView: {
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            next: string;
+            /** @description «Неделя» choices; `null` = a date field (more than 52 weeks). */
+            options?: components["schemas"]["PlanWeekOption"][] | null;
+            /** Format: date */
+            previous: string;
+            /**
+             * Format: date
+             * @description Monday of the shown week.
+             */
+            start: string;
+        };
         PlatformInput: {
             categories?: {
                 [key: string]: string;
@@ -9477,6 +9664,46 @@ export interface operations {
             };
         };
     };
+    set_plan_article_date: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                article: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanArticleDateInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_plan_base: {
         parameters: {
             query?: never;
@@ -9601,6 +9828,48 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_plan_visualization: {
+        parameters: {
+            query?: {
+                /** @description «Приоритеты продвижения» of the plan (default «Обязательный минимум»). */
+                priority?: null | components["schemas"]["PlanPriority"];
+                /** @description A day of the week to show (default: the current week). */
+                week?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanVisualization"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

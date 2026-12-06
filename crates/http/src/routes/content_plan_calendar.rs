@@ -1,0 +1,318 @@
+//! Gate 3 «Реализация» · «Визуализация идей контент-плана · Компания» (docs/domain/02-gates-3-5.md «Визуализация идей
+//! контент-плана · Компания»): «Что нужно сделать» and «Недельный календарь идей» over the content plan's activities
+//! and the company blog articles. Activity days are changed through the plan (`PATCH …/plan/activities/{activity}`);
+//! article days here.
+
+use std::collections::HashMap;
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, put};
+use axum::{Json, Router};
+use chrono::{Duration, NaiveDate};
+use guru_domain::content_plan::{Kind, Platform, Priority, Row, Topic, VolumeLine};
+use guru_domain::content_plan_calendar::{
+    self as domain, Coverage, DateOption, Item, MAIN_WEEKLY, STRATEGY_TOPICS, Source,
+};
+use guru_domain::implementation_blog::ArticleField;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::extract::CurrentUser;
+use crate::routes::content_plan::{context, period_and_base};
+use crate::routes::implementation_blog::articles;
+use crate::routes::starting_point::require_project;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/projects/{id}/implementation/plan/visualization",
+            get(get_plan_visualization),
+        )
+        .route(
+            "/projects/{id}/implementation/plan/articles/{article}",
+            put(set_plan_article_date),
+        )
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct VisualizationQuery {
+    /// «Приоритеты продвижения» of the plan (default «Обязательный минимум»).
+    pub priority: Option<Priority>,
+    /// A day of the week to show (default: the current week).
+    pub week: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanSummaryRowView {
+    pub row: Row,
+    /// «Базовый план», else «Дополнительно».
+    pub base: bool,
+    /// «План».
+    pub plan: VolumeLine,
+    /// «В банке».
+    pub bank: u32,
+    /// «Запланировано».
+    pub planned: u32,
+    /// «Запланировано» counts days («N дн.»).
+    pub days: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanQuarterView {
+    /// 1–4.
+    pub quarter: u32,
+    pub year: i32,
+    /// Published main publications of the quarter (publications are not ported: 0).
+    pub published: u32,
+    pub target: u32,
+    /// «Осталось».
+    pub left: u32,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanFormatPair {
+    pub row: Row,
+    pub platform: Platform,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanCalendarItem {
+    pub source: Source,
+    pub id: Uuid,
+    pub row: Row,
+    pub kind: Kind,
+    /// Activities: «Идея №N».
+    pub number: Option<u32>,
+    /// Articles: «Главный заголовок статьи» (empty = «Статья без названия»).
+    pub title: String,
+    pub date: Option<NaiveDate>,
+    /// «День активности».
+    pub options: Vec<DateOption>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanCalendarDay {
+    pub date: NaiveDate,
+    pub items: Vec<PlanCalendarItem>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanWeekOption {
+    /// Monday.
+    pub start: NaiveDate,
+    /// Sunday.
+    pub end: NaiveDate,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanWeekView {
+    /// Monday of the shown week.
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    pub previous: NaiveDate,
+    pub next: NaiveDate,
+    /// «Неделя» choices; `null` = a date field (more than 52 weeks).
+    pub options: Option<Vec<PlanWeekOption>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanVisualization {
+    pub priority: Priority,
+    /// «N идей»: formulated format ideas (AI-made on live, not ported: 0).
+    pub ideas: u32,
+    /// «Запланировано в базовом объёме».
+    pub coverage: Coverage,
+    /// «Формат / активность» (empty for «Масштабирование»).
+    pub summary: Vec<PlanSummaryRowView>,
+    pub quarter: PlanQuarterView,
+    /// «В банке».
+    pub bank_total: u32,
+    /// «Форматы без использования».
+    pub unused_pairs: Vec<PlanFormatPair>,
+    /// «Темы без использования».
+    pub stale_topics: Vec<Topic>,
+    pub week: PlanWeekView,
+    /// «Банк идей».
+    pub bank: Vec<PlanCalendarItem>,
+    /// Monday … Sunday.
+    pub days: Vec<PlanCalendarDay>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PlanArticleDateInput {
+    /// `null` moves the article to the idea bank.
+    pub scheduled_date: Option<NaiveDate>,
+}
+
+/// «Визуализация идей контент-плана · Компания» for the plan's priority and a week.
+#[utoipa::path(get, path = "/api/projects/{id}/implementation/plan/visualization", tag = "implementation",
+    params(("id" = Uuid, Path), VisualizationQuery),
+    responses((status = 200, body = PlanVisualization), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_plan_visualization(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Query(query): Query<VisualizationQuery>,
+) -> ApiResult<Json<PlanVisualization>> {
+    require_project(&state, &user, id).await?;
+    let priority = query.priority.unwrap_or_default();
+    let ctx = context(&state, &user, id).await?;
+    let (period, base) = period_and_base(ctx.settings.as_ref(), &ctx.disabled);
+    let today = chrono::Utc::now().date_naive();
+    let start = query
+        .week
+        .map_or_else(|| domain::default_week(today, &period), domain::week_start);
+    let week = domain::week_days(start);
+
+    // Activities keep their planning number; articles follow in creation order.
+    let mut numbers = HashMap::new();
+    let mut items: Vec<Item> = Vec::new();
+    for (index, a) in ctx.activities.iter().enumerate() {
+        numbers.insert(a.id, index as u32 + 1);
+        items.push(Item {
+            source: Source::Activity,
+            id: a.id,
+            row: a.row,
+            kind: a.row.kind().unwrap_or(Kind::Owned),
+            date: a.scheduled,
+        });
+    }
+    let own: HashMap<Uuid, Option<NaiveDate>> =
+        guru_db::content_plan::article_dates(&state.pool, user.id, id)
+            .await?
+            .into_iter()
+            .map(|d| (d.article_id, d.scheduled_date))
+            .collect();
+    let mut titles = HashMap::new();
+    for article in articles(guru_db::implementation_blog::list(&state.pool, user.id, id).await?) {
+        let date = domain::article_date(
+            own.get(&article.id).copied(),
+            article.get(ArticleField::PublicationDate),
+        );
+        let summary = match article.get(ArticleField::Summary) {
+            "" => article.get(ArticleField::Introduction),
+            s => s,
+        };
+        if !domain::article_listed(
+            article.get(ArticleField::Title),
+            summary,
+            article.get(ArticleField::PublicUrl),
+            date,
+        ) {
+            continue;
+        }
+        titles.insert(
+            article.id,
+            article.get(ArticleField::Title).trim().to_owned(),
+        );
+        items.push(Item {
+            source: Source::Article,
+            id: article.id,
+            row: Row::Article,
+            kind: Kind::Owned,
+            date,
+        });
+    }
+
+    let view = |item: &Item| PlanCalendarItem {
+        source: item.source,
+        id: item.id,
+        row: item.row,
+        kind: item.kind,
+        number: numbers.get(&item.id).copied(),
+        title: titles.get(&item.id).cloned().unwrap_or_default(),
+        date: item.date,
+        options: domain::date_options(&week, &period, item.date),
+    };
+    let bank: Vec<PlanCalendarItem> = items
+        .iter()
+        .filter(|i| domain::in_bank(i, &period))
+        .map(view)
+        .collect();
+    let days = week
+        .iter()
+        .map(|day| PlanCalendarDay {
+            date: *day,
+            items: items
+                .iter()
+                .filter(|i| i.date == Some(*day) && !domain::in_bank(i, &period))
+                .map(view)
+                .collect(),
+        })
+        .collect();
+    let (quarter, year) = domain::quarter(start);
+    let target = domain::quarter_target(MAIN_WEEKLY);
+    // Publications are not ported: nothing is published yet.
+    let published = 0;
+
+    Ok(Json(PlanVisualization {
+        priority,
+        ideas: 0,
+        coverage: domain::coverage(&items, base, &period),
+        summary: domain::summary(&items, base, priority, &period)
+            .into_iter()
+            .map(|r| PlanSummaryRowView {
+                row: r.row,
+                base: r.base,
+                plan: r.plan,
+                bank: r.bank,
+                planned: r.planned,
+                days: r.days,
+            })
+            .collect(),
+        quarter: PlanQuarterView {
+            quarter,
+            year,
+            published,
+            target,
+            left: target.saturating_sub(published),
+        },
+        bank_total: bank.len() as u32,
+        unused_pairs: domain::format_pairs()
+            .into_iter()
+            .map(|(row, platform)| PlanFormatPair { row, platform })
+            .collect(),
+        stale_topics: STRATEGY_TOPICS.to_vec(),
+        week: PlanWeekView {
+            start,
+            end: week[6],
+            previous: start - Duration::weeks(1),
+            next: start + Duration::weeks(1),
+            options: domain::week_options(&period, start).map(|weeks| {
+                weeks
+                    .into_iter()
+                    .map(|start| PlanWeekOption {
+                        start,
+                        end: start + Duration::days(6),
+                    })
+                    .collect()
+            }),
+        },
+        bank,
+        days,
+    }))
+}
+
+/// «День активности» of a blog article in «Недельный календарь идей» (`null` = «Банк идей»).
+#[utoipa::path(put, path = "/api/projects/{id}/implementation/plan/articles/{article}", tag = "implementation",
+    request_body = PlanArticleDateInput, params(("id" = Uuid, Path), ("article" = Uuid, Path)),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn set_plan_article_date(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, article)): Path<(Uuid, Uuid)>,
+    Json(input): Json<PlanArticleDateInput>,
+) -> ApiResult<StatusCode> {
+    require_project(&state, &user, id).await?;
+    if guru_db::content_plan::set_article_date(&state.pool, id, article, input.scheduled_date)
+        .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
