@@ -117,6 +117,16 @@ pub async fn get_product_foundation(
     Path((project_id, product_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<ProductFoundation>> {
     require_product(&state, &user, project_id, product_id).await?;
+    Ok(Json(build(&state, &user, project_id, product_id).await?))
+}
+
+/// The foundation of a product open to the user (also read by «Что мы доносим до клиента»).
+pub(crate) async fn build(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> ApiResult<ProductFoundation> {
     let pool = &state.pool;
     let (uid, pid) = (user.id, project_id);
 
@@ -221,7 +231,7 @@ pub async fn get_product_foundation(
     };
 
     let description =
-        crate::routes::product_description::current(&state, uid, pid, product_id).await?;
+        crate::routes::product_description::current(state, uid, pid, product_id).await?;
     let approved = description
         .approved
         .as_deref()
@@ -240,7 +250,7 @@ pub async fn get_product_foundation(
     };
     let positioning_value = positioning.map(|p| text(&p.unified)).unwrap_or_default();
 
-    Ok(Json(ProductFoundation {
+    Ok(ProductFoundation {
         jtbd,
         segments: segment_rows,
         intent: FoundationIntent {
@@ -266,5 +276,5 @@ pub async fn get_product_foundation(
             inherited,
         },
         product_name: product.name,
-    }))
+    })
 }

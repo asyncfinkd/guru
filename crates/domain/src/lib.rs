@@ -23,6 +23,7 @@ pub mod gate0;
 pub mod goal;
 pub mod implementation_blog;
 pub mod implementation_message;
+pub mod implementation_message_logic;
 pub mod implementation_tools;
 pub mod intent;
 pub mod journal;

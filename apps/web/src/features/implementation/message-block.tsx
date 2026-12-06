@@ -8,20 +8,11 @@ import { Alert, Button, Skeleton } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
 import { planKey } from "./content-plan-query";
+import { MessageLogicPanel } from "./message-logic";
 import { type MessageScope, messageQuery, putMessageChoice, putMessageVariant } from "./message-query";
 
 const k = "implementation.message";
 const linkCls = "text-xs font-medium underline underline-offset-2";
-
-/** «Методологическая основа»: the references the live block lists, in its order. */
-const METHODS = [
-  ["kotler", "https://www.pearson.com/en-us/subject-catalog/p/marketing-management/P200000010451/9780138277505"],
-  ["fiveA", "https://www.wiley.com/en-us/marketing-4.0-moving-from-traditional-to-digital-p-9781119341147"],
-  ["christensen", "https://www.christenseninstitute.org/theory/jobs-to-be-done/"],
-  ["jung", "https://www.loc.gov/exhibits/red-book-of-carl-jung/jungs-cultural-legacy.html"],
-  ["bernays", "https://www.gutenberg.org/files/61364/61364-h/61364-h.htm"],
-  ["apple", "https://stevejobsarchive.com/artifact/the-apple-marketing-philosophy"],
-] as const;
 
 type Editing = { stage: MessageStage; variant: number } | null;
 
@@ -72,7 +63,7 @@ export function MessageBlock({
         {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
         {data && (
           <>
-            <Logic />
+            <MessageLogicPanel scope={scope} />
             <section aria-label={t(`${k}.final`)} className="flex flex-col gap-4">
               <h3 className="text-base font-semibold">{t(`${k}.final`)}</h3>
               {!data.offer_ready && (
@@ -104,32 +95,6 @@ export function MessageBlock({
             </section>
           </>
         )}
-      </div>
-    </details>
-  );
-}
-
-/** «Логика формирования + Проверка и источники»: only «Методологическая основа» is ported so far. */
-function Logic() {
-  const { t } = useTranslation();
-  return (
-    <details className="rounded-lg border border-line">
-      <summary className="cursor-pointer px-4 py-3 font-medium">{t(`${k}.logic`)}</summary>
-      <div className="border-t border-line px-4 py-3">
-        <details>
-          <summary className="cursor-pointer font-medium">{t(`${k}.methods`)}</summary>
-          <ul className="mt-3 flex flex-col gap-3">
-            {METHODS.map(([key, href]) => (
-              <li key={key}>
-                <strong>{t(`${k}.method.${key}.title`)}</strong>
-                <p className="text-ink-muted">{t(`${k}.method.${key}.text`)}</p>
-                <a href={href} target="_blank" rel="noopener noreferrer" className={linkCls}>
-                  {t(`${k}.method.${key}.link`)} ↗
-                </a>
-              </li>
-            ))}
-          </ul>
-        </details>
       </div>
     </details>
   );

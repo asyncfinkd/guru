@@ -3966,6 +3966,58 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/message/logic": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Логика формирования + Проверка и источники» of the company message.",
+        "operationId": "get_company_message_logic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageLogic"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/message/variant": {
       "put": {
         "tags": [
@@ -8482,6 +8534,67 @@
             }
           },
           "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/message/logic": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Логика формирования + Проверка и источники» of the product message.",
+        "operationId": "get_product_message_logic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageLogic"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -27647,12 +27760,225 @@
           }
         }
       },
+      "MessageFact": {
+        "type": "object",
+        "description": "A fact of the message as a source row shows it.",
+        "required": [
+          "id",
+          "label",
+          "status",
+          "status_label",
+          "value",
+          "preview",
+          "full_text",
+          "items"
+        ],
+        "properties": {
+          "full_text": {
+            "type": "boolean",
+            "description": "«Полный текст» is offered (a value longer than its preview)."
+          },
+          "gate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GateSlug",
+                "description": "The gate whose field the name opens; `None` = no field to open (no gate label either)."
+              }
+            ]
+          },
+          "gate_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "«Gate N».",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/MessageFactId"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list fact: every entry («Полный список · N»)."
+          },
+          "label": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string",
+            "description": "The text of the row (180 characters at a word; «Нет данных» when empty)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/MessageFactStatus"
+          },
+          "status_label": {
+            "type": "string",
+            "description": "«Факт · Подтверждено», «Исследование · Нет данных», «Гипотеза · Требует пересмотра» …"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "MessageFactId": {
+        "type": "string",
+        "description": "A fact of the message. Declaration order is the reading order of «Исходные данные и источники».",
+        "enum": [
+          "problem",
+          "audience",
+          "audience_refinement",
+          "result",
+          "benefit",
+          "emotion",
+          "difference",
+          "positioning",
+          "usp",
+          "offer",
+          "action",
+          "brand",
+          "proof",
+          "description",
+          "company_profile",
+          "company_segments",
+          "company_offers",
+          "goal",
+          "forecast",
+          "metric",
+          "intent",
+          "demand",
+          "observations",
+          "site_offer",
+          "price",
+          "competitors",
+          "market_notes",
+          "customer_evidence",
+          "ltv",
+          "repeat",
+          "route",
+          "route_check",
+          "lead_check",
+          "metric_check"
+        ]
+      },
+      "MessageFactStatus": {
+        "type": "string",
+        "description": "The certainty of a fact.",
+        "enum": [
+          "confirmed",
+          "hypothesis",
+          "missing",
+          "conflict"
+        ]
+      },
       "MessageLabel": {
         "type": "string",
         "description": "The pill text: «Черновик» before any choice, «Выбрано» after.",
         "enum": [
           "draft",
           "chosen"
+        ]
+      },
+      "MessageLogic": {
+        "type": "object",
+        "required": [
+          "strategy",
+          "sources",
+          "missing",
+          "review"
+        ],
+        "properties": {
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageFact"
+            },
+            "description": "«Источники без данных · N»."
+          },
+          "review": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageReview"
+            },
+            "description": "«Сверка с 10 вопросами маркетинга»: the preliminary GURU assessment."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageFact"
+            },
+            "description": "«Исходные данные и источники» with data («N фрагментов»)."
+          },
+          "strategy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageFact"
+            },
+            "description": "«Стратегическая основа» rows (a product shows its foundation summary above them)."
+          }
+        }
+      },
+      "MessageReview": {
+        "type": "object",
+        "description": "One question of «Сверка с 10 вопросами маркетинга».",
+        "required": [
+          "label",
+          "verdict",
+          "answer",
+          "reason",
+          "needed",
+          "fields",
+          "sources"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "«Ответ» (one source per line)."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageFact"
+            },
+            "description": "«Где исправить»: facts with a field to open."
+          },
+          "label": {
+            "type": "string"
+          },
+          "needed": {
+            "type": "string",
+            "description": "«Чтобы получить статус «Готово»»."
+          },
+          "reason": {
+            "type": "string",
+            "description": "«Почему — …»."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageFact"
+            },
+            "description": "«Основание»: facts with a value."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/MessageReviewVerdict"
+          }
+        }
+      },
+      "MessageReviewVerdict": {
+        "type": "string",
+        "description": "The verdict of a question.",
+        "enum": [
+          "ready",
+          "partial",
+          "unconfirmed",
+          "conflict"
         ]
       },
       "MessageStage": {

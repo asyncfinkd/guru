@@ -21,6 +21,22 @@ export const messageQuery = ({ projectId, productId }: MessageScope) =>
       ),
   });
 
+/** «Логика формирования + Проверка и источники»: the message facts from Gate 0–2 and the 10-question review. */
+export const messageLogicQuery = ({ projectId, productId }: MessageScope) =>
+  queryOptions({
+    queryKey: productId
+      ? ["project", projectId, "products", productId, "implementation", "message", "logic"]
+      : ["project", projectId, "implementation", "message", "logic"],
+    queryFn: () =>
+      unwrap(
+        productId
+          ? api.GET("/api/projects/{id}/products/{product_id}/implementation/message/logic", {
+              params: { path: { id: projectId, product_id: productId } },
+            })
+          : api.GET("/api/projects/{id}/implementation/message/logic", { params: { path: { id: projectId } } }),
+      ),
+  });
+
 /** «Применить вариант». */
 export const putMessageVariant = (
   { projectId, productId }: MessageScope,

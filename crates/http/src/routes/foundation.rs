@@ -99,6 +99,15 @@ pub async fn get_company_foundation(
     Path(project_id): Path<Uuid>,
 ) -> ApiResult<Json<CompanyFoundation>> {
     require_project(&state, &user, project_id).await?;
+    Ok(Json(build(&state, &user, project_id).await?))
+}
+
+/// The company foundation of a project open to the user (also read by «Что мы доносим до клиента»).
+pub(crate) async fn build(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<CompanyFoundation> {
     let pool = &state.pool;
     let (uid, pid) = (user.id, project_id);
 
@@ -201,7 +210,7 @@ pub async fn get_company_foundation(
         keyword_total,
     );
     let filled = |v: &Option<String>| !text(v).is_empty();
-    Ok(Json(CompanyFoundation {
+    Ok(CompanyFoundation {
         status: status.into(),
         brand_purpose: FoundationValue {
             value: text(&brand.unified),
@@ -264,5 +273,5 @@ pub async fn get_company_foundation(
             .collect(),
         keyword_count: domain::keyword_count_label(keywords.len()),
         keywords,
-    }))
+    })
 }

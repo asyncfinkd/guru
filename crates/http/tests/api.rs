@@ -12328,3 +12328,198 @@ async fn forecasting_product_scope_and_learning_loop(pool: PgPool) {
     let r = call(&app, "GET", &learning, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/02-gates-3-5.md «Логика формирования · факты сообщения»: «Стратегическая основа», «Исходные данные и
+/// источники» and «Сверка с 10 вопросами маркетинга» for the company and a product.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_message_logic(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/implementation/message/logic");
+    let ids = |list: &Value| -> Vec<String> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Nothing filled: the strategy rows are empty, everything else is a source without data.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        ids(&r.body["strategy"]),
+        ["brand", "goal", "audience", "difference", "offer", "action"]
+    );
+    assert_eq!(r.body["strategy"][0]["status_label"], "Нет данных");
+    // Gate 2 checks with services still to do are sources from the start.
+    assert_eq!(ids(&r.body["sources"]), ["lead_check", "metric_check"]);
+    assert_eq!(r.body["sources"][0]["value"], "Тест пока не подтверждён.");
+    assert_eq!(r.body["sources"][0]["gate"], "traffic-readiness");
+    assert!(ids(&r.body["missing"]).contains(&"site_offer".to_owned()));
+    assert_eq!(r.body["review"].as_array().unwrap().len(), 10);
+    assert_eq!(r.body["review"][0]["verdict"], "unconfirmed");
+    assert_eq!(
+        r.body["review"][0]["answer"],
+        "В источниках этого контекста нет ответа."
+    );
+
+    // A described segment, an offer for it and a brand purpose: the single binding fills the offer facts.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/brand-purpose"),
+        c,
+        Some(json!({"unified": "Кормить вкусно", "functional": "Сытно и быстро"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let seg = call(
+        &app,
+        "POST",
+        &format!("{p}/segments"),
+        c,
+        Some(json!({})),
+        None,
+    )
+    .await;
+    let seg_id = seg.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/segments/{seg_id}"),
+        c,
+        Some(json!({"unified": "Семьи с детьми", "need_response": "Быстрый ужин"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let offer = call(&app, "POST", &format!("{p}/offers"), c, None, None).await;
+    let offer_id = offer.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/offers/{offer_id}"),
+        c,
+        Some(json!({"segment_id": seg_id, "unified": "Пицца за 30 минут",
+            "rational": "Доставка за 30 минут", "cta_primary": "Заказать"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let strategy = &r.body["strategy"];
+    let row = |id: &str| {
+        strategy
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["id"] == id)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(row("brand")["label"], "Цель бренда · Компания");
+    assert_eq!(row("brand")["value"], "Кормить вкусно");
+    assert_eq!(row("brand")["gate"], "starting-point");
+    assert_eq!(row("brand")["gate_number"], 0);
+    assert_eq!(row("audience")["label"], "Сегмент компании");
+    assert_eq!(row("audience")["value"], "Семьи с детьми");
+    assert_eq!(row("audience")["status_label"], "Гипотеза");
+    assert_eq!(row("offer")["value"], "Пицца за 30 минут");
+    assert_eq!(row("action")["value"], "Заказать");
+    let sources = &r.body["sources"];
+    assert_eq!(
+        ids(sources),
+        ["problem", "result", "benefit", "lead_check", "metric_check"]
+    );
+    assert_eq!(sources[0]["status_label"], "Гипотеза · Гипотеза");
+    assert_eq!(sources[0]["preview"], "Быстрый ужин");
+    assert_eq!(r.body["review"][0]["verdict"], "partial");
+    assert_eq!(
+        r.body["review"][0]["answer"],
+        "Потребность аудитории компании · Быстрый ужин"
+    );
+    assert_eq!(r.body["review"][0]["sources"][0]["id"], "problem");
+
+    // A product: its foundation sits above «Цель бренда» and «Цели компании».
+    let created = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Маргарита"})),
+        None,
+    )
+    .await;
+    let pizza = created.body["id"].as_str().unwrap().to_owned();
+    let product = format!("{p}/products/{pizza}/implementation/message/logic");
+    let r = call(&app, "GET", &product, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(ids(&r.body["strategy"]), ["brand", "goal"]);
+    assert_eq!(r.body["strategy"][0]["value"], "Кормить вкусно");
+    let missing = ids(&r.body["missing"]);
+    for id in ["problem", "result", "price", "ltv", "repeat", "route"] {
+        assert!(missing.contains(&id.to_owned()), "{id}: {missing:?}");
+    }
+    let offer = call(
+        &app,
+        "POST",
+        &format!("{p}/products/{pizza}/offers"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let offer_id = offer.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/product-offers/{offer_id}"),
+        c,
+        Some(json!({"unified": "Маргарита за 499 ₽", "rational": "Тонкое тесто"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &product, c, None, None).await;
+    assert_eq!(ids(&r.body["sources"])[0], "benefit");
+    assert_eq!(
+        r.body["sources"][0]["label"],
+        "Рациональный аргумент продукта"
+    );
+    let q8 = &r.body["review"][7];
+    assert_eq!(q8["label"], "Маркетинговая гипотеза и измеримый результат");
+    assert!(
+        q8["answer"]
+            .as_str()
+            .unwrap()
+            .contains("Оффер продукта · Маргарита за 499 ₽"),
+        "{q8:?}"
+    );
+
+    // Other organizations see nothing; unknown products are not found.
+    let other = register(&app, "other@example.com").await;
+    let o = Some(other.as_str());
+    assert_eq!(
+        call(&app, "GET", &base, o, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "GET", &product, o, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let unknown =
+        format!("{p}/products/00000000-0000-0000-0000-000000000000/implementation/message/logic");
+    assert_eq!(
+        call(&app, "GET", &unknown, c, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "GET", &base, None, None, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}

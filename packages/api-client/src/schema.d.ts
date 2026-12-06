@@ -1005,6 +1005,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/message/logic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Логика формирования + Проверка и источники» of the company message. */
+        get: operations["get_company_message_logic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/message/variant": {
         parameters: {
             query?: never;
@@ -1960,6 +1977,23 @@ export interface paths {
         get?: never;
         /** «Выбрать» / «Снять выбор» for the product's message. */
         put: operations["set_product_message_choice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/message/logic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Логика формирования + Проверка и источники» of the product message. */
+        get: operations["get_product_message_logic"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -6905,11 +6939,72 @@ export interface components {
              */
             variant?: number | null;
         };
+        /** @description A fact of the message as a source row shows it. */
+        MessageFact: {
+            /** @description «Полный текст» is offered (a value longer than its preview). */
+            full_text: boolean;
+            gate?: null | components["schemas"]["GateSlug"];
+            /**
+             * Format: int32
+             * @description «Gate N».
+             */
+            gate_number?: number | null;
+            id: components["schemas"]["MessageFactId"];
+            /** @description A list fact: every entry («Полный список · N»). */
+            items: string[];
+            label: string;
+            /** @description The text of the row (180 characters at a word; «Нет данных» when empty). */
+            preview: string;
+            status: components["schemas"]["MessageFactStatus"];
+            /** @description «Факт · Подтверждено», «Исследование · Нет данных», «Гипотеза · Требует пересмотра» … */
+            status_label: string;
+            value: string;
+        };
+        /**
+         * @description A fact of the message. Declaration order is the reading order of «Исходные данные и источники».
+         * @enum {string}
+         */
+        MessageFactId: "problem" | "audience" | "audience_refinement" | "result" | "benefit" | "emotion" | "difference" | "positioning" | "usp" | "offer" | "action" | "brand" | "proof" | "description" | "company_profile" | "company_segments" | "company_offers" | "goal" | "forecast" | "metric" | "intent" | "demand" | "observations" | "site_offer" | "price" | "competitors" | "market_notes" | "customer_evidence" | "ltv" | "repeat" | "route" | "route_check" | "lead_check" | "metric_check";
+        /**
+         * @description The certainty of a fact.
+         * @enum {string}
+         */
+        MessageFactStatus: "confirmed" | "hypothesis" | "missing" | "conflict";
         /**
          * @description The pill text: «Черновик» before any choice, «Выбрано» after.
          * @enum {string}
          */
         MessageLabel: "draft" | "chosen";
+        MessageLogic: {
+            /** @description «Источники без данных · N». */
+            missing: components["schemas"]["MessageFact"][];
+            /** @description «Сверка с 10 вопросами маркетинга»: the preliminary GURU assessment. */
+            review: components["schemas"]["MessageReview"][];
+            /** @description «Исходные данные и источники» with data («N фрагментов»). */
+            sources: components["schemas"]["MessageFact"][];
+            /** @description «Стратегическая основа» rows (a product shows its foundation summary above them). */
+            strategy: components["schemas"]["MessageFact"][];
+        };
+        /** @description One question of «Сверка с 10 вопросами маркетинга». */
+        MessageReview: {
+            /** @description «Ответ» (one source per line). */
+            answer: string;
+            /** @description «Где исправить»: facts with a field to open. */
+            fields: components["schemas"]["MessageFact"][];
+            label: string;
+            /** @description «Чтобы получить статус «Готово»». */
+            needed: string;
+            /** @description «Почему — …». */
+            reason: string;
+            /** @description «Основание»: facts with a value. */
+            sources: components["schemas"]["MessageFact"][];
+            verdict: components["schemas"]["MessageReviewVerdict"];
+        };
+        /**
+         * @description The verdict of a question.
+         * @enum {string}
+         */
+        MessageReviewVerdict: "ready" | "partial" | "unconfirmed" | "conflict";
         /**
          * @description A stage of the message, in display order.
          * @enum {string}
@@ -12880,6 +12975,43 @@ export interface operations {
             };
         };
     };
+    get_company_message_logic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageLogic"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_company_message_variant: {
         parameters: {
             query?: never;
@@ -15754,6 +15886,44 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_message_logic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageLogic"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
