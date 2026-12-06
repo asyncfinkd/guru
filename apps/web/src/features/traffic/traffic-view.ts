@@ -51,3 +51,34 @@ export function groupProgress(services: TrafficService[]): { ready: number; tota
     notNeeded,
   };
 }
+
+/**
+ * The «VK» group header (legacy `g2VkStatus` over its two services): «N из M шагов», «N из 2 разделов готово» and
+ * the badge — a problem wins, all ready (or not needed) is ready, anything started is in progress.
+ */
+export function vkGroup(services: TrafficService[]): {
+  status: TrafficService["status"];
+  done: number;
+  total: number;
+  ready: number;
+  count: number;
+} {
+  const statuses = services.map((s) => s.status);
+  const status: TrafficService["status"] =
+    statuses.length > 0 && statuses.every((x) => x === "not_needed")
+      ? "not_needed"
+      : statuses.includes("problem")
+        ? "problem"
+        : statuses.every((x) => x === "ready" || x === "not_needed")
+          ? "ready"
+          : statuses.some((x) => x !== "not_started" && x !== "not_needed")
+            ? "in_progress"
+            : "not_started";
+  return {
+    status,
+    done: services.reduce((n, s) => n + s.done, 0),
+    total: services.reduce((n, s) => n + s.total, 0),
+    ready: statuses.filter((x) => x === "ready" || x === "not_needed").length,
+    count: services.length,
+  };
+}

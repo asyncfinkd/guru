@@ -6905,7 +6905,9 @@ async fn traffic_readiness_company_services(pool: PgPool) {
             "company-google-ads",
             "company-leads",
             "company-yandex-direct",
-            "company-yandex-metrika"
+            "company-yandex-metrika",
+            "company-vk",
+            "company-vk-ads"
         ]
     );
     assert_eq!(r.body["website"], "");
@@ -7317,6 +7319,74 @@ async fn traffic_readiness_direct_review(pool: PgPool) {
     let d = direct(&r.body);
     assert_eq!(d["status"], "not_needed");
     assert_eq!(d["not_needed_reason"], "Не требуется");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_vk(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let service = |body: &Value, id: &str| {
+        body["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let mark = |s: &str, step: &str, result: Value| {
+        let (app, url) = (&app, format!("{base}/services/{s}/steps/{step}"));
+        async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
+    };
+
+    // Two services in five sections each, 10 + 16 steps, every step reviewed three ways.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let community = service(&r.body, "company-vk");
+    let ads = service(&r.body, "company-vk-ads");
+    assert_eq!(
+        (community["total"].as_u64(), ads["total"].as_u64()),
+        (Some(10), Some(16))
+    );
+    assert_eq!(community["service_url"], "https://vk.ru/");
+    assert_eq!(ads["service_url"], "");
+    assert_eq!(community["sections"].as_array().unwrap().len(), 5);
+    assert_eq!(ads["sections"][2]["title"], "Пиксель сайта");
+    assert_eq!(community["sections"][0]["steps"][0]["review"], "three");
+    assert_eq!(community["sections"][0]["steps"][0]["markdown"], true);
+    assert_eq!(community["sections"][3]["steps"][0]["optional"], true);
+
+    // «Требует проверки» keeps the section «В работе» (legacy `g2VkSectionStatus`), «Проблема» wins.
+    let r = mark("company-vk", "s11", json!("review")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let v = service(&r.body, "company-vk");
+    assert_eq!(v["sections"][0]["status"], "in_progress");
+    assert_eq!(v["status"], "in_progress");
+    let r = mark("company-vk", "s21", json!("not_needed")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = mark("company-vk", "s32", json!("not_needed")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        service(&r.body, "company-vk")["sections"][3]["status"],
+        "not_needed"
+    );
+    let r = mark("company-vk-ads", "ads_pixel_v2", json!("failed")).await;
+    assert_eq!(service(&r.body, "company-vk-ads")["status"], "problem");
+
+    // The verbatim guide is served on demand.
+    let r = call(
+        &app,
+        "GET",
+        "/api/traffic-readiness/guides/company-vk-ads/ads_result_v3",
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(r.body["markdown"].as_str().unwrap().contains("[[project]]"));
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

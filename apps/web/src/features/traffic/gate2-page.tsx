@@ -27,6 +27,7 @@ import {
   stepNumber,
   stepOffsets,
   stepTitle,
+  vkGroup,
 } from "./traffic-view";
 
 const k = "traffic";
@@ -50,6 +51,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
   const data = query.data;
   const byId = (id: string) => data?.services.find((s) => s.id === id);
   const google = ["company-ga4", "company-gsc", "company-google-ads"].map(byId).filter((s): s is TrafficService => !!s);
+  const vk = ["company-vk", "company-vk-ads"].map(byId).filter((s): s is TrafficService => !!s);
   const yandex = ["company-yandex-metrika", "company-yandex-business", "company-yandex-direct"]
     .map(byId)
     .filter((s): s is TrafficService => !!s);
@@ -77,6 +79,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
               pill={<Pill status={data.domain.status} />}
             />
             <YandexGroup projectId={projectId} data={data} services={yandex} />
+            <VkGroup projectId={projectId} data={data} services={vk} />
             {["company-telegram-ads", "company-meta-ads"].map((id) => {
               const s = byId(id);
               return s && <ServiceBlock key={id} projectId={projectId} data={data} service={s} />;
@@ -146,6 +149,46 @@ function YandexGroup({
           )
         );
       })}
+    </LazyDetails>
+  );
+}
+
+/** «VK» (legacy `g2VkBlockHtml`): «Сообщество» and «Реклама», each a service of numbered sections. */
+function VkGroup({
+  projectId,
+  data,
+  services,
+}: {
+  projectId: string;
+  data: TrafficReadiness;
+  services: TrafficService[];
+}) {
+  const { t } = useTranslation();
+  const g = vkGroup(services);
+  return (
+    <LazyDetails
+      storageKey={`${projectId}:traffic:vk`}
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="flex flex-col gap-4 border-t border-line px-3 py-3"
+      summary={
+        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold">{t(`${k}.vk.title`)}</span>
+            <Pill status={g.status} />
+          </span>
+          <small className="text-xs text-ink-muted">
+            {t(`${k}.vk.steps`, { done: g.done, total: g.total })} ·{" "}
+            {t(`${k}.vk.ready`, { done: g.ready, total: g.count })}
+          </small>
+        </summary>
+      }
+    >
+      {services.map((s, i) => (
+        <section key={s.id} className="flex flex-col gap-2">
+          <h4 className="px-2 text-sm font-semibold">{t(`${k}.vk.groups.${i === 0 ? "community" : "ads"}`)}</h4>
+          <ServiceBlock projectId={projectId} data={data} service={s} />
+        </section>
+      ))}
     </LazyDetails>
   );
 }
@@ -251,14 +294,16 @@ function ServiceBlock({
             aria-label={t(`${k}.progress`)}
           />
         </span>
-        <a
-          href={service.service_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs font-medium text-ink underline-offset-2 hover:underline"
-        >
-          {service.open_label || t(`${k}.openService`)}
-        </a>
+        {service.service_url && (
+          <a
+            href={service.service_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs font-medium text-ink underline-offset-2 hover:underline"
+          >
+            {service.open_label || t(`${k}.openService`)}
+          </a>
+        )}
       </summary>
       <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
         {service.notice && <p className="text-xs text-ink-muted">{service.notice}</p>}

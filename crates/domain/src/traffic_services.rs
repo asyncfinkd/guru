@@ -1055,6 +1055,20 @@ const fn confirm(
     }
 }
 
+/// A step reviewed «Готово» / «Требует проверки» / «Проблема» with its Markdown guide.
+const fn three(
+    id: &'static str,
+    title: &'static str,
+    what: &'static str,
+    markdown: &'static str,
+) -> Step {
+    Step {
+        markdown,
+        review: Review::Three,
+        ..step(id, title, what)
+    }
+}
+
 const fn goal(
     id: &'static str,
     number: &'static str,
@@ -1305,8 +1319,241 @@ pub const YANDEX_METRIKA: Service = Service {
     ],
 };
 
+/// «Сообщество VK · Компания» of the «VK» group (legacy `gate2-vk-company.js`, community and catalog sections): every
+/// step reviewed «Готово» / «Требует проверки» / «Проблема» against the verbatim live guides; 4.1 may be «Не требуется».
+pub const VK_COMMUNITY: Service = Service {
+    id: "company-vk",
+    title: "Сообщество VK",
+    service_url: "https://vk.ru/",
+    notice: "",
+    rule: Rule::Always,
+    not_needed_reason: "",
+    groups: &[
+        ("Подключение сообщества", &["s11", "s12"]),
+        ("Базовые настройки", &["s21"]),
+        ("Оформление и навигация", &["s22", "s31"]),
+        ("Связь с клиентами", &["s32"]),
+        (
+            "Синхронизация товаров",
+            &["sync_admin", "sync_goods", "sync_source", "sync_ready"],
+        ),
+    ],
+    sectioned: true,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
+    steps: &[
+        three(
+            "s11",
+            "Официальное сообщество",
+            "Найти одно действующее официальное сообщество компании ВКонтакте. Если оно уже существует, использовать его без создания нового.",
+            include_str!("../content/vk/s11.md"),
+        ),
+        three(
+            "s12",
+            "Права управления",
+            "Проверить владельца официального сообщества и действующие права администратора или владельца у уполномоченного представителя компании.",
+            include_str!("../content/vk/s12.md"),
+        ),
+        three(
+            "s21",
+            "Информация о компании",
+            "Сверить название, описание деятельности, тематику, сайт, телефон и время связи сообщества с опубликованными данными компании.",
+            include_str!("../content/vk/s21.md"),
+        ),
+        three(
+            "s22",
+            "Оформление сообщества",
+            "Проверить и при необходимости установить фирменный аватар и главную обложку сообщества, затем сверить их отображение на компьютере и телефоне.",
+            include_str!("../content/vk/s22.md"),
+        ),
+        three(
+            "s31",
+            "Основной маршрут клиента",
+            "Проверить кнопку действия сообщества и настроить переход на опубликованный сайт компании, если он ещё не работает.",
+            include_str!("../content/vk/s31.md"),
+        ),
+        Step {
+            optional: true,
+            ..three(
+                "s32",
+                "Сообщения сообщества",
+                "Проверить, что посетитель может написать сообществу, а уполномоченный сотрудник получает обращение и отвечает от имени компании.",
+                include_str!("../content/vk/s32.md"),
+            )
+        },
+        three(
+            "sync_admin",
+            "Подтвердите сообщество для каталога",
+            "Выберите уже существующее сообщество компании и аккаунт администратора. Результат — выгрузка будет направлена владельцу каталога.",
+            include_str!("../content/vk/sync_admin.md"),
+        ),
+        three(
+            "sync_goods",
+            "Проверьте включение товаров VK",
+            "Убедитесь, что в выбранном сообществе доступен магазин товаров. Уже включённый раздел оставьте без изменений.",
+            include_str!("../content/vk/sync_goods.md"),
+        ),
+        three(
+            "sync_source",
+            "Определите источник товаров Tilda",
+            "Установите, находятся ли позиции в модуле каталога Tilda. Товары, введённые только в контент блоков страницы, штатная связь каталога не выгружает.",
+            include_str!("../content/vk/sync_source.md"),
+        ),
+        three(
+            "sync_ready",
+            "Синхронизация каталога Tilda с сообществом VK",
+            "Проверьте подключение, сохранённые категории, выгрузку и автоматическое обновление товаров.",
+            include_str!("../content/vk/sync_ready.md"),
+        ),
+    ],
+};
+
+/// «VK Реклама и пиксель · Компания» of the «VK» group (legacy `gate2-vk-company.js`, the `ads` sections).
+pub const VK_ADS: Service = Service {
+    id: "company-vk-ads",
+    title: "VK Реклама и пиксель",
+    service_url: "",
+    notice: "",
+    rule: Rule::Always,
+    not_needed_reason: "",
+    groups: &[
+        (
+            "Подключение рекламного кабинета",
+            &["ads_cabinet_id_v2", "ads_rights_v2", "ads_route_v3"],
+        ),
+        (
+            "Базовые настройки",
+            &["ads_requisites_v2", "ads_payment_v2"],
+        ),
+        (
+            "Пиксель сайта",
+            &[
+                "ads_pixel_v2",
+                "ads_pixel_reuse_v3",
+                "ads_pixel_id_v3",
+                "ads_pixel_install_v3",
+                "ads_pixel_publish_v3",
+                "ads_pixel_visit_v3",
+                "ads_pixel_install_v2",
+            ],
+        ),
+        (
+            "Проверка установки",
+            &["ads_cookie_v3", "ads_duplicate_v3", "ads_second_page_v3"],
+        ),
+        ("Итоговая сверка", &["ads_result_v3"]),
+    ],
+    sectioned: true,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
+    steps: &[
+        three(
+            "ads_cabinet_id_v2",
+            "Рекламный кабинет и ID",
+            "Найти существующий рекламный кабинет VK Рекламы, проверить его доступность и сверить числовой ID с сохранённым значением проекта.",
+            include_str!("../content/vk/ads_cabinet_id_v2.md"),
+        ),
+        three(
+            "ads_rights_v2",
+            "Владелец и права доступа",
+            "Установить владельца рекламного кабинета, проверить подключённые аккаунты и подтвердить необходимые права ответственных сотрудников.",
+            include_str!("../content/vk/ads_rights_v2.md"),
+        ),
+        three(
+            "ads_route_v3",
+            "Подтвердите маршрут рекламы",
+            "Установите, ведёт ли реклама на сайт или только в сообщения/лид-форму.",
+            include_str!("../content/vk/ads_route_v3.md"),
+        ),
+        three(
+            "ads_requisites_v2",
+            "Реквизиты рекламодателя",
+            "Сверить реквизиты рекламодателя в VK Рекламе с подтверждёнными данными владельца и проверить отсутствие ошибок платформы.",
+            include_str!("../content/vk/ads_requisites_v2.md"),
+        ),
+        three(
+            "ads_payment_v2",
+            "Готовность к оплате",
+            "Проверить доступность финансового раздела, способа оплаты и отсутствие ограничений перед запуском рекламы без обязательного пополнения баланса.",
+            include_str!("../content/vk/ads_payment_v2.md"),
+        ),
+        three(
+            "ads_pixel_v2",
+            "Пиксель сайта",
+            "Проверить наличие пикселя опубликованного домена в существующем кабинете.",
+            include_str!("../content/vk/ads_pixel_v2.md"),
+        ),
+        three(
+            "ads_pixel_reuse_v3",
+            "Используйте найденный пиксель",
+            "Выберите один пиксель; новый создаётся только при отсутствии подходящего.",
+            include_str!("../content/vk/ads_pixel_reuse_v3.md"),
+        ),
+        three(
+            "ads_pixel_id_v3",
+            "Сверьте ID пикселя",
+            "Сопоставьте числовой ID выбранного пикселя с существующим полем GURU.",
+            include_str!("../content/vk/ads_pixel_id_v3.md"),
+        ),
+        three(
+            "ads_pixel_install_v3",
+            "Сохраните ID в Tilda",
+            "Используйте штатную установку общего пикселя сайта.",
+            include_str!("../content/vk/ads_pixel_install_v3.md"),
+        ),
+        three(
+            "ads_pixel_publish_v3",
+            "Опубликуйте страницы после изменения",
+            "Передайте сохранённую настройку на рабочий сайт.",
+            include_str!("../content/vk/ads_pixel_publish_v3.md"),
+        ),
+        three(
+            "ads_pixel_visit_v3",
+            "Выполните контрольный визит",
+            "Создайте один проверяемый визит для общего пикселя.",
+            include_str!("../content/vk/ads_pixel_visit_v3.md"),
+        ),
+        three(
+            "ads_pixel_install_v2",
+            "Подтверждение данных пикселя",
+            "Подтвердить поступление контрольного визита у выбранного пикселя VK Рекламы.",
+            include_str!("../content/vk/ads_pixel_install_v2.md"),
+        ),
+        three(
+            "ads_cookie_v3",
+            "Проверьте согласие на cookie",
+            "Убедитесь, что выбранный режим согласия позволяет проверить рекламный счётчик.",
+            include_str!("../content/vk/ads_cookie_v3.md"),
+        ),
+        three(
+            "ads_duplicate_v3",
+            "Исключите двойную установку",
+            "Подтвердите один способ подключения выбранного счётчика.",
+            include_str!("../content/vk/ads_duplicate_v3.md"),
+        ),
+        three(
+            "ads_second_page_v3",
+            "Проверьте другую страницу сайта",
+            "Убедитесь, что общий пиксель доступен на другой посадочной странице.",
+            include_str!("../content/vk/ads_second_page_v3.md"),
+        ),
+        three(
+            "ads_result_v3",
+            "Сведите доказательства рекламной настройки",
+            "Подготовьте итоговую ручную проверку кабинета и общего пикселя.",
+            include_str!("../content/vk/ads_result_v3.md"),
+        ),
+    ],
+};
+
 /// The ported company services (in port order; the page places each one where live shows it).
-pub const COMPANY: [&Service; 9] = [
+pub const COMPANY: [&Service; 11] = [
     &YANDEX_BUSINESS,
     &TELEGRAM_ADS,
     &META_ADS,
@@ -1316,6 +1563,8 @@ pub const COMPANY: [&Service; 9] = [
     &LEADS,
     &YANDEX_DIRECT,
     &YANDEX_METRIKA,
+    &VK_COMMUNITY,
+    &VK_ADS,
 ];
 /// The ported services of the «Яндекс» group in live order (Вебмастер is not ported yet).
 pub const YANDEX_GROUP: [&str; 3] = [
@@ -1323,6 +1572,8 @@ pub const YANDEX_GROUP: [&str; 3] = [
     "company-yandex-business",
     "company-yandex-direct",
 ];
+/// The services of the «VK» group in live order («Сообщество», «Реклама»).
+pub const VK_GROUP: [&str; 2] = ["company-vk", "company-vk-ads"];
 /// The services of the «Google» group.
 pub const GOOGLE_GROUP: [&str; 3] = ["company-ga4", "company-gsc", "company-google-ads"];
 
@@ -1496,7 +1747,20 @@ mod tests {
     #[test]
     fn services_are_well_formed() {
         for s in COMPANY {
-            assert!(s.service_url.starts_with("https://"), "{}", s.id);
+            // «VK Реклама и пиксель» has no service link on live.
+            assert!(
+                s.service_url.is_empty() || s.service_url.starts_with("https://"),
+                "{}",
+                s.id
+            );
+            for st in s.steps {
+                assert!(
+                    st.markdown.is_empty() || st.markdown.len() > 200,
+                    "{}.{}",
+                    s.id,
+                    st.id
+                );
+            }
             let mut ids = std::collections::HashSet::new();
             for st in s.steps {
                 assert!(ids.insert(st.id), "{}.{}", s.id, st.id);

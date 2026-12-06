@@ -1,7 +1,7 @@
 import type { TrafficService, TrafficServiceStep } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { currentStep, groupProgress, reviewButtons, stepNumber, stepOffsets, stepTitle } from "./traffic-view";
+import { currentStep, groupProgress, reviewButtons, stepNumber, stepOffsets, stepTitle, vkGroup } from "./traffic-view";
 
 const step = (id: string, done: boolean, title = "", state?: TrafficServiceStep["state"]): TrafficServiceStep => ({
   id,
@@ -80,5 +80,19 @@ describe("traffic readiness view", () => {
       total: 2,
       notNeeded: 1,
     });
+  });
+
+  it("sums the VK group like live", () => {
+    const of = (status: TrafficService["status"], done = 0, total = 10) => ({ status, done, total }) as TrafficService;
+    expect(vkGroup([of("not_started"), of("not_started", 0, 16)])).toEqual({
+      status: "not_started",
+      done: 0,
+      total: 26,
+      ready: 0,
+      count: 2,
+    });
+    expect(vkGroup([of("ready", 10), of("in_progress", 3, 16)]).status).toBe("in_progress");
+    expect(vkGroup([of("ready", 10), of("problem", 3, 16)]).status).toBe("problem");
+    expect(vkGroup([of("ready", 10), of("not_needed", 0, 0)])).toMatchObject({ status: "ready", ready: 2 });
   });
 });

@@ -74,7 +74,7 @@ Header «Техническая основа компании · N из 14 бл�
 |---|---|---|---|---|
 | Company | Домен и HTTPS | | ✅ | 01 |
 | Company | **Яндекс** group «Аналитика, поиск, карты и реклама · N из 4 разделов»: Яндекс Метрика · счётчик; Яндекс Метрика · конверсионная цель; Яндекс Вебмастер; Яндекс Бизнес; Яндекс Директ · кабинет | | 🟡 Яндекс Бизнес ✅ (steps, «Готово», Gate 0 «Яндекс Карты · Карточка организации»); Директ · кабинет ✅ (1.1 / 1.2 with the live Markdown guides, «Готово» / «Требует проверки» / «Проблема»); Яндекс Метрика · Компания ✅ (4 sections, 26 steps, guides, «Подтвердить сверку» / «Не требуется», «Требует повторной проверки»; saved fields, counter check and fingerprint recheck ⬜); group sub-headings and «N из M разделов» ✅ (counts 3 until Вебмастер); Вебмастер and «Проверить Яндекс» ⬜ | 01 |
-| Company | **VK** group «0 из 26 шагов · 0 из 2 разделов» | 26 | ⬜ | 01 (VK community 6 steps + VK Реклама) — verify the 26 steps |
+| Company | **VK** group «0 из 26 шагов · 0 из 2 разделов» | 26 | ✅ sections, 26 steps, live guides, three-way review, group header; saved fields, fingerprints and cascades ⬜ | 01 «VK» |
 | Company | Telegram Ads · кабинет | 4 | ✅ steps, «Готово», Gate 0 «Не требуется»; «Изменить» (step editor) ⬜ | 01 «Gate 2 · Status of the port» |
 | Company | Meta Ads · кабинет и пиксель | 4 | ✅ (as Telegram Ads) | 01 «Gate 2 · Status of the port» |
 | Company | **Google** group «Готово N из 3 сервисов»: Google Analytics 4; Google Search Console; Google Ads · конверсии | | ✅ sections, steps, «Готово», group summary; «Изменить» and «Связанные настройки» ⬜ | 01 |
