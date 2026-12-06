@@ -69,6 +69,19 @@ export const sidebarQuery = (projectId: string) =>
       ),
   });
 
+/** «Навигатор»: catalog routes with readiness from the source statuses, quick routes, «Вне расчёта»
+ * (docs/domain/05-navigator.md). Refreshed with every project change. */
+export const navigatorQuery = (projectId: string, productId: string | null) =>
+  queryOptions({
+    queryKey: ["project", projectId, "navigator", productId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/navigator", {
+          params: { path: { id: projectId }, query: productId ? { product_id: productId } : {} },
+        }),
+      ),
+  });
+
 export const startingPointStatusQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "starting-point-status"],

@@ -12915,3 +12915,113 @@ async fn company_foundation_offer_history(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+/// docs/domain/05-navigator.md «Catalog», «Readiness of a step», «Quick routes»: the navigator reads the sidebar's
+/// unit statuses and saves nothing.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn navigator_routes_and_quick_paths(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "navigator@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/navigator");
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let directions = r.body["directions"].as_array().unwrap();
+    assert_eq!(directions.len(), 3);
+    let goals: Vec<&Value> = directions
+        .iter()
+        .flat_map(|d| d["goals"].as_array().unwrap())
+        .collect();
+    assert_eq!(goals.len(), 38);
+    let steps: usize = goals
+        .iter()
+        .map(|g| g["company"]["steps"].as_array().unwrap().len())
+        .sum();
+    assert_eq!(steps, 101);
+    assert!(goals.iter().all(|g| g["product"].is_null()));
+    // «Бизнес-цели»: the project name puts «Базовые сведения» in progress; «Текущие результаты» is not ported.
+    let business = &goals[0]["company"];
+    assert_eq!(business["steps"][0]["state"], "open");
+    assert_eq!(business["steps"][0]["status"], "in_progress");
+    assert_eq!(business["steps"][0]["open"], "basic-info");
+    assert_eq!(business["steps"][3]["state"], "unavailable");
+    assert!(business["steps"][3]["reason"].as_str().unwrap().len() > 10);
+    assert_eq!(business["current"], 0);
+    assert_eq!(business["total"], 3);
+    assert_eq!(business["complete"], false);
+    // «Компания целиком» = the sidebar's company steps: 7 + 15 + 14 + 6 + 6.
+    assert_eq!(r.body["company_path"]["total"], 48);
+    assert_eq!(r.body["company_path"]["next"], 0);
+    assert_eq!(r.body["company_path"]["steps"][0]["key"], "basic-info");
+    // «Вне расчёта»: «Текущее состояние маркетинговой системы» and five Gate 1 cards.
+    assert_eq!(r.body["out_of_scope"].as_array().unwrap().len(), 6);
+    assert!(r.body["product_path"].is_null());
+
+    // A product's routes and «Продукт или услуга целиком».
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эфиопия"})),
+        None,
+    )
+    .await;
+    let pid = product.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "GET",
+        &format!("{uri}?product_id={pid}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let direct = r.body["directions"][1]["goals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["key"] == "direct")
+        .unwrap();
+    let route = &direct["product"];
+    assert_eq!(route["steps"].as_array().unwrap().len(), 8);
+    assert_eq!(route["steps"][0]["state"], "no_source");
+    assert_eq!(route["steps"][1]["state"], "open");
+    assert_eq!(route["steps"][3]["state"], "unavailable");
+    assert_eq!(route["current"], 1);
+    // Product units: Gate 0 product block, Gate 1 page + demand + comparison + unit economics, 6 Gate 2 services,
+    // the 5 stages of Gate 5.
+    assert_eq!(r.body["product_path"]["total"], 16);
+    // Reading the navigator does not choose the product anywhere.
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/product-selection"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["product_id"], Value::Null);
+
+    let r = call(
+        &app,
+        "GET",
+        &format!("{uri}?product_id=0190a000-0000-7000-8000-000000000000"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let stranger = register(&app, "navigator-stranger@example.com").await;
+    let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&app, "GET", &uri, None, None, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}

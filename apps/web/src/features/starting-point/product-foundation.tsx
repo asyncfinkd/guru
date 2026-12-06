@@ -32,7 +32,10 @@ function Panel({ data }: { data: ProductFoundation }) {
   const step = (key: string) => t(`${k}.steps.${key}`);
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface px-5 py-4">
+    <section
+      id="gate0-product-foundation"
+      className="flex flex-col gap-3 rounded-xl border border-line bg-surface px-5 py-4"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <strong className="text-sm">{t(`${k}.title`)}</strong>
         <small className="text-xs text-ink-muted">{data.product_name}</small>
@@ -120,9 +123,7 @@ function Panel({ data }: { data: ProductFoundation }) {
                   ? [
                       {
                         label: t(`${k}.secondary`),
-                        value: data.intent.secondary
-                          .map((i) => t(`startingPoint.intent.names.${i}`))
-                          .join(" · "),
+                        value: data.intent.secondary.map((i) => t(`startingPoint.intent.names.${i}`)).join(" · "),
                       },
                     ]
                   : undefined
@@ -132,7 +133,13 @@ function Panel({ data }: { data: ProductFoundation }) {
             />
           </Step>
           <Step n={4}>
-            <Row label={step("usp")} value={data.usp.value} status={data.usp.status} target="product" source={src("product")} />
+            <Row
+              label={step("usp")}
+              value={data.usp.value}
+              status={data.usp.status}
+              target="product"
+              source={src("product")}
+            />
           </Step>
           <Step n={5}>
             <Row
@@ -150,7 +157,13 @@ function Panel({ data }: { data: ProductFoundation }) {
             />
           </Step>
           <Step n={6}>
-            <Row label={step("name")} value={data.name.value} status={data.name.status} target="basic-info" source={src("passport")} />
+            <Row
+              label={step("name")}
+              value={data.name.value}
+              status={data.name.status}
+              target="basic-info"
+              source={src("passport")}
+            />
           </Step>
           <Step n={7}>
             <Row

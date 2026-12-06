@@ -57,6 +57,7 @@ pub fn router(state: AppState) -> Router {
             Router::new()
                 .merge(routes::auth::router())
                 .merge(routes::gates::router())
+                .merge(routes::navigator::router())
                 .merge(routes::projects::router())
                 .merge(routes::starting_point::router())
                 .merge(routes::goals::router())

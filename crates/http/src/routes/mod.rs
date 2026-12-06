@@ -23,6 +23,7 @@ pub mod jtbd;
 pub mod keywords;
 pub mod legal_protection;
 pub mod marketing;
+pub mod navigator;
 pub mod offers;
 pub mod passport_metrics;
 pub mod positioning;

@@ -5910,6 +5910,81 @@
         }
       }
     },
+    "/api/projects/{id}/navigator": {
+      "get": {
+        "tags": [
+          "gates"
+        ],
+        "summary": "The navigator for one project context: the catalog routes with each step's readiness from the same unit statuses\nas the sidebar (docs/domain/05-navigator.md), the quick routes and «Вне расчёта». Reading it changes nothing.",
+        "operationId": "get_navigator",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "The product of the Продукт/Услуга routes; omitted → product routes and the product path are `null`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Navigator"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/offers": {
       "get": {
         "tags": [
@@ -28430,6 +28505,333 @@
           "up",
           "down"
         ]
+      },
+      "Navigator": {
+        "type": "object",
+        "required": [
+          "directions",
+          "company_path",
+          "out_of_scope"
+        ],
+        "properties": {
+          "company_path": {
+            "$ref": "#/components/schemas/NavigatorPath",
+            "description": "«Компания целиком»."
+          },
+          "directions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigatorDirection"
+            }
+          },
+          "out_of_scope": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigatorUnitRef"
+            },
+            "description": "«Вне расчёта»: units of mixed ownership."
+          },
+          "product_path": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NavigatorPath",
+                "description": "«Продукт или услуга целиком»; `null` without `product_id`."
+              }
+            ]
+          }
+        }
+      },
+      "NavigatorDirection": {
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "goals"
+        ],
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigatorGoal"
+            }
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "NavigatorGoal": {
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "company"
+        ],
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/NavigatorRoute"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The subgroup inside «Практическая реализация»."
+          },
+          "key": {
+            "type": "string"
+          },
+          "product": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NavigatorRoute",
+                "description": "`null` without `product_id`."
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "NavigatorPath": {
+        "type": "object",
+        "description": "A quick route over one scope.",
+        "required": [
+          "steps",
+          "done",
+          "total",
+          "percent",
+          "launch_readiness"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "launch_readiness": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Взвешенная готовность к запуску по предполётным шагам этой области», 0–100.",
+            "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "«Следующее действие» (index).",
+            "minimum": 0
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigatorPathStep"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "NavigatorPathStep": {
+        "type": "object",
+        "required": [
+          "gate",
+          "key",
+          "status"
+        ],
+        "properties": {
+          "gate": {
+            "$ref": "#/components/schemas/GateSlug"
+          },
+          "key": {
+            "type": "string",
+            "description": "The sidebar unit key."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A journal task's «Название» (other steps are titled by key)."
+          }
+        }
+      },
+      "NavigatorRoute": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "gaps",
+          "steps",
+          "done",
+          "total",
+          "percent",
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "«Маршрут завершён»."
+          },
+          "current": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The current required step (index); `null` when none is open.",
+            "minimum": 0
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Выполнено X из Y» over the steps with a source status.",
+            "minimum": 0
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Что требует доработки»."
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The progress bar, 0–100.",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigatorRouteStep"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "NavigatorRouteStep": {
+        "type": "object",
+        "required": [
+          "title",
+          "block",
+          "external",
+          "state"
+        ],
+        "properties": {
+          "block": {
+            "type": "string",
+            "description": "The block address as the catalog writes it."
+          },
+          "check": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Проверка»."
+          },
+          "external": {
+            "type": "boolean",
+            "description": "«Внешний шаг»."
+          },
+          "gate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GateSlug",
+                "description": "`null`: «Gate 0–3, исходный блок» (the user picks «Исходный гейт»)."
+              }
+            ]
+          },
+          "open": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the deep link opens: a sidebar unit key of `gate` or a navigator block key (`plan`, `tool:vk_ads`, …)."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the step is unavailable or has no status."
+          },
+          "state": {
+            "$ref": "#/components/schemas/NavigatorStepState"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BlockStatus",
+                "description": "The source status shown with the step."
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The action («Заполнить базовые сведения»)."
+          }
+        }
+      },
+      "NavigatorStepState": {
+        "type": "string",
+        "description": "How a step counts.",
+        "enum": [
+          "done",
+          "open",
+          "no_source",
+          "unavailable"
+        ]
+      },
+      "NavigatorUnitRef": {
+        "type": "object",
+        "required": [
+          "gate",
+          "key"
+        ],
+        "properties": {
+          "gate": {
+            "$ref": "#/components/schemas/GateSlug"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
       },
       "OfferRequest": {
         "type": "object",

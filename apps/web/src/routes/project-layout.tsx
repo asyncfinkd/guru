@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 
 import { Alert } from "../components/ui";
 import { reveal, stepAnchor, stepTitle } from "../features/gates/sidebar-anchors";
+import { NavigatorPanel } from "../features/navigator/navigator-panel";
+import { rememberCompanyStep } from "../features/navigator/navigator-store";
 import { QuickTask } from "../features/reports/quick-task";
 import { errorMessage, gatesQuery, projectQuery, sidebarQuery } from "../lib/api";
 import { AppHeader } from "./app-header";
@@ -48,6 +50,7 @@ export function ProjectLayout() {
             >
               {t("startingPoint.passport.nav")}
             </Link>
+            <NavigatorPanel projectId={projectId} />
             <p className="mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase">
               {t("gates.navTitle")}
             </p>
@@ -161,7 +164,11 @@ function GateLink({
                 <Link
                   to="/projects/$projectId/gates/$gateSlug"
                   params={{ projectId, gateSlug: gate.slug }}
-                  onClick={() => anchor && reveal(anchor)}
+                  onClick={() => {
+                    // A sidebar step becomes the navigator's current step (docs/domain/00 «Sidebar block lists»).
+                    rememberCompanyStep(projectId, gate.slug, step.key);
+                    if (anchor) reveal(anchor);
+                  }}
                   title={title}
                   className="flex items-start gap-2 rounded-md px-1.5 py-1.5 text-xs leading-snug text-ink-muted hover:bg-canvas hover:text-ink"
                 >

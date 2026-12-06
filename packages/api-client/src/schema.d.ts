@@ -1456,6 +1456,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/navigator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The navigator for one project context: the catalog routes with each step's readiness from the same unit statuses
+         *     as the sidebar (docs/domain/05-navigator.md), the quick routes and «Вне расчёта». Reading it changes nothing.
+         */
+        get: operations["get_navigator"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/offers": {
         parameters: {
             query?: never;
@@ -7153,6 +7173,106 @@ export interface components {
         MetrikaYesNo: "yes" | "no";
         /** @enum {string} */
         MoveDirection: "up" | "down";
+        Navigator: {
+            /** @description «Компания целиком». */
+            company_path: components["schemas"]["NavigatorPath"];
+            directions: components["schemas"]["NavigatorDirection"][];
+            /** @description «Вне расчёта»: units of mixed ownership. */
+            out_of_scope: components["schemas"]["NavigatorUnitRef"][];
+            product_path?: null | components["schemas"]["NavigatorPath"];
+        };
+        NavigatorDirection: {
+            goals: components["schemas"]["NavigatorGoal"][];
+            key: string;
+            title: string;
+        };
+        NavigatorGoal: {
+            company: components["schemas"]["NavigatorRoute"];
+            /** @description The subgroup inside «Практическая реализация». */
+            group?: string | null;
+            key: string;
+            product?: null | components["schemas"]["NavigatorRoute"];
+            title: string;
+        };
+        /** @description A quick route over one scope. */
+        NavigatorPath: {
+            /** Format: int32 */
+            done: number;
+            /**
+             * Format: int32
+             * @description «Взвешенная готовность к запуску по предполётным шагам этой области», 0–100.
+             */
+            launch_readiness: number;
+            /**
+             * Format: int32
+             * @description «Следующее действие» (index).
+             */
+            next?: number | null;
+            /** Format: int32 */
+            percent: number;
+            steps: components["schemas"]["NavigatorPathStep"][];
+            /** Format: int32 */
+            total: number;
+        };
+        NavigatorPathStep: {
+            gate: components["schemas"]["GateSlug"];
+            /** @description The sidebar unit key. */
+            key: string;
+            status: components["schemas"]["BlockStatus"];
+            /** @description A journal task's «Название» (other steps are titled by key). */
+            title?: string | null;
+        };
+        NavigatorRoute: {
+            /** @description «Маршрут завершён». */
+            complete: boolean;
+            /**
+             * Format: int32
+             * @description The current required step (index); `null` when none is open.
+             */
+            current?: number | null;
+            /**
+             * Format: int32
+             * @description «Выполнено X из Y» over the steps with a source status.
+             */
+            done: number;
+            /** @description «Что требует доработки». */
+            gaps: string[];
+            outcome: string;
+            /**
+             * Format: int32
+             * @description The progress bar, 0–100.
+             */
+            percent: number;
+            steps: components["schemas"]["NavigatorRouteStep"][];
+            /** Format: int32 */
+            total: number;
+        };
+        NavigatorRouteStep: {
+            /** @description The block address as the catalog writes it. */
+            block: string;
+            /** @description «Проверка». */
+            check?: string | null;
+            /** @description «Внешний шаг». */
+            external: boolean;
+            gate?: null | components["schemas"]["GateSlug"];
+            /** @description What the deep link opens: a sidebar unit key of `gate` or a navigator block key (`plan`, `tool:vk_ads`, …). */
+            open?: string | null;
+            /** @description Why the step is unavailable or has no status. */
+            reason?: string | null;
+            state: components["schemas"]["NavigatorStepState"];
+            status?: null | components["schemas"]["BlockStatus"];
+            /** @description The action («Заполнить базовые сведения»). */
+            title: string;
+        };
+        /**
+         * @description How a step counts.
+         * @enum {string}
+         */
+        NavigatorStepState: "done" | "open" | "no_source" | "unavailable";
+        NavigatorUnitRef: {
+            gate: components["schemas"]["GateSlug"];
+            key: string;
+        };
         OfferRequest: {
             cta_alternative?: string | null;
             cta_primary?: string | null;
@@ -14389,6 +14509,54 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_navigator: {
+        parameters: {
+            query?: {
+                /** @description The product of the Продукт/Услуга routes; omitted → product routes and the product path are `null`. */
+                product_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Navigator"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

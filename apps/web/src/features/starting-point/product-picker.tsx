@@ -1,10 +1,11 @@
 import type { BlockStatus, Product, ProductSelection } from "@guru/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Card, SelectField } from "../../components/ui";
 import { api, catalogQuery, errorMessage, productSelectionQuery } from "../../lib/api";
+import { PRODUCT_SELECTION_EVENT, type ProductSelectionDetail } from "../navigator/use-open-target";
 import { productsInCategory } from "../passport/catalog-groups";
 import { ProductPickerSkeleton } from "./skeletons";
 
@@ -50,6 +51,17 @@ export function ProductPicker({
       setProductId(s.productId);
     }
   }
+  // The navigator opens a product block by choosing the product here (it has already saved the choice).
+  useEffect(() => {
+    const onSelect = (e: Event) => {
+      const { categoryId: category, productId: product } = (e as CustomEvent<ProductSelectionDetail>).detail;
+      setRestored(true);
+      setCategoryId(category);
+      setProductId(product);
+    };
+    window.addEventListener(PRODUCT_SELECTION_EVENT, onSelect);
+    return () => window.removeEventListener(PRODUCT_SELECTION_EVENT, onSelect);
+  }, []);
   const [filter, setFilter] = useState<Filter>("all");
   const readyCount = (ps: Product[]) => ps.filter((p) => readiness(p) === "ready").length;
 

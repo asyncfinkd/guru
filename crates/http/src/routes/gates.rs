@@ -155,25 +155,29 @@ pub(crate) fn traffic_units(
     company
 }
 
-/// The sidebar gate list: per visible gate, K and X% over its counted units and the company-scope block list
-/// (docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists»).
-#[utoipa::path(get, path = "/api/projects/{id}/sidebar", tag = "gates", params(("id" = Uuid, Path)),
-    responses((status = 200, body = [SidebarGate]), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn get_sidebar(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(project_id): Path<Uuid>,
-) -> ApiResult<Json<Vec<SidebarGate>>> {
-    require_project(&state, &user, project_id).await?;
-    // «Product» units are always the product chosen in the shared selector.
-    let products = guru_db::catalog::list_products(&state.pool, user.id, project_id).await?;
-    let selected = guru_db::product_selection::get(&state.pool, user.id, project_id)
-        .await?
-        .and_then(|r| r.product_id)
-        .filter(|id| products.iter().any(|p| p.id == *id));
+/// Every unit status of one project context, gate by gate (the chosen product's units included): the input of the
+/// sidebar and of the navigator (docs/domain/00 «Gate progress in the sidebar», 05 «Readiness of a step»).
+pub(crate) struct Collected {
+    pub gate0: Vec<sidebar::Unit>,
+    pub gate1: Vec<sidebar::Unit>,
+    pub gate2: Vec<sidebar::Unit>,
+    /// The company «Маркетинговая воронка 5A» stages, complete or not.
+    pub company_complete: [bool; 5],
+    pub tasks: Vec<guru_domain::journal::Task>,
+    /// Statuses that exist but are not counted (the Gate 0 USP block; «Сравнение проектов · Компания» without
+    /// answers).
+    pub extra: Vec<(GateSlug, sidebar::Unit)>,
+}
 
+/// Reads the unit statuses with `selected` as the product whose units are included (`None`: company only).
+pub(crate) async fn collect(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    selected: Option<Uuid>,
+) -> ApiResult<Collected> {
     // Gate 0.
-    let sp = crate::routes::starting_point::status(&state, &user, project_id).await?;
+    let sp = crate::routes::starting_point::status(state, user, project_id).await?;
     let gate0_statuses: Vec<(gate0::Block, gate0::BlockStatus)> = gate0::Block::ALL
         .into_iter()
         .map(|b| {
@@ -191,12 +195,20 @@ pub async fn get_sidebar(
         })
         .collect();
     let gate0_units = sidebar::starting_point(&gate0_statuses);
+    let mut extra: Vec<(GateSlug, sidebar::Unit)> = gate0_statuses
+        .iter()
+        .filter(|(b, _)| !b.counted())
+        .map(|(b, s)| {
+            let unit = sidebar::Unit::new(b.key(), sidebar::Owner::Company, *s);
+            (GateSlug::StartingPoint, unit)
+        })
+        .collect();
 
     // Gate 1.
-    let demand = crate::routes::demand::build(&state, &user, project_id).await?;
-    let comparison = crate::routes::comparison::build(&state, &user, project_id).await?;
-    let audience = crate::routes::audience::build(&state, &user, project_id).await?;
-    let audit = crate::routes::site_audit::build(&state, &user, project_id).await?;
+    let demand = crate::routes::demand::build(state, user, project_id).await?;
+    let comparison = crate::routes::comparison::build(state, user, project_id).await?;
+    let audience = crate::routes::audience::build(state, user, project_id).await?;
+    let audit = crate::routes::site_audit::build(state, user, project_id).await?;
     let product = match selected {
         Some(pid) => {
             let page = if audit.product_card_products.contains(&pid) {
@@ -221,11 +233,11 @@ pub async fn get_sidebar(
                         }),
                 )
             };
-            let pd = crate::routes::product_demand::build(&state, &user, project_id, pid).await?;
-            let pc = crate::routes::product_comparison::build(&state, &user, project_id, pid)
+            let pd = crate::routes::product_demand::build(state, user, project_id, pid).await?;
+            let pc = crate::routes::product_comparison::build(state, user, project_id, pid)
                 .await?
                 .0;
-            let ue = crate::routes::unit_economics::view(&state, &user, project_id, pid).await?;
+            let ue = crate::routes::unit_economics::view(state, user, project_id, pid).await?;
             Some(AnalyticsProduct {
                 page,
                 demand: domain_status(pd.status),
@@ -235,6 +247,11 @@ pub async fn get_sidebar(
         }
         None => None,
     };
+    if comparison.total == 0 {
+        let status = domain_status(comparison.status);
+        let unit = sidebar::Unit::new("company-comparison", sidebar::Owner::Company, status);
+        extra.push((GateSlug::Analytics, unit));
+    }
     let gate1_units = sidebar::analytics(&sidebar::Analytics {
         demand: domain_status(demand.status),
         comparison: (comparison.total > 0).then(|| domain_status(comparison.status)),
@@ -248,13 +265,13 @@ pub async fn get_sidebar(
     });
 
     // Gate 2.
-    let traffic = crate::routes::traffic_readiness::build(&state, &user, project_id).await?;
+    let traffic = crate::routes::traffic_readiness::build(state, user, project_id).await?;
     let company = traffic_units(&traffic);
     let company: Vec<(&str, ServiceStatus)> =
         company.iter().map(|(k, s)| (k.as_str(), *s)).collect();
     let product_services: Vec<(String, ServiceStatus)> = match selected {
         Some(pid) => {
-            let p = crate::routes::product_traffic::respond(&state, &user, project_id, pid)
+            let p = crate::routes::product_traffic::respond(state, user, project_id, pid)
                 .await?
                 .0;
             p.services
@@ -274,8 +291,8 @@ pub async fn get_sidebar(
 
     // Gate 5: the company steps are the «Маркетинговая воронка 5A» stages.
     let funnel = crate::routes::forecasting::company_funnel(
-        &state,
-        &user,
+        state,
+        user,
         project_id,
         &sp,
         domain_status(comparison.status),
@@ -288,18 +305,55 @@ pub async fn get_sidebar(
     }
 
     // Reports: one unit per journal task.
-    let tasks = crate::routes::journal::load(&state, &user, project_id).await?;
+    let tasks = crate::routes::journal::load(state, user, project_id).await?;
+    Ok(Collected {
+        gate0: gate0_units,
+        gate1: gate1_units,
+        gate2: gate2_units,
+        company_complete,
+        tasks,
+        extra,
+    })
+}
 
-    let lists = [
-        sidebar::from_units(GateSlug::StartingPoint, &gate0_units),
-        sidebar::from_units(GateSlug::Analytics, &gate1_units),
-        sidebar::from_units(GateSlug::TrafficReadiness, &gate2_units),
-        sidebar::implementation(),
-        sidebar::evaluation(),
-        sidebar::forecasting(selected.is_some(), company_complete),
-        sidebar::reports(&journal::sidebar_units(&tasks)),
-    ];
-    let mut gates: Vec<SidebarGate> = lists.into_iter().map(SidebarGate::from).collect();
+impl Collected {
+    /// The sidebar lists in navigation order.
+    pub(crate) fn lists(&self, product_selected: bool) -> [GateList; 7] {
+        [
+            sidebar::from_units(GateSlug::StartingPoint, &self.gate0),
+            sidebar::from_units(GateSlug::Analytics, &self.gate1),
+            sidebar::from_units(GateSlug::TrafficReadiness, &self.gate2),
+            sidebar::implementation(),
+            sidebar::evaluation(),
+            sidebar::forecasting(product_selected, self.company_complete),
+            sidebar::reports(&journal::sidebar_units(&self.tasks)),
+        ]
+    }
+}
+
+/// The sidebar gate list: per visible gate, K and X% over its counted units and the company-scope block list
+/// (docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists»).
+#[utoipa::path(get, path = "/api/projects/{id}/sidebar", tag = "gates", params(("id" = Uuid, Path)),
+    responses((status = 200, body = [SidebarGate]), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_sidebar(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<SidebarGate>>> {
+    require_project(&state, &user, project_id).await?;
+    // «Product» units are always the product chosen in the shared selector.
+    let products = guru_db::catalog::list_products(&state.pool, user.id, project_id).await?;
+    let selected = guru_db::product_selection::get(&state.pool, user.id, project_id)
+        .await?
+        .and_then(|r| r.product_id)
+        .filter(|id| products.iter().any(|p| p.id == *id));
+    let collected = collect(&state, &user, project_id, selected).await?;
+    let tasks = &collected.tasks;
+    let mut gates: Vec<SidebarGate> = collected
+        .lists(selected.is_some())
+        .into_iter()
+        .map(SidebarGate::from)
+        .collect();
     if let Some(reports) = gates.iter_mut().find(|g| g.slug == GateSlug::Reports) {
         for step in &mut reports.steps {
             let id = step.key.split_once(':').map(|(_, id)| id);
