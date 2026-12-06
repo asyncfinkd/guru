@@ -2,6 +2,7 @@ pub mod audience;
 pub mod auth;
 pub mod brand;
 pub mod comparison;
+pub mod content_plan;
 pub mod demand;
 pub mod foundation;
 pub mod gates;

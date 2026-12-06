@@ -9586,3 +9586,236 @@ async fn project_task_journal(pool: PgPool) {
     let r = call(&app, "DELETE", &format!("{base}/tasks/{b}"), o, None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_content_plan(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/implementation/plan");
+
+    // A fresh plan: one week, «Обязательный минимум», base norm 6 (company 2, products 4), no message chosen.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["period"]["count"], 1);
+    assert_eq!(r.body["period"]["unit"], "week");
+    assert_eq!(r.body["priority"], "base");
+    assert_eq!(r.body["base_format"], "case");
+    assert_eq!(r.body["base_ad"], "paid_search");
+    assert_eq!(r.body["progress"]["total"], 6);
+    assert_eq!(r.body["progress"]["company"]["plan"], 2);
+    assert_eq!(r.body["progress"]["product"]["plan"], 4);
+    let directions = r.body["directions"].as_array().unwrap();
+    assert_eq!(directions.len(), 3);
+    assert_eq!(directions[0]["direction"], "discover");
+    assert_eq!(directions[0]["message"], Value::Null);
+    assert_eq!(directions[2]["visible"], false);
+    let rows: Vec<&str> = directions[1]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["row"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "carousel",
+            "case",
+            "article",
+            "long_video",
+            "paid_search",
+            "retarget",
+            "cart"
+        ]
+    );
+    let article = &directions[1]["rows"][2];
+    assert_eq!(article["base"], true);
+    assert_eq!(article["volume"]["text"], "articles_per_week");
+    assert_eq!(
+        article["platforms"].as_array().unwrap().last().unwrap(),
+        "tilda_blog"
+    );
+    assert_eq!(r.body["docks"], json!([]));
+
+    // «Все форматы» shows every row; the priority is only a view setting.
+    let r = call(&app, "GET", &format!("{base}?priority=all"), c, None, None).await;
+    assert_eq!(r.body["priority"], "all");
+    assert_eq!(r.body["directions"][2]["visible"], true);
+
+    // Period and base composition.
+    let period = format!("{base}/period");
+    let set_period = |body: Value| call(&app, "PUT", &period, c, Some(body), None);
+    let r = set_period(json!({"count": 2, "unit": "quarter"})).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = set_period(json!({"count": 0, "unit": "week"})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/base"),
+        c,
+        Some(json!({"format": "carousel", "ad": "none"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["period"]["count"], 2);
+    assert_eq!(r.body["period"]["weeks"], 26.0);
+    assert_eq!(r.body["progress"]["total"], 52 + 26 + 78);
+    assert_eq!(r.body["base_format"], "carousel");
+    assert_eq!(r.body["base_ad"], "none");
+
+    // «Запланировать» needs the chosen final message of the stage.
+    let activities = format!("{base}/activities");
+    let plan = |row: &str, topic: &str| {
+        call(
+            &app,
+            "POST",
+            &activities,
+            c,
+            Some(json!({"row": row, "topic": topic})),
+            None,
+        )
+    };
+    assert_eq!(
+        plan("pr", "newsbreak").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let message = format!("{p}/implementation/message");
+    call(
+        &app,
+        "PUT",
+        &format!("{message}/variant"),
+        c,
+        Some(json!({"stage": "discover", "variant": 0, "text": "Кофе свежей обжарки"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{message}/choice"),
+        c,
+        Some(json!({"stage": "discover", "variant": 0})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = plan("pr", "newsbreak").await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let pr = r.body["id"].as_str().unwrap().to_owned();
+    // The same row, topic and message twice; a wrong topic; a format row.
+    for (row, topic) in [
+        ("pr", "newsbreak"),
+        ("pr", "video_banner"),
+        ("short_video", "trend"),
+    ] {
+        assert_eq!(
+            plan(row, topic).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{row} {topic}"
+        );
+    }
+    let r = plan("paid_reach", "video_banner").await;
+    let reach = r.body["id"].as_str().unwrap().to_owned();
+
+    let r = call(&app, "GET", &format!("{base}?priority=all"), c, None, None).await;
+    let discover = &r.body["directions"][0];
+    assert_eq!(discover["message"], "Кофе свежей обжарки");
+    let pr_row = discover["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["row"] == "pr")
+        .unwrap();
+    assert_eq!(pr_row["count"], 1);
+    assert_eq!(pr_row["kind"], "external");
+    assert_eq!(pr_row["topics"][0]["activity"], pr.as_str());
+    let listed = discover["activities"].as_array().unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0]["number"], 1);
+    assert_eq!(listed[0]["planned"], false);
+    assert_eq!(listed[0]["tool"], "pr");
+    assert_eq!(listed[1]["tool"], Value::Null);
+
+    // «Дата планирования».
+    let one = format!("{activities}/{pr}");
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"scheduled_date": "2026-12-10"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let first = &r.body["directions"][0]["activities"][0];
+    assert_eq!(first["scheduled_date"], "2026-12-10");
+    assert_eq!(first["planned"], true);
+
+    // «Открыть инструмент»: only the activity's own group; parking; deleting the activity parks the group.
+    let tools = format!("{base}/tools");
+    let dock = |group: &str, activity: Value| {
+        call(
+            &app,
+            "PUT",
+            &tools,
+            c,
+            Some(json!({"group": group, "activity": activity})),
+            None,
+        )
+    };
+    for (group, activity) in [
+        ("email", json!(pr)),
+        ("pr", json!(reach)),
+        ("article", Value::Null),
+    ] {
+        assert_eq!(
+            dock(group, activity).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{group}"
+        );
+    }
+    assert_eq!(dock("pr", json!(pr)).await.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["docks"], json!([{"group": "pr", "activity": pr}]));
+    assert_eq!(dock("pr", Value::Null).await.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["docks"], json!([]));
+    dock("pr", json!(pr)).await;
+    let r = call(&app, "DELETE", &one, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["docks"], json!([]));
+    assert_eq!(r.body["directions"][0]["activities"][0]["number"], 1);
+    let r = call(&app, "DELETE", &one, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Other organizations see nothing.
+    let other = register(&app, "other@example.com").await;
+    let o = Some(other.as_str());
+    let r = call(&app, "GET", &base, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let body = json!({"row": "pr", "topic": "newsbreak"});
+    let r = call(&app, "POST", &activities, o, Some(body), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let body = json!({"scheduled_date": null});
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{activities}/{reach}"),
+        o,
+        Some(body),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let body = json!({"group": "pr", "activity": null});
+    let r = call(&app, "PUT", &tools, o, Some(body), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

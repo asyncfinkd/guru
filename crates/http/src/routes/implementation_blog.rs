@@ -85,7 +85,7 @@ pub struct CompanyBlog {
     pub products: Vec<BlogProduct>,
 }
 
-fn articles(rows: Articles) -> Vec<Article> {
+pub(crate) fn articles(rows: Articles) -> Vec<Article> {
     rows.articles
         .into_iter()
         .map(|a| Article {

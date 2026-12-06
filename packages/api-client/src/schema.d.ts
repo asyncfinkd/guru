@@ -607,6 +607,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Контент-план · Компания»: the plan for the priority. */
+        get: operations["get_content_plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/plan/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Запланировать»: plans an activity of a row with a topic and the stage's chosen final message. */
+        post: operations["add_plan_activity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/plan/activities/{activity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «Удалить активность»; a tool group docked under it is parked. */
+        delete: operations["delete_plan_activity"];
+        options?: never;
+        head?: never;
+        /** «Дата планирования» of an activity. */
+        patch: operations["set_plan_activity_date"];
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/plan/base": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Состав базового плана»: «Формат для этапа «Выбор»» and «Основная реклама». */
+        put: operations["set_plan_base"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/plan/period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Период планирования»: «Количество» (1–999) and «Единица периода». */
+        put: operations["set_plan_period"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/plan/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Открыть инструмент»: docks a tool group under one of its activities, or parks it (`activity: null`). */
+        put: operations["set_plan_tool_dock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/tools": {
         parameters: {
             query?: never;
@@ -3706,6 +3809,19 @@ export interface components {
             kind?: null | components["schemas"]["Kind"];
             value?: string;
         };
+        ContentPlan: {
+            /** @description «Основная реклама». */
+            base_ad: components["schemas"]["PlanBaseAd"];
+            /** @description «Формат для этапа «Выбор»». */
+            base_format: components["schemas"]["PlanBaseFormat"];
+            directions: components["schemas"]["PlanDirectionView"][];
+            /** @description Tool groups docked under activities; the others are parked. */
+            docks: components["schemas"]["PlanDockView"][];
+            period: components["schemas"]["PlanPeriodView"];
+            priority: components["schemas"]["PlanPriority"];
+            /** @description «Базовая норма: N публикаций за период». */
+            progress: components["schemas"]["PlanProgress"];
+        };
         /**
          * @description «Тип продукта или услуги».
          * @enum {string}
@@ -5223,6 +5339,224 @@ export interface components {
             /** @description Show / hide in the comparison. Omit to keep. */
             selected?: boolean | null;
         };
+        PlanActivityCreated: {
+            /** Format: uuid */
+            id: string;
+        };
+        PlanActivityDateInput: {
+            /**
+             * Format: date
+             * @description `null` clears the date.
+             */
+            scheduled_date?: string | null;
+        };
+        PlanActivityInput: {
+            row: components["schemas"]["PlanRow"];
+            topic: components["schemas"]["PlanTopic"];
+        };
+        /**
+         * @description The kind of a promotion activity («Собственные», «Платные», «Внешние»).
+         * @enum {string}
+         */
+        PlanActivityKind: "owned" | "paid" | "external";
+        PlanActivityView: {
+            /** Format: uuid */
+            id: string;
+            kind?: null | components["schemas"]["PlanActivityKind"];
+            /** @description The final message the activity was planned with. */
+            message: string;
+            /**
+             * Format: int32
+             * @description «Идея №N»: the place among the project's planned activities.
+             */
+            number: number;
+            /** @description «Запланировано» (with a date), else «Черновик». */
+            planned: boolean;
+            row: components["schemas"]["PlanRow"];
+            /**
+             * Format: date
+             * @description «Дата планирования».
+             */
+            scheduled_date?: string | null;
+            tool?: null | components["schemas"]["ImplementationToolGroup"];
+            topic: components["schemas"]["PlanTopic"];
+            /** @description Shown for the priority (follows its row). */
+            visible: boolean;
+        };
+        /**
+         * @description «Основная реклама».
+         * @enum {string}
+         */
+        PlanBaseAd: "paid_search" | "paid_reach" | "none";
+        /**
+         * @description «Формат для этапа «Выбор»».
+         * @enum {string}
+         */
+        PlanBaseFormat: "case" | "carousel";
+        PlanBaseInput: {
+            ad: components["schemas"]["PlanBaseAd"];
+            format: components["schemas"]["PlanBaseFormat"];
+        };
+        PlanDirectionView: {
+            /** @description «Сформированные идеи»: the planned activities of the direction, in planning order. */
+            activities: components["schemas"]["PlanActivityView"][];
+            /** @description «Знакомство», «Выбор», «Удержание». */
+            direction: components["schemas"]["MessageStage"];
+            /**
+             * @description The chosen final message of the stage («Что мы доносим до клиента · Компания»); `null` = «Сообщение не
+             *     выбрано» and «Перейти к этапу ↗».
+             */
+            message?: string | null;
+            rows: components["schemas"]["PlanRowView"][];
+            /** @description The section is shown: one of its rows is shown for the priority. */
+            visible: boolean;
+        };
+        PlanDockView: {
+            /**
+             * Format: uuid
+             * @description The activity the group is docked under.
+             */
+            activity: string;
+            group: components["schemas"]["ImplementationToolGroup"];
+        };
+        PlanPeriodInput: {
+            /**
+             * Format: int64
+             * @description 1–999.
+             */
+            count: number;
+            unit: components["schemas"]["PlanPeriodUnit"];
+        };
+        /**
+         * @description «Единица периода».
+         * @enum {string}
+         */
+        PlanPeriodUnit: "week" | "month" | "quarter" | "year";
+        PlanPeriodView: {
+            /**
+             * Format: int32
+             * @description «Количество».
+             */
+            count: number;
+            /**
+             * Format: date
+             * @description The last day of the period.
+             */
+            end: string;
+            /**
+             * Format: date
+             * @description The first day of the period.
+             */
+            start: string;
+            /** @description «Единица периода». */
+            unit: components["schemas"]["PlanPeriodUnit"];
+            /**
+             * Format: double
+             * @description The period in weeks (a month is 52/12).
+             */
+            weeks: number;
+        };
+        /**
+         * @description A platform of a content format («Площадки»).
+         * @enum {string}
+         */
+        PlanPlatform: "vk_clips" | "rutube_shorts" | "instagram_reels" | "tiktok" | "youtube_shorts" | "vk" | "telegram" | "max" | "instagram" | "dzen" | "vk_video" | "rutube" | "youtube" | "tilda_blog";
+        /**
+         * @description «Приоритеты продвижения» (a view setting, not stored).
+         * @enum {string}
+         */
+        PlanPriority: "base" | "improve" | "scale" | "all";
+        /** @description «Базовая норма: N публикаций за период» and its split. */
+        PlanProgress: {
+            company: components["schemas"]["PlanProgressLine"];
+            product: components["schemas"]["PlanProgressLine"];
+            /** Format: int32 */
+            total: number;
+        };
+        /** @description One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»). */
+        PlanProgressLine: {
+            /**
+             * Format: int32
+             * @description «Создано».
+             */
+            created: number;
+            /**
+             * Format: int32
+             * @description «Выполнено N%».
+             */
+            percent: number;
+            /**
+             * Format: int32
+             * @description «План».
+             */
+            plan: number;
+            /**
+             * Format: int32
+             * @description «Опубликовано».
+             */
+            published: number;
+            /**
+             * Format: int32
+             * @description «Осталось».
+             */
+            remaining: number;
+        };
+        /**
+         * @description A row of a direction table: one of the six content formats or one of the seven promotion activities.
+         * @enum {string}
+         */
+        PlanRow: "short_video" | "case" | "carousel" | "article" | "stories" | "long_video" | "pr" | "paid_reach" | "paid_search" | "retarget" | "cart" | "email" | "loyalty";
+        PlanRowView: {
+            /** @description «Базовый план», else «Дополнительно». */
+            base: boolean;
+            /**
+             * Format: int32
+             * @description «Идеи»: the ideas (formats) or planned activities of the row.
+             */
+            count: number;
+            kind?: null | components["schemas"]["PlanActivityKind"];
+            note: components["schemas"]["PlanVolumeLine"];
+            /** @description Formats only: the platforms Gate 0 did not switch off. */
+            platforms: components["schemas"]["PlanPlatform"][];
+            row: components["schemas"]["PlanRow"];
+            topics: components["schemas"]["PlanTopicView"][];
+            /** @description Shown for the priority. */
+            visible: boolean;
+            /** @description «Объём контента»: the value and the note. */
+            volume: components["schemas"]["PlanVolumeLine"];
+        };
+        PlanToolDockInput: {
+            /**
+             * Format: uuid
+             * @description The activity to dock the group under; `null` parks it.
+             */
+            activity?: string | null;
+            group: components["schemas"]["ImplementationToolGroup"];
+        };
+        /**
+         * @description A topic of a row («Темы»).
+         * @enum {string}
+         */
+        PlanTopic: "problem_solution" | "before_after" | "useful_explanation" | "backstage" | "case_result" | "trend" | "newsbreak" | "video_banner" | "search_ad" | "network_ad" | "product_case" | "trigger_email" | "useful_message" | "after_purchase_offer";
+        PlanTopicView: {
+            /**
+             * Format: uuid
+             * @description The activity planned with this topic for the current final message (the topic's ✓, «Открыть активность»).
+             */
+            activity?: string | null;
+            topic: components["schemas"]["PlanTopic"];
+        };
+        /** @description A line of «Объём контента»; `n` fills the numbered texts. */
+        PlanVolumeLine: {
+            /** Format: int32 */
+            n: number;
+            text: components["schemas"]["PlanVolumeText"];
+        };
+        /**
+         * @description The texts of «Объём контента».
+         * @enum {string}
+         */
+        PlanVolumeText: "per_period" | "up_to_per_period" | "active_days_per_period" | "per_week" | "plus_one_weekly" | "articles_per_week" | "active_days_per_week" | "once_per_month" | "one_two_per_month" | "if_needed" | "with_consents" | "when_ready" | "draft_available" | "media_plan" | "reach_note" | "search_note" | "audience_note" | "by_newsbreak" | "by_event" | "none";
         PlatformInput: {
             categories?: {
                 [key: string]: string;
@@ -8765,6 +9099,304 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ImplementationMessage"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_content_plan: {
+        parameters: {
+            query?: {
+                /** @description «Приоритеты продвижения» (a view setting; default «Обязательный минимум»). */
+                priority?: null | components["schemas"]["PlanPriority"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_plan_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanActivityInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanActivityCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_plan_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                activity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_plan_activity_date: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                activity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanActivityDateInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_plan_base: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanBaseInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_plan_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPeriodInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_plan_tool_dock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanToolDockInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

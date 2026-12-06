@@ -1,0 +1,205 @@
+//! Gate 3 «Контент-план · Компания»: the plan settings, the planned activities and the docked tool groups. Reads are
+//! scoped by membership; writes run after the route checked access (`require_project`).
+
+use chrono::NaiveDate;
+use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
+
+use crate::project_access;
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Settings {
+    pub period_count: i32,
+    pub period_unit: String,
+    pub base_format: Option<String>,
+    pub base_ad: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ActivityRow {
+    pub id: Uuid,
+    pub row_key: String,
+    pub topic: String,
+    pub message: String,
+    pub scheduled_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct DockRow {
+    pub tool_group: String,
+    pub activity_id: Uuid,
+}
+
+pub async fn settings(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Option<Settings>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select c.period_count, c.period_unit, c.base_format, c.base_ad from content_plans c
+          where c.project_id = $1 and {}",
+        project_access("c.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// «Период планирования».
+pub async fn set_period(
+    pool: &PgPool,
+    project_id: Uuid,
+    count: i32,
+    unit: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into content_plans (project_id, period_count, period_unit) values ($1, $2, $3)
+         on conflict (project_id) do update set period_count = excluded.period_count,
+           period_unit = excluded.period_unit, updated_at = now()",
+    )
+    .bind(project_id)
+    .bind(count)
+    .bind(unit)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// «Состав базового плана»: both values are saved as given (`None` = the default rule).
+pub async fn set_base(
+    pool: &PgPool,
+    project_id: Uuid,
+    format: Option<&str>,
+    ad: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into content_plans (project_id, base_format, base_ad) values ($1, $2, $3)
+         on conflict (project_id) do update set base_format = excluded.base_format,
+           base_ad = excluded.base_ad, updated_at = now()",
+    )
+    .bind(project_id)
+    .bind(format)
+    .bind(ad)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The planned activities in planning order.
+pub async fn activities(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<ActivityRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select a.id, a.row_key, a.topic, a.message, a.scheduled_date from content_plan_activities a
+          where a.project_id = $1 and {} order by a.created_at, a.id",
+        project_access("a.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn add_activity(
+    pool: &PgPool,
+    project_id: Uuid,
+    id: Uuid,
+    row: &str,
+    topic: &str,
+    message: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into content_plan_activities (id, project_id, row_key, topic, message) values ($1, $2, $3, $4, $5)",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(row)
+    .bind(topic)
+    .bind(message)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// «Дата планирования»; false when the activity is not the project's.
+pub async fn set_activity_date(
+    pool: &PgPool,
+    project_id: Uuid,
+    id: Uuid,
+    date: Option<NaiveDate>,
+) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "update content_plan_activities set scheduled_date = $3 where project_id = $1 and id = $2",
+    )
+    .bind(project_id)
+    .bind(id)
+    .bind(date)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// «Удалить активность» (its docked tool is parked by the cascade); false when it is not the project's.
+pub async fn delete_activity(
+    pool: &PgPool,
+    project_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query("delete from content_plan_activities where project_id = $1 and id = $2")
+        .bind(project_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+pub async fn docks(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<DockRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select d.tool_group, d.activity_id from content_plan_tool_docks d
+          where d.project_id = $1 and {} order by d.tool_group",
+        project_access("d.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Docks a tool group under an activity; `None` parks it.
+pub async fn set_dock(
+    pool: &PgPool,
+    project_id: Uuid,
+    group: &str,
+    activity: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
+    match activity {
+        Some(activity) => {
+            sqlx::query(
+                "insert into content_plan_tool_docks (project_id, tool_group, activity_id) values ($1, $2, $3)
+                 on conflict (project_id, tool_group) do update set activity_id = excluded.activity_id",
+            )
+            .bind(project_id)
+            .bind(group)
+            .bind(activity)
+            .execute(pool)
+            .await?;
+        }
+        None => {
+            sqlx::query(
+                "delete from content_plan_tool_docks where project_id = $1 and tool_group = $2",
+            )
+            .bind(project_id)
+            .bind(group)
+            .execute(pool)
+            .await?;
+        }
+    }
+    Ok(())
+}

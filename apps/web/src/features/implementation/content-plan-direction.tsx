@@ -1,0 +1,196 @@
+import type {
+  ImplementationToolGroupView,
+  PlanDirectionView,
+  PlanDockView,
+  PlanRow,
+  PlanRowView,
+  PlanTopic,
+} from "@guru/api-client";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { smallBtn } from "./blog-parts";
+import { PlanActivityCard } from "./content-plan-activity";
+import { kp, type usePlanMutations } from "./content-plan-query";
+
+export const pressed = `${smallBtn} aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand`;
+const cell = "border-t border-line px-2 py-2 align-top";
+
+type Mutations = ReturnType<typeof usePlanMutations>;
+
+/** Opens (and scrolls to) a planned activity card. */
+function reveal(id: string) {
+  const card = document.querySelector<HTMLDetailsElement>(`[data-plan-activity="${id}"] > details`);
+  if (!card) return;
+  card.open = true;
+  card.scrollIntoView({ block: "nearest" });
+  card.querySelector("summary")?.focus({ preventScroll: true });
+}
+
+/**
+ * One direction of the plan («Знакомство», «Выбор», «Удержание»): the table of formats and activities, then
+ * «Сформированные идеи» with the planned activities and «Перейти к этапу ↗» while no final message is chosen.
+ */
+export function PlanDirection({
+  projectId,
+  direction,
+  docks,
+  groups,
+  mutations,
+}: {
+  projectId: string;
+  direction: PlanDirectionView;
+  docks: PlanDockView[];
+  groups: ImplementationToolGroupView[];
+  mutations: Mutations;
+}) {
+  const { t } = useTranslation();
+  // The topic picked per row is a view choice (legacy keeps it in memory, not in the workspace).
+  const [picked, setPicked] = useState<Partial<Record<PlanRow, PlanTopic>>>({});
+  const title = t(`${kp}.directions.${direction.direction}`);
+  const anyCard = direction.activities.some((a) => a.visible);
+  const plan = async (row: PlanRowView, topic: PlanTopic) => {
+    const existing = row.topics.find((x) => x.topic === topic)?.activity;
+    if (existing) return reveal(existing);
+    const created = await mutations.add.mutateAsync({ row: row.row, topic });
+    requestAnimationFrame(() => reveal(created.id));
+  };
+  return (
+    <section hidden={!direction.visible} className="flex flex-col gap-3" data-plan-direction={direction.direction}>
+      <h4 className="font-semibold">{title}</h4>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[60rem] text-left text-xs">
+          <thead>
+            <tr className="text-ink-muted uppercase">
+              {(["task", "format", "topics", "message", "action", "volume", "ideas", "platforms"] as const).map((c) => (
+                <th key={c} className="px-2 py-2 font-medium">
+                  {t(`${kp}.columns.${c}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {direction.rows.map((row) => (
+              <PlanTableRow
+                key={row.row}
+                row={row}
+                message={direction.message}
+                topic={picked[row.row]}
+                onTopic={(topic) => setPicked((p) => ({ ...p, [row.row]: p[row.row] === topic ? undefined : topic }))}
+                onPlan={(topic) => void plan(row, topic)}
+                busy={mutations.add.isPending}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-col gap-2" role="group" aria-label={t(`${kp}.ideasGroup`, { direction: title })}>
+        <h5 className="font-medium">{t(`${kp}.ideas`)}</h5>
+        {direction.activities.map((a) => (
+          <PlanActivityCard
+            key={a.id}
+            projectId={projectId}
+            activity={a}
+            docked={docks.some((d) => d.activity === a.id)}
+            group={groups.find((g) => g.group === a.tool)}
+            mutations={mutations}
+          />
+        ))}
+        {!anyCard && <p className="text-ink-muted">{t(`${kp}.noIdeas`)}</p>}
+      </div>
+      {!direction.message && (
+        <a
+          href={`#g4-company-message-${direction.direction}`}
+          aria-label={t(`${kp}.stageLinkLabel`, { direction: title })}
+          className="self-start text-brand underline"
+        >
+          {t(`${kp}.stageLink`)}
+        </a>
+      )}
+    </section>
+  );
+}
+
+function PlanTableRow({
+  row,
+  message,
+  topic,
+  onTopic,
+  onPlan,
+  busy,
+}: {
+  row: PlanRowView;
+  message: string | null | undefined;
+  topic: PlanTopic | undefined;
+  onTopic: (topic: PlanTopic) => void;
+  onPlan: (topic: PlanTopic) => void;
+  busy: boolean;
+}) {
+  const { t } = useTranslation();
+  const r = `${kp}.rows.${row.row}`;
+  const format = !row.kind;
+  const existing = row.topics.find((x) => x.topic === topic)?.activity;
+  const volume = (line: PlanRowView["volume"]) => t(`${kp}.volume.${line.text}`, { n: line.n });
+  return (
+    <tr hidden={!row.visible} data-plan-row={row.row}>
+      <td className={cell}>{t(`${r}.task`)}</td>
+      <td className={cell}>
+        <span className="flex flex-col gap-0.5">
+          <span>{t(`${r}.label`)}</span>
+          <small className={row.base ? "font-medium text-brand" : "text-ink-muted"}>
+            {t(`${kp}.level.${row.base ? "base" : "extra"}`)}
+          </small>
+          {row.kind && <small className="text-ink-muted">{t(`${kp}.kinds.${row.kind}`)}</small>}
+        </span>
+      </td>
+      <td className={cell}>
+        <span className="flex flex-wrap gap-1">
+          {row.topics.map((x) => (
+            <button
+              key={x.topic}
+              type="button"
+              className={pressed}
+              aria-pressed={topic === x.topic}
+              onClick={() => onTopic(x.topic)}
+            >
+              {t(`${kp}.topics.${x.topic}`)}
+              {x.activity && <span aria-label={t(`${kp}.topicUsed`)}> ✓</span>}
+            </button>
+          ))}
+        </span>
+      </td>
+      <td className={cell}>
+        <span className={message ? "" : "text-ink-muted"}>{message || t(`${kp}.noMessage`)}</span>
+      </td>
+      <td className={cell}>
+        {format ? (
+          <button type="button" className={smallBtn} disabled title={t(`${kp}.makeIdeaDropped`)}>
+            {t(`${kp}.makeIdea`)}
+          </button>
+        ) : (
+          <span className="flex flex-col items-start gap-1">
+            <button
+              type="button"
+              className={smallBtn}
+              disabled={!topic || !message || busy}
+              onClick={() => topic && onPlan(topic)}
+            >
+              {t(`${kp}.${existing ? "openActivity" : "planAction"}`)}
+            </button>
+            {row.kind === "paid" && <small className="text-ink-muted">{t(`${kp}.paidDraft`)}</small>}
+          </span>
+        )}
+      </td>
+      <td className={cell}>
+        <span className="flex flex-col">
+          <b>{volume(row.volume)}</b>
+          <small className="text-ink-muted">{volume(row.note)}</small>
+        </span>
+      </td>
+      <td className={cell}>{row.count}</td>
+      <td className={cell}>
+        {format ? row.platforms.map((p) => t(`${kp}.platforms.${p}`)).join(" · ") || "—" : t(`${r}.platforms`)}
+      </td>
+    </tr>
+  );
+}

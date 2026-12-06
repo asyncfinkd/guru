@@ -1,13 +1,15 @@
 import {
   type BlockStatus,
   type CompanyTools,
+  type ImplementationToolGroup,
+  type ImplementationToolGroupView,
   type ImplementationToolStatus,
   type ImplementationToolView,
   unwrap,
 } from "@guru/api-client";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Skeleton, TextField } from "../../components/ui";
@@ -33,11 +35,43 @@ export const companyToolsQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/implementation/tools", { params: { path: { id: projectId } } })),
   });
 
+/** The groups that live in «Контент-план · Компания»: «Блог / SEO-статья» under the plan, the others docked under a
+ * planned activity («Открыть инструмент»). The rest stay in «Рекомендации по работе с инструментами». */
+export const PLAN_GROUPS: readonly ImplementationToolGroup[] = ["pr", "article", "cart", "email", "loyalty"];
+
+/** One group «… · Инструменты реализации» with its tool cards (and, for the blog, «Блог · Компания»). */
+export function ToolGroup({
+  projectId,
+  group,
+  open,
+  children,
+}: {
+  projectId: string;
+  group: ImplementationToolGroupView;
+  open?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details open={open} className="rounded-lg border border-line" data-tool-group={group.group}>
+      <summary className="cursor-pointer px-4 py-3 font-medium">
+        {t(`${k}.groupTitle`, { group: t(`${k}.groups.${group.group}`) })}
+      </summary>
+      <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
+        {group.tools.map((tool) => (
+          <ToolCard key={tool.tool} projectId={projectId} tool={tool} />
+        ))}
+        {children}
+      </div>
+    </details>
+  );
+}
+
 /**
  * Company 5A tools (docs/domain/02-gates-3-5.md «Company 5A tools»): «Рекомендации по работе с инструментами» with
- * the tool groups «… · Инструменты реализации» and the 5A stage explanations.
+ * the tool groups that are not part of the content plan and the 5A stage explanations.
  */
-export function CompanyToolsBlock({ projectId }: { projectId: string }) {
+export function CompanyToolsGuide({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const query = useQuery(companyToolsQuery(projectId));
   return (
@@ -46,18 +80,11 @@ export function CompanyToolsBlock({ projectId }: { projectId: string }) {
       <div className="flex flex-col gap-3 border-t border-line px-5 py-4 text-sm">
         {query.isPending && <Skeleton className="h-24" />}
         {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
-        {query.data?.groups.map((g) => (
-          <details key={g.group} className="rounded-lg border border-line">
-            <summary className="cursor-pointer px-4 py-3 font-medium">
-              {t(`${k}.groupTitle`, { group: t(`${k}.groups.${g.group}`) })}
-            </summary>
-            <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
-              {g.tools.map((tool) => (
-                <ToolCard key={tool.tool} projectId={projectId} tool={tool} />
-              ))}
-            </div>
-          </details>
-        ))}
+        {query.data?.groups
+          .filter((g) => !PLAN_GROUPS.includes(g.group))
+          .map((g) => (
+            <ToolGroup key={g.group} projectId={projectId} group={g} />
+          ))}
         {STAGES.map((stage) => (
           <p key={stage} className="text-ink-muted">
             {t(`${k}.stages.${stage}`)}

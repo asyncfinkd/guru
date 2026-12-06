@@ -2445,6 +2445,447 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/plan": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Контент-план · Компания»: the plan for the priority.",
+        "operationId": "get_content_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "description": "«Приоритеты продвижения» (a view setting; default «Обязательный минимум»).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/PlanPriority"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/plan/activities": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Запланировать»: plans an activity of a row with a topic and the stage's chosen final message.",
+        "operationId": "add_plan_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanActivityInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanActivityCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/plan/activities/{activity}": {
+      "delete": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Удалить активность»; a tool group docked under it is parked.",
+        "operationId": "delete_plan_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Дата планирования» of an activity.",
+        "operationId": "set_plan_activity_date",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanActivityDateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/plan/base": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Состав базового плана»: «Формат для этапа «Выбор»» and «Основная реклама».",
+        "operationId": "set_plan_base",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanBaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/plan/period": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Период планирования»: «Количество» (1–999) and «Единица периода».",
+        "operationId": "set_plan_period",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanPeriodInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/plan/tools": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Открыть инструмент»: docks a tool group under one of its activities, or parks it (`activity: null`).",
+        "operationId": "set_plan_tool_dock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanToolDockInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/tools": {
       "get": {
         "tags": [
@@ -16059,6 +16500,51 @@
           }
         }
       },
+      "ContentPlan": {
+        "type": "object",
+        "required": [
+          "period",
+          "priority",
+          "base_format",
+          "base_ad",
+          "progress",
+          "directions",
+          "docks"
+        ],
+        "properties": {
+          "base_ad": {
+            "$ref": "#/components/schemas/PlanBaseAd",
+            "description": "«Основная реклама»."
+          },
+          "base_format": {
+            "$ref": "#/components/schemas/PlanBaseFormat",
+            "description": "«Формат для этапа «Выбор»»."
+          },
+          "directions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanDirectionView"
+            }
+          },
+          "docks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanDockView"
+            },
+            "description": "Tool groups docked under activities; the others are parked."
+          },
+          "period": {
+            "$ref": "#/components/schemas/PlanPeriodView"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/PlanPriority"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/PlanProgress",
+            "description": "«Базовая норма: N публикаций за период»."
+          }
+        }
+      },
       "Continuum": {
         "type": "string",
         "description": "«Тип продукта или услуги».",
@@ -21291,6 +21777,558 @@
             "description": "Show / hide in the comparison. Omit to keep."
           }
         }
+      },
+      "PlanActivityCreated": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PlanActivityDateInput": {
+        "type": "object",
+        "properties": {
+          "scheduled_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`null` clears the date."
+          }
+        }
+      },
+      "PlanActivityInput": {
+        "type": "object",
+        "required": [
+          "row",
+          "topic"
+        ],
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          },
+          "topic": {
+            "$ref": "#/components/schemas/PlanTopic"
+          }
+        }
+      },
+      "PlanActivityKind": {
+        "type": "string",
+        "description": "The kind of a promotion activity («Собственные», «Платные», «Внешние»).",
+        "enum": [
+          "owned",
+          "paid",
+          "external"
+        ]
+      },
+      "PlanActivityView": {
+        "type": "object",
+        "required": [
+          "id",
+          "row",
+          "topic",
+          "number",
+          "message",
+          "planned",
+          "visible"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanActivityKind",
+                "description": "«Собственные», «Платные», «Внешние» (paid activities wait for their campaign settings)."
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "The final message the activity was planned with."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Идея №N»: the place among the project's planned activities.",
+            "minimum": 0
+          },
+          "planned": {
+            "type": "boolean",
+            "description": "«Запланировано» (with a date), else «Черновик»."
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          },
+          "scheduled_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "«Дата планирования»."
+          },
+          "tool": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImplementationToolGroup",
+                "description": "«Открыть инструмент»: the tool group this activity can dock."
+              }
+            ]
+          },
+          "topic": {
+            "$ref": "#/components/schemas/PlanTopic"
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "Shown for the priority (follows its row)."
+          }
+        }
+      },
+      "PlanBaseAd": {
+        "type": "string",
+        "description": "«Основная реклама».",
+        "enum": [
+          "paid_search",
+          "paid_reach",
+          "none"
+        ]
+      },
+      "PlanBaseFormat": {
+        "type": "string",
+        "description": "«Формат для этапа «Выбор»».",
+        "enum": [
+          "case",
+          "carousel"
+        ]
+      },
+      "PlanBaseInput": {
+        "type": "object",
+        "required": [
+          "format",
+          "ad"
+        ],
+        "properties": {
+          "ad": {
+            "$ref": "#/components/schemas/PlanBaseAd"
+          },
+          "format": {
+            "$ref": "#/components/schemas/PlanBaseFormat"
+          }
+        }
+      },
+      "PlanDirectionView": {
+        "type": "object",
+        "required": [
+          "direction",
+          "visible",
+          "rows",
+          "activities"
+        ],
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanActivityView"
+            },
+            "description": "«Сформированные идеи»: the planned activities of the direction, in planning order."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/MessageStage",
+            "description": "«Знакомство», «Выбор», «Удержание»."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chosen final message of the stage («Что мы доносим до клиента · Компания»); `null` = «Сообщение не\nвыбрано» and «Перейти к этапу ↗»."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanRowView"
+            }
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "The section is shown: one of its rows is shown for the priority."
+          }
+        }
+      },
+      "PlanDockView": {
+        "type": "object",
+        "required": [
+          "group",
+          "activity"
+        ],
+        "properties": {
+          "activity": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The activity the group is docked under."
+          },
+          "group": {
+            "$ref": "#/components/schemas/ImplementationToolGroup"
+          }
+        }
+      },
+      "PlanPeriodInput": {
+        "type": "object",
+        "required": [
+          "count",
+          "unit"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "1–999."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/PlanPeriodUnit"
+          }
+        }
+      },
+      "PlanPeriodUnit": {
+        "type": "string",
+        "description": "«Единица периода».",
+        "enum": [
+          "week",
+          "month",
+          "quarter",
+          "year"
+        ]
+      },
+      "PlanPeriodView": {
+        "type": "object",
+        "required": [
+          "count",
+          "unit",
+          "start",
+          "end",
+          "weeks"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Количество».",
+            "minimum": 0
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day of the period."
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day of the period."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/PlanPeriodUnit",
+            "description": "«Единица периода»."
+          },
+          "weeks": {
+            "type": "number",
+            "format": "double",
+            "description": "The period in weeks (a month is 52/12)."
+          }
+        }
+      },
+      "PlanPlatform": {
+        "type": "string",
+        "description": "A platform of a content format («Площадки»).",
+        "enum": [
+          "vk_clips",
+          "rutube_shorts",
+          "instagram_reels",
+          "tiktok",
+          "youtube_shorts",
+          "vk",
+          "telegram",
+          "max",
+          "instagram",
+          "dzen",
+          "vk_video",
+          "rutube",
+          "youtube",
+          "tilda_blog"
+        ]
+      },
+      "PlanPriority": {
+        "type": "string",
+        "description": "«Приоритеты продвижения» (a view setting, not stored).",
+        "enum": [
+          "base",
+          "improve",
+          "scale",
+          "all"
+        ]
+      },
+      "PlanProgress": {
+        "type": "object",
+        "description": "«Базовая норма: N публикаций за период» and its split.",
+        "required": [
+          "total",
+          "company",
+          "product"
+        ],
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/PlanProgressLine"
+          },
+          "product": {
+            "$ref": "#/components/schemas/PlanProgressLine"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "PlanProgressLine": {
+        "type": "object",
+        "description": "One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»).",
+        "required": [
+          "plan",
+          "created",
+          "percent",
+          "remaining",
+          "published"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Создано».",
+            "minimum": 0
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Выполнено N%».",
+            "minimum": 0
+          },
+          "plan": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«План».",
+            "minimum": 0
+          },
+          "published": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Опубликовано».",
+            "minimum": 0
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Осталось».",
+            "minimum": 0
+          }
+        }
+      },
+      "PlanRow": {
+        "type": "string",
+        "description": "A row of a direction table: one of the six content formats or one of the seven promotion activities.",
+        "enum": [
+          "short_video",
+          "case",
+          "carousel",
+          "article",
+          "stories",
+          "long_video",
+          "pr",
+          "paid_reach",
+          "paid_search",
+          "retarget",
+          "cart",
+          "email",
+          "loyalty"
+        ]
+      },
+      "PlanRowView": {
+        "type": "object",
+        "required": [
+          "row",
+          "base",
+          "visible",
+          "volume",
+          "note",
+          "topics",
+          "count",
+          "platforms"
+        ],
+        "properties": {
+          "base": {
+            "type": "boolean",
+            "description": "«Базовый план», else «Дополнительно»."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Идеи»: the ideas (formats) or planned activities of the row.",
+            "minimum": 0
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanActivityKind",
+                "description": "Activities only: «Собственные», «Платные», «Внешние»."
+              }
+            ]
+          },
+          "note": {
+            "$ref": "#/components/schemas/PlanVolumeLine"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanPlatform"
+            },
+            "description": "Formats only: the platforms Gate 0 did not switch off."
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanTopicView"
+            }
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "Shown for the priority."
+          },
+          "volume": {
+            "$ref": "#/components/schemas/PlanVolumeLine",
+            "description": "«Объём контента»: the value and the note."
+          }
+        }
+      },
+      "PlanToolDockInput": {
+        "type": "object",
+        "required": [
+          "group"
+        ],
+        "properties": {
+          "activity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The activity to dock the group under; `null` parks it."
+          },
+          "group": {
+            "$ref": "#/components/schemas/ImplementationToolGroup"
+          }
+        }
+      },
+      "PlanTopic": {
+        "type": "string",
+        "description": "A topic of a row («Темы»).",
+        "enum": [
+          "problem_solution",
+          "before_after",
+          "useful_explanation",
+          "backstage",
+          "case_result",
+          "trend",
+          "newsbreak",
+          "video_banner",
+          "search_ad",
+          "network_ad",
+          "product_case",
+          "trigger_email",
+          "useful_message",
+          "after_purchase_offer"
+        ]
+      },
+      "PlanTopicView": {
+        "type": "object",
+        "required": [
+          "topic"
+        ],
+        "properties": {
+          "activity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The activity planned with this topic for the current final message (the topic's ✓, «Открыть активность»)."
+          },
+          "topic": {
+            "$ref": "#/components/schemas/PlanTopic"
+          }
+        }
+      },
+      "PlanVolumeLine": {
+        "type": "object",
+        "description": "A line of «Объём контента»; `n` fills the numbered texts.",
+        "required": [
+          "text",
+          "n"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "text": {
+            "$ref": "#/components/schemas/PlanVolumeText"
+          }
+        }
+      },
+      "PlanVolumeText": {
+        "type": "string",
+        "description": "The texts of «Объём контента».",
+        "enum": [
+          "per_period",
+          "up_to_per_period",
+          "active_days_per_period",
+          "per_week",
+          "plus_one_weekly",
+          "articles_per_week",
+          "active_days_per_week",
+          "once_per_month",
+          "one_two_per_month",
+          "if_needed",
+          "with_consents",
+          "when_ready",
+          "draft_available",
+          "media_plan",
+          "reach_note",
+          "search_note",
+          "audience_note",
+          "by_newsbreak",
+          "by_event",
+          "none"
+        ]
       },
       "PlatformInput": {
         "type": "object",
