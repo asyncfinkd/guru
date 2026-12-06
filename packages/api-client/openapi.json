@@ -11262,6 +11262,65 @@
         }
       }
     },
+    "/api/traffic-readiness/guides/{service_id}/{step_id}": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "A step's Markdown «Как сделать» (large, so not part of the Gate 2 state; the same for every project).",
+        "operationId": "get_step_guide",
+        "parameters": [
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepGuide"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -19379,6 +19438,15 @@
           "low"
         ]
       },
+      "Review": {
+        "type": "string",
+        "description": "How a step is marked.",
+        "enum": [
+          "none",
+          "three",
+          "confirm"
+        ]
+      },
       "RowSource": {
         "type": "object",
         "description": "The block a row is managed in.",
@@ -19820,17 +19888,45 @@
         "description": "A numbered section of a service; a service without sections has one untitled.",
         "required": [
           "title",
+          "purpose",
+          "done",
+          "total",
+          "status",
+          "subsections",
           "steps"
         ],
         "properties": {
+          "done": {
+            "type": "integer",
+            "description": "«N из M шагов» (legacy `g2muSectionHtml`): ready steps of those not marked «Не требуется».",
+            "minimum": 0
+          },
+          "purpose": {
+            "type": "string",
+            "description": "The line under the title («Найти счётчик, установить его…»); may be empty."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
           "steps": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServiceStep"
             }
           },
+          "subsections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceSubsection"
+            },
+            "description": "Titled sub-groups («3.1. Основные конверсии»), each starting at `first_step`."
+          },
           "title": {
             "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -19841,7 +19937,8 @@
           "in_progress",
           "ready",
           "problem",
-          "not_needed"
+          "not_needed",
+          "recheck"
         ]
       },
       "ServiceStep": {
@@ -19862,7 +19959,9 @@
           "fail_label",
           "needs_crm",
           "markdown",
-          "review"
+          "review",
+          "number",
+          "optional"
         ],
         "properties": {
           "check": {
@@ -19882,16 +19981,24 @@
             "type": "string"
           },
           "markdown": {
-            "type": "string",
-            "description": "«Как сделать» as Markdown; a line «[[project]] note» is the «Данные выбранного проекта» box."
+            "type": "boolean",
+            "description": "«Как сделать» is Markdown, served by `GET /api/traffic-readiness/guides/{service_id}/{step_id}`."
           },
           "needs_crm": {
             "type": "boolean",
             "description": "Relies on the receiving system named in Gate 0 («CRM из Gate 0»)."
           },
+          "number": {
+            "type": "string",
+            "description": "Shown number («3.1.1»); empty → section and position."
+          },
           "ok_label": {
             "type": "string",
             "description": "A result step: «Заявка получена» / «Не получена» instead of «Готово» (both empty otherwise)."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Offers «Не требуется»."
           },
           "reconciliation": {
             "type": "string"
@@ -19907,8 +20014,7 @@
             ]
           },
           "review": {
-            "type": "boolean",
-            "description": "«Готово» / «Требует проверки» / «Проблема» buttons."
+            "$ref": "#/components/schemas/Review"
           },
           "site_context": {
             "type": "boolean",
@@ -19950,6 +20056,21 @@
                 "description": "`done` («Готово», «Заявка получена»), `failed` («Не получена» of a result step, «Проблема» of a review step),\n`review` («Требует проверки», review steps only) or null to clear."
               }
             ]
+          }
+        }
+      },
+      "ServiceSubsection": {
+        "type": "object",
+        "required": [
+          "title",
+          "first_step"
+        ],
+        "properties": {
+          "first_step": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -20673,13 +20794,26 @@
           }
         }
       },
+      "StepGuide": {
+        "type": "object",
+        "description": "A step's «Как сделать» written as Markdown on live; a line «[[project]] note» is the «Данные выбранного проекта» box.",
+        "required": [
+          "markdown"
+        ],
+        "properties": {
+          "markdown": {
+            "type": "string"
+          }
+        }
+      },
       "StepResult": {
         "type": "string",
         "description": "The saved result of a step.",
         "enum": [
           "done",
           "failed",
-          "review"
+          "review",
+          "not_needed"
         ]
       },
       "StepState": {
@@ -20690,7 +20824,8 @@
           "ready",
           "needs_check",
           "problem",
-          "review"
+          "review",
+          "not_needed"
         ]
       },
       "Target": {
@@ -20856,9 +20991,18 @@
           "total",
           "verified",
           "sectioned",
+          "count_sections",
+          "sections_ready",
+          "sections_total",
+          "sections_not_needed",
+          "open_label",
           "sections"
         ],
         "properties": {
+          "count_sections": {
+            "type": "boolean",
+            "description": "The header reads «N из M разделов готово · K не требуется» (legacy `g2muRefreshDom`)."
+          },
           "done": {
             "type": "integer",
             "minimum": 0
@@ -20873,6 +21017,10 @@
           "notice": {
             "type": "string"
           },
+          "open_label": {
+            "type": "string",
+            "description": "The service link label; empty → «Открыть сервис ↗»."
+          },
           "sectioned": {
             "type": "boolean",
             "description": "Numbered sections («1. …», steps «1.1») rather than one list."
@@ -20882,6 +21030,20 @@
             "items": {
               "$ref": "#/components/schemas/ServiceSection"
             }
+          },
+          "sections_not_needed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sections_ready": {
+            "type": "integer",
+            "description": "Ready sections.",
+            "minimum": 0
+          },
+          "sections_total": {
+            "type": "integer",
+            "description": "Sections not marked «Не требуется».",
+            "minimum": 0
           },
           "service_url": {
             "type": "string"

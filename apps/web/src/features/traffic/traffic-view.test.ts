@@ -1,7 +1,7 @@
 import type { TrafficService, TrafficServiceStep } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { currentStep, sectionProgress, stepNumber, stepOffsets, stepTitle } from "./traffic-view";
+import { currentStep, groupProgress, reviewButtons, stepNumber, stepOffsets, stepTitle } from "./traffic-view";
 
 const step = (id: string, done: boolean, title = "", state?: TrafficServiceStep["state"]): TrafficServiceStep => ({
   id,
@@ -19,8 +19,10 @@ const step = (id: string, done: boolean, title = "", state?: TrafficServiceStep[
   ok_label: "",
   fail_label: "",
   needs_crm: false,
-  markdown: "",
-  review: false,
+  markdown: false,
+  review: "none",
+  number: "",
+  optional: false,
 });
 
 describe("traffic readiness view", () => {
@@ -29,22 +31,7 @@ describe("traffic readiness view", () => {
     expect(stepTitle(step("a", false))).toBe("what a");
     expect(stepNumber(false, 0, 2)).toBe("03");
     expect(stepNumber(true, 1, 0)).toBe("2.1");
-  });
-
-  it("counts a section", () => {
-    expect(sectionProgress([step("a", true), step("b", false)], false)).toEqual({
-      done: 1,
-      total: 2,
-      status: "in_progress",
-    });
-    expect(sectionProgress([step("a", true)], false).status).toBe("ready");
-    expect(sectionProgress([step("a", false, "", "needs_check")], false).status).toBe("in_progress");
-    expect(sectionProgress([step("a", true), step("b", false, "", "problem")], false).status).toBe("problem");
-    expect(sectionProgress([step("a", true)], true)).toEqual({
-      done: 0,
-      total: 1,
-      status: "not_needed",
-    });
+    expect(stepNumber(true, 2, 0, "3.1.1")).toBe("3.1.1");
   });
 
   it("keeps counting across titled groups", () => {
@@ -64,5 +51,34 @@ describe("traffic readiness view", () => {
     } as TrafficService;
     expect(currentStep(service)).toBe("b");
     expect(currentStep({ ...service, status: "not_needed" })).toBeNull();
+    const skipped = { ...step("b", false), state: "not_needed" as const };
+    expect(
+      currentStep({
+        ...service,
+        sections: [{ ...service.sections[0]!, steps: [step("a", true), skipped, step("c", false)] }],
+      }),
+    ).toBe("c");
+  });
+
+  it("offers the buttons of a reviewed step", () => {
+    const s = step("a", false);
+    expect(reviewButtons(s)).toEqual([]);
+    expect(reviewButtons({ ...s, review: "three" })).toEqual(["done", "review", "failed"]);
+    expect(reviewButtons({ ...s, review: "confirm" })).toEqual(["done", "failed"]);
+    expect(reviewButtons({ ...s, review: "three", optional: true })).toEqual([
+      "done",
+      "review",
+      "failed",
+      "not_needed",
+    ]);
+  });
+
+  it("counts a group of services", () => {
+    const of = (status: TrafficService["status"]) => ({ status }) as TrafficService;
+    expect(groupProgress([of("ready"), of("not_needed"), of("in_progress")])).toEqual({
+      ready: 1,
+      total: 2,
+      notNeeded: 1,
+    });
   });
 });

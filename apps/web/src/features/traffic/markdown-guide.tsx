@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { projectQuery } from "../../lib/api";
+import { Alert, Skeleton } from "../../components/ui";
+import { errorMessage, projectQuery } from "../../lib/api";
 import { type Block, type Inline, parseMarkdown } from "./markdown";
+import { stepGuideQuery } from "./traffic-query";
 
 const link = "font-medium underline underline-offset-2";
 
@@ -138,9 +140,24 @@ function Blocks({ blocks, projectId, website }: { blocks: Block[]; projectId: st
   );
 }
 
-/** A step's «Как сделать» written as Markdown on live. */
-export function MarkdownGuide({ source, projectId, website }: { source: string; projectId: string; website: string }) {
+/** A step's «Как сделать» written as Markdown on live, loaded when it is first shown. */
+export function MarkdownGuide({
+  serviceId,
+  stepId,
+  projectId,
+  website,
+}: {
+  serviceId: string;
+  stepId: string;
+  projectId: string;
+  website: string;
+}) {
+  const { t } = useTranslation();
+  const guide = useQuery(stepGuideQuery(serviceId, stepId));
+  const source = guide.data?.markdown ?? "";
   const blocks = useMemo(() => parseMarkdown(source), [source]);
+  if (guide.isPending) return <Skeleton className="h-24" />;
+  if (guide.isError) return <Alert>{errorMessage(guide.error, t("errors.generic"))}</Alert>;
   return (
     <div className="flex flex-col gap-2 text-sm">
       <Blocks blocks={blocks} projectId={projectId} website={website} />

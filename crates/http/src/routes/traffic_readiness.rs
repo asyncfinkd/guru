@@ -11,7 +11,9 @@ use axum::{Json, Router};
 use chrono::Utc;
 use guru_domain::marketing::{channel_rows, infra_rows};
 use guru_domain::site_check::{self as site_check, Observation, Verdict};
-use guru_domain::traffic_services::{self as domain, ServiceStatus, StepResult, StepState, Target};
+use guru_domain::traffic_services::{
+    self as domain, Review, ServiceStatus, StepResult, StepState, Target,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -36,6 +38,27 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/traffic-readiness/site-check",
             post(run_site_check),
         )
+        .route(
+            "/traffic-readiness/guides/{service_id}/{step_id}",
+            get(get_step_guide),
+        )
+}
+
+/// A step's Markdown «Как сделать» (large, so not part of the Gate 2 state; the same for every project).
+#[utoipa::path(get, path = "/api/traffic-readiness/guides/{service_id}/{step_id}", tag = "traffic-readiness",
+    params(("service_id" = String, Path), ("step_id" = String, Path)),
+    responses((status = 200, body = StepGuide), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_step_guide(
+    _user: CurrentUser,
+    Path((service_id, step_id)): Path<(String, String)>,
+) -> ApiResult<Json<StepGuide>> {
+    let step = domain::service(&service_id)
+        .and_then(|s| s.steps.iter().find(|st| st.id == step_id))
+        .filter(|st| !st.markdown.is_empty())
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(StepGuide {
+        markdown: step.markdown.to_owned(),
+    }))
 }
 
 /// A link of «Как сделать». Exactly one of `href`, `step` (with `service` for another service) or `passport`.
@@ -82,17 +105,40 @@ pub struct ServiceStep {
     pub fail_label: String,
     /// Relies on the receiving system named in Gate 0 («CRM из Gate 0»).
     pub needs_crm: bool,
-    /// «Как сделать» as Markdown; a line «[[project]] note» is the «Данные выбранного проекта» box.
-    pub markdown: String,
-    /// «Готово» / «Требует проверки» / «Проблема» buttons.
-    pub review: bool,
+    /// «Как сделать» is Markdown, served by `GET /api/traffic-readiness/guides/{service_id}/{step_id}`.
+    pub markdown: bool,
+    pub review: Review,
+    /// Shown number («3.1.1»); empty → section and position.
+    pub number: String,
+    /// Offers «Не требуется».
+    pub optional: bool,
 }
 
 /// A numbered section of a service; a service without sections has one untitled.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ServiceSection {
     pub title: String,
+    /// The line under the title («Найти счётчик, установить его…»); may be empty.
+    pub purpose: String,
+    /// «N из M шагов» (legacy `g2muSectionHtml`): ready steps of those not marked «Не требуется».
+    pub done: usize,
+    pub total: usize,
+    pub status: ServiceStatus,
+    /// Titled sub-groups («3.1. Основные конверсии»), each starting at `first_step`.
+    pub subsections: Vec<ServiceSubsection>,
     pub steps: Vec<ServiceStep>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServiceSubsection {
+    pub title: String,
+    pub first_step: String,
+}
+
+/// A step's «Как сделать» written as Markdown on live; a line «[[project]] note» is the «Данные выбранного проекта» box.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct StepGuide {
+    pub markdown: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -110,6 +156,15 @@ pub struct TrafficService {
     pub verified: bool,
     /// Numbered sections («1. …», steps «1.1») rather than one list.
     pub sectioned: bool,
+    /// The header reads «N из M разделов готово · K не требуется» (legacy `g2muRefreshDom`).
+    pub count_sections: bool,
+    /// Ready sections.
+    pub sections_ready: usize,
+    /// Sections not marked «Не требуется».
+    pub sections_total: usize,
+    pub sections_not_needed: usize,
+    /// The service link label; empty → «Открыть сервис ↗».
+    pub open_label: String,
     pub sections: Vec<ServiceSection>,
 }
 
@@ -209,8 +264,10 @@ fn step_view(s: &domain::Step, state: StepState, result: Option<StepResult>) -> 
         ok_label: s.result.map(|r| r.0).unwrap_or_default().to_owned(),
         fail_label: s.result.map(|r| r.1).unwrap_or_default().to_owned(),
         needs_crm: s.needs_crm,
-        markdown: s.markdown.to_owned(),
+        markdown: !s.markdown.is_empty(),
         review: s.review,
+        number: s.number.to_owned(),
+        optional: s.optional,
     }
 }
 
@@ -255,17 +312,40 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
                     .expect("grouped step exists");
                 step_view(st, state(st), result(st.id))
             };
-            let sections = if s.groups.is_empty() {
-                vec![ServiceSection {
-                    title: String::new(),
-                    steps: s.steps.iter().map(|st| view(st.id)).collect(),
-                }]
+            let section = |title: &str, purpose: &str, ids: &[&str]| {
+                let steps: Vec<ServiceStep> = ids.iter().map(|id| view(id)).collect();
+                let st: Vec<StepState> = steps.iter().map(|x| x.state).collect();
+                ServiceSection {
+                    title: title.to_owned(),
+                    purpose: purpose.to_owned(),
+                    done: st.iter().filter(|x| **x == StepState::Ready).count(),
+                    total: st.iter().filter(|x| **x != StepState::NotNeeded).count(),
+                    status: if needed {
+                        domain::section_status(s.rechecks, &st)
+                    } else {
+                        ServiceStatus::NotNeeded
+                    },
+                    subsections: s
+                        .subsections
+                        .iter()
+                        .filter(|(_, sub)| sub.first().is_some_and(|f| ids.contains(f)))
+                        .map(|(t, sub)| ServiceSubsection {
+                            title: (*t).to_owned(),
+                            first_step: sub[0].to_owned(),
+                        })
+                        .collect(),
+                    steps,
+                }
+            };
+            let sections: Vec<ServiceSection> = if s.groups.is_empty() {
+                let ids: Vec<&str> = s.steps.iter().map(|st| st.id).collect();
+                vec![section("", "", &ids)]
             } else {
                 s.groups
                     .iter()
-                    .map(|(title, ids)| ServiceSection {
-                        title: (*title).to_owned(),
-                        steps: ids.iter().map(|id| view(id)).collect(),
+                    .enumerate()
+                    .map(|(i, (title, ids))| {
+                        section(title, s.purposes.get(i).copied().unwrap_or_default(), ids)
                     })
                     .collect()
             };
@@ -274,12 +354,30 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
                 title: s.title.to_owned(),
                 service_url: s.service_url.to_owned(),
                 notice: s.notice.to_owned(),
-                status: domain::status(needed, &states),
+                status: if needed {
+                    domain::aggregate(s.rechecks, &states)
+                } else {
+                    ServiceStatus::NotNeeded
+                },
                 not_needed_reason: s.not_needed_reason.to_owned(),
                 done,
                 total: s.steps.len(),
                 verified: s.steps.iter().any(|x| x.needs_crm || x.result.is_some()),
                 sectioned: s.sectioned,
+                count_sections: s.count_sections,
+                sections_ready: sections
+                    .iter()
+                    .filter(|x| x.status == ServiceStatus::Ready)
+                    .count(),
+                sections_total: sections
+                    .iter()
+                    .filter(|x| x.status != ServiceStatus::NotNeeded)
+                    .count(),
+                sections_not_needed: sections
+                    .iter()
+                    .filter(|x| x.status == ServiceStatus::NotNeeded)
+                    .count(),
+                open_label: s.open_label.to_owned(),
                 sections,
             }
         })
@@ -455,13 +553,19 @@ pub async fn set_service_step(
         .find(|s| s.id == step_id)
         .ok_or(ApiError::NotFound)?;
     match input.result {
-        Some(StepResult::Failed) if step.result.is_none() && !step.review => {
+        Some(StepResult::NotNeeded) if !step.optional => {
+            return Err(ApiError::validation(
+                "result",
+                "only an optional step can be not needed",
+            ));
+        }
+        Some(StepResult::Failed) if step.result.is_none() && step.review == Review::None => {
             return Err(ApiError::validation(
                 "result",
                 "only a result or review step can fail",
             ));
         }
-        Some(StepResult::Review) if !step.review => {
+        Some(StepResult::Review) if step.review != Review::Three => {
             return Err(ApiError::validation(
                 "result",
                 "only a review step can need a check",

@@ -6904,7 +6904,8 @@ async fn traffic_readiness_company_services(pool: PgPool) {
             "company-gsc",
             "company-google-ads",
             "company-leads",
-            "company-yandex-direct"
+            "company-yandex-direct",
+            "company-yandex-metrika"
         ]
     );
     assert_eq!(r.body["website"], "");
@@ -7236,8 +7237,39 @@ async fn traffic_readiness_direct_review(pool: PgPool) {
     assert_eq!(d["status"], "not_started");
     assert_eq!(d["sections"][0]["title"], "Создание и настройка кабинета");
     let s11 = &d["sections"][0]["steps"][0];
-    assert_eq!(s11["review"], true);
-    assert!(s11["markdown"].as_str().unwrap().contains("[[project]]"));
+    assert_eq!(s11["review"], "three");
+    assert_eq!(s11["markdown"], true);
+    let r = call(
+        &app,
+        "GET",
+        "/api/traffic-readiness/guides/company-yandex-direct/s11",
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(r.body["markdown"].as_str().unwrap().contains("[[project]]"));
+    let r = call(
+        &app,
+        "GET",
+        "/api/traffic-readiness/guides/company-ga4/account",
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "GET",
+        "/api/traffic-readiness/guides/company-yandex-direct/s11",
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 
     // «Требует проверки» keeps it in progress; «Проблема» wins; both «Готово» → ready.
     let mark = |s: &str, result: Value| {
@@ -7285,4 +7317,117 @@ async fn traffic_readiness_direct_review(pool: PgPool) {
     let d = direct(&r.body);
     assert_eq!(d["status"], "not_needed");
     assert_eq!(d["not_needed_reason"], "Не требуется");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_metrika(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let metrika = |body: &Value| {
+        body["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "company-yandex-metrika")
+            .unwrap()
+            .clone()
+    };
+    let mark = |s: &str, result: Value| {
+        let (app, url) = (
+            &app,
+            format!("{base}/services/company-yandex-metrika/steps/{s}"),
+        );
+        async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
+    };
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let m = metrika(&r.body);
+    assert_eq!(m["status"], "not_started");
+    assert_eq!(m["count_sections"], true);
+    assert_eq!(m["open_label"], "Открыть Метрику ↗");
+    assert_eq!(
+        (m["sections_ready"].as_u64(), m["sections_total"].as_u64()),
+        (Some(0), Some(4))
+    );
+    let sections = m["sections"].as_array().unwrap();
+    assert_eq!(sections.len(), 4);
+    assert_eq!(sections[0]["title"], "Подключение счётчика");
+    assert_eq!(
+        sections[0]["purpose"],
+        "Найти счётчик, установить его и подтвердить передачу визитов."
+    );
+    assert_eq!(sections[0]["steps"][0]["review"], "confirm");
+    assert_eq!(sections[0]["steps"][0]["site_context"], true);
+    assert_eq!(sections[2]["subsections"].as_array().unwrap().len(), 3);
+    assert_eq!(sections[2]["subsections"][1]["first_step"], "s321");
+    let s311 = &sections[2]["steps"][0];
+    assert_eq!(
+        (s311["number"].as_str(), s311["optional"].as_bool()),
+        (Some("3.1.1"), Some(false))
+    );
+    assert_eq!(sections[2]["steps"][1]["optional"], true);
+
+    // «Требует проверки» exists only on the verbatim steps, «Не требуется» only on optional ones.
+    let r = mark("s11", json!("review")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = mark("s311", json!("not_needed")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // «Требует проверки» makes the section and the block «Требует повторной проверки».
+    let r = mark("s312", json!("review")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let m = metrika(&r.body);
+    assert_eq!(m["sections"][2]["status"], "recheck");
+    assert_eq!(m["status"], "recheck");
+
+    // Section 4 «Не требуется» entirely: the header counts it apart.
+    mark("s4content", json!("not_needed")).await;
+    let r = mark("s4tags", json!("not_needed")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let m = metrika(&r.body);
+    assert_eq!(m["sections"][3]["status"], "not_needed");
+    assert_eq!(m["sections"][3]["total"], 0);
+    assert_eq!(
+        (
+            m["sections_total"].as_u64(),
+            m["sections_not_needed"].as_u64()
+        ),
+        (Some(3), Some(1))
+    );
+
+    // All of section 1 confirmed: ready, the block in progress.
+    for s in ["s11", "s12", "s13", "s14"] {
+        mark(s, json!("done")).await;
+    }
+    mark("s312", Value::Null).await;
+    let r = mark("s21", json!("failed")).await;
+    let m = metrika(&r.body);
+    assert_eq!(
+        (
+            m["sections"][0]["status"].as_str(),
+            m["sections"][0]["done"].as_u64()
+        ),
+        (Some("ready"), Some(4))
+    );
+    assert_eq!(m["sections_ready"], 1);
+    assert_eq!(m["status"], "problem");
+
+    let r = call(
+        &app,
+        "GET",
+        "/api/traffic-readiness/guides/company-yandex-metrika/s311",
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert!(
+        r.body["markdown"]
+            .as_str()
+            .unwrap()
+            .starts_with("# 3.1.1. Оформленный заказ")
+    );
 }

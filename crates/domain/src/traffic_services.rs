@@ -62,8 +62,24 @@ pub struct Step {
     /// «Как сделать» as Markdown (headings, lists, tables, links); a line «[[project]] note» is the
     /// «Данные выбранного проекта» box. Replaces the structured guide when not empty.
     pub markdown: &'static str,
-    /// A review step: «Готово», «Требует проверки» or «Проблема» (legacy `g2directStepHtml`).
-    pub review: bool,
+    /// The buttons of a reviewed step (legacy `g2directStepHtml`, `g2muStepHtml`).
+    pub review: Review,
+    /// Shown number («3.1.1»); empty → the section and position.
+    pub number: &'static str,
+    /// Also offers «Не требуется» (legacy `G2MU_OPTIONAL_STEPS`).
+    pub optional: bool,
+}
+
+/// How a step is marked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Review {
+    /// A checkbox or «Готово» (or the two result buttons of `result`).
+    None,
+    /// «Готово» / «Требует проверки» / «Проблема».
+    Three,
+    /// «Подтвердить сверку» / «Проблема».
+    Confirm,
 }
 
 /// When Gate 0 makes a service «Не требуется».
@@ -81,6 +97,8 @@ pub enum Rule {
         platform: &'static str,
         kind: &'static str,
     },
+    /// Always asked for (legacy mounts the block whatever Gate 0 says).
+    Always,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +113,17 @@ pub struct Service {
     pub groups: &'static [(&'static str, &'static [&'static str])],
     /// Numbered sections («1. …», steps «1.1») with a «Готово» button; otherwise steps «01»… with a checkbox.
     pub sectioned: bool,
+    /// The purpose line under each section title (by index; empty → none).
+    pub purposes: &'static [&'static str],
+    /// Titled sub-groups inside a section («3.1. Основные конверсии»), by their steps.
+    pub subsections: &'static [(&'static str, &'static [&'static str])],
+    /// «Требует проверки» makes a section and the service «Требует повторной проверки» (legacy `g2muAggregate`)
+    /// rather than «В работе».
+    pub rechecks: bool,
+    /// The header counts ready sections («N из 4 разделов готово») instead of steps.
+    pub count_sections: bool,
+    /// The service link label; empty → «Открыть сервис ↗».
+    pub open_label: &'static str,
     pub steps: &'static [Step],
 }
 
@@ -106,6 +135,8 @@ pub enum ServiceStatus {
     Ready,
     Problem,
     NotNeeded,
+    /// «Требует повторной проверки».
+    Recheck,
 }
 
 /// The saved result of a step.
@@ -118,6 +149,8 @@ pub enum StepResult {
     Failed,
     /// «Требует проверки» of a review step.
     Review,
+    /// «Не требуется» of an optional step.
+    NotNeeded,
 }
 
 impl StepResult {
@@ -126,6 +159,7 @@ impl StepResult {
             StepResult::Done => "done",
             StepResult::Failed => "failed",
             StepResult::Review => "review",
+            StepResult::NotNeeded => "not_needed",
         }
     }
 
@@ -134,6 +168,7 @@ impl StepResult {
             "done" => Some(StepResult::Done),
             "failed" => Some(StepResult::Failed),
             "review" => Some(StepResult::Review),
+            "not_needed" => Some(StepResult::NotNeeded),
             _ => None,
         }
     }
@@ -148,8 +183,10 @@ pub enum StepState {
     /// «Требует проверки»: the Gate 0 input it relies on is missing (a saved mark is kept).
     NeedsCheck,
     Problem,
-    /// «Требует проверки» chosen on a review step: the service is in progress.
+    /// «Требует проверки» chosen on a review step.
     Review,
+    /// «Не требуется» chosen on an optional step: counts as done.
+    NotNeeded,
 }
 
 const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step {
@@ -167,7 +204,9 @@ const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step
         result: None,
         needs_crm: false,
         markdown: "",
-        review: false,
+        review: Review::None,
+        number: "",
+        optional: false,
     }
 }
 
@@ -224,10 +263,15 @@ pub const YANDEX_DIRECT: Service = Service {
     not_needed_reason: "Не требуется",
     groups: &[("Создание и настройка кабинета", &["s11", "s12"])],
     sectioned: true,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             markdown: include_str!("../content/direct-account.md"),
-            review: true,
+            review: Review::Three,
             ..step(
                 "s11",
                 "Основной рекламный кабинет",
@@ -236,7 +280,7 @@ pub const YANDEX_DIRECT: Service = Service {
         },
         Step {
             markdown: include_str!("../content/direct-representatives.md"),
-            review: true,
+            review: Review::Three,
             ..step(
                 "s12",
                 "Доступы и представители",
@@ -258,6 +302,11 @@ pub const TELEGRAM_ADS: Service = Service {
     not_needed_reason: "Не требуется по Gate 0",
     groups: &[],
     sectioned: false,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             place: "ads.telegram.org/auth",
@@ -311,6 +360,11 @@ pub const META_ADS: Service = Service {
     not_needed_reason: CHANNELS_NOT_NEEDED,
     groups: &[],
     sectioned: false,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             place: "Менеджер рекламы Facebook → Events Manager → «Пиксели» → создать, задать название.",
@@ -362,6 +416,11 @@ pub const GA4: Service = Service {
         ("Установка и проверка", &["install", "check"]),
     ],
     sectioned: true,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             place: "analytics.google.com",
@@ -496,6 +555,11 @@ pub const SEARCH_CONSOLE: Service = Service {
         ("Подтверждение владения", &["verify"]),
     ],
     sectioned: true,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             place: "Search Console → добавить ресурс.",
@@ -562,6 +626,11 @@ pub const GOOGLE_ADS: Service = Service {
         ("Подключение и проверка", &["install", "status"]),
     ],
     sectioned: true,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             place: "Google Ads → конверсии → «Website».",
@@ -676,6 +745,11 @@ pub const YANDEX_BUSINESS: Service = Service {
         ("Сайт и отзывы", &["site", "reviews"]),
     ],
     sectioned: false,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             place: "Справка Яндекс Бизнеса → «Добавить компанию в Яндекс».",
@@ -760,6 +834,11 @@ pub const LEADS: Service = Service {
         ("Проверка заявки", &["send", "receive", "storage"]),
     ],
     sectioned: true,
+    purposes: &[],
+    subsections: &[],
+    rechecks: false,
+    count_sections: false,
+    open_label: "",
     steps: &[
         Step {
             place: "Tilda: Настройки сайта → нужный сервис.",
@@ -959,8 +1038,271 @@ pub const LEADS: Service = Service {
     ],
 };
 
+const fn confirm(
+    id: &'static str,
+    title: &'static str,
+    what: &'static str,
+    markdown: &'static str,
+) -> Step {
+    Step {
+        markdown,
+        review: Review::Confirm,
+        ..step(id, title, what)
+    }
+}
+
+const fn goal(
+    id: &'static str,
+    number: &'static str,
+    title: &'static str,
+    what: &'static str,
+    markdown: &'static str,
+) -> Step {
+    Step {
+        markdown,
+        review: Review::Three,
+        number,
+        optional: true,
+        ..step(id, title, what)
+    }
+}
+
+/// «Яндекс Метрика · Компания» (legacy `gate2-metrika-unified.js` `G2MU_SECTIONS`): four sections counted as a whole,
+/// sections 1–2 confirmed against the live guides, sections 3–4 with the verbatim Markdown guides. Legacy mounts it
+/// whatever Gate 0 says.
+pub const YANDEX_METRIKA: Service = Service {
+    id: "company-yandex-metrika",
+    title: "Яндекс Метрика",
+    service_url: "https://metrika.yandex.ru/",
+    notice: "",
+    rule: Rule::Always,
+    not_needed_reason: "",
+    groups: &[
+        ("Подключение счётчика", &["s11", "s12", "s13", "s14"]),
+        (
+            "Базовые настройки",
+            &["s21", "s22", "s23", "s24", "s25", "s26"],
+        ),
+        (
+            "Конверсионные цели",
+            &[
+                "s311", "s312", "s313", "s314", "s315", "s316", "s317", "s321", "s322", "s331",
+                "s332", "s333", "s334", "s335",
+            ],
+        ),
+        ("Дополнительные инструменты", &["s4content", "s4tags"]),
+    ],
+    sectioned: true,
+    purposes: &[
+        "Найти счётчик, установить его и подтвердить передачу визитов.",
+        "Параметры счётчика, автоцели, Вебвизор, фильтры и доступ.",
+        "",
+        "Контентная аналитика и Яндекс Тег Менеджер при необходимости.",
+    ],
+    subsections: &[
+        (
+            "3.1. Основные конверсии",
+            &["s311", "s312", "s313", "s314", "s315", "s316", "s317"],
+        ),
+        ("3.2. Промежуточные конверсии", &["s321", "s322"]),
+        (
+            "3.3. Поведенческие цели",
+            &["s331", "s332", "s333", "s334", "s335"],
+        ),
+    ],
+    rechecks: true,
+    count_sections: true,
+    open_label: "Открыть Метрику ↗",
+    steps: &[
+        Step {
+            site_context: true,
+            ..confirm(
+                "s11",
+                "Найти или создать счётчик",
+                "Найдите один счётчик для домена компании или создайте его, если счётчика ещё нет.",
+                include_str!("../content/metrika/s11.md"),
+            )
+        },
+        confirm(
+            "s12",
+            "Сохранить ID счётчика",
+            "Скопируйте числовой ID действующего счётчика в GURU.",
+            include_str!("../content/metrika/s12.md"),
+        ),
+        Step {
+            site_context: true,
+            ..confirm(
+                "s13",
+                "Подключить счётчик к сайту",
+                "Добавьте этот же ID на рабочий сайт и опубликуйте изменения.",
+                include_str!("../content/metrika/s13.md"),
+            )
+        },
+        confirm(
+            "s14",
+            "Проверить установку и передачу данных",
+            "Подтвердите наличие счётчика, отправку PageView и просмотры проверенной страницы в Метрике.",
+            include_str!("../content/metrika/s14.md"),
+        ),
+        Step {
+            site_context: true,
+            ..confirm(
+                "s21",
+                "Проверить параметры счётчика",
+                "Проверьте адрес сайта, часовой пояс, валюту и дополнительные адреса в Метрике.",
+                include_str!("../content/metrika/s21.md"),
+            )
+        },
+        confirm(
+            "s22",
+            "Проверить автоматические цели",
+            "Зафиксируйте реальный режим автоматических целей.",
+            include_str!("../content/metrika/s22.md"),
+        ),
+        confirm(
+            "s23",
+            "Настроить Вебвизор",
+            "Зафиксируйте состояние записи визитов и проверьте защиту полей форм.",
+            include_str!("../content/metrika/s23.md"),
+        ),
+        confirm(
+            "s24",
+            "Настроить внутренние визиты",
+            "Включите «Не учитывать мои визиты» и проверьте, что собственный тест исключён, а визит из приватного окна учтён.",
+            include_str!("../content/metrika/s24.md"),
+        ),
+        confirm(
+            "s25",
+            "Проверить учёт роботов",
+            "Проверьте фильтрацию роботов и их влияние на отчёты Метрики для сайта проекта.",
+            include_str!("../content/metrika/s25.md"),
+        ),
+        confirm(
+            "s26",
+            "Проверить права доступа",
+            "Проверьте владельца счётчика проекта, права сотрудников и подрядчиков, представительский и публичный доступ.",
+            include_str!("../content/metrika/s26.md"),
+        ),
+        Step {
+            optional: false,
+            ..goal(
+                "s311",
+                "3.1.1",
+                "Оформленный заказ",
+                "Настроить передачу сведений об оформленных заказах с сайта в Яндекс Метрику и подтвердить корректную работу конверсионной цели «Ecommerce: покупка».",
+                include_str!("../content/metrika/order.md"),
+            )
+        },
+        goal(
+            "s312",
+            "3.1.2",
+            "Полученная заявка",
+            "Настроить Яндекс Метрику для регистрации успешно отправленных заявок с сайта и подтвердить, что каждое зарегистрированное целевое действие соответствует фактическому обращению.",
+            include_str!("../content/metrika/lead.md"),
+        ),
+        goal(
+            "s313",
+            "3.1.3",
+            "Подтверждённая оплата",
+            "Настроить в Яндекс Метрике отдельную конверсию, которая фиксирует фактически оплаченную покупку и может использоваться для оптимизации Яндекс Директа по оплаченным заказам.",
+            include_str!("../content/metrika/payment.md"),
+        ),
+        goal(
+            "s314",
+            "3.1.4",
+            "Состоявшийся целевой звонок",
+            "Настроить Яндекс Метрику для регистрации реальных телефонных обращений клиентов и подтвердить, что целевые звонки корректно учитываются как конверсии.",
+            include_str!("../content/metrika/call.md"),
+        ),
+        goal(
+            "s315",
+            "3.1.5",
+            "Подтверждённая запись",
+            "Настроить Яндекс Метрику для регистрации успешно созданных записей на услуги и проверить, что каждая конверсия соответствует реальной записи клиента.",
+            include_str!("../content/metrika/booking.md"),
+        ),
+        goal(
+            "s316",
+            "3.1.6",
+            "Успешная регистрация",
+            "Настроить Яндекс Метрику для учёта новых пользователей, которые успешно создали учётную запись на сайте.",
+            include_str!("../content/metrika/registration.md"),
+        ),
+        goal(
+            "s317",
+            "3.1.7",
+            "Полученная заявка из окна (Pop-up)",
+            "Настроить Яндекс Метрику для регистрации успешно отправленных заявок из всплывающих окон (Pop-up) сайта и убедиться, что каждое достижение цели соответствует фактически полученному обращению.",
+            include_str!("../content/metrika/popup-lead.md"),
+        ),
+        goal(
+            "s321",
+            "3.2.1",
+            "Добавление товара в корзину",
+            "Настроить регистрацию добавлений товаров в корзину средствами Яндекс Метрики и подтвердить корректную передачу сведений о выбранном товаре.",
+            include_str!("../content/metrika/add-to-cart.md"),
+        ),
+        goal(
+            "s322",
+            "3.2.2",
+            "Клик по номеру телефона",
+            "Настроить Яндекс Метрику для регистрации нажатий на телефонные номера сайта и подтвердить, что цель фиксирует именно клики, а не простое наведение курсора.",
+            include_str!("../content/metrika/phone-click.md"),
+        ),
+        goal(
+            "s331",
+            "3.3.1",
+            "Поиск по сайту",
+            "Настроить и проверить внутренний поиск сайта, чтобы посетители могли находить товары, услуги или информацию по поисковому запросу.",
+            include_str!("../content/metrika/site-search.md"),
+        ),
+        goal(
+            "s332",
+            "3.3.2",
+            "Посещение ключевого раздела",
+            "Настроить Яндекс Метрику для регистрации посещений коммерчески значимого раздела сайта и проверить, что соответствующая конверсия корректно передаётся и отображается в отчётах.",
+            include_str!("../content/metrika/key-section-visit.md"),
+        ),
+        goal(
+            "s333",
+            "3.3.3",
+            "Просмотр нескольких товаров",
+            "Проверить, передаёт ли интернет-магазин в Яндекс Метрику данные о просмотре товаров, и определить возможность анализа нескольких просмотров в рамках одного визита.",
+            include_str!("../content/metrika/multiple-product-views.md"),
+        ),
+        goal(
+            "s334",
+            "3.3.4",
+            "Количество просмотров страниц",
+            "Настроить Яндекс Метрику для регистрации визитов, в которых посетитель просмотрел определённое количество страниц сайта, и проверить корректность достижения цели.",
+            include_str!("../content/metrika/pageview-count.md"),
+        ),
+        goal(
+            "s335",
+            "3.3.5",
+            "Продолжительность визита",
+            "Настроить Яндекс Метрику для регистрации визитов, продолжительность которых превышает установленное время, и проверить, что соответствующая конверсия корректно отображается в отчётах.",
+            include_str!("../content/metrika/visit-duration.md"),
+        ),
+        goal(
+            "s4content",
+            "4.1",
+            "Контентная аналитика",
+            "Настроить контентную аналитику Яндекс Метрики для сбора статистики о просмотрах, доскроллах и дочитываниях текстовых материалов сайта, затем проверить правильность передачи данных и их отображение в отчётах.",
+            include_str!("../content/metrika/content-analytics.md"),
+        ),
+        goal(
+            "s4tags",
+            "4.2",
+            "Яндекс Тег Менеджер",
+            "Проверить подключение Яндекс Тег Менеджера к действующему счётчику Яндекс Метрики, убедиться в доступности контейнера и сохранении работоспособности существующих аналитических интеграций.",
+            include_str!("../content/metrika/tag-manager.md"),
+        ),
+    ],
+};
+
 /// The ported company services (in port order; the page places each one where live shows it).
-pub const COMPANY: [&Service; 8] = [
+pub const COMPANY: [&Service; 9] = [
     &YANDEX_BUSINESS,
     &TELEGRAM_ADS,
     &META_ADS,
@@ -969,9 +1311,14 @@ pub const COMPANY: [&Service; 8] = [
     &GOOGLE_ADS,
     &LEADS,
     &YANDEX_DIRECT,
+    &YANDEX_METRIKA,
 ];
-/// The ported services of the «Яндекс» group (Метрика and Вебмастер are not ported yet).
-pub const YANDEX_GROUP: [&str; 2] = ["company-yandex-business", "company-yandex-direct"];
+/// The ported services of the «Яндекс» group in live order (Вебмастер is not ported yet).
+pub const YANDEX_GROUP: [&str; 3] = [
+    "company-yandex-metrika",
+    "company-yandex-business",
+    "company-yandex-direct",
+];
 /// The services of the «Google» group.
 pub const GOOGLE_GROUP: [&str; 3] = ["company-ga4", "company-gsc", "company-google-ads"];
 
@@ -1008,6 +1355,7 @@ pub fn needed(service: &Service, infra: &[InfraRow], channels: &[ChannelRow]) ->
             .iter()
             .find(|c| c.platform == platform && c.kind == kind)
             .is_some_and(|c| c.status == Some(ToolStatus::NotNeeded)),
+        Rule::Always => true,
     }
 }
 
@@ -1030,20 +1378,48 @@ pub fn step_state(step: &Step, result: Option<StepResult>, crm: &str) -> StepSta
         _ if step.needs_crm && crm.is_empty() => StepState::NeedsCheck,
         Some(StepResult::Done) => StepState::Ready,
         Some(StepResult::Review) => StepState::Review,
+        Some(StepResult::NotNeeded) => StepState::NotNeeded,
         None => StepState::NotStarted,
     }
 }
 
 /// Status of a service from its steps (legacy `g2ServiceBlockStatus`): a problem wins, then all ready.
 pub fn status(needed: bool, states: &[StepState]) -> ServiceStatus {
-    let ready = states.iter().filter(|s| **s == StepState::Ready).count();
-    if !needed {
+    if needed {
+        aggregate(false, states)
+    } else {
+        ServiceStatus::NotNeeded
+    }
+}
+
+/// Status of a numbered section (legacy `g2SectionedGroupProgress`): as [`aggregate`], but a step that waits for
+/// Gate 0 («Требует проверки» without the CRM) already makes it «В работе».
+pub fn section_status(rechecks: bool, states: &[StepState]) -> ServiceStatus {
+    match aggregate(rechecks, states) {
+        ServiceStatus::NotStarted if states.contains(&StepState::NeedsCheck) => {
+            ServiceStatus::InProgress
+        }
+        s => s,
+    }
+}
+
+/// Status of steps (a section or a whole service; legacy `g2ServiceBlockStatus`, `g2directStatus`, `g2muAggregate`):
+/// all «Не требуется» → «Не требуется»; a problem wins; with `rechecks` a «Требует проверки» makes it
+/// «Требует повторной проверки»; all ready or not needed → «Готово»; any ready or «Требует проверки» → «В работе».
+pub fn aggregate(rechecks: bool, states: &[StepState]) -> ServiceStatus {
+    let done = |s: &StepState| matches!(s, StepState::Ready | StepState::NotNeeded);
+    if !states.is_empty() && states.iter().all(|s| *s == StepState::NotNeeded) {
         ServiceStatus::NotNeeded
     } else if states.contains(&StepState::Problem) {
         ServiceStatus::Problem
-    } else if ready == states.len() {
+    } else if rechecks && states.contains(&StepState::Review) {
+        ServiceStatus::Recheck
+    } else if states.iter().all(done) {
         ServiceStatus::Ready
-    } else if ready > 0 || states.contains(&StepState::Review) {
+    } else if states
+        .iter()
+        .any(|s| *s == StepState::Ready || *s == StepState::Review)
+    {
         ServiceStatus::InProgress
     } else {
         ServiceStatus::NotStarted
@@ -1197,7 +1573,7 @@ mod tests {
     #[test]
     fn direct_review_steps() {
         let s11 = &YANDEX_DIRECT.steps[0];
-        assert!(s11.review && s11.markdown.contains("[[project]]"));
+        assert!(s11.review == Review::Three && s11.markdown.contains("[[project]]"));
         assert!(!s11.markdown.contains("Коричн"));
         let review = step_state(s11, Some(StepResult::Review), "");
         assert_eq!(review, StepState::Review);
@@ -1217,6 +1593,45 @@ mod tests {
         let rows = channel_rows(&[]);
         let infra = infra_rows(&[]);
         assert!(needed(&YANDEX_DIRECT, &infra, &rows));
+    }
+
+    /// «Яндекс Метрика · Компания»: «Требует проверки» → «Требует повторной проверки»; «Не требуется» counts as done
+    /// and a section of only those is «Не требуется» (legacy `g2muAggregate`).
+    #[test]
+    fn metrika_sections_aggregate() {
+        use StepState::*;
+        let goals = &YANDEX_METRIKA.groups[2].1;
+        assert_eq!(goals.len(), 14);
+        assert!(YANDEX_METRIKA.steps.iter().all(|s| {
+            YANDEX_METRIKA
+                .groups
+                .iter()
+                .any(|(_, ids)| ids.contains(&s.id))
+        }));
+        let optional: Vec<&str> = YANDEX_METRIKA
+            .steps
+            .iter()
+            .filter(|s| s.optional)
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(optional.len(), 15);
+        assert!(!optional.contains(&"s311"));
+        assert!(needed(&YANDEX_METRIKA, &[], &[]));
+        assert_eq!(aggregate(true, &[Review, Ready]), ServiceStatus::Recheck);
+        assert_eq!(
+            aggregate(false, &[Review, Ready]),
+            ServiceStatus::InProgress
+        );
+        assert_eq!(
+            aggregate(true, &[NotNeeded, NotNeeded]),
+            ServiceStatus::NotNeeded
+        );
+        assert_eq!(aggregate(true, &[NotNeeded, Ready]), ServiceStatus::Ready);
+        assert_eq!(
+            aggregate(true, &[NotNeeded, NotStarted]),
+            ServiceStatus::NotStarted
+        );
+        assert_eq!(aggregate(true, &[Problem, Review]), ServiceStatus::Problem);
     }
 
     /// «Приём заявок»: «Требует проверки» without the CRM; «Не получена» is a problem.

@@ -2345,6 +2345,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/traffic-readiness/guides/{service_id}/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A step's Markdown «Как сделать» (large, so not part of the Gate 2 state; the same for every project). */
+        get: operations["get_step_guide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -4769,6 +4786,11 @@ export interface components {
          * @enum {string}
          */
         Relevance: "high" | "medium" | "low";
+        /**
+         * @description How a step is marked.
+         * @enum {string}
+         */
+        Review: "none" | "three" | "confirm";
         /** @description The block a row is managed in. */
         RowSource: {
             /** @description Company-level tool; otherwise it belongs to a product plan. */
@@ -4881,27 +4903,38 @@ export interface components {
         };
         /** @description A numbered section of a service; a service without sections has one untitled. */
         ServiceSection: {
+            /** @description «N из M шагов» (legacy `g2muSectionHtml`): ready steps of those not marked «Не требуется». */
+            done: number;
+            /** @description The line under the title («Найти счётчик, установить его…»); may be empty. */
+            purpose: string;
+            status: components["schemas"]["ServiceStatus"];
             steps: components["schemas"]["ServiceStep"][];
+            /** @description Titled sub-groups («3.1. Основные конверсии»), each starting at `first_step`. */
+            subsections: components["schemas"]["ServiceSubsection"][];
             title: string;
+            total: number;
         };
         /** @enum {string} */
-        ServiceStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_needed";
+        ServiceStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_needed" | "recheck";
         ServiceStep: {
             /** @description «Как проверить». */
             check: string;
             fail_label: string;
             guide: components["schemas"]["ServiceGuidePart"][];
             id: string;
-            /** @description «Как сделать» as Markdown; a line «[[project]] note» is the «Данные выбранного проекта» box. */
-            markdown: string;
+            /** @description «Как сделать» is Markdown, served by `GET /api/traffic-readiness/guides/{service_id}/{step_id}`. */
+            markdown: boolean;
             /** @description Relies on the receiving system named in Gate 0 («CRM из Gate 0»). */
             needs_crm: boolean;
+            /** @description Shown number («3.1.1»); empty → section and position. */
+            number: string;
             /** @description A result step: «Заявка получена» / «Не получена» instead of «Готово» (both empty otherwise). */
             ok_label: string;
+            /** @description Offers «Не требуется». */
+            optional: boolean;
             reconciliation: string;
             result?: null | components["schemas"]["StepResult"];
-            /** @description «Готово» / «Требует проверки» / «Проблема» buttons. */
-            review: boolean;
+            review: components["schemas"]["Review"];
             /** @description Shows «Адрес сайта из Gate 0». */
             site_context: boolean;
             source_url: string;
@@ -4916,6 +4949,10 @@ export interface components {
         };
         ServiceStepInput: {
             result?: null | components["schemas"]["StepResult"];
+        };
+        ServiceSubsection: {
+            first_step: string;
+            title: string;
         };
         SiteAudit: {
             blog: components["schemas"]["BlogAudit"];
@@ -5110,16 +5147,20 @@ export interface components {
              */
             progress: number;
         };
+        /** @description A step's «Как сделать» written as Markdown on live; a line «[[project]] note» is the «Данные выбранного проекта» box. */
+        StepGuide: {
+            markdown: string;
+        };
         /**
          * @description The saved result of a step.
          * @enum {string}
          */
-        StepResult: "done" | "failed" | "review";
+        StepResult: "done" | "failed" | "review" | "not_needed";
         /**
          * @description What a step shows (legacy `g2UnifiedStepState` / `g2SectionedStepLabel`).
          * @enum {string}
          */
-        StepState: "not_started" | "ready" | "needs_check" | "problem" | "review";
+        StepState: "not_started" | "ready" | "needs_check" | "problem" | "review" | "not_needed";
         /**
          * @description Where «Как считается статус» links to.
          * @enum {string}
@@ -5168,14 +5209,23 @@ export interface components {
             website: string;
         };
         TrafficService: {
+            /** @description The header reads «N из M разделов готово · K не требуется» (legacy `g2muRefreshDom`). */
+            count_sections: boolean;
             done: number;
             id: string;
             /** @description The «Не требуется» label when Gate 0 says so. */
             not_needed_reason: string;
             notice: string;
+            /** @description The service link label; empty → «Открыть сервис ↗». */
+            open_label: string;
             /** @description Numbered sections («1. …», steps «1.1») rather than one list. */
             sectioned: boolean;
             sections: components["schemas"]["ServiceSection"][];
+            sections_not_needed: number;
+            /** @description Ready sections. */
+            sections_ready: number;
+            /** @description Sections not marked «Не требуется». */
+            sections_total: number;
             service_url: string;
             status: components["schemas"]["ServiceStatus"];
             title: string;
@@ -12804,6 +12854,44 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_step_guide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepGuide"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
