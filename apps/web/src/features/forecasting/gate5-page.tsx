@@ -1,6 +1,6 @@
 import type { GateDefinition, Product } from "@guru/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "../../components/ui";
@@ -11,6 +11,11 @@ import { ForecastHistory, ForecastSources } from "./forecast-sources";
 import { LearningLoop } from "./learning-loop";
 import type { ForecastScope } from "./scope";
 import { GateExports } from "../gates/gate-exports";
+import {
+  PRODUCT_SELECTION_EVENT,
+  peekNavigatorForecastProduct,
+  takeNavigatorForecastProduct,
+} from "../navigator/use-open-target";
 
 const k = "forecasting";
 
@@ -21,7 +26,17 @@ const categoryOf = (p: Product) => p.primary_category_id ?? "";
  * «Маркетинговая воронка 5A», «Цикл обучения», «Прогноз и факт» and «Источники» of the company or one product. */
 export function Gate5Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
   const { t } = useTranslation();
-  const [productId, setProductId] = useState<string | null>(null);
+  const [productId, setProductId] = useState<string | null>(peekNavigatorForecastProduct);
+  useEffect(() => {
+    takeNavigatorForecastProduct();
+    // The navigator opens a product step of Gate 5 while the page is shown.
+    const take = () => {
+      const id = takeNavigatorForecastProduct();
+      if (id) setProductId(id);
+    };
+    window.addEventListener(PRODUCT_SELECTION_EVENT, take);
+    return () => window.removeEventListener(PRODUCT_SELECTION_EVENT, take);
+  }, []);
   const catalog = useQuery(catalogQuery(projectId));
   const queryClient = useQueryClient();
   const products = catalog.data?.products ?? [];

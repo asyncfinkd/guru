@@ -42,7 +42,7 @@ export function MasterCard({ scope, data }: { scope: ToolsScope; data: ProductPa
   const summaryPrompt = (key: "who" | "need" | "jtbd" | "value") =>
     t(`${k}.summaryPrompt.${key === "jtbd" ? "jtbd" : "segment"}`);
   return (
-    <details open className="rounded-lg border border-line">
+    <details id="g4-product-direct-master" open className="rounded-lg border border-line">
       <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
         <span className="flex flex-col">
           <span className="font-medium">{t(`${kt}.cards.master.title`)}</span>

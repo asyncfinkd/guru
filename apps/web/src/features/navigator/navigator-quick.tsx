@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
 import { gatesQuery } from "../../lib/api";
 import { navTarget } from "./navigator-anchors";
+import { MissingDetails } from "./navigator-missing";
 import { type NavigatorState, type Quick, quickKey } from "./navigator-store";
 import { field, ghostBtn, linkBtn } from "./ui";
 import { unitTitle } from "./unit-title";
@@ -44,7 +45,7 @@ export function QuickRoute({
   const path = scope === "company" ? data?.company_path : product ? data?.product_path : null;
   const qk = quickKey(scope, productId);
   const title = (gate: Parameters<typeof unitTitle>[2], key: string, own?: string | null) =>
-    unitTitle(t, (x) => i18n.exists(x), gate, key, own);
+    unitTitle(t, (x) => i18n.exists(x), gate, key, own, scope === "product");
   const gateLabel = (slug: string) => {
     const def = gates.data?.find((g) => g.slug === slug);
     return def ? t(`${k}.gateLabel`, { n: def.display_number, title: def.title }) : slug;
@@ -102,6 +103,13 @@ export function QuickRoute({
     if (target) void open(target);
   };
   const next = path.next != null ? path.steps[path.next] : null;
+  const currentTarget = current ? navTarget(current.gate, current.key, level, productId) : null;
+  const missing =
+    current && !finished
+      ? data?.missing.find(
+          (m) => m.gate === current.gate && m.key === current.key && m.product === (scope === "product"),
+        )
+      : undefined;
 
   return (
     <div className="flex flex-col gap-2.5 text-xs">
@@ -139,6 +147,14 @@ export function QuickRoute({
         <strong role="status">{t(`${k}.finished`)}</strong>
       ) : (
         current && <span className="text-ink-faint">{gateLabel(current.gate)}</span>
+      )}
+      {missing && (
+        <MissingDetails
+          key={`${qk}:${missing.gate}:${missing.key}`}
+          missing={missing}
+          target={currentTarget}
+          open={(target) => void open(target)}
+        />
       )}
       <details className="rounded-md border border-line bg-surface px-2 py-1.5">
         <summary className="cursor-pointer font-medium">{t("navigator.route.howCounted")}</summary>

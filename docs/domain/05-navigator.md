@@ -32,10 +32,10 @@ Every step's address is resolved to this build (`Target`):
 
 | Target | Count | Meaning |
 |---|---|---|
-| `Units([...])` | 91 | Sidebar unit keys of the step's gate (00 «Gate progress in the sidebar»); `prefix*` and `product-page` (the selected product's «Карточка товара» sections or «Страница услуги») are groups. The deep link opens the first unit not done. |
-| `Block(key)` | 98 | A native block that exists but has no readiness status of its own (Gate 3 content plan / visualization / blog / tools / calendar, Gate 4 tool cards, Gate 0 «Бизнес-цель · Продукт/Услуга», «Стратегическая основа · Продукт/Услуга», the passport catalog, Gate 5 «Рекомендации Aladdin», the Gate 2 blocks behind external steps). |
+| `Units([...])` | 101 | Sidebar unit keys of the step's gate (00 «Gate progress in the sidebar»); `prefix*` and `product-page` (the selected product's «Карточка товара» sections or «Страница услуги») are groups. The deep link opens the first unit not done. |
+| `Block(key)` | 115 | A native block that exists but has no readiness status of its own (Gate 3 content plan / visualization / blog / tools / calendar, Gate 4 tool cards, Gate 0 «Бизнес-цель · Продукт/Услуга», «Стратегическая основа · Продукт/Услуга», the passport catalog, Gate 5 «Рекомендации Aladdin», the Gate 2 blocks behind external steps). |
 | `SourceGate` | 1 | «Оптимизация и гипотезы» · Продукт/Услуга step 2 («Gate 0–3, исходный блок»): the navigator asks for «Исходный гейт» and opens that gate; it does not guess the block. |
-| `Missing(reason)` | 40 | The destination is not in this build; listed below. |
+| `Missing(reason)` | 13 | The destination is not in this build; listed below. |
 
 `step_addresses_resolve` (domain) checks that every unit key exists for its gate and every block key is mapped;
 `navigator.test.ts` checks that every block key has an element.
@@ -45,7 +45,11 @@ Block keys → element (web `navigator-anchors.ts`): `product-catalog` → passp
 `plan:<row>` → `#g4-company-plan` or `#g4-product-plan` (by level) and its `[data-plan-row]`; `visualization` →
 `#g4-<level>-visualization`; `blog`, `tools` → `#g4-company-blog`, `#g4-company-tools` (inside the company plan);
 `calendar` → `#marketing-calendar`; `tool:<tool>` → `section[data-gate-scope=<level>] [data-evaluation-tool=<tool>]`;
-`recommendations` → `#command-recommendations`; Gate 1/2 product units → `#product-demand-block`,
+`evaluation` and the Gate 4 units → `section[data-gate-scope=<level>]`; `passport-metrics` → passport
+`#passport-metrics-company`; `report:<section>` → `#report-<level>-<section>`; `recommendations` →
+`#command-recommendations`, `forecast` → `#summary`, Gate 5 stages → `#stage-<stage>` (a product step hands the
+product to Gate 5 «Объект анализа»); Gate 3 units → `#g4-company-message`, `#g4-tool-<tool>`,
+`#g4-product-message`, `#g4-product-<campaign>`; Gate 1/2 product units → `#product-demand-block`,
 `#product-comparison-block`, `#unit-economics-block`, `#product-card-block`, `#service-page-block`, `#g2-<service>`;
 company units → the sidebar anchors (00 «Sidebar block lists»). A product target first sets the shared
 «категория → позиция» selection (the same `PUT /product-selection` the selectors use), then opens the gate, opens
@@ -53,48 +57,23 @@ the block and its ancestors, scrolls to it and moves focus there.
 
 ### Unavailable addresses (this build)
 
+27 addresses listed here before are resolved: «Текущие результаты» → the passport «Текущие результаты» (`passport-metrics`); the product Gate 3 «Поиск» / «РСЯ» / «VK Реклама» steps → the campaign units `direct-search`, `direct-rsya`, `vk-target`; «Ретаргетинг» → `plan:retarget`; Gate 4 «Проверить готовность учёта» / «Проверить готовность измерения» → unit `setup`; imports → unit `input` or the tool card (`tool:yandex_search`, `tool:email`); «Фактические результаты» / «План, факт и отклонение» → `evaluation` (the scope's Gate 4 section); the Gate 5 product steps → `recommendations`, `forecast` (Gate 5 «Объект анализа» = the product); the Reports sections → `report:journal`, `report:efficiency`, `report:comparison`. Still unavailable (13):
+
 | Goal | Level | Gate | Block | Step | Why |
 |---|---|---|---|---|---|
-| `business` | Компания | Gate 0 | Текущие результаты | Подтвердить точку отсчёта | В Gate 0 нет блока «Текущие результаты»: исходные показатели ещё не перенесены. |
 | `tracking` | Продукт/Услуга | Gate 2 | Общий счётчик или пиксель | Сверить событие GA4 или Meta | Продуктовых проверок GA4 и Meta в Gate 2 нет: шаг сверяется только во внешнем сервисе. |
-| `direct` | Продукт/Услуга | Gate 3 | Поиск | Собрать поисковую кампанию | Блок «Поиск» (сборка поисковой кампании) в Gate 3 ещё не перенесён. |
-| `direct` | Продукт/Услуга | Gate 4 | Оценка и оптимизация | Проверить готовность учёта | Блоки «Оценки и оптимизации» (Настройка отчётности, импорт, сравнение периодов) ещё не перенесены. |
-| `direct` | Продукт/Услуга | Gate 5 | Стратегия и прогнозирование | Получить допуск Aladdin | Продуктовый раздел Gate 5 «Стратегия и прогнозирование» ещё не перенесён. |
-| `direct` | Продукт/Услуга | Gate 3 | Яндекс Директ → Поиск | Подтвердить запуск во внешнем кабинете | Блок «Яндекс Директ → Поиск» в Gate 3 ещё не перенесён: сопровождать запуск во внешнем кабинете негде. |
-| `direct` | Продукт/Услуга | Gate 4 | Поиск → Импорт отчёта | Загрузить первый отчёт | Импорт отчёта Поиска в Gate 4 ещё не перенесён. |
-| `rsya` | Продукт/Услуга | Gate 3 | РСЯ | Собрать кампанию в РСЯ | Блок «РСЯ» в Gate 3 ещё не перенесён. |
-| `rsya` | Продукт/Услуга | Gate 3 | Ретаргетинг | Отделить возврат посетителей | Блок «Ретаргетинг» продукта в Gate 3 ещё не перенесён. |
 | `gsearch` | Продукт/Услуга | Gate 3 | Внешний Google Ads | Собрать поисковую кампанию | В GURU нет блока сопровождения Google Ads: кампания собирается во внешнем кабинете. |
 | `display` | Продукт/Услуга | Gate 3 | Внешний Google Ads | Собрать баннерную кампанию | В GURU нет блока сопровождения Google Ads: кампания собирается во внешнем кабинете. |
 | `gyoutube` | Продукт/Услуга | Gate 3 | Внешний Google Ads | Собрать видеокампанию | В GURU нет блока сопровождения Google Ads: кампания собирается во внешнем кабинете. |
-| `vkads` | Продукт/Услуга | Gate 3 | VK Реклама | Настроить цель и аудиторию | Блок «VK Реклама» продукта в Gate 3 ещё не перенесён. |
-| `vkads` | Продукт/Услуга | Gate 3 | VK Реклама | Подготовить креатив и бюджет | Блок «VK Реклама» продукта в Gate 3 ещё не перенесён. |
-| `vkads` | Продукт/Услуга | Gate 3 | Внешний VK Реклама | Подтвердить запуск в кабинете | В GURU нет блока сопровождения запуска в кабинете VK Рекламы. |
 | `tgads` | Продукт/Услуга | Gate 3 | Telegram Ads | Подготовить объект и сообщение | Блок «Telegram Ads» продукта в Gate 3 ещё не перенесён. |
 | `tgads` | Продукт/Услуга | Gate 3 | Telegram Ads | Проверить параметры запуска | Блок «Telegram Ads» продукта в Gate 3 ещё не перенесён. |
 | `tgads` | Продукт/Услуга | Gate 3 | Внешний Telegram Ads | Подтвердить запуск | В GURU нет блока сопровождения запуска в кабинете Telegram Ads. |
 | `meta` | Продукт/Услуга | Gate 3 | Meta Ads | Собрать кампанию | Блок «Meta Ads» продукта в Gate 3 ещё не перенесён. |
 | `meta` | Продукт/Услуга | Gate 3 | Meta Ads | Проверить трекинг и настройки | Блок «Meta Ads» продукта в Gate 3 ещё не перенесён. |
 | `meta` | Продукт/Услуга | Gate 3 | Внешний кабинет Meta Ads | Подтвердить запуск | В GURU нет блока сопровождения запуска в кабинете Meta Ads. |
-| `mail` | Компания | Gate 4 | Оценка и оптимизация | Импортировать отчёт рассылки | Импорт отчётов в Gate 4 («Импортировать отчёт») ещё не перенесён. |
 | `mail` | Продукт/Услуга | Gate 3 | Внешний сервис рассылок | Подтвердить подготовку писем и триггера | В GURU нет блока сопровождения внешнего сервиса рассылок. |
-| `loyalty` | Компания | Gate 6 | Журнал и выводы | Подтвердить выполнение и результат | Раздел «Журнал и выводы» в Gate 6 ещё не перенесён. |
-| `results` | Компания | Gate 4 | Платформа и инструмент → Импортировать отчёт | Подтвердить источник и период | Импорт отчётов в Gate 4 («Импортировать отчёт») ещё не перенесён. |
-| `results` | Компания | Gate 4 | Фактические результаты | Сверить фактические показатели | Блок «Фактические результаты» в Gate 4 ещё не перенесён (появляется после импорта отчётов). |
-| `results` | Компания | Gate 6 | Эффективность и факторы | Подготовить сводку по каналам | Раздел «Эффективность и факторы» в Gate 6 ещё не перенесён. |
-| `results` | Продукт/Услуга | Gate 3 | План выбранного инструмента | Утвердить план | План выбранного инструмента (редактор плана кампании) в Gate 3 ещё не перенесён. |
-| `results` | Продукт/Услуга | Gate 4 | Импортировать отчёт | Подтвердить отчёт по продукту | Импорт отчётов в Gate 4 («Импортировать отчёт») ещё не перенесён. |
-| `results` | Продукт/Услуга | Gate 4 | План, факт и отклонение | Сравнить план и факт | Блок «План, факт и отклонение» в Gate 4 ещё не перенесён. |
-| `optimization` | Компания | Gate 4 | План, факт и отклонение → ИИ · Анализ и оптимизация | Найти значимые отклонения | Блок «План, факт и отклонение» в Gate 4 ещё не перенесён. |
+| `results` | Продукт/Услуга | Gate 3 | План выбранного инструмента | Утвердить план | Утверждение плана кампании («Утвердить план») в Gate 3 ещё не перенесено: план виден в карточке инструмента, но не утверждается. |
 | `optimization` | Продукт/Услуга | Gate 4 | Отчёт и рекомендации | Выявить узкое место и сформулировать одну гипотезу | Блок «Отчёт и рекомендации» в Gate 4 ещё не перенесён. |
-| `optimization` | Продукт/Услуга | Gate 4 | Оценка и оптимизация | Сравнить сопоставимые периоды | Блоки «Оценки и оптимизации» (Настройка отчётности, импорт, сравнение периодов) ещё не перенесены. |
-| `strategy` | Компания | Gate 4 | Фактические результаты | Сверить подтверждённые факты | Блок «Фактические результаты» в Gate 4 ещё не перенесён (появляется после импорта отчётов). |
-| `strategy` | Продукт/Услуга | Gate 4 | Оценка и оптимизация | Проверить готовность измерения | Блоки «Оценки и оптимизации» (Настройка отчётности, импорт, сравнение периодов) ещё не перенесены. |
-| `strategy` | Продукт/Услуга | Gate 5 | Стратегия и прогнозирование | Сверить прогноз и допуск | Продуктовый раздел Gate 5 «Стратегия и прогнозирование» ещё не перенесён. |
-| `calendar` | Компания | Gate 6 | Журнал и выводы | Сформировать отчёт за период | Раздел «Журнал и выводы» в Gate 6 ещё не перенесён. |
-| `calendar` | Продукт/Услуга | Gate 4 | Фактические результаты | Подтвердить факты по выбранному продукту | Блок «Фактические результаты» в Gate 4 ещё не перенесён (появляется после импорта отчётов). |
-| `calendar` | Продукт/Услуга | Gate 6 | План, прогноз и факт | Сверить план, прогноз и факт | Раздел «План, прогноз и факт» в Gate 6 ещё не перенесён. |
-| `calendar` | Продукт/Услуга | Gate 6 | Журнал и выводы | Зафиксировать следующее действие | Раздел «Журнал и выводы» в Gate 6 ещё не перенесён. |
 
 ## Readiness of a step
 
@@ -163,9 +142,33 @@ Legacy `nowGuideScopeModel` / `nowGuideRender` (live 2.3.526):
   неоднозначная принадлежность. Исходные связи сохранены.» with «Gate N · Название» per unit (legacy printed raw ids).
 - The current step is the remembered one while it is on the path, else the first step not done. Clicking a step in the
   sidebar's gate list makes it the current step of «Компания целиком».
-- Gaps vs live: Gate 3 has no units yet, so the company path has 48 steps on an empty project (live: 61 on the test
-  project — Gate 3's 13 company blocks); the per-block «Что мешает готовности · Не хватает:» / «Что заполнить» lists
-  (legacy `nowGuideMissingDetails`, field-level deep links) are not ported; the legacy 12-step `search-launch` route
-  is replaced by the catalog's «Яндекс Директ · Поиск» product route, as the spec requires.
-- Live verification: the live site asked for its access code in a fresh browser tab, which the agent may not enter;
-  the texts above come from the legacy source (`now-guide.js`).
+- Step counts (live 2.3.526, test project): «Компания целиком» 61 = Gate 0 7 + Gate 1 15 + Gate 2 14 + Gate 3 13
+  («Что мы доносим до клиента», the 11 5A tools in live order with «Блог · Компания» after «Статьи / кейсы») +
+  Gate 4 6 + Gate 5 6; «Продукт или услуга целиком» 29 = Gate 0 product block + Gate 1 4 + Gate 2 6 + Gate 3 6
+  (product message, РСЯ, Мастер кампаний, Таргет VK, Поиск, Ретаргетинг VK — a campaign whose Gate 0 channel is
+  «Не требуется» drops out) + Gate 4 6 + Gate 5 5 stages and «Прогноз». The rewrite builds the same paths from the
+  same units. The legacy 12-step `search-launch` route is replaced by the catalog's «Яндекс Директ · Поиск» product
+  route, as the spec requires.
+- While «Продукт или услуга целиком» is shown for a product, the sidebar's gate lists show that product's steps
+  (00 «Sidebar block lists»); a click opens the step for the product and makes it the route's current step.
+- Live verification (2.3.526, test project, read-only): 61 company steps, 29 product steps, «Вне расчёта: 6», the
+  «Не хватает:» lists below.
+
+### What blocks readiness
+
+Legacy `nowGuideMissingDetails` / `nowGuideMissingHtml`; domain `navigator::missing`, `GET /navigator` `missing`
+(one entry per company and product path step of Gates 0–3), web `navigator-missing.tsx` under the viewed quick step
+(not when the route is finished):
+
+- «Готово» → «Всё заполнено»; «Не требуется» → «Не требуется»; the footer card says «Отмечено «Реализовано»» /
+  «Отмечено «Не учитывать»» or «Решение по футеру не выбрано.» + «Выберите «Реализовано» или «Не учитывать»».
+- Otherwise «Не хватает:» with the first 3 lines (each a link) and «и ещё N групп»: Gate 0 «Цель проекта и
+  ограничения» (the primary goal's empty fields), «Бренд и предназначение», «Позиционирование» → the empty fields by
+  their labels (the link focuses the field, `[data-field]`); a Gate 2 service → «Шаг NN: <шаг>» for each step not
+  done (link → the step); «Домен и HTTPS» → «Проверить сайт: получить актуальный результат автоматически»; a 5A tool
+  with «Сервис» → «Заполните поле «Сервис»» (empty) / «Проверьте поле «Сервис»»; a block with no field to fill
+  («Что мы доносим до клиента», the other tools, Ретаргетинг VK) → «Нет поля для заполнения: нужно решение»; every
+  other block → «Заполните блок» (as live for Базовые сведения, Сегментация, Оффер, Метрика / Вебмастер / Директ /
+  VK, the site-audit pages).
+- Summary «Что мешает готовности» (shown open) for an undecided footer or a step «В работе» with a concrete line;
+  else «Что заполнить» (collapsed).

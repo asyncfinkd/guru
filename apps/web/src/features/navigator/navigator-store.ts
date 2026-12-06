@@ -120,3 +120,11 @@ export function useNavigatorState(projectId: string): NavigatorState {
 export function rememberCompanyStep(projectId: string, gate: string, key: string) {
   updateNavigator(projectId, (s) => ({ ...s, quick: { ...s.quick, company: `${gate}:${key}` } }));
 }
+
+/** A product-scope sidebar click makes it the current step of «Продукт или услуга целиком». */
+export function rememberProductStep(projectId: string, productId: string, gate: string, key: string) {
+  updateNavigator(projectId, (s) => ({
+    ...s,
+    quick: { ...s.quick, [quickKey("product", productId)]: `${gate}:${key}` },
+  }));
+}

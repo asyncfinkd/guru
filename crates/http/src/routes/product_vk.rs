@@ -793,7 +793,7 @@ fn edit_error(e: EditError) -> ApiError {
     ApiError::validation("value", message)
 }
 
-async fn respond(
+pub(crate) async fn respond(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

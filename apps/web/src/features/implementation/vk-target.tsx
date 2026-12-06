@@ -52,7 +52,7 @@ export function VkTargetCard({ scope, c, m }: { scope: ToolsScope; c: VkAdsTarge
     </div>
   );
   return (
-    <details className="rounded-lg border border-line">
+    <details id="g4-product-vk-target" className="rounded-lg border border-line">
       <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
         <span className="flex flex-col">
           <span className="font-medium">{t(`${kt}.cards.vkTarget.title`)}</span>

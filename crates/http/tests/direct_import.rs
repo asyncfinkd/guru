@@ -189,6 +189,14 @@ async fn mount_account(stub: &MockServer, currency: &str) {
         ))
         .mount(stub)
         .await;
+    // Discovery proves the campaign by an ad linking to the project site (legacy `directProjectAds`).
+    Mock::given(method("POST"))
+        .and(path("/json/v501/ads"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Ads":[{"Id":1,"CampaignId":72057594037927937,"AdGroupId":5,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/"}}]}}"#,
+        ))
+        .mount(stub)
+        .await;
 }
 
 fn report(kind: &str) -> wiremock::MockBuilder {

@@ -75,35 +75,15 @@ const fn g(
 
 // ---------- Reasons for missing destinations (this build) ----------
 
-const NO_CURRENT_RESULTS: &str =
-    "В Gate 0 нет блока «Текущие результаты»: исходные показатели ещё не перенесены.";
-const NO_SEARCH: &str = "Блок «Поиск» (сборка поисковой кампании) в Gate 3 ещё не перенесён.";
-const NO_RSYA: &str = "Блок «РСЯ» в Gate 3 ещё не перенесён.";
-const NO_RETARGET: &str = "Блок «Ретаргетинг» продукта в Gate 3 ещё не перенесён.";
-const NO_VK_ADS: &str = "Блок «VK Реклама» продукта в Gate 3 ещё не перенесён.";
 const NO_TG_ADS: &str = "Блок «Telegram Ads» продукта в Gate 3 ещё не перенесён.";
 const NO_META_ADS: &str = "Блок «Meta Ads» продукта в Gate 3 ещё не перенесён.";
-const NO_DIRECT_LAUNCH: &str = "Блок «Яндекс Директ → Поиск» в Gate 3 ещё не перенесён: сопровождать запуск во внешнем кабинете негде.";
 const NO_EXT_GOOGLE_ADS: &str =
     "В GURU нет блока сопровождения Google Ads: кампания собирается во внешнем кабинете.";
-const NO_EXT_VK_ADS: &str = "В GURU нет блока сопровождения запуска в кабинете VK Рекламы.";
 const NO_EXT_TG_ADS: &str = "В GURU нет блока сопровождения запуска в кабинете Telegram Ads.";
 const NO_EXT_META: &str = "В GURU нет блока сопровождения запуска в кабинете Meta Ads.";
 const NO_EXT_MAIL: &str = "В GURU нет блока сопровождения внешнего сервиса рассылок.";
-const NO_TOOL_PLAN: &str =
-    "План выбранного инструмента (редактор плана кампании) в Gate 3 ещё не перенесён.";
-const NO_IMPORT: &str = "Импорт отчётов в Gate 4 («Импортировать отчёт») ещё не перенесён.";
-const NO_SEARCH_IMPORT: &str = "Импорт отчёта Поиска в Gate 4 ещё не перенесён.";
-const NO_FACTS: &str =
-    "Блок «Фактические результаты» в Gate 4 ещё не перенесён (появляется после импорта отчётов).";
-const NO_PLAN_FACT: &str = "Блок «План, факт и отклонение» в Gate 4 ещё не перенесён.";
-const NO_EVAL_BLOCKS: &str = "Блоки «Оценки и оптимизации» (Настройка отчётности, импорт, сравнение периодов) ещё не перенесены.";
+const NO_TOOL_PLAN: &str = "Утверждение плана кампании («Утвердить план») в Gate 3 ещё не перенесено: план виден в карточке инструмента, но не утверждается.";
 const NO_REPORT_RECS: &str = "Блок «Отчёт и рекомендации» в Gate 4 ещё не перенесён.";
-const NO_G5_PRODUCT: &str =
-    "Продуктовый раздел Gate 5 «Стратегия и прогнозирование» ещё не перенесён.";
-const NO_G6_JOURNAL: &str = "Раздел «Журнал и выводы» в Gate 6 ещё не перенесён.";
-const NO_G6_EFFECT: &str = "Раздел «Эффективность и факторы» в Gate 6 ещё не перенесён.";
-const NO_G6_PLAN: &str = "Раздел «План, прогноз и факт» в Gate 6 ещё не перенесён.";
 const NO_PRODUCT_GA4_META: &str =
     "Продуктовых проверок GA4 и Meta в Gate 2 нет: шаг сверяется только во внешнем сервисе.";
 
@@ -165,7 +145,7 @@ static FOUNDATION: [Goal; 7] = [
                     G0,
                     "Текущие результаты",
                     Some("Зафиксировать исходное значение показателя."),
-                    Missing(NO_CURRENT_RESULTS),
+                    Block("passport-metrics"),
                 ),
             ],
             &[],
@@ -922,21 +902,21 @@ static PRACTICE: [Goal; 27] = [
                     G3,
                     "Поиск",
                     Some("Подготовить группы, объявления, чек-лист запуска и утвердить план."),
-                    Missing(NO_SEARCH),
+                    Units(&["direct-search"]),
                 ),
                 s(
                     "Проверить готовность учёта",
                     G4,
                     "Оценка и оптимизация",
                     Some("Сверить план, источник отчётности и цель измерения до запуска."),
-                    Missing(NO_EVAL_BLOCKS),
+                    Units(&["setup"]),
                 ),
                 s(
                     "Получить допуск Aladdin",
                     G5,
                     "Стратегия и прогнозирование",
                     Some("Проверить вердикт. Блокирующее замечание исправляется в исходном гейте."),
-                    Missing(NO_G5_PRODUCT),
+                    Block("recommendations"),
                 ),
                 x(
                     "Подтвердить запуск во внешнем кабинете",
@@ -945,14 +925,14 @@ static PRACTICE: [Goal; 27] = [
                     Some(
                         "В рабочем сценарии показы включает пользователь после допуска. В прототипе действие имитируется.",
                     ),
-                    Missing(NO_DIRECT_LAUNCH),
+                    Units(&["direct-search"]),
                 ),
                 s(
                     "Загрузить первый отчёт",
                     G4,
                     "Поиск → Импорт отчёта",
                     Some("Сверить первую выборку и данные по целям."),
-                    Missing(NO_SEARCH_IMPORT),
+                    Block("tool:yandex_search"),
                 ),
             ],
             &[
@@ -1008,14 +988,14 @@ static PRACTICE: [Goal; 27] = [
                     Some(
                         "Пройти кампанию, группы и аудитории, баннеры или видео, чек-лист запуска.",
                     ),
-                    Missing(NO_RSYA),
+                    Units(&["direct-rsya"]),
                 ),
                 s(
                     "Отделить возврат посетителей",
                     G3,
                     "Ретаргетинг",
                     Some("Если нужен возврат, вынести его в отдельный план."),
-                    Missing(NO_RETARGET),
+                    Block("plan:retarget"),
                 ),
                 s(
                     "Проверить отчёт и площадки",
@@ -1262,7 +1242,7 @@ static PRACTICE: [Goal; 27] = [
                     G3,
                     "VK Реклама",
                     Some("Сверить цель, объект, аудиторию и размещения."),
-                    Missing(NO_VK_ADS),
+                    Units(&["vk-target"]),
                 ),
                 s(
                     "Подготовить креатив и бюджет",
@@ -1271,14 +1251,14 @@ static PRACTICE: [Goal; 27] = [
                     Some(
                         "Проверить формат, креатив и бюджет. Для товарного возврата использовать «Ретаргетинг · VK Реклама».",
                     ),
-                    Missing(NO_VK_ADS),
+                    Units(&["vk-target"]),
                 ),
                 x(
                     "Подтвердить запуск в кабинете",
                     G3,
                     "Внешний VK Реклама",
                     None,
-                    Missing(NO_EXT_VK_ADS),
+                    Units(&["vk-target"]),
                 ),
                 s(
                     "Загрузить отчёт",
@@ -2059,7 +2039,7 @@ static PRACTICE: [Goal; 27] = [
                     G4,
                     "Оценка и оптимизация",
                     None,
-                    Missing(NO_IMPORT),
+                    Block("tool:email"),
                 ),
             ],
             &[],
@@ -2127,7 +2107,7 @@ static PRACTICE: [Goal; 27] = [
                     G6,
                     "Журнал и выводы",
                     None,
-                    Missing(NO_G6_JOURNAL),
+                    Block("report:journal"),
                 ),
             ],
             &[],
@@ -2177,21 +2157,21 @@ static MANAGEMENT: [Goal; 4] = [
                     G4,
                     "Платформа и инструмент → Импортировать отчёт",
                     None,
-                    Missing(NO_IMPORT),
+                    Units(&["input"]),
                 ),
                 s(
                     "Сверить фактические показатели",
                     G4,
                     "Фактические результаты",
                     Some("Продажи и прибыль сравнивать только по подтверждённым данным."),
-                    Missing(NO_FACTS),
+                    Block("evaluation"),
                 ),
                 s(
                     "Подготовить сводку по каналам",
                     G6,
                     "Эффективность и факторы",
                     None,
-                    Missing(NO_G6_EFFECT),
+                    Block("report:efficiency"),
                 ),
             ],
             &[],
@@ -2218,14 +2198,14 @@ static MANAGEMENT: [Goal; 4] = [
                     G4,
                     "Импортировать отчёт",
                     Some("Выбрать продукт, кампанию и неделю."),
-                    Missing(NO_IMPORT),
+                    Units(&["input"]),
                 ),
                 s(
                     "Сравнить план и факт",
                     G4,
                     "План, факт и отклонение",
                     Some("Для Поиска использовать отдельный экран отчётности."),
-                    Missing(NO_PLAN_FACT),
+                    Block("evaluation"),
                 ),
             ],
             &[],
@@ -2243,7 +2223,7 @@ static MANAGEMENT: [Goal; 4] = [
                     G4,
                     "План, факт и отклонение → ИИ · Анализ и оптимизация",
                     None,
-                    Missing(NO_PLAN_FACT),
+                    Block("evaluation"),
                 ),
                 s(
                     "Принять решение",
@@ -2287,7 +2267,7 @@ static MANAGEMENT: [Goal; 4] = [
                     G4,
                     "Оценка и оптимизация",
                     Some("Импортировать новый отчёт и сравнить результат."),
-                    Missing(NO_EVAL_BLOCKS),
+                    Block("evaluation"),
                 ),
             ],
             &[],
@@ -2319,7 +2299,7 @@ static MANAGEMENT: [Goal; 4] = [
                     G4,
                     "Фактические результаты",
                     Some("Использовать доступные данные."),
-                    Missing(NO_FACTS),
+                    Block("evaluation"),
                 ),
                 s(
                     "Сверить прогноз и рекомендации",
@@ -2369,7 +2349,7 @@ static MANAGEMENT: [Goal; 4] = [
                     G4,
                     "Оценка и оптимизация",
                     None,
-                    Missing(NO_EVAL_BLOCKS),
+                    Units(&["setup"]),
                 ),
                 s(
                     "Сверить прогноз и допуск",
@@ -2378,7 +2358,7 @@ static MANAGEMENT: [Goal; 4] = [
                     Some(
                         "Для Поиска открыть допуск Aladdin в Навигаторе. Исправить блокирующую причину в исходном гейте и перепроверить.",
                     ),
-                    Missing(NO_G5_PRODUCT),
+                    Block("forecast"),
                 ),
             ],
             &[
@@ -2412,7 +2392,7 @@ static MANAGEMENT: [Goal; 4] = [
                     G6,
                     "Журнал и выводы",
                     None,
-                    Missing(NO_G6_JOURNAL),
+                    Block("report:journal"),
                 ),
             ],
             &[],
@@ -2432,21 +2412,21 @@ static MANAGEMENT: [Goal; 4] = [
                     G4,
                     "Фактические результаты",
                     None,
-                    Missing(NO_FACTS),
+                    Block("evaluation"),
                 ),
                 s(
                     "Сверить план, прогноз и факт",
                     G6,
                     "План, прогноз и факт",
                     Some("Выбрать тот же продукт и период."),
-                    Missing(NO_G6_PLAN),
+                    Block("report:comparison"),
                 ),
                 s(
                     "Зафиксировать следующее действие",
                     G6,
                     "Журнал и выводы",
                     None,
-                    Missing(NO_G6_JOURNAL),
+                    Block("report:journal"),
                 ),
             ],
             &[],

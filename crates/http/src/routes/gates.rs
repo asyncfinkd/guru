@@ -184,8 +184,16 @@ pub(crate) struct Collected {
     pub gate0: Vec<sidebar::Unit>,
     pub gate1: Vec<sidebar::Unit>,
     pub gate2: Vec<sidebar::Unit>,
-    /// Gate 4: the six counted block statuses of the selected product's evaluation data (`None`: no product).
-    pub gate4: Option<[gate0::BlockStatus; 6]>,
+    /// Gate 3: the company message, tools and blog, the selected product's message and campaigns.
+    pub gate3: Vec<sidebar::Unit>,
+    /// Gate 4: the six counted blocks over every campaign (the company card of the Gate 4 page).
+    pub gate4: [gate0::BlockStatus; 6],
+    /// The same six blocks over the selected product's campaigns.
+    pub gate4_product: Option<[gate0::BlockStatus; 6]>,
+    /// The built «Готовность к трафику» page (the navigator lists its steps not done).
+    pub traffic: crate::routes::traffic_readiness::TrafficReadiness,
+    /// The company 5A tools (the navigator reads their «Сервис»).
+    pub tools: crate::routes::implementation_tools::CompanyTools,
     /// The company «Маркетинговая воронка 5A» stages, complete or not.
     pub company_complete: [bool; 5],
     pub tasks: Vec<guru_domain::journal::Task>,
@@ -300,23 +308,18 @@ pub(crate) async fn collect(
     };
     let gate2_units = sidebar::traffic(&company, &product_services);
 
-    // Gate 4: the selected product's imported data (02 «Navigator block statuses»).
-    let gate4 = match selected {
-        Some(pid) => {
-            let data = guru_db::evaluation::load(&state.pool, user.id, project_id).await?;
-            let facts = crate::routes::evaluation_data::Scoped::new(&data, Some(pid)).facts();
-            let blocks = guru_domain::evaluation_card::BLOCKS
-                .into_iter()
-                .filter(|b| guru_domain::evaluation_card::counted(*b))
-                .map(|b| guru_domain::evaluation_card::status(b, &facts));
-            let mut out = [gate0::BlockStatus::NotStarted; 6];
-            for (slot, status) in out.iter_mut().zip(blocks) {
-                *slot = status;
-            }
-            Some(out)
-        }
-        None => None,
+    // Gate 3.
+    let gate3_units = implementation_units(state, user, project_id, selected).await?;
+    let tools = crate::routes::implementation_tools::view(state, user, project_id).await?;
+
+    // Gate 4: the six counted blocks read the evaluation data, as the Gate 4 page does.
+    let evaluation = guru_db::evaluation::load(&state.pool, user.id, project_id).await?;
+    let evaluation_statuses = |product: Option<Uuid>| {
+        let facts = crate::routes::evaluation_data::Scoped::new(&evaluation, product).facts();
+        evaluation_counted(&facts)
     };
+    let gate4 = evaluation_statuses(None);
+    let gate4_product = selected.map(|p| evaluation_statuses(Some(p)));
 
     // Gate 5: the company steps are the «Маркетинговая воронка 5A» stages.
     let funnel = crate::routes::forecasting::company_funnel(
@@ -339,11 +342,94 @@ pub(crate) async fn collect(
         gate0: gate0_units,
         gate1: gate1_units,
         gate2: gate2_units,
+        gate3: gate3_units,
         gate4,
+        gate4_product,
+        traffic,
+        tools,
         company_complete,
         tasks,
         extra,
     })
+}
+
+/// The six counted Gate 4 blocks in `sidebar::EVALUATION_BLOCKS` order.
+fn evaluation_counted(facts: &guru_domain::evaluation_card::Facts) -> [gate0::BlockStatus; 6] {
+    use guru_domain::evaluation_card as card;
+    let mut out = [gate0::BlockStatus::NotStarted; 6];
+    let counted = card::BLOCKS.into_iter().filter(|b| card::counted(*b));
+    for (slot, block) in out.iter_mut().zip(counted) {
+        *slot = card::status(block, facts);
+    }
+    out
+}
+
+/// Gate 3 units (00 «Gate progress in the sidebar»): the company message, the visible 5A tools and «Блог · Компания»;
+/// with a product, its message and the campaigns its Gate 0 channels do not mark «Не требуется».
+async fn implementation_units(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    selected: Option<Uuid>,
+) -> ApiResult<Vec<sidebar::Unit>> {
+    use guru_domain::implementation_message::Scope;
+    use guru_domain::marketing::ToolStatus;
+    let message =
+        crate::routes::implementation::view(state, user, project_id, Scope::Company).await?;
+    let tools = crate::routes::implementation_tools::view(state, user, project_id).await?;
+    let blog = crate::routes::implementation_blog::view(state, user, project_id).await?;
+    let product = match selected {
+        Some(pid) => {
+            let message =
+                crate::routes::implementation::view(state, user, project_id, Scope::Product(pid))
+                    .await?;
+            let paid = crate::routes::product_search::respond(state, user, project_id, pid)
+                .await?
+                .0;
+            let vk = crate::routes::product_vk::respond(state, user, project_id, pid)
+                .await?
+                .0;
+            let shown = |key: &str| {
+                paid.channels
+                    .iter()
+                    .find(|c| c.key == key)
+                    .is_none_or(|c| c.status != Some(ToolStatus::NotNeeded))
+            };
+            use guru_domain::search_build::CampaignStatus;
+            let search = match paid.search.status {
+                CampaignStatus::NotStarted => gate0::BlockStatus::NotStarted,
+                CampaignStatus::InProgress => gate0::BlockStatus::InProgress,
+                CampaignStatus::ReadyToLaunch => gate0::BlockStatus::Ready,
+            };
+            let campaigns = [
+                ("direct-rsya", domain_status(paid.rsya.status)),
+                ("direct-master", domain_status(paid.master.status)),
+                ("vk-target", domain_status(vk.target.status)),
+                ("direct-search", search),
+            ]
+            .into_iter()
+            .filter(|(k, _)| shown(k))
+            // «Ретаргетинг · VK Реклама» is a static card: «Нет реализации».
+            .chain([("vk-retargeting", gate0::BlockStatus::NotStarted)])
+            .collect();
+            Some(sidebar::ImplementationProduct {
+                message: domain_status(message.status),
+                campaigns,
+            })
+        }
+        None => None,
+    };
+    Ok(sidebar::implementation_units(&sidebar::Implementation {
+        message: domain_status(message.status),
+        tools: tools
+            .groups
+            .iter()
+            .flat_map(|g| &g.tools)
+            .map(|t| (t.tool, t.status))
+            .collect(),
+        blog: domain_status(blog.status),
+        product,
+    }))
 }
 
 impl Collected {
@@ -353,8 +439,8 @@ impl Collected {
             sidebar::from_units(GateSlug::StartingPoint, &self.gate0),
             sidebar::from_units(GateSlug::Analytics, &self.gate1),
             sidebar::from_units(GateSlug::TrafficReadiness, &self.gate2),
-            sidebar::implementation(),
-            sidebar::evaluation(self.gate4),
+            sidebar::implementation(&self.gate3),
+            sidebar::evaluation(self.gate4_product),
             sidebar::forecasting(product_selected, self.company_complete),
             sidebar::reports(&journal::sidebar_units(&self.tasks)),
         ]

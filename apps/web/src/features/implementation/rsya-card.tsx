@@ -25,7 +25,11 @@ export function RsyaCard({ scope, data, subtitle }: { scope: ToolsScope; data: P
       mutations.addGroup.mutate(r.available_jtbd[0]?.key ?? "");
   };
   return (
-    <details className="rounded-lg border border-line" onToggle={(e) => seed(e.currentTarget.open)}>
+    <details
+      id="g4-product-direct-rsya"
+      className="rounded-lg border border-line"
+      onToggle={(e) => seed(e.currentTarget.open)}
+    >
       <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
         <span className="flex flex-col">
           <span className="font-medium">{t("implementation.paidTools.cards.rsya.title")}</span>

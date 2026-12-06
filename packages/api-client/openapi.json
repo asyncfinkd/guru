@@ -36844,7 +36844,8 @@
         "required": [
           "directions",
           "company_path",
-          "out_of_scope"
+          "out_of_scope",
+          "missing"
         ],
         "properties": {
           "company_path": {
@@ -36856,6 +36857,13 @@
             "items": {
               "$ref": "#/components/schemas/NavigatorDirection"
             }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigatorMissing"
+            },
+            "description": "What keeps each quick-route step of Gates 0–3 from «Готово» (company and product steps)."
           },
           "out_of_scope": {
             "type": "array",
@@ -36935,6 +36943,117 @@
             "type": "string"
           }
         }
+      },
+      "NavigatorMissing": {
+        "type": "object",
+        "description": "«Что мешает готовности · Не хватает:» / «Что заполнить» of one quick-route step (05 «What blocks readiness»).",
+        "required": [
+          "gate",
+          "key",
+          "product",
+          "items",
+          "blocking"
+        ],
+        "properties": {
+          "blocking": {
+            "type": "boolean",
+            "description": "«Что мешает готовности» (shown open) rather than «Что заполнить»."
+          },
+          "gate": {
+            "$ref": "#/components/schemas/GateSlug"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NavigatorMissingItem"
+            },
+            "description": "Every line; the panel shows the first three and «и ещё N групп»."
+          },
+          "key": {
+            "type": "string",
+            "description": "The unit key."
+          },
+          "note": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NavigatorMissingNote"
+              }
+            ]
+          },
+          "product": {
+            "type": "boolean",
+            "description": "A step of «Продукт или услуга целиком» (else «Компания целиком»)."
+          }
+        }
+      },
+      "NavigatorMissingItem": {
+        "type": "object",
+        "description": "One line of «Не хватает:»; the web opens the block and focuses the field or step.",
+        "required": [
+          "kind",
+          "filled"
+        ],
+        "properties": {
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The field key (`functional`, `service`, …): the page marks it `data-field`."
+          },
+          "filled": {
+            "type": "boolean",
+            "description": "The field already has a value («Проверьте поле»)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NavigatorMissingKind"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step id (its element id on the gate page derives from it)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "NavigatorMissingKind": {
+        "type": "string",
+        "enum": [
+          "field",
+          "step",
+          "site_check",
+          "block"
+        ]
+      },
+      "NavigatorMissingNote": {
+        "type": "string",
+        "description": "A note shown instead of «Не хватает:».",
+        "enum": [
+          "all_filled",
+          "not_required",
+          "needs_decision",
+          "footer_implemented",
+          "footer_excluded",
+          "footer_undecided"
+        ]
       },
       "NavigatorPath": {
         "type": "object",

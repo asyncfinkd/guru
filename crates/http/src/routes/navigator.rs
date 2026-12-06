@@ -5,6 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use guru_domain::GateSlug;
+use guru_domain::navigator::missing::{Item, Missing, Note, Source};
 use guru_domain::navigator::{self, Level, PathStep, Sources, StepState};
 use guru_domain::sidebar::{Owner, Unit};
 use serde::{Deserialize, Serialize};
@@ -145,6 +146,70 @@ pub struct NavigatorUnitRef {
     pub key: String,
 }
 
+/// A note shown instead of «Не хватает:».
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = NavigatorMissingNote)]
+pub enum NavigatorMissingNote {
+    /// «Всё заполнено».
+    AllFilled,
+    /// «Не требуется».
+    NotRequired,
+    /// «Нет поля для заполнения: нужно решение».
+    NeedsDecision,
+    /// «Отмечено «Реализовано»».
+    FooterImplemented,
+    /// «Отмечено «Не учитывать»».
+    FooterExcluded,
+    /// «Решение по футеру не выбрано.» + «Выберите «Реализовано» или «Не учитывать»».
+    FooterUndecided,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = NavigatorMissingKind)]
+pub enum NavigatorMissingKind {
+    /// «Заполните поле …» / «Проверьте поле …» (or the field's own label): `field`, `filled`.
+    Field,
+    /// «Шаг NN: <title>»: `step`, `number`, `title`.
+    Step,
+    /// «Проверить сайт: получить актуальный результат автоматически».
+    SiteCheck,
+    /// «Заполните блок».
+    Block,
+}
+
+/// One line of «Не хватает:»; the web opens the block and focuses the field or step.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = NavigatorMissingItem)]
+pub struct NavigatorMissingItem {
+    pub kind: NavigatorMissingKind,
+    /// The field key (`functional`, `service`, …): the page marks it `data-field`.
+    pub field: Option<String>,
+    /// The field already has a value («Проверьте поле»).
+    pub filled: bool,
+    /// The step id (its element id on the gate page derives from it).
+    pub step: Option<String>,
+    pub number: Option<u32>,
+    pub title: Option<String>,
+}
+
+/// «Что мешает готовности · Не хватает:» / «Что заполнить» of one quick-route step (05 «What blocks readiness»).
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = NavigatorMissing)]
+pub struct NavigatorMissing {
+    pub gate: GateSlug,
+    /// The unit key.
+    pub key: String,
+    /// A step of «Продукт или услуга целиком» (else «Компания целиком»).
+    pub product: bool,
+    pub note: Option<NavigatorMissingNote>,
+    /// Every line; the panel shows the first three and «и ещё N групп».
+    pub items: Vec<NavigatorMissingItem>,
+    /// «Что мешает готовности» (shown open) rather than «Что заполнить».
+    pub blocking: bool,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = Navigator)]
 pub struct Navigator {
@@ -155,6 +220,8 @@ pub struct Navigator {
     pub product_path: Option<NavigatorPath>,
     /// «Вне расчёта»: units of mixed ownership.
     pub out_of_scope: Vec<NavigatorUnitRef>,
+    /// What keeps each quick-route step of Gates 0–3 from «Готово» (company and product steps).
+    pub missing: Vec<NavigatorMissing>,
 }
 
 fn route(r: &navigator::Route, sources: &Sources) -> NavigatorRoute {
@@ -254,16 +321,36 @@ pub async fn get_navigator(
     ] {
         units.extend(list.iter().map(|u| (gate, u.clone())));
     }
+    units.extend(
+        c.gate3
+            .iter()
+            .map(|u| (GateSlug::Implementation, u.clone())),
+    );
+    // Gate 4: the six blocks over the company card's data; a product reads its own campaigns.
+    let evaluation = |owner, statuses: [guru_domain::gate0::BlockStatus; 6]| {
+        guru_domain::sidebar::EVALUATION_BLOCKS
+            .into_iter()
+            .zip(statuses)
+            .map(move |(k, s)| (GateSlug::Evaluation, Unit::new(k, owner, s)))
+    };
+    units.extend(evaluation(Owner::Company, c.gate4));
+    if let Some(statuses) = c.gate4_product {
+        units.extend(evaluation(Owner::Product, statuses));
+    }
     let forecasting = &lists[5];
     units.extend(forecasting.steps.iter().map(|s| {
         let unit = Unit::new(s.key.clone(), Owner::Company, s.status);
         (GateSlug::Forecasting, unit)
     }));
     if product {
-        units.extend(guru_domain::sidebar::STAGES.iter().map(|k| {
-            let unit = Unit::new(*k, Owner::Product, guru_domain::gate0::BlockStatus::Problem);
-            (GateSlug::Forecasting, unit)
-        }));
+        // The product journey's stages (as the sidebar counts them) and its «Прогноз».
+        units.extend(
+            guru_domain::sidebar::STAGES
+                .iter()
+                .map(|k| (*k, guru_domain::gate0::BlockStatus::Problem))
+                .chain([("forecast", guru_domain::gate0::BlockStatus::NotStarted)])
+                .map(|(k, s)| (GateSlug::Forecasting, Unit::new(k, Owner::Product, s))),
+        );
     }
 
     let company_sources = Sources {
@@ -274,11 +361,15 @@ pub async fn get_navigator(
             .chain(c.extra.iter().cloned())
             .collect(),
     };
-    // Product routes may name company blocks (e.g. «Google Ads · конверсии»); Gate 5 stages are the product's.
+    // Product routes may name company blocks (e.g. «Google Ads · конверсии»); Gate 4 blocks and Gate 5 stages are the
+    // product's own.
     let product_sources = Sources {
         units: units
             .iter()
-            .filter(|(g, u)| !(*g == GateSlug::Forecasting && u.owner == Owner::Company))
+            .filter(|(g, u)| {
+                !(matches!(g, GateSlug::Evaluation | GateSlug::Forecasting)
+                    && u.owner == Owner::Company)
+            })
             .cloned()
             .chain(c.extra.iter().cloned())
             .collect(),
@@ -308,13 +399,271 @@ pub async fn get_navigator(
         .filter(|(_, u)| u.owner == Owner::Product)
         .cloned()
         .collect();
+    let company_path = navigator::company_path(&lists);
+    let product_path = navigator::product_path(&product_units);
+    let sources = MissingSources::load(&state, &user, project_id, q.product_id, &c).await?;
+    let mut missing = Vec::new();
+    for (steps, is_product) in [(&company_path, false), (&product_path, true)] {
+        if is_product && !product {
+            continue;
+        }
+        for s in steps.iter().filter(|s| {
+            matches!(
+                s.gate,
+                GateSlug::StartingPoint
+                    | GateSlug::Analytics
+                    | GateSlug::TrafficReadiness
+                    | GateSlug::Implementation
+            )
+        }) {
+            let m = navigator::missing::missing(s.status, sources.source(s.gate, &s.key));
+            missing.push(missing_view(s, is_product, &m));
+        }
+    }
     Ok(Json(Navigator {
         directions,
-        company_path: path(navigator::company_path(&lists), &c.tasks),
-        product_path: product.then(|| path(navigator::product_path(&product_units), &c.tasks)),
+        company_path: path(company_path, &c.tasks),
+        product_path: product.then(|| path(product_path, &c.tasks)),
         out_of_scope: navigator::out_of_scope(&units)
             .into_iter()
             .map(|(gate, key)| NavigatorUnitRef { gate, key })
             .collect(),
+        missing,
     }))
+}
+
+fn missing_view(s: &PathStep, product: bool, m: &Missing) -> NavigatorMissing {
+    let note = m.note.map(|n| match n {
+        Note::AllFilled => NavigatorMissingNote::AllFilled,
+        Note::NotRequired => NavigatorMissingNote::NotRequired,
+        Note::NeedsDecision => NavigatorMissingNote::NeedsDecision,
+        Note::FooterImplemented => NavigatorMissingNote::FooterImplemented,
+        Note::FooterExcluded => NavigatorMissingNote::FooterExcluded,
+        Note::FooterUndecided => NavigatorMissingNote::FooterUndecided,
+    });
+    let empty = |kind| NavigatorMissingItem {
+        kind,
+        field: None,
+        filled: false,
+        step: None,
+        number: None,
+        title: None,
+    };
+    NavigatorMissing {
+        gate: s.gate,
+        key: s.key.clone(),
+        product,
+        note,
+        blocking: m.blocking(s.status),
+        items: m
+            .items
+            .iter()
+            .map(|i| match i {
+                Item::Field { field, filled } => NavigatorMissingItem {
+                    field: Some((*field).to_owned()),
+                    filled: *filled,
+                    ..empty(NavigatorMissingKind::Field)
+                },
+                Item::Step { id, number, title } => NavigatorMissingItem {
+                    step: Some(id.clone()),
+                    number: Some(*number as u32),
+                    title: Some(title.clone()),
+                    ..empty(NavigatorMissingKind::Step)
+                },
+                Item::SiteCheck => empty(NavigatorMissingKind::SiteCheck),
+                Item::Block => empty(NavigatorMissingKind::Block),
+            })
+            .collect(),
+    }
+}
+
+/// (step id, title, done) of a service's steps in page order.
+type ServiceSteps = Vec<(String, String, bool)>;
+
+/// What the gaps of the Gate 0–3 steps are read from (05 «What blocks readiness»).
+struct MissingSources {
+    goal: Vec<(&'static str, bool)>,
+    brand: Vec<(&'static str, bool)>,
+    positioning: Vec<(&'static str, bool)>,
+    /// Company Gate 2 services with their steps.
+    services: Vec<(String, ServiceSteps)>,
+    /// The selected product's Gate 2 services with their steps.
+    product_services: Vec<(String, ServiceSteps)>,
+    /// Company tools with a «Сервис» field: unit key → filled.
+    service_fields: Vec<(String, bool)>,
+}
+
+fn filled(v: &Option<String>) -> bool {
+    v.as_deref().is_some_and(|s| !s.trim().is_empty())
+}
+
+const GOAL_FIELDS: [&str; 6] = [
+    "description",
+    "metric",
+    "target_value",
+    "deadline",
+    "budget",
+    "allowed_cost",
+];
+
+impl MissingSources {
+    async fn load(
+        state: &AppState,
+        user: &CurrentUser,
+        project_id: Uuid,
+        product: Option<Uuid>,
+        c: &crate::routes::gates::Collected,
+    ) -> ApiResult<Self> {
+        use guru_domain::traffic_services::StepState;
+        let pool = &state.pool;
+        // «Цель проекта и ограничения»: the primary goal's six fields (a project without goals shows an empty one).
+        let goals = guru_db::goals::list(pool, user.id, project_id).await?;
+        let active: Vec<_> = goals.iter().filter(|g| g.archived_at.is_none()).collect();
+        let goal = match active.iter().find(|g| g.is_primary) {
+            Some(g) => {
+                let f = crate::routes::goals::fields_of(g);
+                GOAL_FIELDS
+                    .into_iter()
+                    .zip([
+                        f.description.is_some(),
+                        f.metric.is_some(),
+                        f.target_value.is_some(),
+                        f.deadline.is_some(),
+                        f.budget.is_some(),
+                        f.allowed_cost.is_some(),
+                    ])
+                    .collect()
+            }
+            None if active.is_empty() => GOAL_FIELDS.map(|f| (f, false)).to_vec(),
+            None => Vec::new(),
+        };
+        let b = guru_db::brand::get(pool, user.id, project_id).await?;
+        let brand = vec![
+            (
+                "functional",
+                b.as_ref().is_some_and(|x| filled(&x.functional)),
+            ),
+            ("higher", b.as_ref().is_some_and(|x| filled(&x.higher))),
+            ("unified", b.as_ref().is_some_and(|x| filled(&x.unified))),
+        ];
+        let p = guru_db::positioning::get(pool, user.id, project_id).await?;
+        let positioning = vec![
+            ("category", p.as_ref().is_some_and(|x| filled(&x.category))),
+            (
+                "key_difference",
+                p.as_ref().is_some_and(|x| filled(&x.key_difference)),
+            ),
+            ("basis", p.as_ref().is_some_and(|x| filled(&x.basis))),
+            ("unified", p.as_ref().is_some_and(|x| filled(&x.unified))),
+        ];
+        let done = |s: StepState| matches!(s, StepState::Ready | StepState::NotNeeded);
+        let titled = |title: &String, what: &String| {
+            if title.is_empty() {
+                what.clone()
+            } else {
+                title.clone()
+            }
+        };
+        let t = &c.traffic;
+        let mut services: Vec<(String, ServiceSteps)> = t
+            .services
+            .iter()
+            .map(|svc| {
+                let steps = svc
+                    .sections
+                    .iter()
+                    .flat_map(|x| &x.steps)
+                    .map(|st| (st.id.clone(), titled(&st.title, &st.what), done(st.state)))
+                    .collect();
+                (svc.id.clone(), steps)
+            })
+            .collect();
+        services.push((
+            "company-safety".into(),
+            t.legal
+                .sections
+                .iter()
+                .flat_map(|x| &x.steps)
+                .map(|st| (st.id.clone(), st.what.clone(), done(st.state)))
+                .collect(),
+        ));
+        let product_services = match product {
+            Some(pid) => crate::routes::product_traffic::respond(state, user, project_id, pid)
+                .await?
+                .0
+                .services
+                .iter()
+                .map(|svc| {
+                    let steps = svc
+                        .sections
+                        .iter()
+                        .flat_map(|x| &x.steps)
+                        .map(|st| (st.id.clone(), titled(&st.title, &st.what), st.ready))
+                        .collect();
+                    (svc.id.clone(), steps)
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let service_fields = c
+            .tools
+            .groups
+            .iter()
+            .flat_map(|g| &g.tools)
+            .filter(|t| t.choose_service)
+            .map(|t| (guru_domain::sidebar::tool_unit(t.tool), filled(&t.service)))
+            .collect();
+        Ok(MissingSources {
+            goal,
+            brand,
+            positioning,
+            services,
+            product_services,
+            service_fields,
+        })
+    }
+
+    /// The source of one step's gaps. Blocks without a field-level list in this build say «Заполните блок», as live
+    /// does for Базовые сведения, Сегментация, Оффер, the Метрика / Вебмастер / Директ / VK services and most pages.
+    fn source(&self, gate: GateSlug, key: &str) -> Source {
+        let steps = |list: &[(String, ServiceSteps)]| {
+            list.iter()
+                .find(|(id, _)| id == key)
+                .map_or(Source::Block, |(_, s)| Source::Steps(s.clone()))
+        };
+        match (gate, key) {
+            (GateSlug::StartingPoint, "project-goal") if !self.goal.is_empty() => {
+                Source::Fields(self.goal.clone())
+            }
+            (GateSlug::StartingPoint, "brand-purpose") => Source::Fields(self.brand.clone()),
+            (GateSlug::StartingPoint, "positioning") => Source::Fields(self.positioning.clone()),
+            (GateSlug::Analytics, "site-audit:footer") => Source::Footer,
+            (GateSlug::TrafficReadiness, "company-domain") => Source::SiteCheck,
+            (
+                GateSlug::TrafficReadiness,
+                "company-counter"
+                | "company-goal"
+                | "company-webmaster"
+                | "company-yandex-direct"
+                | "company-vk",
+            ) => Source::Block,
+            (GateSlug::TrafficReadiness, k) if k.starts_with("product-") => {
+                steps(&self.product_services)
+            }
+            (GateSlug::TrafficReadiness, _) => steps(&self.services),
+            (GateSlug::Implementation, "message" | "product-message" | "vk-retargeting") => {
+                Source::Decision
+            }
+            (GateSlug::Implementation, k) if k.starts_with("tool:") => {
+                match self.service_fields.iter().find(|(u, _)| u == k) {
+                    Some((_, filled)) => Source::Control {
+                        field: "service",
+                        filled: *filled,
+                    },
+                    None => Source::Decision,
+                }
+            }
+            _ => Source::Block,
+        }
+    }
 }

@@ -35,7 +35,7 @@ export function ProductPaidTools({ projectId, productId }: ToolsScope) {
   const query = useQuery(paidToolsQuery(scope));
   const data = query.data;
   return (
-    <details className="g4-platform-guide rounded-xl border border-line bg-surface">
+    <details id="g4-product-paid-tools" className="g4-platform-guide rounded-xl border border-line bg-surface">
       <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{t(`${kt}.title`)}</summary>
       <div className="flex flex-col gap-3 border-t border-line px-4 py-3 text-sm">
         {query.isPending && <Skeleton className="h-24" />}
@@ -78,7 +78,10 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
           subtitle={[t(`${kt}.cards.search.kind`), gate0(search), search?.materials].filter(Boolean).join(" · ")}
         />
       )}
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
+      <div
+        id="g4-product-vk-retargeting"
+        className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2"
+      >
         <div className="flex flex-col">
           <span className="font-medium">{t(`${kt}.cards.retarget.title`)}</span>
           <span className="text-xs text-ink-muted">{t(`${kt}.cards.retarget.subtitle`)}</span>
@@ -118,7 +121,7 @@ function SearchCard({ scope, data, subtitle }: { scope: ToolsScope; data: Produc
   const mutations = useSearchMutations(scope);
   const error = Object.values(mutations).find((m) => m.error)?.error;
   return (
-    <details className="rounded-lg border border-line">
+    <details id="g4-product-direct-search" className="rounded-lg border border-line">
       <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
         <span className="flex flex-col">
           <span className="font-medium">{t(`${kt}.cards.search.title`)}</span>

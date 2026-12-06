@@ -11,6 +11,7 @@
 //! Readiness never comes from the navigator itself: opening or viewing a step confirms nothing.
 
 mod catalog;
+pub mod missing;
 
 use crate::gate::GateSlug;
 use crate::gate0::{self, BlockStatus};
@@ -137,6 +138,14 @@ pub fn known_unit(gate: GateSlug, key: &str) -> bool {
                 ]
                 .contains(&key)
         }
+        GateSlug::Implementation => {
+            ["message", "blog", "product-message"].contains(&key)
+                || crate::sidebar::IMPLEMENTATION_CAMPAIGNS.contains(&key)
+                || crate::sidebar::IMPLEMENTATION_TOOL_ORDER
+                    .iter()
+                    .any(|t| crate::sidebar::tool_unit(*t) == key)
+        }
+        GateSlug::Evaluation => crate::sidebar::EVALUATION_BLOCKS.contains(&key),
         GateSlug::Forecasting => crate::sidebar::STAGES.contains(&key) || key == "forecast",
         _ => false,
     }

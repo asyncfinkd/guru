@@ -838,8 +838,13 @@ async fn sidebar_gate_lists(pool: PgPool) {
     assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
     assert_eq!(gates[2]["blocks"], 14);
     assert_eq!(gates[2]["steps"][0]["key"], "company-domain");
-    assert_eq!(gates[3]["blocks"], Value::Null);
-    assert!(gates[3]["steps"].as_array().unwrap().is_empty());
+    // Gate 3: the company message, the 11 5A tools and «Блог · Компания», in live order.
+    assert_eq!(gates[3]["blocks"], 13);
+    let g3 = gates[3]["steps"].as_array().unwrap();
+    assert_eq!(g3.len(), 13);
+    assert_eq!(g3[0]["key"], "message");
+    assert_eq!(g3[1]["key"], "tool:pr_publications");
+    assert_eq!(g3[7]["key"], "blog");
     assert_eq!(gates[4]["blocks"], 6);
     assert_eq!(gates[5]["blocks"], 0);
     assert_eq!(gates[5]["steps"].as_array().unwrap().len(), 6);
@@ -871,6 +876,9 @@ async fn sidebar_gate_lists(pool: PgPool) {
     assert_eq!(gates[1]["blocks"], 24);
     assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
     assert_eq!(gates[2]["blocks"], 20);
+    // Gate 3 counts the product message and its 5 campaigns; the list stays the company units.
+    assert_eq!(gates[3]["blocks"], 19);
+    assert_eq!(gates[3]["steps"].as_array().unwrap().len(), 13);
     assert_eq!(gates[5]["blocks"], 5);
     assert_eq!(gates[5]["progress"], 50);
 
@@ -13032,23 +13040,59 @@ async fn navigator_routes_and_quick_paths(pool: PgPool) {
         .sum();
     assert_eq!(steps, 101);
     assert!(goals.iter().all(|g| g["product"].is_null()));
-    // «Бизнес-цели»: the project name puts «Базовые сведения» in progress; «Текущие результаты» is not ported.
+    // «Бизнес-цели»: the project name puts «Базовые сведения» in progress; «Текущие результаты» opens the passport
+    // block, which has no status of its own.
     let business = &goals[0]["company"];
     assert_eq!(business["steps"][0]["state"], "open");
     assert_eq!(business["steps"][0]["status"], "in_progress");
     assert_eq!(business["steps"][0]["open"], "basic-info");
-    assert_eq!(business["steps"][3]["state"], "unavailable");
-    assert!(business["steps"][3]["reason"].as_str().unwrap().len() > 10);
+    assert_eq!(business["steps"][3]["state"], "no_source");
+    assert_eq!(business["steps"][3]["open"], "passport-metrics");
     assert_eq!(business["current"], 0);
     assert_eq!(business["total"], 3);
     assert_eq!(business["complete"], false);
-    // «Компания целиком» = the sidebar's company steps: 7 + 15 + 14 + 6 + 6.
-    assert_eq!(r.body["company_path"]["total"], 48);
+    // «Компания целиком» = the sidebar's company steps: 7 + 15 + 14 + 13 + 6 + 6 (61, as live).
+    assert_eq!(r.body["company_path"]["total"], 61);
     assert_eq!(r.body["company_path"]["next"], 0);
     assert_eq!(r.body["company_path"]["steps"][0]["key"], "basic-info");
     // «Вне расчёта»: «Текущее состояние маркетинговой системы» and five Gate 1 cards.
     assert_eq!(r.body["out_of_scope"].as_array().unwrap().len(), 6);
     assert!(r.body["product_path"].is_null());
+    // «Что заполнить · Не хватает:» (05 «What blocks readiness»): one entry per company step of Gates 0–3.
+    let missing = r.body["missing"].as_array().unwrap();
+    assert_eq!(missing.len(), 7 + 15 + 14 + 13);
+    let of = |key: &str| missing.iter().find(|m| m["key"] == key).unwrap();
+    let goal = of("project-goal");
+    assert_eq!(goal["blocking"], false);
+    let fields: Vec<&Value> = goal["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["field"])
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            "description",
+            "metric",
+            "target_value",
+            "deadline",
+            "budget",
+            "allowed_cost"
+        ]
+    );
+    assert_eq!(of("basic-info")["items"][0]["kind"], "block");
+    assert_eq!(of("company-domain")["items"][0]["kind"], "site_check");
+    assert_eq!(of("site-audit:footer")["note"], "footer_undecided");
+    assert_eq!(of("site-audit:footer")["blocking"], true);
+    assert_eq!(of("message")["note"], "needs_decision");
+    let service = &of("tool:pr_publications")["items"][0];
+    assert_eq!(service["kind"], "field");
+    assert_eq!(service["field"], "service");
+    assert_eq!(service["filled"], false);
+    let ga4 = of("company-ga4")["items"].as_array().unwrap();
+    assert_eq!(ga4[0]["kind"], "step");
+    assert_eq!(ga4[0]["number"], 1);
 
     // A product's routes and «Продукт или услуга целиком».
     let product = call(
@@ -13081,11 +13125,22 @@ async fn navigator_routes_and_quick_paths(pool: PgPool) {
     assert_eq!(route["steps"].as_array().unwrap().len(), 8);
     assert_eq!(route["steps"][0]["state"], "no_source");
     assert_eq!(route["steps"][1]["state"], "open");
-    assert_eq!(route["steps"][3]["state"], "unavailable");
+    // «Собрать поисковую кампанию» opens the product «Поиск» card (a Gate 3 unit).
+    assert_eq!(route["steps"][3]["state"], "open");
+    assert_eq!(route["steps"][3]["open"], "direct-search");
     assert_eq!(route["current"], 1);
     // Product units: Gate 0 product block, Gate 1 page + demand + comparison + unit economics, 6 Gate 2 services,
-    // the 5 stages of Gate 5.
-    assert_eq!(r.body["product_path"]["total"], 16);
+    // the product message and 5 campaigns of Gate 3, the 6 Gate 4 blocks, the 5 stages and «Прогноз» of Gate 5 (29, as
+    // live).
+    assert_eq!(r.body["product_path"]["total"], 29);
+    // The product steps of Gates 0–3 (1 + 4 + 6 + 6) join the company ones in «Не хватает:».
+    let missing = r.body["missing"].as_array().unwrap();
+    assert_eq!(missing.iter().filter(|m| m["product"] == true).count(), 17);
+    let message = missing
+        .iter()
+        .find(|m| m["product"] == true && m["key"] == "product-message")
+        .unwrap();
+    assert_eq!(message["note"], "needs_decision");
     // Reading the navigator does not choose the product anywhere.
     let r = call(
         &app,

@@ -175,7 +175,11 @@ fn article_view(a: &Article) -> BlogArticle {
     }
 }
 
-async fn view(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<CompanyBlog> {
+pub(crate) async fn view(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<CompanyBlog> {
     let list = articles(guru_db::implementation_blog::list(&state.pool, user.id, pid).await?);
     Ok(CompanyBlog {
         status: domain::status(&list).into(),

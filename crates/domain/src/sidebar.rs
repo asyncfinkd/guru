@@ -9,6 +9,7 @@
 
 use crate::gate::GateSlug;
 use crate::gate0::{self, BlockStatus};
+use crate::implementation_tools::{Status as ToolStatus, Tool};
 use crate::site_audit::AuditCard;
 use crate::traffic_services::ServiceStatus;
 
@@ -278,6 +279,97 @@ pub fn traffic(
     units
 }
 
+// ---------- Gate 3 ----------
+
+/// The company 5A tools in the order live lists them as units (the plan-docked groups first, then «Рекомендации по
+/// работе с инструментами»; live 2.3.526 `nowGuideGate4Items`). «Блог · Компания» follows «Статьи / кейсы».
+pub const IMPLEMENTATION_TOOL_ORDER: [Tool; 11] = [
+    Tool::PrPublications,
+    Tool::AbandonedCart,
+    Tool::EmailCrm,
+    Tool::Referral,
+    Tool::Loyalty,
+    Tool::ArticlesCases,
+    Tool::YandexOrganization,
+    Tool::GoogleOrganization,
+    Tool::OnlineChat,
+    Tool::OnlinePayment,
+    Tool::ReviewCollection,
+];
+
+/// The selected product's paid campaigns in the order live lists them (the paid-reach row РСЯ, Мастер кампаний; VK
+/// Реклама; Поиск; then the static «Ретаргетинг · VK Реклама»), keyed by the paid channel keys.
+pub const IMPLEMENTATION_CAMPAIGNS: [&str; 5] = [
+    "direct-rsya",
+    "direct-master",
+    "vk-target",
+    "direct-search",
+    "vk-retargeting",
+];
+
+/// Gate 3 inputs: the statuses of the blocks live counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Implementation {
+    /// «Что мы доносим до клиента · Компания».
+    pub message: BlockStatus,
+    /// The visible company tools (Gate 0 did not switch them off), any order.
+    pub tools: Vec<(Tool, ToolStatus)>,
+    /// «Блог · Компания».
+    pub blog: BlockStatus,
+    pub product: Option<ImplementationProduct>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImplementationProduct {
+    /// «Что мы доносим до клиента · Продукт/Услуга».
+    pub message: BlockStatus,
+    /// (campaign key, status) of the campaigns shown (a channel «Не требуется» in Gate 0 hides its card), any order.
+    pub campaigns: Vec<(&'static str, BlockStatus)>,
+}
+
+/// A tool card's status as a unit status: «Нет реализации» counts as not started, «Не требуется» as not required.
+pub fn tool_status(s: ToolStatus) -> BlockStatus {
+    match s {
+        ToolStatus::NoImplementation | ToolStatus::NotStarted => BlockStatus::NotStarted,
+        ToolStatus::Ready => BlockStatus::Ready,
+        ToolStatus::NotNeeded => BlockStatus::NotRequired,
+    }
+}
+
+/// The unit key of a company tool (`tool:pr_publications`).
+pub fn tool_unit(tool: Tool) -> String {
+    format!("tool:{}", crate::implementation_tools::def_of(tool).id)
+}
+
+/// Gate 3 units in live order (00 «Gate progress in the sidebar»): the company message, the company tools with «Блог
+/// · Компания» after «Статьи / кейсы», then the selected product's message and campaigns.
+pub fn implementation_units(i: &Implementation) -> Vec<Unit> {
+    let mut units = vec![Unit::new("message", Owner::Company, i.message)];
+    for tool in IMPLEMENTATION_TOOL_ORDER {
+        if let Some((_, s)) = i.tools.iter().find(|(t, _)| *t == tool) {
+            units.push(Unit::new(tool_unit(tool), Owner::Company, tool_status(*s)));
+        }
+        if tool == Tool::ArticlesCases {
+            units.push(Unit::new("blog", Owner::Company, i.blog));
+        }
+    }
+    if let Some(p) = &i.product {
+        units.push(Unit::new("product-message", Owner::Product, p.message));
+        for key in IMPLEMENTATION_CAMPAIGNS {
+            if let Some((_, s)) = p.campaigns.iter().find(|(k, _)| *k == key) {
+                units.push(Unit::new(key, Owner::Product, *s));
+            }
+        }
+    }
+    units
+}
+
+/// Gate 3 «Реализация»: K and X% over the company and the selected product's units (live counts both); the list is
+/// the company units.
+pub fn implementation(units: &[Unit]) -> GateList {
+    from_units(GateSlug::Implementation, units)
+}
+
 // ---------- Gate 4 ----------
 
 /// Gate 4 «Оценка и оптимизация»: exactly 6 units (the counted blocks of 02 «Navigator block statuses»).
@@ -340,15 +432,6 @@ pub fn forecasting(product_selected: bool, company_complete: [bool; 5]) -> GateL
 /// Gate 6 «Отчёты и журнал выполнения»: one unit per journal task (`journal::sidebar_units`); all are company tasks.
 pub fn reports(units: &[Unit]) -> GateList {
     from_units(GateSlug::Reports, units)
-}
-
-/// Gate 3 «Реализация»: not ported (its units depend on the launch campaigns and 5A tools).
-pub fn implementation() -> GateList {
-    GateList {
-        slug: GateSlug::Implementation,
-        summary: None,
-        steps: Vec::new(),
-    }
 }
 
 #[cfg(test)]
@@ -556,6 +639,100 @@ mod tests {
         let r = reports(&[]);
         assert_eq!(r.summary.unwrap().blocks, 0);
         assert!(r.steps.is_empty());
-        assert_eq!(implementation().summary, None);
+    }
+
+    /// 00 «Gate progress in the sidebar» · Gate 3: live 2.3.526 counts 13 company and 6 product units (19 on the test
+    /// project) and lists the 13 company ones in its order.
+    #[test]
+    fn sidebar_block_lists_gate3() {
+        use crate::implementation_tools::Status as T;
+        let all = Implementation {
+            message: NotStarted,
+            tools: IMPLEMENTATION_TOOL_ORDER
+                .iter()
+                .rev()
+                .map(|t| (*t, T::NoImplementation))
+                .collect(),
+            blog: NotStarted,
+            product: Some(ImplementationProduct {
+                message: NotStarted,
+                campaigns: IMPLEMENTATION_CAMPAIGNS
+                    .iter()
+                    .rev()
+                    .map(|k| (*k, NotStarted))
+                    .collect(),
+            }),
+        };
+        let units = implementation_units(&all);
+        let list = implementation(&units);
+        assert_eq!(
+            list.summary,
+            Some(Summary {
+                blocks: 19,
+                progress: 0
+            })
+        );
+        assert_eq!(
+            keys(&list.steps),
+            [
+                "message",
+                "tool:pr_publications",
+                "tool:abandoned_cart",
+                "tool:email_crm",
+                "tool:referral",
+                "tool:loyalty",
+                "tool:articles_cases",
+                "blog",
+                "tool:yandex_organization",
+                "tool:google_organization",
+                "tool:online_chat",
+                "tool:online_payment",
+                "tool:review_collection",
+            ]
+        );
+        let product: Vec<&str> = units
+            .iter()
+            .filter(|u| u.owner == Owner::Product)
+            .map(|u| u.key.as_str())
+            .collect();
+        assert_eq!(
+            product,
+            [
+                "product-message",
+                "direct-rsya",
+                "direct-master",
+                "vk-target",
+                "direct-search",
+                "vk-retargeting"
+            ]
+        );
+        // A tool switched off in Gate 0 is not a unit; «Не требуется» is not required; no product → company only.
+        let some = Implementation {
+            tools: vec![(Tool::PrPublications, T::NotNeeded)],
+            product: None,
+            ..all
+        };
+        let units = implementation_units(&some);
+        assert_eq!(
+            units.iter().map(|u| u.key.as_str()).collect::<Vec<_>>(),
+            ["message", "tool:pr_publications", "blog"]
+        );
+        assert_eq!(units[1].status, NotRequired);
+    }
+
+    /// 02 «Navigator block statuses»: the six counted Gate 4 units carry their statuses.
+    #[test]
+    fn gate_progress_in_the_sidebar_evaluation() {
+        let e = evaluation(Some([
+            Ready, InProgress, NotStarted, NotStarted, NotStarted, NotStarted,
+        ]));
+        assert_eq!(
+            e.summary,
+            Some(Summary {
+                blocks: 6,
+                progress: 25
+            })
+        );
+        assert_eq!(keys(&e.steps), EVALUATION_BLOCKS);
     }
 }

@@ -3,7 +3,8 @@ use crate::sidebar::{Owner, Step as SidebarStep};
 use BlockStatus::*;
 
 /// Block keys a `Target::Block` may name (the web maps each to its anchor; `navigator-anchors.ts`).
-const BLOCKS: [&str; 26] = [
+const BLOCKS: [&str; 33] = [
+    "passport-metrics",
     "product-catalog",
     "product-goal",
     "product-foundation",
@@ -19,11 +20,17 @@ const BLOCKS: [&str; 26] = [
     "plan:pr",
     "plan:email",
     "plan:loyalty",
+    "plan:retarget",
     "visualization",
     "blog",
     "tools",
     "calendar",
     "recommendations",
+    "forecast",
+    "evaluation",
+    "report:journal",
+    "report:efficiency",
+    "report:comparison",
     "tool:yandex_organic",
     "tool:google_organic",
     "tool:yandex_rsya",
@@ -31,7 +38,9 @@ const BLOCKS: [&str; 26] = [
     "tool:google_display",
     "tool:youtube_video",
 ];
-const TOOL_BLOCKS: [&str; 5] = [
+const TOOL_BLOCKS: [&str; 7] = [
+    "tool:yandex_search",
+    "tool:email",
     "tool:vk_ads",
     "tool:telegram_ads",
     "tool:telegram_seeding",
@@ -192,7 +201,7 @@ fn step_addresses_resolve() {
         }
     }
     assert_eq!(units + blocks + source + missing.len(), 230);
-    assert_eq!((units, blocks, source, missing.len()), (91, 98, 1, 40));
+    assert_eq!((units, blocks, source, missing.len()), (101, 115, 1, 13));
 }
 
 /// 05 «External steps»: «Внешний шаг» marks as in the catalog (14 steps).
@@ -238,10 +247,16 @@ fn readiness_of_a_step() {
     assert_eq!(traffic.state, StepState::Open);
     assert_eq!(traffic.status, Some(InProgress));
     assert_eq!(traffic.open.as_deref(), Some("product-lead"));
-    assert_eq!(
-        resolve(&direct.steps[3], &src).state,
-        StepState::Unavailable
-    );
+    // Gate 3 «Поиск» reads the product's «Яндекс Директ / Поиск» campaign; absent here → no status.
+    assert_eq!(resolve(&direct.steps[3], &src).state, StepState::NoSource);
+    let unavailable = goal("tgads")
+        .unwrap()
+        .product
+        .steps
+        .iter()
+        .find(|s| matches!(s.target, Target::Missing(_)))
+        .unwrap();
+    assert_eq!(resolve(unavailable, &src).state, StepState::Unavailable);
     assert_eq!(resolve(&direct.steps[0], &src).state, StepState::NoSource);
     // Prefix and product-page groups.
     let audit = resolve(&goal("site").unwrap().company.steps[1], &src);

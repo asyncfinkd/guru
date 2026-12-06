@@ -1,4 +1,4 @@
-import { type GateDefinition, type SidebarGate } from "@guru/api-client";
+import { type GateDefinition, type SidebarGate, type SidebarStep } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { useState } from "react";
@@ -8,6 +8,8 @@ import { Alert } from "../components/ui";
 import { reveal, stepAnchor, stepTitle } from "../features/gates/sidebar-anchors";
 import { NavigatorPanel } from "../features/navigator/navigator-panel";
 import { rememberCompanyStep } from "../features/navigator/navigator-store";
+import { type ProductSidebar, useProductSidebar } from "../features/navigator/product-sidebar";
+import { unitTitle } from "../features/navigator/unit-title";
 import { QuickTask } from "../features/reports/quick-task";
 import { errorMessage, gatesQuery, projectQuery, sidebarQuery } from "../lib/api";
 import { AppHeader } from "./app-header";
@@ -22,6 +24,7 @@ export function ProjectLayout() {
   const gates = useQuery(gatesQuery);
   const navGates = gates.data?.filter((g) => g.in_navigation) ?? [];
   const sidebar = useQuery(sidebarQuery(projectId));
+  const productSidebar = useProductSidebar(projectId, SHOW_NAVIGATOR);
   // Which gates show their block list; collapsed by default, not remembered (as on live).
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const toggle = (slug: string) =>
@@ -67,6 +70,7 @@ export function ProjectLayout() {
                     list={sidebar.data?.find((x) => x.slug === g.slug)}
                     expanded={expanded.has(g.slug)}
                     onToggle={() => toggle(g.slug)}
+                    product={productSidebar}
                   />
                 ))}
               </ul>
@@ -81,23 +85,59 @@ export function ProjectLayout() {
   );
 }
 
-/** «N. Название · K блоков, прогресс X%» with a disclosure listing the gate's company blocks (docs/domain/00). */
+/** One line of a gate's block list; `status` `null`: a link without a status dot. */
+type SidebarItem = { key: string; title: string; status: SidebarStep["status"] | null; onClick: () => void };
+
+/** «N. Название · K блоков, прогресс X%» with a disclosure listing the gate's company blocks, or the product's steps
+ * while the navigator shows «Продукт или услуга целиком» (docs/domain/00 «Sidebar block lists»). */
 function GateLink({
   gate,
   projectId,
   list,
   expanded,
   onToggle,
+  product,
 }: {
   gate: GateDefinition;
   projectId: string;
   list: SidebarGate | undefined;
   expanded: boolean;
   onToggle: () => void;
+  product: ProductSidebar | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const name = `${gate.display_number}. ${gate.title}`;
-  const steps = list?.steps ?? [];
+  const company: SidebarItem[] = (list?.steps ?? []).map((step) => {
+    const anchor = stepAnchor(gate.slug, step.key);
+    return {
+      key: step.key,
+      title: stepTitle(t, gate.slug, step),
+      status: step.status,
+      onClick: () => {
+        // A sidebar step becomes the navigator's current step (docs/domain/00 «Sidebar block lists»).
+        if (SHOW_NAVIGATOR) rememberCompanyStep(projectId, gate.slug, step.key);
+        if (anchor) reveal(anchor);
+      },
+    };
+  });
+  // Gate 3 also links «Визуализация идей контент-плана · Компания», without a status (as live).
+  if (gate.slug === "implementation" && company.length > 0)
+    company.push({
+      key: "visualization",
+      title: t("gates.sidebar.visualization"),
+      status: null,
+      onClick: () => reveal({ id: "g4-company-visualization" }),
+    });
+  const steps: SidebarItem[] = product
+    ? product.steps
+        .filter((s) => s.gate === gate.slug)
+        .map((s) => ({
+          key: s.key,
+          title: unitTitle(t, (x) => i18n.exists(x), s.gate, s.key, s.title, true),
+          status: s.status,
+          onClick: () => product.open(s),
+        }))
+    : company;
   const listId = `sidebar-blocks-${gate.slug}`;
   const toggleLabel = t(expanded ? "gates.sidebar.hide" : "gates.sidebar.show", { gate: name });
   return (
@@ -159,31 +199,35 @@ function GateLink({
           className="mt-0.5 mb-1 ml-4 flex flex-col gap-0.5 border-l border-line pl-2"
         >
           {steps.map((step) => {
-            const anchor = stepAnchor(gate.slug, step.key);
             const done = step.status === "ready" || step.status === "not_required";
-            const title = stepTitle(t, gate.slug, step);
             return (
               <li key={step.key}>
                 <Link
                   to="/projects/$projectId/gates/$gateSlug"
                   params={{ projectId, gateSlug: gate.slug }}
-                  onClick={() => {
-                    // A sidebar step becomes the navigator's current step (docs/domain/00 «Sidebar block lists»).
-                    if (SHOW_NAVIGATOR) rememberCompanyStep(projectId, gate.slug, step.key);
-                    if (anchor) reveal(anchor);
+                  onClick={(e) => {
+                    // A product step opens through the navigator (the product is selected first).
+                    if (product) e.preventDefault();
+                    step.onClick();
                   }}
-                  title={title}
+                  title={step.title}
                   className="flex items-start gap-2 rounded-md px-1.5 py-1.5 text-xs leading-snug text-ink-muted hover:bg-canvas hover:text-ink"
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`mt-0.5 h-2 w-2 shrink-0 rounded-full border ${
-                      done ? "border-status-ready bg-status-ready" : "border-ink-faint"
-                    }`}
-                  />
+                  {step.status === null ? (
+                    <span aria-hidden="true" className="mt-0.5 h-2 w-2 shrink-0" />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 h-2 w-2 shrink-0 rounded-full border ${
+                        done ? "border-status-ready bg-status-ready" : "border-ink-faint"
+                      }`}
+                    />
+                  )}
                   <span>
-                    {title}
-                    <span className="sr-only"> · {t(`startingPoint.status.${step.status}`)}</span>
+                    {step.title}
+                    {step.status !== null && (
+                      <span className="sr-only"> · {t(`startingPoint.status.${step.status}`)}</span>
+                    )}
                   </span>
                 </Link>
               </li>

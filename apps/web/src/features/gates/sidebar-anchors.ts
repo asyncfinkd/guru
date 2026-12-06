@@ -30,6 +30,13 @@ export function stepAnchor(slug: GateSlug, key: string): StepAnchor | null {
       if (key === "company-counter") return { id: `${METRIKA}-s12-title`, parent: "g2-group-yandex" };
       if (key === "company-goal") return { id: `${METRIKA}-section-3`, parent: "g2-group-yandex" };
       return TRAFFIC_GROUP[key] ? { id: `g2-${key}`, parent: TRAFFIC_GROUP[key] } : { id: `g2-${key}` };
+    case "implementation":
+      // Gate 3 company units (00 «Sidebar block lists»): the message, a 5A tool card, the blog.
+      if (key === "message") return { id: "g4-company-message" };
+      if (key === "blog") return { id: "g4-company-blog", parent: "g4-company-plan" };
+      // A tool card shows in «Рекомендации по работе с инструментами» or docked under a plan activity.
+      if (key.startsWith("tool:")) return { id: `g4-tool-${key.slice("tool:".length)}`, parent: "g4-company-plan" };
+      return null;
     case "reports": {
       // A journal task `<section>:<id>`: its row, inside its section.
       const [section, id] = key.split(":");

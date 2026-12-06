@@ -123,7 +123,9 @@ export function ProjectGoalBlock({ projectId }: { projectId: string }) {
             variant="secondary"
             disabled={full}
             onClick={() =>
-              void act(() => unwrap(api.POST("/api/projects/{id}/goals", { params: { path: { id: projectId } }, body: {} })))
+              void act(() =>
+                unwrap(api.POST("/api/projects/{id}/goals", { params: { path: { id: projectId } }, body: {} })),
+              )
             }
           >
             {full ? t("startingPoint.goal.max") : t("startingPoint.goal.add")}
@@ -138,12 +140,16 @@ export function ProjectGoalBlock({ projectId }: { projectId: string }) {
           <ul className="divide-y divide-line border-t border-line">
             {archived.map((g) => (
               <li key={g.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                <span className={g.description ? "" : "text-ink-faint"}>{g.description || t("startingPoint.goal.untitled")}</span>
+                <span className={g.description ? "" : "text-ink-faint"}>
+                  {g.description || t("startingPoint.goal.untitled")}
+                </span>
                 <Button
                   variant="secondary"
                   className="!h-8"
                   disabled={full}
-                  onClick={() => void act(() => unwrap(api.POST("/api/projects/{id}/goals/{goal_id}/restore", path(g.id))))}
+                  onClick={() =>
+                    void act(() => unwrap(api.POST("/api/projects/{id}/goals/{goal_id}/restore", path(g.id))))
+                  }
                 >
                   {t("startingPoint.goal.restore")}
                 </Button>
@@ -196,7 +202,9 @@ function GoalEntry({
                 body: toBody(next),
               }),
             )
-          : await unwrap(api.POST("/api/projects/{id}/goals", { params: { path: { id: projectId } }, body: toBody(next) }));
+          : await unwrap(
+              api.POST("/api/projects/{id}/goals", { params: { path: { id: projectId } }, body: toBody(next) }),
+            );
         saved.current = next;
         setState({ kind: "saved" });
       } catch (error) {
@@ -226,11 +234,15 @@ function GoalEntry({
       setDraft({ ...draft, [key]: e.target.value });
     },
     onBlur: () => save(draft),
+    "data-field": key,
     ...extra,
   });
 
   return (
-    <article className="flex flex-col gap-4 rounded-lg border border-line p-4">
+    <article
+      className="flex flex-col gap-4 rounded-lg border border-line p-4"
+      data-goal-primary={goal === null || goal.is_primary || undefined}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-sm">{heading}</strong>
         {actions && <span className="flex items-center gap-2">{actions}</span>}
@@ -240,6 +252,7 @@ function GoalEntry({
         <TextAreaField rows={2} {...text("description")} />
         <SelectField
           label={t("startingPoint.goal.fields.metric")}
+          data-field="metric"
           hint={t("startingPoint.goal.hints.metric")}
           value={draft.metric}
           onChange={(e) => {
@@ -289,7 +302,9 @@ function EconomicsSection({ projectId }: { projectId: string }) {
       storageKey={`${projectId}:starting-point:project-goal:economics`}
       className="rounded-lg border border-line"
       bodyClassName="border-t border-line p-4"
-      summary={<summary className="cursor-pointer px-4 py-2 text-sm font-medium">{t("startingPoint.goal.economics")}</summary>}
+      summary={
+        <summary className="cursor-pointer px-4 py-2 text-sm font-medium">{t("startingPoint.goal.economics")}</summary>
+      }
     >
       <EconomicsBody projectId={projectId} />
     </LazyDetails>

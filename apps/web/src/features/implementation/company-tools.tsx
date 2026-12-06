@@ -120,7 +120,7 @@ function ToolCard({ projectId, tool }: { projectId: string; tool: Implementation
   const service = draft.trim() || t(`${base}.service`);
   const note = t(`${base}.note`, { defaultValue: "" });
   return (
-    <article className="rounded-lg border border-line px-4 py-3" data-tool={tool.tool}>
+    <article id={`g4-tool-${tool.tool}`} className="rounded-lg border border-line px-4 py-3" data-tool={tool.tool}>
       <div className="flex flex-wrap items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">{t(`${k}.cardTitle`, { title: t(`${base}.title`), service })}</span>
@@ -143,6 +143,7 @@ function ToolCard({ projectId, tool }: { projectId: string; tool: Implementation
         <TextField
           className="mt-3"
           label={t(`${k}.service`)}
+          data-field="service"
           placeholder={t(`${k}.servicePlaceholder`)}
           value={draft}
           maxLength={200}

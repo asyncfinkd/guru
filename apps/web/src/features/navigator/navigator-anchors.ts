@@ -17,6 +17,17 @@ export type NavTarget = {
 const id = (x: string) => `#${CSS.escape(x)}`;
 const plan = (level: Level) => (level === "product" ? "g4-product" : "g4-company");
 
+/** Gate 3 product campaign cards (sidebar unit keys). */
+const IMPLEMENTATION_CAMPAIGNS = new Set([
+  "direct-rsya",
+  "direct-master",
+  "vk-target",
+  "direct-search",
+  "vk-retargeting",
+]);
+/** Gate 4 blocks (sidebar unit keys). */
+const EVALUATION_BLOCKS = new Set(["setup", "input", "ad", "bridge", "finance", "journal"]);
+
 const GATE1_PRODUCT: Record<string, string> = {
   "product-demand": "product-demand-block",
   "product-comparison": "product-comparison-block",
@@ -32,6 +43,7 @@ export function navTarget(gate: GateSlug, key: string, level: Level, productId: 
   const on = (selector: string, extra: Partial<NavTarget> = {}): NavTarget => ({ page: { gate }, selector, ...extra });
   switch (gate) {
     case "starting-point":
+      if (key === "passport-metrics") return { page: { passport: true }, selector: id("passport-metrics-company") };
       if (key === "product-catalog")
         return product ? { page: { passport: true }, selector: id(`passport-product-${product}`) } : null;
       if (key === "product-goal") return on(id("gate0-block-product-goal"), { productId: product });
@@ -52,7 +64,11 @@ export function navTarget(gate: GateSlug, key: string, level: Level, productId: 
     }
     case "implementation": {
       if (key === "calendar") return on(id("marketing-calendar"));
-      if (key === "blog") return on(id("g4-company-blog"), { parent: id("g4-company-plan") });
+      if (key === "product-message") return on(id("g4-product-message"), { productId: product });
+      if (IMPLEMENTATION_CAMPAIGNS.has(key))
+        return on(id(`g4-product-${key}`), { parent: id("g4-product-paid-tools"), productId: product });
+      const a = stepAnchor(gate, key);
+      if (a) return on(id(a.id), { parent: a.parent && id(a.parent) });
       if (key === "tools") return on(id("g4-company-tools"), { parent: id("g4-company-plan") });
       const p = plan(level);
       const productPart = level === "product" ? { productId: product } : {};
@@ -62,18 +78,24 @@ export function navTarget(gate: GateSlug, key: string, level: Level, productId: 
         return on(`${id(`${p}-plan`)} [data-plan-row="${key.slice(5)}"]`, { parent: id(`${p}-plan`), ...productPart });
       return null;
     }
-    case "evaluation":
-      if (key.startsWith("tool:"))
-        return on(`section[data-gate-scope="${level}"] [data-evaluation-tool="${key.slice(5)}"]`, {
-          ...(level === "product" ? { productId: product } : {}),
-        });
+    case "evaluation": {
+      const scope = `section[data-gate-scope="${level}"]`;
+      const productPart = level === "product" ? { productId: product } : {};
+      if (key.startsWith("tool:")) return on(`${scope} [data-evaluation-tool="${key.slice(5)}"]`, productPart);
+      // «Оценка» and its blocks («Настройка отчётности», …): the scope's section.
+      if (key === "evaluation" || EVALUATION_BLOCKS.has(key)) return on(scope, productPart);
       return null;
-    case "forecasting":
-      if (key === "recommendations") return on(id("command-recommendations"));
-      if (key === "forecast") return on(id("summary"));
-      // The product scope of Gate 5 is not ported: its stages have no element.
-      return level === "company" ? on(id(`stage-${key}`)) : null;
+    }
+    case "forecasting": {
+      // The product scope is chosen in «Объект анализа» (handed over by `useOpenTarget`).
+      const productPart = level === "product" ? { productId: product } : {};
+      if (key === "recommendations") return on(id("command-recommendations"), productPart);
+      if (key === "forecast") return on(id("summary"), productPart);
+      return on(id(`stage-${key}`), productPart);
+    }
     case "reports": {
+      if (key.startsWith("report:"))
+        return on(id(`report-${level}-${key.slice(7)}`), level === "product" ? { productId: product } : {});
       const a = stepAnchor(gate, key);
       return a ? on(id(a.id), { parent: a.parent && id(a.parent) }) : null;
     }
@@ -87,16 +109,29 @@ function openDetailsAround(el: Element) {
   if (el instanceof HTMLDetailsElement) el.open = true;
 }
 
-/** Opens the target (its lazily mounted parent first) once the page has it, scrolls to it and moves focus there. */
+/** How long the target may stay absent once its parent is shown before the parent is opened instead (a Gate 3 tool
+ * card shows only when docked under an activity of the plan). */
+const PARENT_FALLBACK_MS = 2000;
+
+/** Opens the target (its lazily mounted parent first) once the page has it, scrolls to it and moves focus there; when
+ * the parent is shown but the target never appears, the parent. */
 export function revealTarget(target: Pick<NavTarget, "selector" | "parent">, timeoutMs = 6000) {
   const until = Date.now() + timeoutMs;
+  let parentSince: number | null = null;
   const tick = () => {
     if (target.parent) {
       const parent = document.querySelector(target.parent);
-      if (parent) openDetailsAround(parent);
+      if (parent) {
+        openDetailsAround(parent);
+        parentSince ??= Date.now();
+      }
     }
     const el = document.querySelector<HTMLElement>(target.selector);
     if (!el) {
+      if (target.parent && parentSince !== null && Date.now() - parentSince > PARENT_FALLBACK_MS) {
+        revealTarget({ selector: target.parent }, Math.max(0, until - Date.now()));
+        return;
+      }
       if (Date.now() < until) requestAnimationFrame(tick);
       return;
     }

@@ -75,6 +75,7 @@ function BrandPurposeForm({ projectId, initial }: { projectId: string; initial: 
       className={className}
       rows={2}
       label={t(`startingPoint.brand.fields.${key}`)}
+      data-field={key}
       hint={t(`startingPoint.brand.hints.${key}`)}
       hintAbove
       placeholder={t(`startingPoint.brand.placeholders.${key}`)}

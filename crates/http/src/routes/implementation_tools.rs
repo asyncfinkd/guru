@@ -62,7 +62,11 @@ pub struct ToolServiceInput {
     pub service: Option<String>,
 }
 
-async fn view(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<CompanyTools> {
+pub(crate) async fn view(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<CompanyTools> {
     let pool = &state.pool;
     let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
     let (infra, channels, platform) = entries(marketing.as_ref());

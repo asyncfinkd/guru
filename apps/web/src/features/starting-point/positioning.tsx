@@ -76,6 +76,7 @@ function PositioningForm({ projectId, initial }: { projectId: string; initial: C
       className={className}
       rows={2}
       label={t(`startingPoint.positioning.fields.${key}`)}
+      data-field={key}
       hint={t(`startingPoint.positioning.hints.${key}`)}
       hintAbove={key !== "unified"}
       placeholder={t(`startingPoint.positioning.placeholders.${key}`)}

@@ -9213,6 +9213,8 @@ export interface components {
             /** @description «Компания целиком». */
             company_path: components["schemas"]["NavigatorPath"];
             directions: components["schemas"]["NavigatorDirection"][];
+            /** @description What keeps each quick-route step of Gates 0–3 from «Готово» (company and product steps). */
+            missing: components["schemas"]["NavigatorMissing"][];
             /** @description «Вне расчёта»: units of mixed ownership. */
             out_of_scope: components["schemas"]["NavigatorUnitRef"][];
             product_path?: null | components["schemas"]["NavigatorPath"];
@@ -9230,6 +9232,39 @@ export interface components {
             product?: null | components["schemas"]["NavigatorRoute"];
             title: string;
         };
+        /** @description «Что мешает готовности · Не хватает:» / «Что заполнить» of one quick-route step (05 «What blocks readiness»). */
+        NavigatorMissing: {
+            /** @description «Что мешает готовности» (shown open) rather than «Что заполнить». */
+            blocking: boolean;
+            gate: components["schemas"]["GateSlug"];
+            /** @description Every line; the panel shows the first three and «и ещё N групп». */
+            items: components["schemas"]["NavigatorMissingItem"][];
+            /** @description The unit key. */
+            key: string;
+            note?: null | components["schemas"]["NavigatorMissingNote"];
+            /** @description A step of «Продукт или услуга целиком» (else «Компания целиком»). */
+            product: boolean;
+        };
+        /** @description One line of «Не хватает:»; the web opens the block and focuses the field or step. */
+        NavigatorMissingItem: {
+            /** @description The field key (`functional`, `service`, …): the page marks it `data-field`. */
+            field?: string | null;
+            /** @description The field already has a value («Проверьте поле»). */
+            filled: boolean;
+            kind: components["schemas"]["NavigatorMissingKind"];
+            /** Format: int32 */
+            number?: number | null;
+            /** @description The step id (its element id on the gate page derives from it). */
+            step?: string | null;
+            title?: string | null;
+        };
+        /** @enum {string} */
+        NavigatorMissingKind: "field" | "step" | "site_check" | "block";
+        /**
+         * @description A note shown instead of «Не хватает:».
+         * @enum {string}
+         */
+        NavigatorMissingNote: "all_filled" | "not_required" | "needs_decision" | "footer_implemented" | "footer_excluded" | "footer_undecided";
         /** @description A quick route over one scope. */
         NavigatorPath: {
             /** Format: int32 */

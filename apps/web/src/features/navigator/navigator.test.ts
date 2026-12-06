@@ -8,6 +8,7 @@ import { canOpen, editForm, emptyForm, quickKey, routeKey } from "./navigator-st
 
 /** The block keys the catalog names (crates/domain navigator tests `BLOCKS` + `TOOL_BLOCKS`), by gate. */
 const BLOCKS: [GateSlug, string][] = [
+  ["starting-point", "passport-metrics"],
   ["starting-point", "product-catalog"],
   ["starting-point", "product-goal"],
   ["starting-point", "product-foundation"],
@@ -16,11 +17,24 @@ const BLOCKS: [GateSlug, string][] = [
   ...["plan", "plan:paid_search", "plan:paid_reach", "plan:long_video", "plan:short_video", "plan:case"].map(
     (k) => ["implementation", k] as [GateSlug, string],
   ),
-  ...["plan:article", "plan:pr", "plan:email", "plan:loyalty", "visualization", "blog", "tools", "calendar"].map(
-    (k) => ["implementation", k] as [GateSlug, string],
-  ),
-  ["forecasting", "recommendations"],
   ...[
+    "plan:article",
+    "plan:pr",
+    "plan:email",
+    "plan:loyalty",
+    "plan:retarget",
+    "visualization",
+    "blog",
+    "tools",
+    "calendar",
+  ].map((k) => ["implementation", k] as [GateSlug, string]),
+  ["forecasting", "recommendations"],
+  ["forecasting", "forecast"],
+  ["evaluation", "evaluation"],
+  ...["report:journal", "report:efficiency", "report:comparison"].map((k) => ["reports", k] as [GateSlug, string]),
+  ...[
+    "yandex_search",
+    "email",
     "yandex_organic",
     "google_organic",
     "yandex_rsya",
@@ -88,8 +102,32 @@ describe("05 «Step addresses»: deep links", () => {
       selector: "#site-audit-home",
       parent: "#site-audit",
     });
-    // The product scope of Gate 5 is not ported.
-    expect(navTarget("forecasting", "aware", "product", "p1")).toBeNull();
+    // Gate 5 product stages open with the product chosen in «Объект анализа».
+    expect(navTarget("forecasting", "aware", "product", "p1")).toMatchObject({
+      selector: "#stage-aware",
+      productId: "p1",
+    });
+    expect(navTarget("reports", "report:journal", "product", "p1")).toMatchObject({
+      selector: "#report-product-journal",
+      productId: "p1",
+    });
+  });
+
+  it("opens Gate 3 and Gate 4 units: tool cards, product campaigns, the scope section", () => {
+    expect(navTarget("implementation", "tool:pr_publications", "company", null)).toMatchObject({
+      selector: "#g4-tool-pr_publications",
+      parent: "#g4-company-plan",
+    });
+    expect(navTarget("implementation", "direct-rsya", "product", "p1")).toMatchObject({
+      selector: "#g4-product-direct-rsya",
+      parent: "#g4-product-paid-tools",
+      productId: "p1",
+    });
+    expect(navTarget("implementation", "message", "company", null)?.selector).toBe("#g4-company-message");
+    expect(navTarget("evaluation", "setup", "product", "p1")).toMatchObject({
+      selector: 'section[data-gate-scope="product"]',
+      productId: "p1",
+    });
   });
 });
 

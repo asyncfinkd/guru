@@ -23,6 +23,9 @@ describe("sidebar block lists (docs/domain/00 «Sidebar block lists»)", () => {
       parent: "g2-group-yandex",
     });
     expect(stepAnchor("evaluation", "setup")).toBeNull();
+    expect(stepAnchor("implementation", "message")).toEqual({ id: "g4-company-message" });
+    expect(stepAnchor("implementation", "tool:loyalty")).toEqual({ id: "g4-tool-loyalty", parent: "g4-company-plan" });
+    expect(stepAnchor("implementation", "blog")).toEqual({ id: "g4-company-blog", parent: "g4-company-plan" });
     expect(stepAnchor("reports", "work:0190")).toEqual({ id: "journal-task-0190", parent: "journal-section-work" });
   });
 
@@ -34,6 +37,10 @@ describe("sidebar block lists (docs/domain/00 «Sidebar block lists»)", () => {
     expect(lookup(stepTitleKey("traffic-readiness", "company-goal"))).toBe(
       "Яндекс Метрика · конверсионная цель · Компания",
     );
+    expect(lookup(stepTitleKey("implementation", "tool:abandoned_cart"))).toBe(
+      "Письма о брошенной корзине · Внешний сервис - требует выбора · Компания",
+    );
+    expect(lookup(stepTitleKey("implementation", "message"))).toBe("Что мы доносим до клиента · Компания");
   });
 
   it("titles a journal task by its name, «Задача» when it has none", () => {

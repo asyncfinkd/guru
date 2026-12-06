@@ -157,7 +157,12 @@ async fn offer_ready(
     Ok(domain::has_current_offer(&offers))
 }
 
-async fn view(state: &AppState, user: &CurrentUser, pid: Uuid, scope: Scope) -> ApiResult<Message> {
+pub(crate) async fn view(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+) -> ApiResult<Message> {
     let records = records(state, user, pid, scope).await?;
     let plain: Vec<StageRecord> = records.iter().map(|(_, r)| r.clone()).collect();
     let (status, label) = domain::status(&plain);
