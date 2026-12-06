@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { k } from "./site-audit-parts";
+import { CtaPicker, k } from "./site-audit-parts";
 
 /** Building blocks of the site-like page cards («Карточка товара», «Страница услуги»): each section shows the block
  * as the visitor sees it, with its editors under it. Presentation only. */
@@ -108,5 +108,60 @@ export function SiteMark({ flag, children }: { flag: string; children: ReactNode
       </span>
       {children}
     </div>
+  );
+}
+
+/** The page inside the editor (legacy `goat-product-page-frame-v515`): a white page with its own padding. */
+export function SiteFrame({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container flex min-w-0 flex-col gap-5 rounded-[11px] border border-line bg-surface p-[clamp(14px,2.4vw,28px)]">
+      {children}
+    </div>
+  );
+}
+
+/** A CTA of the page drawn as its button with the text typed in it, «⌄» (CTA from the strategic foundation) and «→»
+ * (legacy `guru-site-editor-cta-v543`). Saves on blur when changed. */
+export function SiteCtaField({
+  label,
+  value,
+  placeholder,
+  variant = "primary",
+  onSave,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  variant?: "primary" | "secondary";
+  onSave: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const look = variant === "primary" ? "bg-brand text-on-brand" : "bg-surface text-brand";
+  return (
+    <span
+      className={`relative inline-flex min-h-[38px] max-w-full items-center gap-[7px] rounded-[7px] border border-brand px-[14px] py-[9px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${look}`}
+    >
+      <input
+        key={value}
+        aria-label={label}
+        defaultValue={value}
+        placeholder={placeholder}
+        className="field-sizing-content max-w-[42ch] min-w-[6ch] border-0 bg-transparent p-0 text-[13px] font-semibold text-inherit outline-none placeholder:text-current placeholder:opacity-70"
+        onBlur={(e) => e.target.value !== value && onSave(e.target.value)}
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+      />
+      <CtaPicker
+        open={open}
+        value={value}
+        onOpen={setOpen}
+        onPick={onSave}
+        triggerClassName="rounded px-1 text-current opacity-80 hover:opacity-100"
+      />
+      <span aria-hidden="true" className="text-[17px] leading-none">
+        →
+      </span>
+    </span>
   );
 }

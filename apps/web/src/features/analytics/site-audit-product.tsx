@@ -12,10 +12,19 @@ import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
 import { SiteAuditContext, useSiteAudit } from "./site-audit";
-import { Decisions, isCtaKey, k, ProductCtaChoices, type Save, SectionFrame, Text } from "./site-audit-parts";
+import {
+  Decisions,
+  isCtaKey,
+  k,
+  ProductCtaChoices,
+  type Save,
+  SectionFrame,
+  SiteCaption,
+  Text,
+} from "./site-audit-parts";
 import { Conditions, CopyFromCard, Gallery, Reviews, SinglePhoto } from "./site-audit-product-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
-import { SiteButton, SitePlaceholder, SitePreview } from "./site-audit-site";
+import { SiteButton, SiteCtaField, SiteFrame, SitePlaceholder, SitePreview } from "./site-audit-site";
 import { phoneMask } from "./site-audit-view";
 
 const pk = `${k}.product`;
@@ -108,7 +117,10 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         }),
       ),
     );
-  const field = (key: string, opts: { multiline?: boolean; placeholder?: string; base?: string } = {}) => {
+  const field = (
+    key: string,
+    opts: { multiline?: boolean; rows?: number; placeholder?: string; base?: string } = {},
+  ) => {
     const base = opts.base ?? `${pk}.fields`;
     return (
       <Text
@@ -118,6 +130,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         value={value(key)}
         placeholder={opts.placeholder ?? " "}
         multiline={opts.multiline}
+        rows={opts.rows}
         pickCta={isCtaKey(key)}
         onSave={(v) => setField(key, v)}
       />
@@ -175,6 +188,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         status={status}
         label={status === "not_required" ? t(`${k}.notCounted`) : undefined}
         block={`product:${s}`}
+        site
       >
         {body}
         {decisions(s, title)}
@@ -191,64 +205,66 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         "hero",
         1,
         sec("hero"),
-        <>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs">
-              <strong>{t(`${pk}.path.title`)}</strong> <small className="text-ink-faint">{t(`${pk}.path.hint`)}</small>
-            </span>
-            <nav aria-label={t(`${pk}.path.label`)} className="flex flex-wrap items-center gap-2 text-xs">
+        <SiteFrame>
+          <div className="flex min-w-0 flex-col">
+            <SiteCaption label={t(`${pk}.path.title`)} hint={t(`${pk}.path.hint`)} />
+            <nav
+              aria-label={t(`${pk}.path.label`)}
+              className="mt-[5px] flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-[11px] py-[9px] font-semibold"
+            >
               {page.path.map((crumb, i) => {
                 const label = crumb.name ?? (i === 2 ? t(`${pk}.path.noCategory`) : t(`${pk}.path.noProduct`));
                 const last = i === page.path.length - 1;
                 return (
-                  <span key={i} className="flex items-center gap-2">
-                    {i > 0 && <span aria-hidden="true">→</span>}
+                  <span key={i} className="flex items-center gap-1.5">
+                    {i > 0 && (
+                      <span aria-hidden="true" className="text-ink-muted">
+                        →
+                      </span>
+                    )}
                     {crumb.href ? (
-                      <a
-                        href={crumb.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-brand hover:underline"
-                      >
+                      <a href={crumb.href} target="_blank" rel="noopener noreferrer" className="hover:underline">
                         {label}
                       </a>
                     ) : (
-                      <span
-                        aria-current={last ? "page" : undefined}
-                        className={last ? "font-medium" : "text-ink-muted"}
-                      >
-                        {label}
-                      </span>
+                      <span aria-current={last ? "page" : undefined}>{label}</span>
                     )}
                   </span>
                 );
               })}
             </nav>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid min-w-0 items-start gap-[clamp(20px,4vw,48px)] @3xl:grid-cols-[minmax(270px,0.92fr)_minmax(0,1.08fr)]">
             <Gallery page={page} hero onAdd={photos.add} onRemove={photos.remove} onMain={photos.main} />
-            <div className="flex flex-col gap-3">
-              {field("h1")}
+            <div className="flex min-w-0 flex-col gap-[15px]">
+              <Text
+                label={t(`${pk}.fields.h1.label`)}
+                hint={t(`${pk}.fields.h1.hint`)}
+                value={value("h1")}
+                placeholder=" "
+                inputClassName="py-0.5 text-[clamp(24px,2.4vw,32px)] leading-tight font-bold tracking-tight"
+                onSave={(v) => setField("h1", v)}
+              />
               {field("price")}
-              <div className="flex flex-col gap-1">
-                <span className="text-xs text-ink-muted">{t(`${pk}.heroCta`)}</span>
-                <div className="grid gap-2 sm:grid-cols-2">
+              <div className="flex flex-col gap-[7px]">
+                <span className="text-[11px] font-bold text-ink-muted">{t(`${pk}.heroCta`)}</span>
+                <div className="flex flex-wrap gap-[9px]">
                   {(["button_primary", "button_secondary"] as const).map((key) => (
-                    <Text
+                    <SiteCtaField
                       key={key}
                       label={t(`${pk}.${key === "button_primary" ? "primaryButton" : "secondaryButton"}`)}
                       value={shown(key)}
                       placeholder={page.defaults[key]}
-                      pickCta
+                      variant={key === "button_primary" ? "primary" : "secondary"}
                       onSave={(v) => setField(key, v)}
                     />
                   ))}
                 </div>
               </div>
-              {field("short_description", { multiline: true })}
+              {field("short_description", { multiline: true, rows: 4 })}
             </div>
           </div>
-        </>,
+        </SiteFrame>,
       )}
       {section(
         "gallery",

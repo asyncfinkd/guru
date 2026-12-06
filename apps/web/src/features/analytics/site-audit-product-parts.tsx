@@ -49,7 +49,7 @@ function AddPhoto({
 }) {
   const { t } = useTranslation();
   return (
-    <label className="inline-flex cursor-pointer items-center self-start rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted">
+    <label className="inline-flex min-h-8 cursor-pointer items-center self-start rounded-[7px] border border-line bg-surface px-2.5 py-1.5 text-[11px] hover:bg-canvas">
       <input
         type="file"
         hidden
@@ -114,7 +114,7 @@ export function Gallery({
           aria-label={t(`${pk}.photos.makeMain`, { n: i + 1 })}
           aria-pressed={value === main}
           onClick={() => onMain(value)}
-          className="block h-16 w-16 overflow-hidden rounded-lg border border-line aria-pressed:border-2 aria-pressed:border-brand"
+          className="block size-[60px] overflow-hidden rounded-[7px] border border-line bg-ink/[0.07] aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-ink-muted"
         >
           <img
             src={imageSrc(value, apiUrl)}
@@ -140,19 +140,30 @@ export function Gallery({
   );
   if (hero)
     return (
-      <div className="flex flex-col gap-2">
-        <span className="text-xs text-ink-muted">{t(`${pk}.photos.main`)}</span>
-        {main ? (
-          <img
-            src={imageSrc(main, apiUrl)}
-            alt={uploadedName(main) || t(`${pk}.photos.mainAlt`)}
-            className="max-h-64 w-full rounded-lg border border-line object-contain"
-          />
-        ) : (
-          <SitePlaceholder title={t(`${pk}.photos.mainEmpty`)} hint={t(`${pk}.photos.mainEmptyHint`)} />
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          {photos.length ? tiles : <span className="text-xs text-ink-faint">{t(`${pk}.photos.thumbs`)}</span>}
+      <div className="flex min-w-0 flex-col gap-2.5">
+        <span className="text-[11px] font-bold text-ink-muted">{t(`${pk}.photos.main`)}</span>
+        <div className="grid aspect-[4/3] min-w-0 place-items-center overflow-hidden rounded-[10px] border border-line bg-ink/[0.07] text-center text-ink-muted">
+          {main ? (
+            <img
+              src={imageSrc(main, apiUrl)}
+              alt={uploadedName(main) || t(`${pk}.photos.mainAlt`)}
+              className="size-full object-cover"
+            />
+          ) : (
+            <span className="flex flex-col gap-2">
+              <b className="text-xs">{t(`${pk}.photos.mainEmpty`)}</b>
+              <small className="text-[11px]">{t(`${pk}.photos.mainEmptyHint`)}</small>
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-[7px]">
+          {photos.length ? (
+            tiles
+          ) : (
+            <span className="grid size-[60px] place-items-center rounded-[7px] border border-dashed border-ink-faint text-center text-[9px] text-ink-muted">
+              {t(`${pk}.photos.thumbs`)}
+            </span>
+          )}
           {add}
         </div>
         {status}

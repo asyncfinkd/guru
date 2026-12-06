@@ -38,7 +38,15 @@ export function AuditPill({ status }: { status: BlockStatus }) {
 }
 
 /** «Использование страницы» (when the card has it) and the URL from «Платформа». */
-export function PageTop({ value, url, onChange }: { value?: PageNeeded; url: string; onChange?: (value: PageNeeded) => void }) {
+export function PageTop({
+  value,
+  url,
+  onChange,
+}: {
+  value?: PageNeeded;
+  url: string;
+  onChange?: (value: PageNeeded) => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -68,7 +76,11 @@ export function PageTop({ value, url, onChange }: { value?: PageNeeded; url: str
           ) : (
             <span className="text-ink-faint">{t(`${k}.noUrl`)}</span>
           )}
-          <button type="button" className="text-xs text-ink-muted hover:underline" onClick={() => jump("marketing-system")}>
+          <button
+            type="button"
+            className="text-xs text-ink-muted hover:underline"
+            onClick={() => jump("marketing-system")}
+          >
             {t(`${k}.fromPlatform`)}
           </button>
         </span>
@@ -79,7 +91,10 @@ export function PageTop({ value, url, onChange }: { value?: PageNeeded; url: str
 
 /** A page section: title, Tilda label, status (or a custom label). */
 /** Saved Tilda codes of the block and how to save a block's rows (docs «Tilda codes»). */
-export const TildaBlocks = createContext<{ blocks: TildaBlock[]; save: (block: string, rows: string[]) => Promise<unknown> }>({
+export const TildaBlocks = createContext<{
+  blocks: TildaBlock[];
+  save: (block: string, rows: string[]) => Promise<unknown>;
+}>({
   blocks: [],
   save: async () => null,
 });
@@ -91,6 +106,7 @@ export function SectionFrame({
   label,
   open = false,
   block,
+  site = false,
   children,
 }: {
   title: string;
@@ -98,6 +114,8 @@ export function SectionFrame({
   status: BlockStatus;
   label?: string;
   open?: boolean;
+  /** A block of a site-like page card (legacy `goat-product-section-head-v515`): bold uppercase title, Tilda pill. */
+  site?: boolean;
   /** `<card>:<section>` of a site block: shows «✎» («Изменить коды Tilda»). */
   block?: string;
   children: ReactNode;
@@ -107,13 +125,27 @@ export function SectionFrame({
   const [editing, setEditing] = useState(false);
   const siteBlock = block && !/^не блок Tilda/i.test(tilda) ? block : undefined;
   const saved = siteBlock ? blocks.find((b) => b.block === siteBlock) : undefined;
-  const shown = saved?.codes ? (saved.codes.length ? `Tilda: ${saved.codes.join(" / ")}` : t(`${k}.tildaEditor.none`)) : tilda;
+  const shown = saved?.codes
+    ? saved.codes.length
+      ? `Tilda: ${saved.codes.join(" / ")}`
+      : t(`${k}.tildaEditor.none`)
+    : tilda;
   return (
     <details open={open} className="rounded-lg border border-line">
       <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-        <span className="font-medium">{title}</span>
+        <span className={site ? "text-[13px] font-extrabold uppercase" : "font-medium"}>{title}</span>
         <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {shown && <small className="text-xs text-ink-faint">{shown}</small>}
+          {shown && (
+            <small
+              className={
+                site
+                  ? "rounded-full border border-line px-[9px] py-1 text-[11px] font-semibold text-ink-muted"
+                  : "text-xs text-ink-faint"
+              }
+            >
+              {shown}
+            </small>
+          )}
           {siteBlock && (
             <button
               type="button"
@@ -222,7 +254,9 @@ function TildaDialog({
     >
       <header className="flex items-start justify-between gap-3">
         <div>
-          <small className="text-xs font-medium tracking-wide text-ink-muted uppercase">{t(`${k}.tildaEditor.eyebrow`)}</small>
+          <small className="text-xs font-medium tracking-wide text-ink-muted uppercase">
+            {t(`${k}.tildaEditor.eyebrow`)}
+          </small>
           <h2 id={`tilda-${block}`} className="text-base font-semibold">
             {title}
           </h2>
@@ -382,7 +416,11 @@ export function Decisions({
 }) {
   const { t } = useTranslation();
   return (
-    <div role="group" aria-label={t(`${k}.decisionGroup`, { title })} className="flex flex-wrap gap-4 border-t border-line pt-3">
+    <div
+      role="group"
+      aria-label={t(`${k}.decisionGroup`, { title })}
+      className="flex flex-wrap gap-4 border-t border-line pt-3"
+    >
       {(
         [
           ["implemented", t(`${k}.implemented`)],
@@ -435,6 +473,7 @@ export function Text({
   multiline = false,
   rows = 2,
   pickCta = false,
+  inputClassName = "",
   onSave,
 }: {
   label: string;
@@ -446,19 +485,18 @@ export function Text({
   rows?: number;
   /** «Выбрать CTA из стратегической основы» (docs «CTA from the strategic foundation»). */
   pickCta?: boolean;
+  /** Extra classes of the input, e.g. the large H1 of a page hero. */
+  inputClassName?: string;
   onSave: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const cls = "w-full rounded-lg border border-line bg-surface px-2 py-1.5";
+  const cls = `min-h-[42px] w-full rounded-lg border border-line bg-surface px-[11px] py-[9px] ${inputClassName}`;
   const blur = (next: string) => {
     if (next !== value) onSave(next);
   };
   return (
     <label className="flex flex-col gap-1" title={title}>
-      <span className="text-xs text-ink-muted">
-        <span className="font-medium text-ink">{label}</span>
-        {hint && ` · ${hint}`}
-      </span>
+      <SiteCaption label={label} hint={hint} />
       <span className={pickCta ? "relative flex items-start gap-1" : "contents"}>
         {multiline ? (
           <textarea
@@ -493,6 +531,16 @@ export function Text({
 }
 
 /** Uploads a picked image file; resolves to the value its image field keeps (docs «Image upload»). */
+/** The caption of a page field (legacy `guru-site-field-caption-v542`): the label in bold, its hint muted. */
+export function SiteCaption({ label, hint }: { label: string; hint?: string }) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-[7px] gap-y-0.5 text-[11px] leading-snug font-semibold text-ink">
+      <span>{label}</span>
+      {hint && <small className="text-[11px] font-normal text-ink-muted">{hint}</small>}
+    </span>
+  );
+}
+
 export const ImageUpload = createContext<((file: File) => Promise<string>) | null>(null);
 
 /** «Добавить изображение · по желанию» (legacy `guruHomeImageHtmlV509`): click the preview to upload a file, or
@@ -660,7 +708,10 @@ export function CategoryCard({
             if (value !== c.description)
               void save(() =>
                 unwrap(
-                  api.PUT("/api/projects/{id}/site-audit/categories/{category_id}/description", { ...path, body: { value } }),
+                  api.PUT("/api/projects/{id}/site-audit/categories/{category_id}/description", {
+                    ...path,
+                    body: { value },
+                  }),
                 ),
               );
           }}
@@ -675,7 +726,10 @@ export function CategoryCard({
         onSave={(value) =>
           void save(() =>
             unwrap(
-              api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...hub, body: { key: `cta:${c.id}`, value } }),
+              api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", {
+                ...hub,
+                body: { key: `cta:${c.id}`, value },
+              }),
             ),
           )
         }
@@ -828,12 +882,14 @@ export function CtaPicker({
   onOpen,
   onPick,
   product,
+  triggerClassName = "rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink",
 }: {
   open: boolean;
   value: string;
   onOpen: (open: boolean) => void;
   onPick: (value: string) => void;
   product?: CtaChoice[];
+  triggerClassName?: string;
 }) {
   const { t } = useTranslation();
   const company = useContext(CtaChoices);
@@ -859,7 +915,7 @@ export function CtaPicker({
     <span ref={ref} className="contents">
       <button
         type="button"
-        className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
+        className={triggerClassName}
         aria-label={t(`${k}.ctaPicker.trigger`)}
         title={t(`${k}.ctaPicker.trigger`)}
         aria-haspopup="dialog"
