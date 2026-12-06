@@ -78,7 +78,7 @@ impl Handler for DirectImport {
 }
 
 /// A route error as a job failure: provider outages, limits and schema surprises are retried, denials are final.
-fn job_error(e: ApiError) -> JobError {
+pub(crate) fn job_error(e: ApiError) -> JobError {
     match e {
         ApiError::Yandex {
             code, retry_after, ..
@@ -93,7 +93,7 @@ fn job_error(e: ApiError) -> JobError {
     }
 }
 
-fn db(_: sqlx::Error) -> JobError {
+pub(crate) fn db(_: sqlx::Error) -> JobError {
     JobError::retry("database")
 }
 
@@ -161,6 +161,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             date_from: from.to_string(),
             date_to: to.to_string(),
             client_login: client_login.clone(),
+            campaigns: Vec::new(),
         };
         let acc = grant(state, user_id, project).await?;
         let outcome = with_token(state, &acc, |t| {

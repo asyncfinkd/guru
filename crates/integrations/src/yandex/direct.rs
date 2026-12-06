@@ -40,6 +40,8 @@ pub struct ReportRequest {
     pub date_to: String,
     /// `Client-Login` for agency / managed accounts.
     pub client_login: Option<String>,
+    /// Only these campaigns (`CampaignId IN`, plus `ClientLogin EQUALS` for a managed advertiser); empty: all.
+    pub campaigns: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +51,22 @@ pub enum ReportOutcome {
     Pending {
         retry_after: u64,
     },
+}
+
+/// The report `SelectionCriteria`: the dates, and the campaign filter of the passport (legacy `dateFilter`).
+fn selection(r: &ReportRequest) -> serde_json::Value {
+    let mut filter = Vec::new();
+    if !r.campaigns.is_empty() {
+        filter.push(json!({"Field": "CampaignId", "Operator": "IN", "Values": r.campaigns}));
+        if let Some(l) = r.client_login.as_deref() {
+            filter.push(json!({"Field": "ClientLogin", "Operator": "EQUALS", "Values": [l]}));
+        }
+    }
+    let mut v = json!({"DateFrom": r.date_from, "DateTo": r.date_to});
+    if !filter.is_empty() {
+        v["Filter"] = serde_json::Value::Array(filter);
+    }
+    v
 }
 
 /// Direct error codes (legacy `authorizedRead`): 53 → the grant is gone; 54, 58, 3000, 3001 → no API access;
@@ -475,7 +493,7 @@ impl Yandex {
             .header("skipReportHeader", "true")
             .header("skipReportSummary", "true")
             .json(&json!({"params": {
-                "SelectionCriteria": {"DateFrom": r.date_from, "DateTo": r.date_to},
+                "SelectionCriteria": selection(r),
                 "FieldNames": r.fields,
                 "ReportName": r.name,
                 "ReportType": r.report_type,
@@ -693,6 +711,7 @@ mod tests {
             date_from: "2026-11-01".into(),
             date_to: "2026-11-30".into(),
             client_login: Some("sub-client".into()),
+            campaigns: Vec::new(),
         };
         assert_eq!(
             y.direct_report("tok", &r).await.unwrap(),
@@ -720,5 +739,37 @@ mod tests {
                 .await,
             Err(YandexError::ReportPending { retry_after: 60 })
         );
+    }
+
+    #[tokio::test]
+    async fn passport_campaign_report_filters_project_campaigns() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/json/v501/reports"))
+            .and(header("Client-Login", "shop"))
+            .and(body_partial_json(json!({"params": {"SelectionCriteria": {
+                "DateFrom": "2026-03-11", "DateTo": "2026-03-19",
+                "Filter": [{"Field": "CampaignId", "Operator": "IN", "Values": ["11"]},
+                           {"Field": "ClientLogin", "Operator": "EQUALS", "Values": ["shop"]}]}}})))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                "CampaignId\tImpressions\tClicks\tCost\tClientLogin\n11\t10\t1\t5\tshop\n",
+            ))
+            .mount(&server)
+            .await;
+        let r = ReportRequest {
+            name: "GURU_C_test".into(),
+            report_type: "CAMPAIGN_PERFORMANCE_REPORT".into(),
+            fields: ["CampaignId", "Impressions", "Clicks", "Cost", "ClientLogin"]
+                .map(String::from)
+                .to_vec(),
+            date_from: "2026-03-11".into(),
+            date_to: "2026-03-19".into(),
+            client_login: Some("shop".into()),
+            campaigns: vec!["11".into()],
+        };
+        assert!(matches!(
+            client(&server.uri()).direct_report("tok", &r).await.unwrap(),
+            ReportOutcome::Ready(t) if t.contains("11\t10\t1\t5")
+        ));
     }
 }

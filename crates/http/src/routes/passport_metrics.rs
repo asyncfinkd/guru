@@ -1,17 +1,24 @@
 //! Project passport «Показатели проекта» (docs/domain/01-gates-0-2.md «Project passport · Показатели проекта»):
-//! the evaluation period per scope and the metric rows with their expected sources. No data source is connected
-//! yet («Подключение источников данных» is not ported), so every value says why it is missing.
+//! the evaluation period per scope and the metric rows with their expected sources, the connection state of the
+//! sources, and the company facts the passport fetch received with their dynamics (`passport_assessment`). Opening
+//! the passport queues the daily fetch of each connected source (legacy automatic passport sync); «Обновить»
+//! queues it at once (`POST …/passport-metrics/fetch`).
 
 use std::collections::HashMap;
 
 use axum::extract::{Path, State};
-use axum::routing::{get, put};
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{NaiveDate, Utc};
+use guru_db::jobs::ProjectJob;
+use guru_domain::passport_assessment::{self as assessment, Role, Slice};
 use guru_domain::passport_metrics::{
-    self as domain, Key, Landing, PeriodLength, Row, Settings, SourceNote, Status, Timing,
+    self as domain, Key, Landing, Metric, PeriodLength, Provider, Range, Row, Settings, SourceNote,
+    SourceState, SourceStates, Status, Timing,
 };
 use guru_domain::platform::Platform;
+use guru_domain::yandex::Source;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -19,8 +26,10 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::jobs::passport_fetch::{self as fetch, PassportFetchPayload};
 use crate::routes::starting_point::require_project;
 use crate::routes::traffic_readiness::{company_site, metrika_fields};
+use crate::routes::yandex::connected_sources;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -28,6 +37,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/passport-metrics/period",
             put(set_passport_period),
+        )
+        .route(
+            "/projects/{id}/passport-metrics/fetch",
+            post(fetch_passport_metrics),
         )
 }
 
@@ -51,6 +64,11 @@ pub struct PassportScope {
     pub status: Status,
     /// The starts were moved by hand: «Уточнить периоды и методология» opens by itself.
     pub shifted: bool,
+    /// «Данные получены за N из E прошедших дней»: the longest compared run of a tracked metric.
+    pub covered: i64,
+    /// The column periods of the compared run (null → the planned periods).
+    pub display_before: Option<Range>,
+    pub display_after: Option<Range>,
     pub landing: Option<PassportLanding>,
     pub rows: Vec<Row>,
 }
@@ -73,6 +91,14 @@ pub struct PassportMetrics {
     pub company: PassportScope,
     /// Category pages and products.
     pub scopes: Vec<PassportScope>,
+    /// A passport fetch is queued or running: the page asks again.
+    pub fetching: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PassportFetchInput {
+    /// `metrika` or `direct`.
+    pub source: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -117,9 +143,164 @@ struct Loaded {
     products: Vec<Uuid>,
     /// Canonical landing URL by scope.
     urls: HashMap<String, String>,
+    /// The connection and fetch state of the sources (company scope).
+    sources: SourceStates,
+    /// The company facts of the bound resources.
+    slices: Vec<Slice>,
+    /// A fetch is queued or running.
+    fetching: bool,
 }
 
-async fn load(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Loaded> {
+/// A source's state from its connection and its newest passport fetch.
+fn source_state(connected: bool, job: Option<&ProjectJob>) -> SourceState {
+    let mut s = SourceState {
+        connected,
+        ..SourceState::default()
+    };
+    let Some(j) = job.filter(|_| connected) else {
+        return s;
+    };
+    match j.status.as_str() {
+        "running" => s.fetching = true,
+        "queued" => match (&j.note, &j.last_error) {
+            (Some(n), _) => s.notice = Some(n.clone()),
+            (None, Some(e)) => s.notice = Some(e.clone()),
+            _ => s.fetching = true,
+        },
+        "failed" => {
+            s.error = Some(
+                j.last_error
+                    .clone()
+                    .unwrap_or_else(|| "api_unavailable".into()),
+            );
+        }
+        _ => {
+            s.notice = j
+                .result
+                .as_ref()
+                .and_then(|r| r.0["note"].as_str().map(str::to_owned))
+                .filter(|n| !matches!(n.as_str(), "awaiting_start" | "not_configured"));
+        }
+    }
+    s
+}
+
+fn slice_of(rows: &[guru_db::passport_facts::Row]) -> Vec<Slice> {
+    let mut out: Vec<Slice> = Vec::new();
+    for r in rows {
+        let (Some(provider), Some(role)) = (Provider::parse(&r.source), Role::parse(&r.role))
+        else {
+            continue;
+        };
+        let Ok(metric) =
+            serde_json::from_value::<Metric>(serde_json::Value::from(r.metric.clone()))
+        else {
+            continue;
+        };
+        let period = Range {
+            start: r.period_start.format("%Y-%m-%d").to_string(),
+            end: r.period_end.format("%Y-%m-%d").to_string(),
+        };
+        match out
+            .iter_mut()
+            .find(|s| s.provider == provider && s.role == role && s.period == period)
+        {
+            Some(s) => s.metrics.push((metric, r.value)),
+            None => out.push(Slice {
+                provider,
+                role,
+                period,
+                complete: r.complete,
+                currency: r.currency.clone(),
+                received_at: r.received_at.to_rfc3339(),
+                metrics: vec![(metric, r.value)],
+            }),
+        }
+    }
+    out
+}
+
+/// Queues the fetch of every connected source whose last fetch is older than today (Moscow) or was for other
+/// periods (legacy: the passport syncs its sources once a day and when the periods change).
+async fn auto_fetch(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    company: &Timing,
+    today: NaiveDate,
+    connected: &[(Source, Option<String>)],
+) -> ApiResult<()> {
+    if assessment::fetch_plan(company, today).is_none() {
+        return Ok(());
+    }
+    let basis = fetch::basis(company);
+    for (source, bound) in connected {
+        let Some(kind) = fetch::kind(*source) else {
+            continue;
+        };
+        if bound.is_none() {
+            continue;
+        }
+        let last = guru_db::jobs::latest(&state.pool, user.id, pid, kind).await?;
+        let due = match &last {
+            None => true,
+            Some(j) if matches!(j.status.as_str(), "queued" | "running") => false,
+            Some(j) => {
+                let asked: PassportFetchPayload =
+                    serde_json::from_value(j.payload.0.clone()).unwrap_or_default();
+                domain::control_day(j.created_at) < today || asked.basis != basis
+            }
+        };
+        if due {
+            fetch::enqueue(&state.pool, user.id, pid, kind, &basis).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The connection state, the newest fetches and the company facts.
+async fn sources(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    connected: &[(Source, Option<String>)],
+) -> ApiResult<(SourceStates, Vec<Slice>, bool)> {
+    let bound = |s: Source| {
+        connected
+            .iter()
+            .find(|(x, _)| *x == s)
+            .and_then(|(_, b)| b.clone())
+    };
+    let mut states = SourceStates::default();
+    let mut fetching = false;
+    for source in [Source::Webmaster, Source::Metrika, Source::Direct] {
+        let job = match fetch::kind(source) {
+            Some(kind) => guru_db::jobs::latest(&state.pool, user.id, pid, kind).await?,
+            None => None,
+        };
+        let st = source_state(bound(source).is_some(), job.as_ref());
+        fetching |= job
+            .as_ref()
+            .is_some_and(|j| st.connected && matches!(j.status.as_str(), "queued" | "running"));
+        match source {
+            Source::Webmaster => states.webmaster = st,
+            Source::Metrika => states.metrika = st,
+            _ => states.direct = st,
+        }
+    }
+    let facts = guru_db::passport_facts::list(&state.pool, user.id, pid, fetch::SCOPE).await?;
+    let current: Vec<_> = facts
+        .into_iter()
+        .filter(|r| {
+            Source::parse(&r.source)
+                .and_then(bound)
+                .is_some_and(|b| b == r.resource_id)
+        })
+        .collect();
+    Ok((states, slice_of(&current), fetching))
+}
+
+async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> ApiResult<Loaded> {
     let pool = &state.pool;
     require_project(state, user, pid).await?;
     let platform: Platform = guru_db::marketing::get(pool, user.id, pid)
@@ -148,7 +329,7 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Load
     let urls = candidates
         .filter_map(|(scope, raw)| Some((scope, domain::landing_url(raw?, &site)?)))
         .collect();
-    let saved = guru_db::passport_periods::list(pool, user.id, pid)
+    let saved: HashMap<String, Settings> = guru_db::passport_periods::list(pool, user.id, pid)
         .await?
         .iter()
         .map(|r| (r.scope.clone(), settings(r)))
@@ -157,6 +338,21 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Load
         .await?
         .counter_id
         .unwrap_or_default();
+    let connected = connected_sources(state, user, pid).await?;
+    if sync {
+        let company: Settings = saved.get("company").cloned().unwrap_or_default();
+        let day = today();
+        auto_fetch(
+            state,
+            user,
+            pid,
+            &domain::plan(&company, day),
+            day,
+            &connected,
+        )
+        .await?;
+    }
+    let (sources, slices, fetching) = sources(state, user, pid, &connected).await?;
     Ok(Loaded {
         site,
         counter,
@@ -164,6 +360,9 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Load
         categories,
         products,
         urls,
+        sources,
+        slices,
+        fetching,
     })
 }
 
@@ -180,18 +379,41 @@ fn scope(l: &Loaded, id: &str, today: NaiveDate) -> PassportScope {
             shared,
         }
     });
+    // Only the company is fetched: a page knows its sources' connection, not the company fetch.
+    let page = !id.is_empty();
+    let sources = if page {
+        let only = |s: &SourceState| SourceState {
+            connected: s.connected,
+            ..SourceState::default()
+        };
+        SourceStates {
+            metrika: only(&l.sources.metrika),
+            webmaster: only(&l.sources.webmaster),
+            direct: only(&l.sources.direct),
+        }
+    } else {
+        l.sources.clone()
+    };
+    // The Metrika goal registry is not ported: no confirmed goal exists for any scope.
+    let mut rows = domain::rows(
+        landing.as_ref().map(|l| Landing {
+            confirmed: l.confirmed,
+            shared: l.shared,
+        }),
+        false,
+        timing.planned,
+        &sources,
+    );
+    let slices: &[Slice] = if page { &[] } else { &l.slices };
+    let a = assessment::assess(&mut rows, &timing, today, slices, false, &sources, page);
     PassportScope {
         scope: id.to_owned(),
-        status: domain::scope_status(&timing, false),
+        status: a.status,
         shifted: domain::shifted(&settings),
-        // The Metrika goal registry is not ported: no confirmed goal exists for any scope.
-        rows: domain::rows(
-            landing.as_ref().map(|l| Landing {
-                confirmed: l.confirmed,
-                shared: l.shared,
-            }),
-            false,
-        ),
+        covered: a.covered,
+        display_before: a.display_before,
+        display_after: a.display_after,
+        rows,
         landing,
         settings,
         timing,
@@ -213,6 +435,7 @@ fn view(l: &Loaded, today: NaiveDate) -> PassportMetrics {
             .map(|id| scope(l, &format!("category:{id}"), today))
             .chain(l.products.iter().map(|id| scope(l, &id.to_string(), today)))
             .collect(),
+        fetching: l.fetching,
     }
 }
 
@@ -225,7 +448,7 @@ pub async fn get_passport_metrics(
     user: CurrentUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<PassportMetrics>> {
-    let loaded = load(&state, &user, id).await?;
+    let loaded = load(&state, &user, id, true).await?;
     Ok(Json(view(&loaded, today())))
 }
 
@@ -240,7 +463,7 @@ pub async fn set_passport_period(
     Path(id): Path<Uuid>,
     Json(input): Json<PassportPeriodInput>,
 ) -> ApiResult<Json<PassportMetrics>> {
-    let mut loaded = load(&state, &user, id).await?;
+    let mut loaded = load(&state, &user, id, false).await?;
     let known = input.scope.is_empty()
         || match input.scope.strip_prefix("category:") {
             Some(c) => c
@@ -286,6 +509,46 @@ pub async fn set_passport_period(
         )
         .await?;
         loaded.saved.insert(key, next);
+        if input.scope.is_empty() {
+            // New company periods: fetch the sources for them.
+            loaded = load(&state, &user, id, true).await?;
+        }
     }
     Ok(Json(view(&loaded, today())))
+}
+
+/// «Обновить» of a connected Metrika or Direct card: queues the passport fetch of the source for the company
+/// periods (one unfinished fetch per source; a repeat returns it). Refused unless the source is «Подключён».
+#[utoipa::path(post, path = "/api/projects/{id}/passport-metrics/fetch", tag = "starting-point",
+    request_body = PassportFetchInput,
+    params(("id" = Uuid, Path)),
+    responses((status = 202, body = PassportMetrics), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody)))]
+pub async fn fetch_passport_metrics(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<PassportFetchInput>,
+) -> ApiResult<(StatusCode, Json<PassportMetrics>)> {
+    require_project(&state, &user, id).await?;
+    let source = Source::parse(&input.source).ok_or(ApiError::NotFound)?;
+    let kind = fetch::kind(source).ok_or(ApiError::NotFound)?;
+    let connected = connected_sources(&state, &user, id).await?;
+    if !connected.iter().any(|(s, b)| *s == source && b.is_some()) {
+        return Err(ApiError::Yandex {
+            status: StatusCode::CONFLICT,
+            code: "binding_required",
+            retry_after: None,
+        });
+    }
+    let company = guru_db::passport_periods::list(&state.pool, user.id, id)
+        .await?
+        .iter()
+        .find(|r| r.scope == "company")
+        .map(settings)
+        .unwrap_or_default();
+    let basis = fetch::basis(&domain::plan(&company, today()));
+    fetch::enqueue(&state.pool, user.id, id, kind, &basis).await?;
+    let loaded = load(&state, &user, id, false).await?;
+    Ok((StatusCode::ACCEPTED, Json(view(&loaded, today()))))
 }

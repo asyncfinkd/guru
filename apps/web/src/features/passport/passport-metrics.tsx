@@ -1,5 +1,4 @@
 import {
-  type PassportMetricRow,
   type PassportMetrics,
   type PassportPeriodKey,
   type PassportPeriodLength,
@@ -13,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Card } from "../../components/ui";
 import { api, catalogQuery, errorMessage } from "../../lib/api";
 import { catalogGroups } from "./catalog-groups";
+import { Rows, day } from "./passport-metric-rows";
 
 const k = "passportMetrics";
 const LENGTHS: PassportPeriodLength[] = ["7", "14", "28", "custom"];
@@ -21,12 +21,9 @@ export const passportMetricsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "passport-metrics"],
     queryFn: () => unwrap(api.GET("/api/projects/{id}/passport-metrics", { params: { path: { id: projectId } } })),
+    // A passport fetch is queued or running: ask again until its facts are in.
+    refetchInterval: (q) => (q.state.data?.fetching ? 3000 : false),
   });
-
-/** `YYYY-MM-DD` → `DD.MM.YYYY`, as the legacy passport shows dates. */
-function day(value: string | undefined, fallback: string) {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-").reverse().join(".") : fallback;
-}
 
 function useRange() {
   const { t } = useTranslation();
@@ -253,7 +250,7 @@ function Period({ projectId, scope }: { projectId: string; scope: PassportScope 
   );
 }
 
-/** The period message or progress (legacy `guruPassportV7Progress`; nothing is covered while no source is connected). */
+/** The period message or progress (legacy `guruPassportV7Progress`). */
 function Progress({ scope }: { scope: PassportScope }) {
   const { t } = useTranslation();
   const { timing, status } = scope;
@@ -264,7 +261,7 @@ function Progress({ scope }: { scope: PassportScope }) {
       </div>
     );
   }
-  const covered = 0;
+  const covered = scope.covered;
   return (
     <div className="flex flex-col gap-1 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -272,7 +269,11 @@ function Progress({ scope }: { scope: PassportScope }) {
           <strong>{t(`${k}.elapsed`, { elapsed: timing.elapsed, n: timing.n })}</strong>
           <span className="text-ink-muted">{t(`${k}.remaining`, { n: timing.remaining })}</span>
         </div>
-        <span className="rounded-full bg-canvas px-2 py-0.5 text-xs">{t(`${k}.status.${status}`)}</span>
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs ${status === "final" ? "bg-canvas text-status-ready" : "bg-canvas"}`}
+        >
+          {t(`${k}.status.${status}`)}
+        </span>
       </div>
       <div
         role="progressbar"
@@ -288,56 +289,6 @@ function Progress({ scope }: { scope: PassportScope }) {
         {covered < timing.elapsed ? t(`${k}.covered`, { covered, elapsed: timing.elapsed }) : ""}
         {t(`${k}.coverage`)}
       </div>
-    </div>
-  );
-}
-
-/** «Исходные / Текущие показатели / Динамика» (legacy `guruPassportV7Rows`). */
-function Rows({ scope }: { scope: PassportScope }) {
-  const { t } = useTranslation();
-  const preliminary = scope.status === "preliminary" || scope.status === "awaiting_statistics";
-  const page = Boolean(scope.landing);
-  const name = (r: PassportMetricRow) =>
-    page && (r.metric === "traffic" || r.metric === "visitors")
-      ? t(`${k}.pageMetric.${r.metric}`)
-      : t(`${k}.metric.${r.metric}`);
-  const empty = (r: PassportMetricRow) => (r.phase ? t(`${k}.reason.${r.phase}`) : t(`${k}.noData`));
-  return (
-    <div className="flex flex-col text-sm">
-      <div className="grid grid-cols-[2fr_1fr_1fr_1fr] gap-3 border-b border-line pb-2 text-xs">
-        <span />
-        <div>
-          <strong>{t(`${k}.baseline`)}</strong>
-          <small className="block text-ink-muted">{t(`${k}.undefined`)}</small>
-        </div>
-        <div>
-          <strong>{t(`${k}.current`)}</strong>
-          <small className="block text-ink-muted">{t(`${k}.undefined`)}</small>
-        </div>
-        <div>
-          <strong>{t(`${k}.dynamics`)}</strong>
-          <small className="block text-ink-muted">
-            {t(`${k}.dynamicsNote`)}
-            {preliminary ? t(`${k}.preliminary`) : ""}
-          </small>
-        </div>
-      </div>
-      {scope.rows.map((r) => (
-        <section key={r.metric} className="grid grid-cols-[2fr_1fr_1fr_1fr] gap-3 border-b border-line py-2">
-          <div>
-            <strong className="font-medium">{name(r)}</strong>
-            <span className="block text-xs text-ink-muted">
-              {t(`${k}.expected`, { source: t(`${k}.provider.${r.provider}`) })}
-            </span>
-          </div>
-          <span className="text-xs text-ink-muted">{empty(r)}</span>
-          <span className="text-xs text-ink-muted">{empty(r)}</span>
-          <div className="text-xs">
-            <span>{t(`${k}.notEvaluated`)}</span>
-            <div className="text-ink-muted">{t(`${k}.reason.${r.why}`)}</div>
-          </div>
-        </section>
-      ))}
     </div>
   );
 }

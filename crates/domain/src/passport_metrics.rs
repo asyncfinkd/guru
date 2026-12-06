@@ -7,6 +7,8 @@ use chrono::{Duration as Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::passport_assessment::{Change, CompareWhy, Fact, Kind};
+
 /// The longest custom period, in days.
 pub const MAX_DAYS: i64 = 550;
 
@@ -215,6 +217,12 @@ pub enum Status {
     AwaitingStatistics,
     /// «Нет подключённых источников».
     NoSources,
+    /// «Итоговые»: every tracked metric is compared over the whole period.
+    Final,
+    /// «Получение данных»: a passport fetch is running.
+    Fetching,
+    /// «Часть показателей подтверждена»: the Direct rows are final, others are not.
+    PartlyConfirmed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -301,7 +309,7 @@ pub fn scope_status(t: &Timing, tracked: bool) -> Status {
 }
 
 /// Where a metric's figures come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = PassportProvider)]
 pub enum Provider {
@@ -315,12 +323,30 @@ pub enum Provider {
 }
 
 impl Provider {
-    fn api(self) -> bool {
-        matches!(self, Self::Metrika | Self::Webmaster | Self::Direct)
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Metrika => "metrika",
+            Self::Webmaster => "webmaster",
+            Self::Direct => "direct",
+            Self::Business => "business",
+            Self::Calculated => "calculated",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [
+            Self::Metrika,
+            Self::Webmaster,
+            Self::Direct,
+            Self::Business,
+            Self::Calculated,
+        ]
+        .into_iter()
+        .find(|p| p.key() == value)
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = PassportMetric)]
 pub enum Metric {
@@ -424,17 +450,40 @@ pub enum Reason {
     GoalNotConfirmed,
     /// «Не хватает исходных величин».
     MissingInputs,
+    /// «Ожидается статистика»: the source is connected, no comparable slice yet.
+    AwaitingStatistics,
+    /// «Получение данных».
+    Fetching,
+    /// «Ошибка получения: <code text>» (the cell says «Ошибка получения»); the code is [`Row::code`].
+    FetchFailed,
+    /// A provider notice by code (`passportSources.actions.<code>`, e.g. «direct_statistics_settling»).
+    Notice,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[schema(as = PassportMetricRow)]
 pub struct Row {
     pub metric: Metric,
     pub provider: Provider,
-    /// The value cells' text; `None` → «Нет данных».
+    /// How the value is shown and judged.
+    pub kind: Kind,
+    /// The value cells' text when a side has no fact; `None` → «Нет данных».
     pub phase: Option<Reason>,
-    /// The «Динамика» explanation under «Не оценено».
-    pub why: Reason,
+    /// The failure or notice code of [`Reason::FetchFailed`] / [`Reason::Notice`].
+    pub code: Option<String>,
+    /// The «Динамика» explanation when a side is missing (under «Не оценено»).
+    pub why: Option<Reason>,
+    /// «Исходные показатели»: the baseline slice.
+    pub left: Option<Fact>,
+    /// «Текущие показатели»: the evaluation slice.
+    pub right: Option<Fact>,
+    /// The side is «Не рассчитано» (its denominator is zero).
+    pub left_missing: bool,
+    pub right_missing: bool,
+    /// «Динамика» of a compared pair; `None` → «Не оценено».
+    pub change: Option<Change>,
+    /// Why a present pair is not compared, or a note on the change.
+    pub compare_why: Option<CompareWhy>,
 }
 
 /// A page's landing: its URL from «Платформа» (Gate 0) on the site, unique among the catalog pages.
@@ -444,28 +493,81 @@ pub struct Landing {
     pub shared: bool,
 }
 
-/// The rows of a scope while no data source is connected. `landing` is `None` for the company; `goal` says a
-/// confirmed Metrika goal exists for the scope.
-pub fn rows(landing: Option<Landing>, goal: bool) -> Vec<Row> {
+/// What a scope knows of one data source (passport «Подключение источников данных» and the passport fetch).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourceState {
+    /// Bound to the project site with access confirmed.
+    pub connected: bool,
+    /// A passport fetch of the source is queued or running.
+    pub fetching: bool,
+    /// The failure code of the last fetch.
+    pub error: Option<String>,
+    /// A provider notice of the last fetch (Direct settling, no statistics …).
+    pub notice: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourceStates {
+    pub metrika: SourceState,
+    pub webmaster: SourceState,
+    pub direct: SourceState,
+}
+
+impl SourceStates {
+    pub fn of(&self, p: Provider) -> Option<&SourceState> {
+        match p {
+            P::Metrika => Some(&self.metrika),
+            P::Webmaster => Some(&self.webmaster),
+            P::Direct => Some(&self.direct),
+            _ => None,
+        }
+    }
+}
+
+/// The rows of a scope before any fact is placed (legacy `guruPassportV7ScopeModel` phase): `landing` is `None` for
+/// the company; `goal` says a confirmed Metrika goal exists for the scope; `planned` that the periods are confirmed.
+pub fn rows(
+    landing: Option<Landing>,
+    goal: bool,
+    planned: bool,
+    sources: &SourceStates,
+) -> Vec<Row> {
     let list: Vec<(Metric, Provider)> = match landing {
         None => COMPANY.to_vec(),
         Some(_) => PAGE.iter().chain(&COMPANY[2..]).copied().collect(),
     };
-    let phase = |p: Provider| -> Option<Reason> {
-        if !p.api() {
-            return None;
-        }
+    let phase = |p: Provider| -> (Option<Reason>, Option<String>) {
+        let Some(state) = sources.of(p) else {
+            return (None, None);
+        };
         if let Some(l) = landing
             && p != Provider::Direct
             && !l.confirmed
         {
-            return Some(if l.shared {
-                Reason::SharedUrl
-            } else {
-                Reason::NoUrl
-            });
+            return (
+                Some(if l.shared {
+                    Reason::SharedUrl
+                } else {
+                    Reason::NoUrl
+                }),
+                None,
+            );
         }
-        Some(Reason::NotConnected)
+        if !state.connected {
+            return (Some(Reason::NotConnected), None);
+        }
+        if !planned {
+            return (None, None);
+        }
+        if state.fetching {
+            (Some(Reason::Fetching), None)
+        } else if let Some(e) = &state.error {
+            (Some(Reason::FetchFailed), Some(e.clone()))
+        } else if let Some(n) = &state.notice {
+            (Some(Reason::Notice), Some(n.clone()))
+        } else {
+            (Some(Reason::AwaitingStatistics), None)
+        }
     };
     list.into_iter()
         .map(|(metric, provider)| {
@@ -473,10 +575,10 @@ pub fn rows(landing: Option<Landing>, goal: bool) -> Vec<Row> {
                 metric,
                 M::TargetVisits | M::GoalReaches | M::MetrikaConversion
             );
-            let phase = match metric {
-                M::Leads if landing.is_some() => Some(Reason::ProductLeads),
-                M::Calls if landing.is_some() => Some(Reason::ProductCalls),
-                _ if goal_metric && !goal => Some(Reason::NoGoal),
+            let (phase, code) = match metric {
+                M::Leads if landing.is_some() => (Some(Reason::ProductLeads), None),
+                M::Calls if landing.is_some() => (Some(Reason::ProductCalls), None),
+                _ if goal_metric && !goal => (Some(Reason::NoGoal), None),
                 _ => phase(provider),
             };
             let why = phase.unwrap_or(match provider {
@@ -492,8 +594,16 @@ pub fn rows(landing: Option<Landing>, goal: bool) -> Vec<Row> {
             Row {
                 metric,
                 provider,
+                kind: crate::passport_assessment::kind(metric),
                 phase,
-                why,
+                code,
+                why: Some(why),
+                left: None,
+                right: None,
+                left_missing: false,
+                right_missing: false,
+                change: None,
+                compare_why: None,
             }
         })
         .collect()
@@ -636,23 +746,27 @@ mod tests {
     #[test]
     fn project_metrics_rows() {
         let pick = |rs: &[Row], m: Metric| rs.iter().find(|r| r.metric == m).cloned().unwrap();
-        let company = rows(None, false);
+        let none = SourceStates::default();
+        let company = rows(None, false, false, &none);
         assert_eq!(company.len(), 25);
         assert_eq!(company[0].phase, Some(Reason::NotConnected));
         assert_eq!(pick(&company, M::TargetVisits).phase, Some(Reason::NoGoal));
         assert_eq!(
-            pick(&rows(None, true), M::TargetVisits).phase,
+            pick(&rows(None, true, false, &none), M::TargetVisits).phase,
             Some(Reason::NotConnected)
         );
-        assert_eq!(pick(&company, M::LeadsTotal).why, Reason::GoalNotConfirmed);
-        assert_eq!(pick(&company, M::Cpl).why, Reason::MissingInputs);
+        assert_eq!(
+            pick(&company, M::LeadsTotal).why,
+            Some(Reason::GoalNotConfirmed)
+        );
+        assert_eq!(pick(&company, M::Cpl).why, Some(Reason::MissingInputs));
         assert_eq!(pick(&company, M::Orders).phase, None);
-        assert_eq!(pick(&company, M::Orders).why, Reason::NoSales);
+        assert_eq!(pick(&company, M::Orders).why, Some(Reason::NoSales));
         let unconfirmed = Landing {
             confirmed: false,
             shared: false,
         };
-        let page = rows(Some(unconfirmed), false);
+        let page = rows(Some(unconfirmed), false, false, &none);
         assert_eq!(page.len(), 30);
         assert_eq!(page[2].metric, M::Pageviews);
         assert_eq!(pick(&page, M::Traffic).phase, Some(Reason::NoUrl));
@@ -661,15 +775,44 @@ mod tests {
             Some(Reason::NotConnected)
         );
         assert_eq!(pick(&page, M::Leads).phase, Some(Reason::ProductLeads));
-        assert_eq!(pick(&page, M::Calls).why, Reason::ProductCalls);
+        assert_eq!(pick(&page, M::Calls).why, Some(Reason::ProductCalls));
         let shared = rows(
             Some(Landing {
                 confirmed: false,
                 shared: true,
             }),
             false,
+            false,
+            &none,
         );
         assert_eq!(pick(&shared, M::OrganicCtr).phase, Some(Reason::SharedUrl));
+        let connected = SourceStates {
+            metrika: SourceState {
+                connected: true,
+                ..SourceState::default()
+            },
+            direct: SourceState {
+                connected: true,
+                error: Some("rate_limit".into()),
+                ..SourceState::default()
+            },
+            ..SourceStates::default()
+        };
+        let live = rows(None, false, true, &connected);
+        assert_eq!(
+            pick(&live, M::Traffic).phase,
+            Some(Reason::AwaitingStatistics)
+        );
+        assert_eq!(pick(&live, M::Clicks).phase, Some(Reason::FetchFailed));
+        assert_eq!(pick(&live, M::Clicks).code.as_deref(), Some("rate_limit"));
+        assert_eq!(
+            pick(&live, M::OrganicClicks).phase,
+            Some(Reason::NotConnected)
+        );
+        assert_eq!(
+            pick(&rows(None, false, false, &connected), M::Traffic).phase,
+            None
+        );
     }
 
     #[test]

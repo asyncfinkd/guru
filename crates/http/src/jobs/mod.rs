@@ -3,6 +3,7 @@
 
 pub mod cleanup;
 pub mod direct_import;
+pub mod passport_fetch;
 
 use std::sync::Arc;
 
@@ -10,13 +11,23 @@ use guru_jobs::Handler;
 
 use crate::AppState;
 
-/// Every handler: the hourly cleanup and the Direct report import.
+/// Every handler: the hourly cleanup, the Direct report import and the passport fetches (Metrika, Direct).
 pub fn handlers(state: AppState) -> Vec<Arc<dyn Handler>> {
     vec![
         Arc::new(cleanup::Cleanup {
             pool: state.pool.clone(),
         }),
-        Arc::new(direct_import::DirectImport { state }),
+        Arc::new(direct_import::DirectImport {
+            state: state.clone(),
+        }),
+        Arc::new(passport_fetch::PassportFetch {
+            state: state.clone(),
+            source: guru_domain::yandex::Source::Metrika,
+        }),
+        Arc::new(passport_fetch::PassportFetch {
+            state,
+            source: guru_domain::yandex::Source::Direct,
+        }),
     ]
 }
 

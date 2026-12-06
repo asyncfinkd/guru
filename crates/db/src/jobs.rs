@@ -20,6 +20,7 @@ pub struct ProjectJob {
     pub last_error: Option<String>,
     pub note: Option<String>,
     pub result: Option<Json<Value>>,
+    pub payload: Json<Value>,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
 }
@@ -32,7 +33,7 @@ pub async fn latest(
     kind: &str,
 ) -> Result<Option<ProjectJob>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select j.id, j.status, j.run_at, j.attempts, j.max_attempts, j.last_error, j.note, j.result, j.created_at,
+        "select j.id, j.status, j.run_at, j.attempts, j.max_attempts, j.last_error, j.note, j.result, j.payload, j.created_at,
                 j.finished_at
            from jobs j
           where j.project_id = $1 and j.kind = $2 and {}

@@ -1,0 +1,397 @@
+//! The passport fetch end to end (docs/integrations/yandex.md «Passport fetch», docs/domain/01-gates-0-2.md «Project
+//! passport · Показатели проекта» → «Facts and dynamics»): opening «Показатели проекта» with connected Metrika and
+//! Direct and started company periods queues one fetch per source; the worker reads the baseline, the available
+//! evaluation days and the comparable pair; the rows then show both sides and the change. Yandex is a wiremock stub;
+//! one fresh database per test (`sqlx::test`).
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chrono::{Duration, Utc};
+use guru_integrations::secrets::{TokenCipher, aad};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, Request as WireRequest, ResponseTemplate};
+
+const YANDEX_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value, Option<String>) {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    if method == "PUT" {
+        req = req.header(header::IF_MATCH, "0");
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let cookie = res
+        .headers()
+        .get(header::SET_COOKIE)
+        .map(|v| v.to_str().unwrap().split(';').next().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        cookie,
+    )
+}
+
+fn state(pool: PgPool, stub: &str) -> guru_http::AppState {
+    use guru_integrations::yandex::{Endpoints, OAuthApp, Yandex, YandexConfig};
+    guru_http::AppState {
+        pool,
+        integrations: guru_http::Integrations {
+            yandex: Yandex::new(YandexConfig {
+                app: Some(OAuthApp {
+                    client_id: "test-client".into(),
+                    client_secret: "test-secret".into(),
+                }),
+                direct_app: None,
+                redirect_uri: "https://api.test/api/integrations/yandex/callback".into(),
+                cloud: None,
+                endpoints: Endpoints::all_at(stub),
+            }),
+            token_cipher: Some(TokenCipher::from_base64(YANDEX_KEY).unwrap()),
+            web_origin: "https://web.test".into(),
+        },
+        config: guru_http::HttpConfig {
+            allow_signup: true,
+            cookie_secure: false,
+            cors_origins: Vec::new(),
+            swagger: false,
+        },
+    }
+}
+
+/// A grant bound to the project site with access confirmed (as discovery leaves it).
+async fn grant(
+    pool: &PgPool,
+    project: Uuid,
+    user: Uuid,
+    source: &str,
+    resource: &str,
+    target: &str,
+    campaigns: &[String],
+) {
+    let cipher = TokenCipher::from_base64(YANDEX_KEY).unwrap();
+    let id = Uuid::now_v7();
+    let token = format!("{source}-token");
+    guru_db::oauth_accounts::replace(
+        pool,
+        &guru_db::oauth_accounts::NewGrant {
+            id,
+            project_id: project,
+            source,
+            connected_by: user,
+            client_id: "test-client",
+            account_id: "1",
+            login: "owner",
+            role: "CLIENT",
+            representative: "",
+            scopes: "",
+            access_token: &cipher.seal(&token, &aad(id.as_bytes(), "access")),
+            refresh_token: &cipher.seal("refresh", &aad(id.as_bytes(), "refresh")),
+            expires_at: Utc::now() + Duration::hours(1),
+        },
+    )
+    .await
+    .unwrap();
+    guru_db::oauth_accounts::bind_resource(
+        pool,
+        id,
+        &guru_db::oauth_accounts::Binding {
+            resource_id: resource,
+            name: "Пиццерия",
+            owner: "owner",
+            target,
+            client_login: None,
+            campaigns,
+        },
+    )
+    .await
+    .unwrap();
+}
+
+/// Metrika echoes the asked period: 100 visits and 80 users a day.
+fn metrika_stat(req: &WireRequest) -> ResponseTemplate {
+    let q: std::collections::HashMap<String, String> = req.url.query_pairs().into_owned().collect();
+    let (d1, d2) = (q["date1"].clone(), q["date2"].clone());
+    let days = (chrono::NaiveDate::parse_from_str(&d2, "%Y-%m-%d").unwrap()
+        - chrono::NaiveDate::parse_from_str(&d1, "%Y-%m-%d").unwrap())
+    .num_days() as f64
+        + 1.0;
+    ResponseTemplate::new(200).set_body_json(json!({
+        "query": {"ids": [12345678], "date1": d1, "date2": d2, "metrics": ["ym:s:visits", "ym:s:users"],
+            "filters": "ym:s:startURLDomain=='pizza.ru'"},
+        "totals": [100.0 * days, 80.0 * days], "sampled": false, "data_lag": 60
+    }))
+}
+
+/// Direct answers every period with one campaign row: 1000 impressions and 50 clicks a day before the change
+/// window ends, 1200 and 60 after.
+fn direct_report(req: &WireRequest) -> ResponseTemplate {
+    let body: Value = serde_json::from_slice(&req.body).unwrap();
+    let from = body["params"]["SelectionCriteria"]["DateFrom"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let to = body["params"]["SelectionCriteria"]["DateTo"]
+        .as_str()
+        .unwrap();
+    assert_eq!(body["params"]["ReportType"], "CAMPAIGN_PERFORMANCE_REPORT");
+    assert_eq!(
+        body["params"]["SelectionCriteria"]["Filter"][0]["Values"],
+        json!(["11"])
+    );
+    let days = (chrono::NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap()
+        - chrono::NaiveDate::parse_from_str(&from, "%Y-%m-%d").unwrap())
+    .num_days()
+        + 1;
+    let after = from > change();
+    let (shows, clicks) = if after { (1200, 60) } else { (1000, 50) };
+    ResponseTemplate::new(200).set_body_string(format!(
+        "CampaignId\tImpressions\tClicks\tCost\n11\t{}\t{}\t{}.50\n",
+        shows * days,
+        clicks * days,
+        100 * days
+    ))
+}
+
+fn today() -> chrono::NaiveDate {
+    guru_domain::passport_metrics::control_day(Utc::now())
+}
+
+fn change() -> String {
+    (today() - Duration::days(5)).format("%Y-%m-%d").to_string()
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_fetch_fills_company_rows(pool: PgPool) {
+    let stub = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/12345678"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"counter": {
+            "id": 12345678, "name": "Пиццерия", "site": "pizza.ru", "time_zone_name": "Europe/Moscow"}})))
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/stat/v1/data"))
+        .respond_with(metrika_stat)
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v5/clients"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Clients":[{"ClientId":77,"Login":"pizza-ads","Currency":"RUB","Type":"CLIENT"}]}}"#,
+        ))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v501/reports"))
+        .respond_with(direct_report)
+        .mount(&stub)
+        .await;
+
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (status, _, cookie) = call(
+        &app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({"email": "passport-fetch@example.com", "name": "Тест", "password": "очень-длинный-пароль"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user: Uuid = me["id"].as_str().unwrap().parse().unwrap();
+    let (_, p, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name": "Пиццерия"})),
+    )
+    .await;
+    let project: Uuid = p["id"].as_str().unwrap().parse().unwrap();
+    let (status, _, _) = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"niche": "пицца", "website": "https://pizza.ru", "geography": "Москва"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, sources, _) = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/yandex"),
+        c,
+        None,
+    )
+    .await;
+    let target = sources["target"].as_str().unwrap().to_owned();
+    let uri = format!("/api/projects/{project}/passport-metrics");
+
+    // No source connected: the rows say so and nothing is queued.
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(m["company"]["rows"][0]["phase"], "not_connected");
+    assert_eq!(m["fetching"], false);
+
+    grant(&pool, project, user, "metrika", "12345678", &target, &[]).await;
+    grant(
+        &pool,
+        project,
+        user,
+        "direct",
+        "77",
+        &target,
+        &["11".to_owned()],
+    )
+    .await;
+
+    // Connected, no periods yet: no fetch, values «Нет данных».
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(m["company"]["rows"][0]["phase"], Value::Null);
+    assert_eq!(m["fetching"], false);
+
+    // A stranger can neither read nor fetch.
+    let (_, _, other) = call(
+        &app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({"email": "passport-fetch-other@example.com", "name": "Чужой", "password": "очень-длинный-пароль"})),
+    )
+    .await;
+    let other = other.unwrap();
+    let (status, _, _) = call(
+        &app,
+        "POST",
+        &format!("{uri}/fetch"),
+        Some(&other),
+        Some(json!({"source": "metrika"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Webmaster has no passport fetch here; it is not connected anyway.
+    let (status, _, _) = call(
+        &app,
+        "POST",
+        &format!("{uri}/fetch"),
+        c,
+        Some(json!({"source": "webmaster"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Company periods started 4 days ago: setting them queues one fetch per connected source.
+    let (status, m, _) = call(
+        &app,
+        "PUT",
+        &format!("{uri}/period"),
+        c,
+        Some(json!({"scope": "", "key": "change", "value": change()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{m:?}");
+    assert_eq!(m["fetching"], true);
+    assert_eq!(m["company"]["status"], "fetching");
+    assert_eq!(m["company"]["rows"][0]["phase"], "fetching");
+    let (status, again, _) = call(
+        &app,
+        "POST",
+        &format!("{uri}/fetch"),
+        c,
+        Some(json!({"source": "metrika"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{again:?}");
+    let queued: i64 = sqlx::query_scalar(
+        "select count(*) from jobs where kind like 'passport_fetch_%' and status = 'queued'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(queued, 2, "one unfinished fetch per source");
+
+    assert_eq!(worker.run_due().await.unwrap(), 2);
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(m["fetching"], false, "{m:?}");
+    let company = &m["company"];
+    let row = |metric: &str| {
+        company["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["metric"] == metric)
+            .unwrap()
+            .clone()
+    };
+    // Evaluation: change + 1 … yesterday = 4 days; the pair is the last 4 baseline days.
+    let traffic = row("traffic");
+    assert_eq!(traffic["left"]["value"], 400.0, "{traffic:?}");
+    assert_eq!(traffic["right"]["value"], 400.0);
+    assert_eq!(traffic["change"]["n"], 4);
+    assert_eq!(traffic["change"]["trend"], "same");
+    assert_eq!(traffic["compare_why"], "volume");
+    let clicks = row("clicks");
+    assert_eq!(clicks["left"]["value"], 200.0, "{clicks:?}");
+    assert_eq!(clicks["right"]["value"], 240.0);
+    assert_eq!(clicks["change"]["relative"], 20.0);
+    assert_eq!(row("cost")["right"]["currency"], "RUB");
+    assert_eq!(row("ctr")["change"]["trend"], "same");
+    assert_eq!(company["covered"], 4);
+    assert_eq!(company["status"], "preliminary");
+    assert_eq!(row("organic_clicks")["phase"], "not_connected");
+    assert_eq!(row("target_visits")["phase"], "no_goal");
+
+    // Stored per scope, source, role and metric; read back by the bound resource only.
+    let n: i64 =
+        sqlx::query_scalar("select count(*) from passport_metric_facts where project_id = $1")
+            .bind(project)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        n,
+        3 * 2 + 3 * 4,
+        "metrika: baseline, before, after × 2; direct: × 4"
+    );
+    sqlx::query("update oauth_accounts set resource_id = '999' where source = 'metrika'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    let traffic = m["company"]["rows"][0].clone();
+    assert!(
+        traffic["left"].is_null(),
+        "another counter's facts are not shown"
+    );
+}

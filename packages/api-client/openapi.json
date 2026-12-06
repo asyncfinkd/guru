@@ -6953,6 +6953,78 @@
         }
       }
     },
+    "/api/projects/{id}/passport-metrics/fetch": {
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«Обновить» of a connected Metrika or Direct card: queues the passport fetch of the source for the company\nperiods (one unfinished fetch per source; a repeat returns it). Refused unless the source is «Подключён».",
+        "operationId": "fetch_passport_metrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassportFetchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassportMetrics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/passport-metrics/period": {
       "put": {
         "tags": [
@@ -37704,6 +37776,128 @@
           }
         }
       },
+      "PassportChange": {
+        "type": "object",
+        "description": "A compared pair.",
+        "required": [
+          "n",
+          "change",
+          "headline",
+          "trend",
+          "tone"
+        ],
+        "properties": {
+          "change": {
+            "type": "number",
+            "format": "double",
+            "description": "Current − baseline (percentage points for `%` rows)."
+          },
+          "headline": {
+            "$ref": "#/components/schemas/PassportChangeHeadline"
+          },
+          "n": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days compared."
+          },
+          "relative": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Relative change in %, when the base is positive."
+          },
+          "tone": {
+            "$ref": "#/components/schemas/PassportTone"
+          },
+          "trend": {
+            "$ref": "#/components/schemas/PassportTrend"
+          }
+        }
+      },
+      "PassportChangeHeadline": {
+        "type": "string",
+        "description": "The headline of «Динамика».",
+        "enum": [
+          "unchanged",
+          "percent",
+          "not_calculated"
+        ]
+      },
+      "PassportCompareWhy": {
+        "type": "string",
+        "description": "Why a pair is not compared, or a note under a change.",
+        "enum": [
+          "no_pair",
+          "not_planned",
+          "partial",
+          "other_dates",
+          "incomparable",
+          "unconfirmed",
+          "zero_base",
+          "volume",
+          "depends_on_goal",
+          "zero_denominator"
+        ]
+      },
+      "PassportFact": {
+        "type": "object",
+        "description": "One value shown in a cell.",
+        "required": [
+          "value",
+          "period",
+          "provider",
+          "partial",
+          "currency",
+          "received_at"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "ISO code (`RUB`) for money; empty otherwise."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "«Неполный срез»."
+          },
+          "period": {
+            "$ref": "#/components/schemas/PassportRange"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PassportProvider"
+          },
+          "received_at": {
+            "type": "string",
+            "description": "When the slice was received (RFC 3339)."
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PassportFactRole": {
+        "type": "string",
+        "description": "The role of a fetched slice: the whole baseline, the baseline days paired with the available evaluation days,\nor those evaluation days.",
+        "enum": [
+          "baseline",
+          "before",
+          "after"
+        ]
+      },
+      "PassportFetchInput": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "`metrika` or `direct`."
+          }
+        }
+      },
       "PassportLanding": {
         "type": "object",
         "description": "The landing page of a category or product scope.",
@@ -37761,6 +37955,17 @@
           "drr"
         ]
       },
+      "PassportMetricKind": {
+        "type": "string",
+        "description": "How a metric is shown and which way is better (legacy `GURU_PASSPORT_V7_ROWS` kind).",
+        "enum": [
+          "count",
+          "pct",
+          "money",
+          "position",
+          "duration"
+        ]
+      },
       "PassportMetricReason": {
         "type": "string",
         "description": "Why a value is missing (shown in the value cells) or why the change is not evaluated.",
@@ -37774,7 +37979,11 @@
           "no_ads_data",
           "no_sales",
           "goal_not_confirmed",
-          "missing_inputs"
+          "missing_inputs",
+          "awaiting_statistics",
+          "fetching",
+          "fetch_failed",
+          "notice"
         ]
       },
       "PassportMetricRow": {
@@ -37782,9 +37991,59 @@
         "required": [
           "metric",
           "provider",
-          "why"
+          "kind",
+          "left_missing",
+          "right_missing"
         ],
         "properties": {
+          "change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportChange",
+                "description": "«Динамика» of a compared pair; `None` → «Не оценено»."
+              }
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The failure or notice code of [`Reason::FetchFailed`] / [`Reason::Notice`]."
+          },
+          "compare_why": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportCompareWhy",
+                "description": "Why a present pair is not compared, or a note on the change."
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PassportMetricKind",
+            "description": "How the value is shown and judged."
+          },
+          "left": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportFact",
+                "description": "«Исходные показатели»: the baseline slice."
+              }
+            ]
+          },
+          "left_missing": {
+            "type": "boolean",
+            "description": "The side is «Не рассчитано» (its denominator is zero)."
+          },
           "metric": {
             "$ref": "#/components/schemas/PassportMetric"
           },
@@ -37795,16 +38054,37 @@
               },
               {
                 "$ref": "#/components/schemas/PassportMetricReason",
-                "description": "The value cells' text; `None` → «Нет данных»."
+                "description": "The value cells' text when a side has no fact; `None` → «Нет данных»."
               }
             ]
           },
           "provider": {
             "$ref": "#/components/schemas/PassportProvider"
           },
+          "right": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportFact",
+                "description": "«Текущие показатели»: the evaluation slice."
+              }
+            ]
+          },
+          "right_missing": {
+            "type": "boolean"
+          },
           "why": {
-            "$ref": "#/components/schemas/PassportMetricReason",
-            "description": "The «Динамика» explanation under «Не оценено»."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportMetricReason",
+                "description": "The «Динамика» explanation when a side is missing (under «Не оценено»)."
+              }
+            ]
           }
         }
       },
@@ -37814,11 +38094,16 @@
           "sources",
           "today",
           "company",
-          "scopes"
+          "scopes",
+          "fetching"
         ],
         "properties": {
           "company": {
             "$ref": "#/components/schemas/PassportScope"
+          },
+          "fetching": {
+            "type": "boolean",
+            "description": "A passport fetch is queued or running: the page asks again."
           },
           "scopes": {
             "type": "array",
@@ -37917,7 +38202,10 @@
           "awaiting_start",
           "preliminary",
           "awaiting_statistics",
-          "no_sources"
+          "no_sources",
+          "final",
+          "fetching",
+          "partly_confirmed"
         ]
       },
       "PassportPeriodWhy": {
@@ -37966,9 +38254,36 @@
           "timing",
           "status",
           "shifted",
+          "covered",
           "rows"
         ],
         "properties": {
+          "covered": {
+            "type": "integer",
+            "format": "int64",
+            "description": "«Данные получены за N из E прошедших дней»: the longest compared run of a tracked metric."
+          },
+          "display_after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportRange"
+              }
+            ]
+          },
+          "display_before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportRange",
+                "description": "The column periods of the compared run (null → the planned periods)."
+              }
+            ]
+          },
           "landing": {
             "oneOf": [
               {
@@ -38096,6 +38411,22 @@
             ]
           }
         }
+      },
+      "PassportTone": {
+        "type": "string",
+        "enum": [
+          "good",
+          "bad",
+          "neutral"
+        ]
+      },
+      "PassportTrend": {
+        "type": "string",
+        "enum": [
+          "rise",
+          "fall",
+          "same"
+        ]
       },
       "PhraseInput": {
         "type": "object",

@@ -26,6 +26,7 @@ pub mod marketing;
 pub mod metrika_company;
 pub mod oauth_accounts;
 pub mod offers;
+pub mod passport_facts;
 pub mod passport_periods;
 pub mod positioning;
 pub mod product_comparison;

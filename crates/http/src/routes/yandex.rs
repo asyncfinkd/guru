@@ -638,6 +638,28 @@ pub async fn get_yandex_sources(
     }))
 }
 
+/// Which OAuth sources are «Подключён» for the project (bound to its site with access confirmed), and the bound
+/// resource id of each: for «Показатели проекта» and the passport fetch.
+pub(crate) async fn connected_sources(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<Vec<(Source, Option<String>)>> {
+    let target = target_of(state, user, pid).await?;
+    let accounts = db::list(&state.pool, user.id, pid).await?;
+    Ok([Source::Webmaster, Source::Metrika, Source::Direct]
+        .into_iter()
+        .map(|s| {
+            let acc = accounts.iter().find(|a| a.source == s.key());
+            let v = view(state, s, acc, target.as_deref());
+            let bound = (v.state == ConnectionState::Connected)
+                .then(|| v.resource.map(|r| r.id))
+                .flatten();
+            (s, bound)
+        })
+        .collect())
+}
+
 /// Starts «Подключить»: a 10-minute state bound to an HttpOnly cookie on the callback path, PKCE S256; returns
 /// the Yandex authorize URL. Refused without the OAuth application, the redirect URI or `GURU_TOKEN_KEY`.
 #[utoipa::path(post, path = "/api/projects/{id}/yandex/{source}/connect", tag = "starting-point",

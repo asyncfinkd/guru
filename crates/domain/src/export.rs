@@ -219,6 +219,8 @@ pub const NOT_EXPORTED: &[&str] = &[
     "oauth_states",
     // Background jobs (TECH.md): runtime state of the worker, not project content.
     "jobs",
+    // Passport fetch (docs/integrations/yandex.md): provider statistics of the bound resources, fetched again.
+    "passport_metric_facts",
 ];
 
 /// The gates with a header export, in navigation order (the calendar has no page of its own).

@@ -1701,6 +1701,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/passport-metrics/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Обновить» of a connected Metrika or Direct card: queues the passport fetch of the source for the company
+         *     periods (one unfinished fetch per source; a repeat returns it). Refused unless the source is «Подключён».
+         */
+        post: operations["fetch_passport_metrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/passport-metrics/period": {
         parameters: {
             query?: never;
@@ -9468,6 +9488,60 @@ export interface components {
             materials: string;
             status?: null | components["schemas"]["ToolStatus"];
         };
+        /** @description A compared pair. */
+        PassportChange: {
+            /**
+             * Format: double
+             * @description Current − baseline (percentage points for `%` rows).
+             */
+            change: number;
+            headline: components["schemas"]["PassportChangeHeadline"];
+            /**
+             * Format: int64
+             * @description Days compared.
+             */
+            n: number;
+            /**
+             * Format: double
+             * @description Relative change in %, when the base is positive.
+             */
+            relative?: number | null;
+            tone: components["schemas"]["PassportTone"];
+            trend: components["schemas"]["PassportTrend"];
+        };
+        /**
+         * @description The headline of «Динамика».
+         * @enum {string}
+         */
+        PassportChangeHeadline: "unchanged" | "percent" | "not_calculated";
+        /**
+         * @description Why a pair is not compared, or a note under a change.
+         * @enum {string}
+         */
+        PassportCompareWhy: "no_pair" | "not_planned" | "partial" | "other_dates" | "incomparable" | "unconfirmed" | "zero_base" | "volume" | "depends_on_goal" | "zero_denominator";
+        /** @description One value shown in a cell. */
+        PassportFact: {
+            /** @description ISO code (`RUB`) for money; empty otherwise. */
+            currency: string;
+            /** @description «Неполный срез». */
+            partial: boolean;
+            period: components["schemas"]["PassportRange"];
+            provider: components["schemas"]["PassportProvider"];
+            /** @description When the slice was received (RFC 3339). */
+            received_at: string;
+            /** Format: double */
+            value: number;
+        };
+        /**
+         * @description The role of a fetched slice: the whole baseline, the baseline days paired with the available evaluation days,
+         *     or those evaluation days.
+         * @enum {string}
+         */
+        PassportFactRole: "baseline" | "before" | "after";
+        PassportFetchInput: {
+            /** @description `metrika` or `direct`. */
+            source: string;
+        };
         /** @description The landing page of a category or product scope. */
         PassportLanding: {
             /** @description The canonical URL from «Платформа» (Gate 0); empty when there is none on the site. */
@@ -9479,19 +9553,36 @@ export interface components {
         /** @enum {string} */
         PassportMetric: "traffic" | "visitors" | "pageviews" | "page_users" | "bounce_rate" | "visit_depth" | "visit_duration" | "organic_impressions" | "organic_clicks" | "organic_ctr" | "organic_position" | "impressions" | "clicks" | "ctr" | "leads" | "calls" | "leads_total" | "conversion" | "cost" | "cpl" | "cpa" | "target_visits" | "goal_reaches" | "metrika_conversion" | "orders" | "revenue" | "profit" | "average_check" | "romi" | "drr";
         /**
+         * @description How a metric is shown and which way is better (legacy `GURU_PASSPORT_V7_ROWS` kind).
+         * @enum {string}
+         */
+        PassportMetricKind: "count" | "pct" | "money" | "position" | "duration";
+        /**
          * @description Why a value is missing (shown in the value cells) or why the change is not evaluated.
          * @enum {string}
          */
-        PassportMetricReason: "not_connected" | "no_url" | "shared_url" | "no_goal" | "product_leads" | "product_calls" | "no_ads_data" | "no_sales" | "goal_not_confirmed" | "missing_inputs";
+        PassportMetricReason: "not_connected" | "no_url" | "shared_url" | "no_goal" | "product_leads" | "product_calls" | "no_ads_data" | "no_sales" | "goal_not_confirmed" | "missing_inputs" | "awaiting_statistics" | "fetching" | "fetch_failed" | "notice";
         PassportMetricRow: {
+            change?: null | components["schemas"]["PassportChange"];
+            /** @description The failure or notice code of [`Reason::FetchFailed`] / [`Reason::Notice`]. */
+            code?: string | null;
+            compare_why?: null | components["schemas"]["PassportCompareWhy"];
+            /** @description How the value is shown and judged. */
+            kind: components["schemas"]["PassportMetricKind"];
+            left?: null | components["schemas"]["PassportFact"];
+            /** @description The side is «Не рассчитано» (its denominator is zero). */
+            left_missing: boolean;
             metric: components["schemas"]["PassportMetric"];
             phase?: null | components["schemas"]["PassportMetricReason"];
             provider: components["schemas"]["PassportProvider"];
-            /** @description The «Динамика» explanation under «Не оценено». */
-            why: components["schemas"]["PassportMetricReason"];
+            right?: null | components["schemas"]["PassportFact"];
+            right_missing: boolean;
+            why?: null | components["schemas"]["PassportMetricReason"];
         };
         PassportMetrics: {
             company: components["schemas"]["PassportScope"];
+            /** @description A passport fetch is queued or running: the page asks again. */
+            fetching: boolean;
             /** @description Category pages and products. */
             scopes: components["schemas"]["PassportScope"][];
             sources: components["schemas"]["PassportSources"];
@@ -9530,7 +9621,7 @@ export interface components {
          * @description The period status (the metric scope may replace it, see [`scope_status`]).
          * @enum {string}
          */
-        PassportPeriodStatus: "not_configured" | "awaiting_start" | "preliminary" | "awaiting_statistics" | "no_sources";
+        PassportPeriodStatus: "not_configured" | "awaiting_start" | "preliminary" | "awaiting_statistics" | "no_sources" | "final" | "fetching" | "partly_confirmed";
         /**
          * @description Why no period plan exists.
          * @enum {string}
@@ -9546,6 +9637,13 @@ export interface components {
             start: string;
         };
         PassportScope: {
+            /**
+             * Format: int64
+             * @description «Данные получены за N из E прошедших дней»: the longest compared run of a tracked metric.
+             */
+            covered: number;
+            display_after?: null | components["schemas"]["PassportRange"];
+            display_before?: null | components["schemas"]["PassportRange"];
             landing?: null | components["schemas"]["PassportLanding"];
             rows: components["schemas"]["PassportMetricRow"][];
             /** @description `""` for the company, `category:<id>` or the product id. */
@@ -9588,6 +9686,10 @@ export interface components {
             status: components["schemas"]["PassportPeriodStatus"];
             why?: null | components["schemas"]["PassportPeriodWhy"];
         };
+        /** @enum {string} */
+        PassportTone: "good" | "bad" | "neutral";
+        /** @enum {string} */
+        PassportTrend: "rise" | "fall" | "same";
         PhraseInput: {
             key: string;
             /** @description Set the relevance; `""` = «Не оценено». Omit to keep. */
@@ -18678,6 +18780,55 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetch_passport_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassportFetchInput"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassportMetrics"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

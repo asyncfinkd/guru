@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Card } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { directImportLine, directImportQuery, importBusy } from "./passport-direct-import";
+import { passportMetricsQuery } from "./passport-metrics";
 import { Details, Guide, k, type Panel, type Pending } from "./passport-source-panels";
 import { WebmasterSummary } from "./passport-webmaster-summary";
 
@@ -91,7 +92,24 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       if (v.state !== "connected" && v.error) say(source, { code: v.error });
     });
 
-  /** «Обновить» of a connected Direct card: queues the report import job; its progress comes from the poll. */
+  /** The passport fetch of «Показатели проекта» (docs/integrations/yandex.md «Passport fetch»): its state shows in
+   * the metric rows, so a refusal here is not repeated under the card. */
+  const fetchMetrics = async (source: "metrika" | "direct") => {
+    try {
+      const next = await unwrap(
+        api.POST("/api/projects/{id}/passport-metrics/fetch", {
+          params: { path: { id: projectId } },
+          body: { source },
+        }),
+      );
+      qc.setQueryData(passportMetricsQuery(projectId).queryKey, next);
+    } catch {
+      await qc.invalidateQueries({ queryKey: passportMetricsQuery(projectId).queryKey });
+    }
+  };
+
+  /** «Обновить» of a connected Direct card: queues the report import job and the passport fetch; their progress
+   * comes from the polls. */
   const startImport = () =>
     run("direct", "updating", async () => {
       try {
@@ -101,6 +119,18 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       } catch (e) {
         say("direct", e instanceof ApiError && e.code ? { code: e.code } : { key: "directImport.notStarted" });
       }
+      await fetchMetrics("direct");
+    });
+
+  /** «Обновить» of a connected Metrika card: the access check, then the passport fetch (legacy passport sync). */
+  const updateMetrika = () =>
+    run("metrika", "updating", async () => {
+      const v = await unwrap(api.POST("/api/projects/{id}/yandex/{source}/check", path("metrika")));
+      if (v.state !== "connected") {
+        if (v.error) say("metrika", { code: v.error });
+        return;
+      }
+      await fetchMetrics("metrika");
     });
 
   const advertiser = (login: string) =>
@@ -149,7 +179,8 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       setOpen((o) => ({ ...o, [s]: "guide" }));
       return;
     }
-    if (v.state === "connected") return void (s === "direct" ? startImport() : check(s));
+    if (v.state === "connected")
+      return void (s === "direct" ? startImport() : s === "metrika" ? updateMetrika() : check(s));
     if (v.state === "not_connected" || v.state === "reauthorize") return void connect(s);
     const p = pending[s];
     if (p?.options.length) {

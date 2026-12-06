@@ -244,6 +244,123 @@ impl Yandex {
             sampled: v["sampled"].as_bool().ok_or(YandexError::ApiSchema)?,
         })
     }
+
+    /// The time zone of a counter that belongs to the target site (legacy `metrika`: the counter is read first and
+    /// must still be the site's).
+    pub async fn metrika_zone(
+        &self,
+        token: &str,
+        counter: &str,
+        target: &str,
+    ) -> YandexResult<String> {
+        let v = self
+            .metrika_get(token, &format!("/management/v1/counter/{counter}"))
+            .await?;
+        let zone = bounded(
+            v["counter"]["time_zone_name"].as_str().map(str::to_owned),
+            100,
+        );
+        let row: CounterRow =
+            serde_json::from_value(v["counter"].clone()).map_err(|_| YandexError::ApiSchema)?;
+        if row.id != counter {
+            return Err(YandexError::ApiSchema);
+        }
+        if resource(row, target).is_none() {
+            return Err(YandexError::ResourceMismatch);
+        }
+        if zone.is_empty() {
+            return Err(YandexError::ApiSchema);
+        }
+        Ok(zone)
+    }
+
+    /// The passport statistics of the site for `[date1, date2]` (legacy `metrika` «visits» report): visits and users
+    /// of the sessions that started on `host` (`ym:s:startURLDomain`), plus the goal's target visits and reaches,
+    /// last-significant attribution, full accuracy. The answer must echo the query (legacy `metrikaValues`).
+    pub async fn metrika_site_stat(
+        &self,
+        token: &str,
+        q: &MetrikaStatQuery<'_>,
+    ) -> YandexResult<MetrikaStat> {
+        let mut fields = vec!["ym:s:visits".to_owned(), "ym:s:users".to_owned()];
+        if let Some(g) = q.goal {
+            fields.push(format!("ym:s:goal{g}visits"));
+            fields.push(format!("ym:s:goal{g}reaches"));
+        }
+        let filter = format!("ym:s:startURLDomain=='{}'", q.host);
+        let query: String = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("ids", q.counter)
+            .append_pair("metrics", &fields.join(","))
+            .append_pair("date1", q.date1)
+            .append_pair("date2", q.date2)
+            .append_pair("filters", &filter)
+            .append_pair("attribution", "lastsign")
+            .append_pair("accuracy", "full")
+            .append_pair("lang", "ru")
+            .finish();
+        let v = self
+            .metrika_get(token, &format!("/stat/v1/data?{query}"))
+            .await?;
+        let totals: Vec<f64> = v["totals"]
+            .as_array()
+            .ok_or(YandexError::ApiSchema)?
+            .iter()
+            .map(|x| x.as_f64().filter(|n| n.is_finite() && *n >= 0.0))
+            .collect::<Option<_>>()
+            .ok_or(YandexError::ApiSchema)?;
+        let qv = &v["query"];
+        let echoed = qv["ids"]
+            .as_array()
+            .and_then(|a| a.first())
+            .map(|x| x.to_string().trim_matches('"').to_owned())
+            .or_else(|| qv["ids"].as_u64().map(|n| n.to_string()));
+        let metrics: Option<Vec<&str>> = qv["metrics"]
+            .as_array()
+            .map(|a| a.iter().filter_map(serde_json::Value::as_str).collect());
+        let sampled = v["sampled"].as_bool().ok_or(YandexError::ApiSchema)?;
+        let share = v["sample_share"].as_f64();
+        if totals.len() != fields.len()
+            || echoed.as_deref() != Some(q.counter)
+            || qv["date1"].as_str() != Some(q.date1)
+            || qv["date2"].as_str() != Some(q.date2)
+            || metrics.is_some_and(|m| m != fields.iter().map(String::as_str).collect::<Vec<_>>())
+            || qv["filters"].as_str().is_some_and(|f| f != filter)
+            || sampled && !share.is_some_and(|s| s > 0.0 && s <= 1.0)
+        {
+            return Err(YandexError::ApiSchema);
+        }
+        Ok(MetrikaStat {
+            visits: totals[0],
+            users: totals[1],
+            goal: q.goal.map(|_| (totals[2], totals[3])),
+            sampled,
+            data_lag: v["data_lag"].as_i64(),
+        })
+    }
+}
+
+/// One `stat/v1/data` read of the passport.
+#[derive(Debug, Clone, Copy)]
+pub struct MetrikaStatQuery<'a> {
+    pub counter: &'a str,
+    /// The project site host (`shop.ru`).
+    pub host: &'a str,
+    pub date1: &'a str,
+    pub date2: &'a str,
+    /// A confirmed goal id.
+    pub goal: Option<&'a str>,
+}
+
+/// The site totals of a period.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct MetrikaStat {
+    pub visits: f64,
+    pub users: f64,
+    /// The goal's target visits and reaches.
+    pub goal: Option<(f64, f64)>,
+    pub sampled: bool,
+    /// Seconds the data lags behind now (`data_lag`).
+    pub data_lag: Option<i64>,
 }
 
 #[cfg(test)]
@@ -326,6 +443,87 @@ mod tests {
                 .await,
             Err(YandexError::ApiSchema),
             "the answer must echo the asked period"
+        );
+    }
+
+    #[tokio::test]
+    async fn passport_site_stat_and_zone() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/management/v1/counter/12345678"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"counter": {
+                "id": 12345678, "name": "Магазин", "site": "shop.ru", "time_zone_name": "Europe/Moscow"}})))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/stat/v1/data"))
+            .and(query_param("filters", "ym:s:startURLDomain=='shop.ru'"))
+            .and(query_param("date1", "2026-02-10"))
+            .and(query_param("attribution", "lastsign"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "query": {"ids": [12345678], "date1": "2026-02-10", "date2": "2026-03-09",
+                    "metrics": ["ym:s:visits", "ym:s:users"], "filters": "ym:s:startURLDomain=='shop.ru'"},
+                "totals": [2800.0, 2000.0], "sampled": false, "data_lag": 120
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/stat/v1/data"))
+            .and(query_param("date1", "2026-03-11"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "query": {"ids": [12345678], "date1": "2026-03-11", "date2": "2026-03-19"},
+                "totals": [990.0, 700.0, 12.0, 15.0], "sampled": true, "sample_share": 0.5
+            })))
+            .mount(&server)
+            .await;
+        let y = client(&server.uri());
+        assert_eq!(
+            y.metrika_zone("tok", "12345678", "https://shop.ru/")
+                .await
+                .unwrap(),
+            "Europe/Moscow"
+        );
+        assert_eq!(
+            y.metrika_zone("tok", "12345678", "https://other.ru/").await,
+            Err(YandexError::ResourceMismatch)
+        );
+        let q = MetrikaStatQuery {
+            counter: "12345678",
+            host: "shop.ru",
+            date1: "2026-02-10",
+            date2: "2026-03-09",
+            goal: None,
+        };
+        let s = y.metrika_site_stat("tok", &q).await.unwrap();
+        assert_eq!(
+            (s.visits, s.users, s.goal, s.sampled, s.data_lag),
+            (2800.0, 2000.0, None, false, Some(120))
+        );
+        let g = y
+            .metrika_site_stat(
+                "tok",
+                &MetrikaStatQuery {
+                    date1: "2026-03-11",
+                    date2: "2026-03-19",
+                    goal: Some("101"),
+                    ..q
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!((g.goal, g.sampled), (Some((12.0, 15.0)), true));
+        assert_eq!(
+            y.metrika_site_stat(
+                "tok",
+                &MetrikaStatQuery {
+                    date1: "2026-03-11",
+                    date2: "2026-03-19",
+                    ..q
+                },
+            )
+            .await,
+            Err(YandexError::ApiSchema),
+            "two totals were asked, four came back"
         );
     }
 

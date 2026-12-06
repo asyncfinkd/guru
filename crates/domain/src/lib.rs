@@ -46,6 +46,7 @@ pub mod metrika_company;
 pub mod money;
 pub mod navigator;
 pub mod offer;
+pub mod passport_assessment;
 pub mod passport_metrics;
 pub mod platform;
 pub mod positioning;
