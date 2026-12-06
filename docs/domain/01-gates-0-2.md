@@ -639,6 +639,13 @@ A numbered **step wizard / checklist per service**, split Company / Product. A s
 - Product: «Проверка целевого маршрута и заявок для выбранной позиции.», breadcrumb, «Готовность выбранного продукта · N из 6 готово»: Посадочная товара (9 шагов, URL) · group **Яндекс · Продукт/Услуга** «Аналитика, поиск и реклама выбранного продукта · N из 3 разделов» (Метрика, Вебмастер, Директ) · События VK Рекламы (5) · Сквозная проверка заявки (5) · «Ранее сохранённые разделы · 6 карточек».
 - Inventory: [04-live-inventory.md](04-live-inventory.md).
 
+### Status of the port
+- **Company services, step checklists** (`guru_domain::traffic_services`, table `company_service_steps`, `GET /api/projects/{id}/traffic-readiness`, `PUT …/services/{service_id}/steps/{step_id}`): «Telegram Ads · кабинет», «Meta Ads · кабинет и пиксель» and the «Google» group (Google Analytics 4, Google Search Console, Google Ads · конверсии) with the live step texts, «Как сделать» guides and links, «Справка ↗», «Адрес сайта из Gate 0» (passport website) and «Открыть сервис ↗».
+  - A step is done when marked «Готово» (a checkbox in plain lists of up to 4 steps, a «Готово» button in numbered sections «1. …» / «1.1»). Service status: «Не требуется» → all steps done «Готово» → some done «В работе» → «Не начато».
+  - «Не требуется» comes from Gate 0 «Текущее состояние маркетинговой системы»: Telegram Ads — the «Telegram Ads» infrastructure row, or every «Telegram Ads» channel; Meta Ads and Google Ads — every channel of the platform (at least one row); GA4 and Search Console — their infrastructure row. A service that is not needed counts no done steps and is left out of the group.
+  - «Google»: «Готово N из M сервисов» over the needed ones, «K из T вне расчёта»; «Готово» when all needed are ready, «В работе» when any is started.
+  - Not yet: «Изменить» (the step editor), «Связанные настройки», the company header «N из 20 блоков готово», and the other blocks (Домен и HTTPS, Яндекс, VK, Приём заявок, Юридическая защита, archives, product scope).
+
 ### Company services
 | Service | Steps (summary) |
 |---|---|

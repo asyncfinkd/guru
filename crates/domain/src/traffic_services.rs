@@ -1,0 +1,747 @@
+//! Gate 2 «Готовность к трафику»: the step-by-step company services (docs/domain/01-gates-0-2.md «Gate 2 ·
+//! Готовность к трафику»; legacy `g2ServiceBlockRegister` configs of «Telegram Ads · кабинет», «Meta Ads ·
+//! кабинет и пиксель» and the «Google» group). A step is done when the user marks it «Готово»; a service is
+//! «Не требуется» when Gate 0 «Текущее состояние маркетинговой системы» says so.
+
+use serde::{Deserialize, Serialize};
+
+use crate::marketing::{ChannelRow, InfraRow, ToolStatus};
+
+/// Where a link of a guide leads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// An external page.
+    Href(&'static str),
+    /// Another step of the same service.
+    Step(&'static str),
+    /// A step of another service.
+    ServiceStep(&'static str, &'static str),
+    /// The «Сайт» field of the project passport.
+    Passport,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Link {
+    pub label: &'static str,
+    pub target: Target,
+}
+
+/// One paragraph of «Как сделать» with its links.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    pub text: &'static str,
+    pub links: &'static [Link],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Step {
+    pub id: &'static str,
+    /// Empty: the step is titled by `what`.
+    pub title: &'static str,
+    pub what: &'static str,
+    /// «Где нажать».
+    pub place: &'static str,
+    /// «Как проверить».
+    pub check: &'static str,
+    /// «Справка ↗».
+    pub source_url: &'static str,
+    /// «Если не получилось».
+    pub troubleshooting: &'static str,
+    /// «Сверка».
+    pub reconciliation: &'static str,
+    /// «Как сделать» in order; empty → «Где нажать» / «Как проверить».
+    pub guide: &'static [Part],
+    /// Shows «Адрес сайта из Gate 0».
+    pub site_context: bool,
+}
+
+/// When Gate 0 makes a service «Не требуется».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule {
+    /// The infrastructure row is «Не требуется», or every channel of the platform is (legacy `g2s3Applicability`).
+    Infra {
+        name: &'static str,
+        platform: Option<&'static str>,
+    },
+    /// Every channel of the platform is «Не требуется» (legacy `g2s3AllChannelsNotNeeded`).
+    Channels(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Service {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub service_url: &'static str,
+    pub notice: &'static str,
+    pub rule: Rule,
+    pub not_needed_reason: &'static str,
+    /// Numbered sections («1. Ресурс и веб-поток»); empty → one plain list.
+    pub groups: &'static [(&'static str, &'static [&'static str])],
+    pub steps: &'static [Step],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceStatus {
+    NotStarted,
+    InProgress,
+    Ready,
+    NotNeeded,
+}
+
+const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step {
+    Step {
+        id,
+        title,
+        what,
+        place: "",
+        check: "",
+        source_url: "",
+        troubleshooting: "",
+        reconciliation: "",
+        guide: &[],
+        site_context: false,
+    }
+}
+
+const fn part(text: &'static str) -> Part {
+    Part { text, links: &[] }
+}
+
+const fn href(label: &'static str, url: &'static str) -> Link {
+    Link {
+        label,
+        target: Target::Href(url),
+    }
+}
+
+const fn to_step(label: &'static str, id: &'static str) -> Link {
+    Link {
+        label,
+        target: Target::Step(id),
+    }
+}
+
+const WEBSITE: Link = Link {
+    label: "Открыть поле «Сайт» в Паспорте",
+    target: Target::Passport,
+};
+const TAG_ASSISTANT: Link = href(
+    "Открыть Google Tag Assistant",
+    "https://tagassistant.google.com/",
+);
+const GA4_CHECK: Link = Link {
+    label: "Открыть проверку визита в GA4",
+    target: Target::ServiceStep("company-ga4", "check"),
+};
+
+const TELEGRAM_DOC: &str = "https://ads.telegram.org/faq";
+const META_DOC: &str = "https://help-ru.tilda.cc/facebook-pixel";
+const GA4_DOC: &str = "https://support.google.com/analytics/answer/9304153";
+const GA4_TILDA_DOC: &str = "https://help-ru.tilda.cc/statistics/google-analytics";
+const GSC_DOC: &str = "https://support.google.com/webmasters/answer/9008080";
+const ADS_DOC: &str = "https://support.google.com/google-ads/answer/1722022";
+const CHANNELS_NOT_NEEDED: &str = "Не требуется: все каналы отмечены «Не требуется» в Gate 0";
+
+pub const TELEGRAM_ADS: Service = Service {
+    id: "company-telegram-ads",
+    title: "Telegram Ads · кабинет",
+    service_url: "https://ads.telegram.org/auth",
+    notice: "",
+    rule: Rule::Infra {
+        name: "Telegram Ads",
+        platform: Some("Telegram Ads"),
+    },
+    not_needed_reason: "Не требуется по Gate 0",
+    groups: &[],
+    steps: &[
+        Step {
+            place: "ads.telegram.org/auth",
+            check: "Кабинет открывается.",
+            source_url: TELEGRAM_DOC,
+            ..step(
+                "auth",
+                "Войдите в Telegram Ads",
+                "Войдите по номеру телефона в международном формате и подтвердите вход в Telegram.",
+            )
+        },
+        Step {
+            place: "Кабинет → список каналов.",
+            check: "Подходящие каналы найдены.",
+            source_url: TELEGRAM_DOC,
+            ..step(
+                "channels",
+                "Найдите подходящие каналы",
+                "Убедитесь, что есть подходящие тематике публичные каналы: объявления показываются в публичных каналах от 1000 подписчиков, каналы выбираются вручную.",
+            )
+        },
+        Step {
+            place: "Кабинет → создание объявления.",
+            check: "Объявление сохраняется.",
+            source_url: TELEGRAM_DOC,
+            ..step(
+                "ad",
+                "Создайте тестовое объявление",
+                "Создайте тестовое объявление: текст до 160 символов, ссылка на Telegram, список каналов.",
+            )
+        },
+        Step {
+            place: "Telegram Ads → кабинет → «Бюджет» / баланс.",
+            check: "Доступный баланс показан в кабинете.",
+            source_url: TELEGRAM_DOC,
+            ..step(
+                "payment",
+                "Проверьте пополнение и баланс",
+                "Проверьте доступный в вашем кабинете способ пополнения и баланс перед запуском.",
+            )
+        },
+    ],
+};
+
+pub const META_ADS: Service = Service {
+    id: "company-meta-ads",
+    title: "Meta Ads · кабинет и пиксель",
+    service_url: "https://business.facebook.com/",
+    notice: "Meta Platforms признана экстремистской организацией, деятельность запрещена в РФ (решение суда от 21.03.2022, по справке Tilda).",
+    rule: Rule::Channels("Meta Ads"),
+    not_needed_reason: CHANNELS_NOT_NEEDED,
+    groups: &[],
+    steps: &[
+        Step {
+            place: "Менеджер рекламы Facebook → Events Manager → «Пиксели» → создать, задать название.",
+            check: "Пиксель виден в списке.",
+            source_url: META_DOC,
+            ..step("pixel", "", "Создайте пиксель.")
+        },
+        Step {
+            place: "Страница «Обзор» (Overview).",
+            check: "ID скопирован.",
+            source_url: META_DOC,
+            ..step("id", "", "Скопируйте ID пикселя.")
+        },
+        Step {
+            place: "Для Tilda: Настройки сайта → Аналитика → поле Facebook Pixel.",
+            check: "ID сохранён, страницы опубликованы.",
+            source_url: META_DOC,
+            ..step(
+                "install",
+                "",
+                "Вставьте ID, сохраните и переопубликуйте все страницы.",
+            )
+        },
+        Step {
+            place: "Events Manager → пиксель.",
+            check: "События поступают.",
+            source_url: META_DOC,
+            ..step(
+                "events",
+                "",
+                "Tilda сама передаёт PageView, Lead, ViewContent, AddToCart, InitiateCheckout. Последние три зависят от настроек блоков Tilda.",
+            )
+        },
+    ],
+};
+
+pub const GA4: Service = Service {
+    id: "company-ga4",
+    title: "Google Analytics 4",
+    service_url: "https://analytics.google.com/",
+    notice: "",
+    rule: Rule::Infra {
+        name: "Google Analytics 4",
+        platform: None,
+    },
+    not_needed_reason: "Gate 0: Не требуется",
+    groups: &[
+        ("Ресурс и веб-поток", &["account", "property", "stream"]),
+        ("Установка и проверка", &["install", "check"]),
+    ],
+    steps: &[
+        Step {
+            place: "analytics.google.com",
+            check: "Аккаунт открыт.",
+            source_url: GA4_DOC,
+            guide: &[
+                Part {
+                    text: "Войдите в Google Analytics под рабочим аккаунтом Google. Если аналитика уже настроена, выберите аккаунт компании в верхнем меню.",
+                    links: &[href(
+                        "Открыть Google Analytics",
+                        "https://analytics.google.com/",
+                    )],
+                },
+                part(
+                    "Если аккаунта компании ещё нет и у вас есть разрешение его создать, откройте «Администратор» → «Создать» → «Аккаунт». Введите понятное название компании и проверьте настройки предоставления данных.",
+                ),
+                part(
+                    "Проверьте, что нужный аккаунт виден и открывается. Если доступа нет, попросите администратора добавить ваш рабочий адрес. Нажмите «Готово», когда можете открыть нужный аккаунт.",
+                ),
+            ],
+            ..step(
+                "account",
+                "Откройте аккаунт Google Analytics",
+                "Выберите аккаунт компании, в котором будут храниться данные сайта.",
+            )
+        },
+        Step {
+            place: "«Администратор» → создать ресурс.",
+            check: "Ресурс виден.",
+            source_url: GA4_DOC,
+            guide: &[
+                Part {
+                    text: "Откройте «Администратор» и проверьте, что выбран аккаунт компании. Просмотрите существующие ресурсы. Если нужный ресурс уже есть, откройте его настройки.",
+                    links: &[to_step("Открыть шаг выбора аккаунта", "account")],
+                },
+                part(
+                    "Если ресурса для сайта ещё нет, выберите «Создать» → «Ресурс». Введите название, выберите часовой пояс и валюту отчётов. Укажите сведения о компании и цели, если мастер их запрашивает.",
+                ),
+                part(
+                    "Убедитесь, что ресурс появился в нужном аккаунте и его настройки совпадают с настройками проекта. После этого нажмите «Готово».",
+                ),
+            ],
+            ..step(
+                "property",
+                "Выберите или создайте ресурс GA4",
+                "Сверьте ресурс сайта, его часовой пояс и валюту отчётов.",
+            )
+        },
+        Step {
+            place: "«Администратор» → «Потоки данных» → «Добавить поток» → «Веб».",
+            check: "Поток создан, виден Measurement ID с префиксом G-.",
+            source_url: GA4_DOC,
+            site_context: true,
+            guide: &[
+                Part {
+                    text: "Сверьте опубликованный адрес сайта с полем «Сайт» в Паспорте проекта. Заполните или исправьте адрес там, если он пуст или устарел.",
+                    links: &[WEBSITE],
+                },
+                part(
+                    "В выбранном ресурсе откройте «Администратор» → «Сбор и редактирование данных» → «Потоки данных». Откройте поток рабочего сайта. Если его нет, выберите «Добавить поток» → «Веб», введите адрес и название, затем проверьте параметры расширенного измерения.",
+                ),
+                part(
+                    "В сведениях о потоке проверьте домен и скопируйте идентификатор G- для установки. Нажмите «Готово», когда подтвердите, что это поток нужного сайта.",
+                ),
+            ],
+            ..step(
+                "stream",
+                "Настройте веб-поток для сайта",
+                "Выберите поток для рабочего домена и найдите идентификатор измерения с префиксом G-.",
+            )
+        },
+        Step {
+            place: "Tilda → «Настройки сайта» → «Аналитика» → «Google Analytics» → ID G- → «Сохранить»; список страниц → «Опубликовать все страницы».",
+            check: "На опубликованной странице установлен тег с этим Measurement ID.",
+            source_url: GA4_TILDA_DOC,
+            guide: &[
+                Part {
+                    text: "Возьмите идентификатор G- из веб-потока. Выясните, как на сайте установлен тег. Если GA4 уже подключён через Google Tag Manager, проверьте существующий тег и опубликованную версию контейнера.",
+                    links: &[to_step("Открыть шаг настройки веб-потока", "stream")],
+                },
+                part(
+                    "При прямом подключении в Tilda откройте «Настройки сайта» → «Аналитика» → «Google Analytics». Вставьте G-, сохраните, откройте «Настроить» и проверьте «Включить gtag.js». Сохраните изменения и опубликуйте все страницы.",
+                ),
+                Part {
+                    text: "Откройте опубликованный сайт через Tag Assistant. Сверьте найденный идентификатор с веб-потоком. Если тег отсутствует, проверьте публикацию и выбранный способ установки. Если тег срабатывает дважды, оставьте один способ подключения. Нажмите «Готово» после сверки.",
+                    links: &[TAG_ASSISTANT],
+                },
+            ],
+            ..step(
+                "install",
+                "Установите тег GA4 на сайт",
+                "Подключите выбранный веб-поток и проверьте, какой идентификатор загружается на опубликованной странице.",
+            )
+        },
+        Step {
+            place: "GA4 → «Реальное время».",
+            check: "Визит виден. Данные могут появиться через 30 минут.",
+            source_url: "https://support.google.com/analytics/answer/9271392?hl=ru",
+            guide: &[
+                part(
+                    "Откройте нужный ресурс GA4 и перейдите в «Отчёты» → «В реальном времени». В другой вкладке откройте рабочий сайт, перейдите на узнаваемую страницу и запишите время визита.",
+                ),
+                part(
+                    "В отчёте найдите просмотр по заголовку страницы или событие page_view, совпадающее по времени. Если на сайте уже есть трафик, используйте отдельную тестовую страницу или Tag Assistant, чтобы отличить свой визит.",
+                ),
+                Part {
+                    text: "Если визит не появился, проверьте выбранный ресурс, тег на опубликованной странице, настройки согласия и фильтры тестового трафика. Повторите тест. Нажмите «Готово», когда найдёте данные своего визита.",
+                    links: &[to_step("Открыть шаг установки тега GA4", "install")],
+                },
+            ],
+            ..step(
+                "check",
+                "Проверьте контрольный визит",
+                "Убедитесь, что выбранный ресурс GA4 получает события с опубликованного сайта.",
+            )
+        },
+    ],
+};
+
+pub const SEARCH_CONSOLE: Service = Service {
+    id: "company-gsc",
+    title: "Google Search Console",
+    service_url: "https://search.google.com/search-console/",
+    notice: "",
+    rule: Rule::Infra {
+        name: "Google Search Console",
+        platform: None,
+    },
+    not_needed_reason: "Gate 0: Не требуется",
+    groups: &[
+        ("Ресурс сайта", &["add"]),
+        ("Подтверждение владения", &["verify"]),
+    ],
+    steps: &[
+        Step {
+            place: "Search Console → добавить ресурс.",
+            check: "Ресурс в списке.",
+            source_url: "https://support.google.com/webmasters/answer/34592?hl=ru",
+            site_context: true,
+            guide: &[
+                Part {
+                    text: "Откройте Search Console под рабочим аккаунтом Google. Сверьте рабочий адрес с Паспортом проекта. Если ресурс уже виден в списке, откройте его и проверьте охват.",
+                    links: &[WEBSITE],
+                },
+                part(
+                    "Если нужного ресурса нет, в меню выбора ресурсов нажмите «Добавить ресурс». Для всех протоколов и поддоменов выберите доменный ресурс и введите домен без https://. Для одного префикса выберите «Ресурс с префиксом в URL» и введите полный адрес, включая https://.",
+                ),
+                part(
+                    "Проверьте значение в окне добавления и нажмите «Продолжить». Нажмите «Готово» в GURU, когда выбран правильный ресурс и открылась его настройка или проверка прав.",
+                ),
+            ],
+            ..step(
+                "add",
+                "Добавьте сайт в Search Console",
+                "Выберите ресурс, который охватывает нужный адрес, протоколы и поддомены сайта.",
+            )
+        },
+        Step {
+            place: "Страница подтверждения ресурса.",
+            check: "После «Verify» статус «Подтверждено».",
+            source_url: GSC_DOC,
+            troubleshooting: "попросите текущего владельца выдать вам доступ.",
+            reconciliation: "после подтверждения не удаляйте файл, тег или DNS-запись.",
+            guide: &[
+                Part {
+                    text: "Откройте нужный ресурс. Если он уже подтверждён, откройте «Настройки» → «Подтверждение права собственности» и сверьте статус.",
+                    links: &[to_step("Открыть шаг добавления ресурса", "add")],
+                },
+                part(
+                    "Для доменного ресурса используйте DNS. Скопируйте запись, которую показал Google, и добавьте её у провайдера DNS. Для URL-префикса можно выбрать доступный способ, например HTML-файл, HTML-тег, Google Analytics, Tag Manager или DNS.",
+                ),
+                part(
+                    "Нажмите «Подтвердить». Если Google не нашёл запись, сравните её имя, тип и значение с выданными, затем дождитесь обновления DNS и повторите проверку. Если доступа к сайту или DNS нет, обратитесь к владельцу.",
+                ),
+                part(
+                    "Нажмите «Готово», когда статус владения подтверждён у этого ресурса. Оставьте используемую запись, файл или тег на месте.",
+                ),
+            ],
+            ..step(
+                "verify",
+                "Подтвердите владение сайтом",
+                "Проверьте, что у нужного ресурса подтверждено право собственности.",
+            )
+        },
+    ],
+};
+
+pub const GOOGLE_ADS: Service = Service {
+    id: "company-google-ads",
+    title: "Google Ads · конверсии",
+    service_url: "https://ads.google.com/",
+    notice: "",
+    rule: Rule::Channels("Google Ads"),
+    not_needed_reason: CHANNELS_NOT_NEEDED,
+    groups: &[
+        ("Источник и действия-конверсии", &["source", "action"]),
+        ("Подключение и проверка", &["install", "status"]),
+    ],
+    steps: &[
+        Step {
+            place: "Google Ads → конверсии → «Website».",
+            check: "Источник выбран.",
+            source_url: ADS_DOC,
+            site_context: true,
+            guide: &[
+                Part {
+                    text: "Войдите в нужный кабинет Google Ads. Откройте «Цели» → «Конверсии» → «Сводка», начните настройку конверсий на сайте и проверьте рабочий домен.",
+                    links: &[WEBSITE],
+                },
+                Part {
+                    text: "Выберите тег Google для событий, отправляемых непосредственно в Ads. Если будете импортировать событие из GA4, выберите связанный ресурс этого сайта. Включайте два источника, если можете различить их события.",
+                    links: &[GA4_CHECK],
+                },
+                part(
+                    "Если ресурс GA4 отсутствует в списке, проверьте связь аккаунтов и свои разрешения в обоих сервисах. Нажмите «Готово», когда убедитесь, что Ads использует нужный источник.",
+                ),
+            ],
+            ..step(
+                "source",
+                "Выберите источник конверсий",
+                "Укажите, как Ads будет получать события сайта - через тег Google, связанный ресурс GA4 или оба источника.",
+            )
+        },
+        Step {
+            place: "Google Ads → конверсии.",
+            check: "Действия созданы, Primary выбран осознанно.",
+            source_url: "https://support.google.com/google-ads/answer/16560108?hl=ru",
+            guide: &[
+                part(
+                    "Составьте список нужных действий, например отправка рабочей формы или подтверждённая покупка. В сводке конверсий найдите существующие действия, чтобы повторно их не создавать.",
+                ),
+                Part {
+                    text: "Добавьте отсутствующие действия. Для импорта выберите ключевое событие из связанного ресурса GA4. Для тега Google настройте событие сайта для этого действия.",
+                    links: &[to_step("Открыть шаг выбора источника", "source")],
+                },
+                part(
+                    "Проверьте свойства каждого действия. Основное (Primary) используется для оптимизации ставок в применимых целях, дополнительное (Secondary) - для наблюдения. Если одно действие передаётся двумя способами, проверьте, какое из них должно участвовать в оптимизации. После сверки нажмите «Готово».",
+                ),
+            ],
+            ..step(
+                "action",
+                "Настройте действия-конверсии",
+                "Проверьте, какие действия используются для ставок, а какие записываются для наблюдения.",
+            )
+        },
+        Step {
+            place: "Сайт.",
+            check: "Тег на странице.",
+            source_url: ADS_DOC,
+            guide: &[
+                Part {
+                    text: "Сверьте способ передачи, который выбрали для действия-конверсии. Для тега Ads откройте инструкцию установки в настройках действия и сравните указанные идентификатор и ярлык с настройкой сайта.",
+                    links: &[to_step("Открыть шаг выбора источника", "source")],
+                },
+                part(
+                    "Если используете Google Tag Manager, проверьте тег Google, триггер нужного действия и Conversion Linker (связывание конверсий), если он нужен в вашей схеме. Опубликуйте проверенную версию контейнера или изменения сайта.",
+                ),
+                Part {
+                    text: "Если используете только импорт, проверьте, что GA4 получает событие, оно отмечено как ключевое и указано в правильном действии Ads. Для прямого тега сверяйте запуск на опубликованной странице через Tag Assistant. После сверки нажмите «Готово».",
+                    links: &[GA4_CHECK, TAG_ASSISTANT],
+                },
+            ],
+            ..step(
+                "install",
+                "Подключите передачу конверсий с сайта",
+                "Проверьте установку тега или передачу события из связанного ресурса GA4 для выбранного маршрута.",
+            )
+        },
+        Step {
+            place: "Google Tag Assistant и Google Ads → действие-конверсия.",
+            check: "Статус «Активно».",
+            source_url: "https://support.google.com/google-ads/answer/10029865?hl=ru",
+            troubleshooting: "Для нового тега статус может обновиться после первой зарегистрированной конверсии или успешного теста.",
+            guide: &[
+                Part {
+                    text: "Откройте опубликованный сайт и выполните одно тестовое целевое действие. Для прямого тега запустите сеанс Tag Assistant и сравните идентификатор события с действием в Ads. Для импорта найдите то же событие в связанном ресурсе GA4.",
+                    links: &[TAG_ASSISTANT, GA4_CHECK],
+                },
+                part(
+                    "В Ads откройте «Цели» → «Конверсии» → «Сводка». Найдите именно проверяемое действие и проверьте статус. Если сводка ещё обновляется, ориентируйтесь на результат теста в Tag Assistant или событие GA4 и настройку импорта.",
+                ),
+                Part {
+                    text: "Если ожидаемое событие отсутствует, проверьте публикацию, правильность триггера и выбранный источник. Повторите тест после исправления. Нажмите «Готово», когда подтверждена передача нужного события.",
+                    links: &[to_step("Открыть шаг подключения конверсий", "install")],
+                },
+            ],
+            ..step(
+                "status",
+                "Проверьте тестовую конверсию",
+                "Выполните целевое действие на рабочем сайте и проверьте, что нужное событие передано по выбранному маршруту.",
+            )
+        },
+    ],
+};
+
+/// The ported company services in live order.
+pub const COMPANY: [&Service; 5] = [&TELEGRAM_ADS, &META_ADS, &GA4, &SEARCH_CONSOLE, &GOOGLE_ADS];
+/// The services of the «Google» group.
+pub const GOOGLE_GROUP: [&str; 3] = ["company-ga4", "company-gsc", "company-google-ads"];
+
+pub fn service(id: &str) -> Option<&'static Service> {
+    COMPANY.iter().copied().find(|s| s.id == id)
+}
+
+impl Service {
+    pub fn has_step(&self, id: &str) -> bool {
+        self.steps.iter().any(|s| s.id == id)
+    }
+}
+
+fn platform_not_needed(channels: &[ChannelRow], platform: &str) -> bool {
+    let mut rows = channels
+        .iter()
+        .filter(|c| c.platform == platform)
+        .peekable();
+    rows.peek().is_some() && rows.all(|c| c.status == Some(ToolStatus::NotNeeded))
+}
+
+/// Whether Gate 0 asks for the service (legacy `g2ServiceBlockApplicability`).
+pub fn needed(service: &Service, infra: &[InfraRow], channels: &[ChannelRow]) -> bool {
+    match service.rule {
+        Rule::Infra { name, platform } => {
+            let infra_off = infra
+                .iter()
+                .find(|r| r.name == name)
+                .is_some_and(|r| r.status == Some(ToolStatus::NotNeeded));
+            !infra_off && !platform.is_some_and(|p| platform_not_needed(channels, p))
+        }
+        Rule::Channels(platform) => !platform_not_needed(channels, platform),
+    }
+}
+
+/// Status of a service from its done steps (legacy `g2ServiceBlockStatus`).
+pub fn status(needed: bool, done: usize, total: usize) -> ServiceStatus {
+    if !needed {
+        ServiceStatus::NotNeeded
+    } else if done >= total {
+        ServiceStatus::Ready
+    } else if done > 0 {
+        ServiceStatus::InProgress
+    } else {
+        ServiceStatus::NotStarted
+    }
+}
+
+/// A group of services («Google»): ready over the applicable ones (legacy `g2gCompanySync`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroupSummary {
+    pub status: ServiceStatus,
+    pub ready: usize,
+    /// Services not marked «Не требуется».
+    pub applicable: usize,
+    pub total: usize,
+}
+
+pub fn group(statuses: &[ServiceStatus]) -> GroupSummary {
+    let total = statuses.len();
+    let not_needed = statuses
+        .iter()
+        .filter(|s| **s == ServiceStatus::NotNeeded)
+        .count();
+    let ready = statuses
+        .iter()
+        .filter(|s| **s == ServiceStatus::Ready)
+        .count();
+    let started = statuses.contains(&ServiceStatus::InProgress);
+    let applicable = total - not_needed;
+    let status = if applicable == 0 {
+        ServiceStatus::NotNeeded
+    } else if ready == applicable {
+        ServiceStatus::Ready
+    } else if ready > 0 || started {
+        ServiceStatus::InProgress
+    } else {
+        ServiceStatus::NotStarted
+    };
+    GroupSummary {
+        status,
+        ready,
+        applicable,
+        total,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::marketing::{ChannelEntry, InfraEntry, channel_rows, infra_rows};
+
+    fn infra(key: &str, status: ToolStatus) -> InfraEntry {
+        InfraEntry {
+            key: Some(key.into()),
+            status: Some(status),
+            ..Default::default()
+        }
+    }
+
+    fn channel(key: &str, status: ToolStatus) -> ChannelEntry {
+        ChannelEntry {
+            key: Some(key.into()),
+            status: Some(status),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn services_are_well_formed() {
+        for s in COMPANY {
+            assert!(s.service_url.starts_with("https://"), "{}", s.id);
+            let mut ids = std::collections::HashSet::new();
+            for st in s.steps {
+                assert!(ids.insert(st.id), "{}.{}", s.id, st.id);
+                assert!(st.source_url.is_empty() || st.source_url.starts_with("https://"));
+                for p in st.guide {
+                    for l in p.links {
+                        if let Target::Step(id) = l.target {
+                            assert!(s.has_step(id), "{}.{} → {id}", s.id, st.id);
+                        }
+                        if let Target::ServiceStep(sid, id) = l.target {
+                            assert!(service(sid).is_some_and(|x| x.has_step(id)));
+                        }
+                    }
+                }
+            }
+            let grouped: Vec<&str> = s.groups.iter().flat_map(|g| g.1.iter().copied()).collect();
+            if !s.groups.is_empty() {
+                assert_eq!(grouped.len(), s.steps.len(), "{}", s.id);
+                assert!(grouped.iter().all(|id| s.has_step(id)));
+            }
+        }
+    }
+
+    /// «Gate 2 · Готовность к трафику» — Gate 0 «Не требуется» applicability.
+    #[test]
+    fn gate0_makes_services_not_needed() {
+        let none = (infra_rows(&[]), channel_rows(&[]));
+        assert!(COMPANY.iter().all(|s| needed(s, &none.0, &none.1)));
+
+        let off = infra_rows(&[infra("telegram-ads", ToolStatus::NotNeeded)]);
+        assert!(!needed(&TELEGRAM_ADS, &off, &none.1));
+
+        let tg_channels = channel_rows(&[channel("telegram-ads", ToolStatus::NotNeeded)]);
+        assert!(!needed(&TELEGRAM_ADS, &none.0, &tg_channels));
+
+        let meta = channel_rows(&[channel("meta-feed", ToolStatus::NotNeeded)]);
+        assert!(!needed(&META_ADS, &none.0, &meta));
+        let meta_used = channel_rows(&[channel("meta-feed", ToolStatus::Works)]);
+        assert!(needed(&META_ADS, &none.0, &meta_used));
+
+        // Google Ads: every Google Ads channel must be «Не требуется».
+        let one = channel_rows(&[channel("google-search", ToolStatus::NotNeeded)]);
+        assert!(needed(&GOOGLE_ADS, &none.0, &one));
+        let both = channel_rows(&[
+            channel("google-search", ToolStatus::NotNeeded),
+            channel("google-display", ToolStatus::NotNeeded),
+        ]);
+        assert!(!needed(&GOOGLE_ADS, &none.0, &both));
+
+        let ga = infra_rows(&[infra("ga4", ToolStatus::NotNeeded)]);
+        assert!(!needed(&GA4, &ga, &none.1));
+        assert!(needed(&SEARCH_CONSOLE, &ga, &none.1));
+    }
+
+    #[test]
+    fn service_status_from_steps() {
+        assert_eq!(status(false, 4, 4), ServiceStatus::NotNeeded);
+        assert_eq!(status(true, 0, 4), ServiceStatus::NotStarted);
+        assert_eq!(status(true, 1, 4), ServiceStatus::InProgress);
+        assert_eq!(status(true, 4, 4), ServiceStatus::Ready);
+    }
+
+    /// «Google» group: «Готово N из M сервисов» over the applicable ones.
+    #[test]
+    fn google_group_summary() {
+        use ServiceStatus::*;
+        let g = group(&[Ready, NotNeeded, NotStarted]);
+        assert_eq!(
+            (g.status, g.ready, g.applicable, g.total),
+            (InProgress, 1, 2, 3)
+        );
+        assert_eq!(group(&[Ready, NotNeeded, Ready]).status, Ready);
+        assert_eq!(group(&[NotNeeded; 3]).status, NotNeeded);
+        assert_eq!(group(&[NotStarted; 3]).status, NotStarted);
+        assert_eq!(
+            group(&[InProgress, NotStarted, NotStarted]).status,
+            InProgress
+        );
+    }
+}

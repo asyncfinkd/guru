@@ -75,9 +75,9 @@ Header «Техническая основа компании · N из 14 бл�
 | Company | Домен и HTTPS | | ⬜ | 01 |
 | Company | **Яндекс** group «Аналитика, поиск, карты и реклама · N из 4 разделов»: Яндекс Метрика · счётчик; Яндекс Метрика · конверсионная цель; Яндекс Вебмастер; Яндекс Бизнес; Яндекс Директ · кабинет | | ⬜ | 01 |
 | Company | **VK** group «0 из 26 шагов · 0 из 2 разделов» | 26 | ⬜ | 01 (VK community 6 steps + VK Реклама) — verify the 26 steps |
-| Company | Telegram Ads · кабинет | 4 | ⬜ | 01 |
-| Company | Meta Ads · кабинет и пиксель | 4 | ⬜ | 01 |
-| Company | **Google** group «Готово N из 3 сервисов»: Google Analytics 4; Google Search Console; Google Ads · конверсии | | ⬜ | 01 |
+| Company | Telegram Ads · кабинет | 4 | ✅ steps, «Готово», Gate 0 «Не требуется»; «Изменить» (step editor) ⬜ | 01 «Gate 2 · Status of the port» |
+| Company | Meta Ads · кабинет и пиксель | 4 | ✅ (as Telegram Ads) | 01 «Gate 2 · Status of the port» |
+| Company | **Google** group «Готово N из 3 сервисов»: Google Analytics 4; Google Search Console; Google Ads · конверсии | | ✅ sections, steps, «Готово», group summary; «Изменить» and «Связанные настройки» ⬜ | 01 |
 | Company | Приём заявок · Компания («Проверено N из 7 шагов · Укажите систему приёма заявок в Gate 0») | 7 | ⬜ | 01 |
 | Company | Юридическая защита · Компания («Проверено N из 17 шагов», «URL политики не указан») | 17 | ⬜ | 01 |
 | Company | Ранее сохранённые разделы · 16 карточек | | ⬜ | gap |

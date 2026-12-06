@@ -3979,5 +3979,41 @@
         "header": "Показатель;Значение"
       }
     }
+  },
+  "traffic": {
+    "company": "Компания",
+    "companyLead": "Пошаговая настройка и проверка технической основы.",
+    "foundation": "Техническая основа компании",
+    "companyTitle": "{{title}} · Компания",
+    "status": {
+      "not_started": "Не начато",
+      "in_progress": "В работе",
+      "ready": "Готово",
+      "not_needed": "Не требуется"
+    },
+    "steps": "{{done}} из {{total}} шагов",
+    "sectionSteps_one": "{{done}} из {{count}} шага",
+    "sectionSteps_few": "{{done}} из {{count}} шагов",
+    "sectionSteps_many": "{{done}} из {{count}} шагов",
+    "sectionSteps_other": "{{done}} из {{count}} шагов",
+    "progress": "Готовность блока",
+    "openService": "Открыть сервис ↗",
+    "stepLabel": "Шаг {{n}}: {{title}}",
+    "how": "Как сделать",
+    "guide": {
+      "where": "Где нажать",
+      "check": "Как проверить",
+      "troubleshooting": "Если не получилось",
+      "reconciliation": "Сверка"
+    },
+    "help": "Справка ↗",
+    "siteContext": "Адрес сайта из Gate 0",
+    "noUrl": "URL не указан",
+    "done": "Готово",
+    "google": {
+      "ready": "Готово {{ready}} из {{total}} сервисов",
+      "outside": "{{count}} из {{total}} вне расчёта"
+    },
+    "notBuilt": "Домен и HTTPS, Яндекс, VK, Приём заявок, Юридическая защита и блоки продукта появятся в следующих этапах переноса."
   }
 }

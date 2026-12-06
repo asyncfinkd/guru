@@ -1,0 +1,50 @@
+import type { TrafficService, TrafficServiceStep } from "@guru/api-client";
+import { describe, expect, it } from "vitest";
+
+import { currentStep, sectionProgress, stepNumber, stepTitle } from "./traffic-view";
+
+const step = (id: string, done: boolean, title = ""): TrafficServiceStep => ({
+  id,
+  title,
+  what: `what ${id}`,
+  where: "",
+  check: "",
+  source_url: "",
+  troubleshooting: "",
+  reconciliation: "",
+  guide: [],
+  site_context: false,
+  done,
+});
+
+describe("traffic readiness view", () => {
+  it("titles and numbers steps like live", () => {
+    expect(stepTitle(step("a", false, "Title"))).toBe("Title");
+    expect(stepTitle(step("a", false))).toBe("what a");
+    expect(stepNumber(false, 0, 2)).toBe("03");
+    expect(stepNumber(true, 1, 0)).toBe("2.1");
+  });
+
+  it("counts a section", () => {
+    expect(sectionProgress([step("a", true), step("b", false)], false)).toEqual({
+      done: 1,
+      total: 2,
+      status: "in_progress",
+    });
+    expect(sectionProgress([step("a", true)], false).status).toBe("ready");
+    expect(sectionProgress([step("a", true)], true)).toEqual({
+      done: 0,
+      total: 1,
+      status: "not_needed",
+    });
+  });
+
+  it("opens the first step that is not done", () => {
+    const service = {
+      status: "in_progress",
+      sections: [{ title: "", steps: [step("a", true), step("b", false)] }],
+    } as TrafficService;
+    expect(currentStep(service)).toBe("b");
+    expect(currentStep({ ...service, status: "not_needed" })).toBeNull();
+  });
+});

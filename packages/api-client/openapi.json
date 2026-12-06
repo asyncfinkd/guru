@@ -10750,6 +10750,135 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "operationId": "get_traffic_readiness",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Marks a step «Готово» or clears the mark; answers the whole Gate 2 company state.",
+        "operationId": "set_service_step",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/unit-economics": {
       "get": {
         "tags": [
@@ -19427,6 +19556,86 @@
           }
         }
       },
+      "ServiceGroup": {
+        "type": "object",
+        "description": "«Google»: «Готово N из M сервисов».",
+        "required": [
+          "status",
+          "ready",
+          "applicable",
+          "total"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ServiceGuidePart": {
+        "type": "object",
+        "required": [
+          "text",
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceLink"
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceLink": {
+        "type": "object",
+        "description": "A link of «Как сделать». Exactly one of `href`, `step` (with `service` for another service) or `passport`.",
+        "required": [
+          "label",
+          "passport"
+        ],
+        "properties": {
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "passport": {
+            "type": "boolean",
+            "description": "The «Сайт» field of the project passport."
+          },
+          "service": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ServicePageAudit": {
         "type": "object",
         "description": "A service's «Страница услуги» (only services whose page was added).",
@@ -19479,6 +19688,103 @@
           "url": {
             "type": "string",
             "description": "The product URL from «Платформа»."
+          }
+        }
+      },
+      "ServiceSection": {
+        "type": "object",
+        "description": "A numbered section of a service; a service without sections has one untitled.",
+        "required": [
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceStep"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceStatus": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ready",
+          "not_needed"
+        ]
+      },
+      "ServiceStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "what",
+          "where",
+          "check",
+          "source_url",
+          "troubleshooting",
+          "reconciliation",
+          "guide",
+          "site_context",
+          "done"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "description": "«Как проверить»."
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "guide": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceGuidePart"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "reconciliation": {
+            "type": "string"
+          },
+          "site_context": {
+            "type": "boolean",
+            "description": "Shows «Адрес сайта из Gate 0»."
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Empty: titled by `what`."
+          },
+          "troubleshooting": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string",
+            "description": "«Где нажать»."
+          }
+        }
+      },
+      "ServiceStepInput": {
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
           }
         }
       },
@@ -19930,6 +20236,84 @@
           "missing",
           "not_needed"
         ]
+      },
+      "TrafficReadiness": {
+        "type": "object",
+        "required": [
+          "website",
+          "services",
+          "google"
+        ],
+        "properties": {
+          "google": {
+            "$ref": "#/components/schemas/ServiceGroup"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrafficService"
+            },
+            "description": "Company services in live order."
+          },
+          "website": {
+            "type": "string",
+            "description": "«Адрес сайта из Gate 0» (the passport website); empty → «URL не указан»."
+          }
+        }
+      },
+      "TrafficService": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "service_url",
+          "notice",
+          "status",
+          "not_needed_reason",
+          "done",
+          "total",
+          "sectioned",
+          "sections"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "not_needed_reason": {
+            "type": "string",
+            "description": "The «Не требуется» label when Gate 0 says so."
+          },
+          "notice": {
+            "type": "string"
+          },
+          "sectioned": {
+            "type": "boolean",
+            "description": "Numbered sections («1. …», steps «1.1») rather than one list."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceSection"
+            }
+          },
+          "service_url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "UnitBaseMaterial": {
         "type": "object",
@@ -21097,6 +21481,9 @@
     },
     {
       "name": "analytics"
+    },
+    {
+      "name": "traffic-readiness"
     },
     {
       "name": "files"

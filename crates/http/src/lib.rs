@@ -82,6 +82,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::product_demand::router())
                 .merge(routes::product_comparison::router())
                 .merge(routes::unit_economics::router())
+                .merge(routes::traffic_readiness::router())
                 .merge(routes::product_foundation::router())
                 .merge(routes::product_selection::router())
                 .fallback(|| async { ApiError::NotFound })

@@ -1,0 +1,379 @@
+import {
+  type GateDefinition,
+  type TrafficReadiness,
+  type TrafficService,
+  type TrafficServiceLink,
+  type TrafficServiceStatus,
+  type TrafficServiceStep,
+  unwrap,
+} from "@guru/api-client";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+
+import { Alert, Card, Skeleton } from "../../components/ui";
+import { api, errorMessage } from "../../lib/api";
+import { LazyDetails } from "../starting-point/lazy-details";
+import { currentStep, sectionProgress, stepAnchor, stepNumber, stepTitle } from "./traffic-view";
+
+const k = "traffic";
+
+export const trafficReadinessQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "traffic-readiness"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/traffic-readiness", {
+          params: { path: { id: projectId } },
+        }),
+      ),
+  });
+
+const pillStyles: Record<TrafficServiceStatus, string> = {
+  not_started: "border-line text-ink-muted",
+  in_progress: "border-status-work/40 text-status-work",
+  ready: "border-status-ready/40 text-status-ready",
+  not_needed: "border-line text-ink-faint",
+};
+
+function Pill({ status, label }: { status: TrafficServiceStatus; label?: string }) {
+  const { t } = useTranslation();
+  return (
+    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${pillStyles[status]}`}>
+      {label ?? t(`${k}.status.${status}`)}
+    </span>
+  );
+}
+
+/** Gate 2 «Готовность к трафику» (docs/domain/01-gates-0-2.md «Gate 2»): the company services in live order. */
+export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
+  const { t } = useTranslation();
+  const query = useQuery(trafficReadinessQuery(projectId));
+  const data = query.data;
+  const byId = (id: string) => data?.services.find((s) => s.id === id);
+  const google = ["company-ga4", "company-gsc", "company-google-ads"].map(byId).filter((s): s is TrafficService => !!s);
+
+  return (
+    <div className="flex flex-col gap-10">
+      <header>
+        <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
+        <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+      </header>
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold">{t(`${k}.company`)}</h2>
+          <p className="mt-1 text-sm text-ink-muted">{t(`${k}.companyLead`)}</p>
+          <p className="mt-3 text-sm font-medium">{t(`${k}.foundation`)}</p>
+        </div>
+        {query.isPending && <Skeleton className="h-40" />}
+        {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
+        {data && (
+          <div className="flex flex-col gap-2">
+            {["company-telegram-ads", "company-meta-ads"].map((id) => {
+              const s = byId(id);
+              return s && <ServiceBlock key={id} projectId={projectId} data={data} service={s} />;
+            })}
+            <GoogleGroup projectId={projectId} data={data} services={google} />
+            <Card className="px-6 py-6">
+              <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
+            </Card>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function GoogleGroup({
+  projectId,
+  data,
+  services,
+}: {
+  projectId: string;
+  data: TrafficReadiness;
+  services: TrafficService[];
+}) {
+  const { t } = useTranslation();
+  const g = data.google;
+  const summary = [
+    g.applicable ? t(`${k}.google.ready`, { ready: g.ready, total: g.applicable }) : "",
+    g.total - g.applicable
+      ? t(`${k}.google.outside`, {
+          count: g.total - g.applicable,
+          total: g.total,
+        })
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <LazyDetails
+      storageKey={`${projectId}:traffic:google`}
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="flex flex-col gap-2 border-t border-line px-3 py-3"
+      summary={
+        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+          <span className="flex items-center gap-2">
+            <span className="text-sm font-semibold">Google</span>
+            <Pill status={g.status} />
+          </span>
+          <small className="text-xs text-ink-muted">{summary}</small>
+        </summary>
+      }
+    >
+      {services.map((s) => (
+        <ServiceBlock key={s.id} projectId={projectId} data={data} service={s} />
+      ))}
+    </LazyDetails>
+  );
+}
+
+function ServiceBlock({
+  projectId,
+  data,
+  service,
+}: {
+  projectId: string;
+  data: TrafficReadiness;
+  service: TrafficService;
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const notNeeded = service.status === "not_needed";
+  const mark = useMutation({
+    mutationFn: ({ step, done }: { step: string; done: boolean }) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}", {
+          params: {
+            path: { id: projectId, service_id: service.id, step_id: step },
+          },
+          body: { done },
+        }),
+      ),
+    onSuccess: (next) => qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
+  });
+  const current = currentStep(service);
+  const title = t(`${k}.companyTitle`, { title: service.title });
+
+  return (
+    <details
+      id={`g2-${service.id}`}
+      className={`rounded-xl border border-line bg-surface ${notNeeded ? "opacity-70" : ""}`}
+    >
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">{title}</span>
+            <Pill status={service.status} label={notNeeded ? service.not_needed_reason : undefined} />
+          </span>
+          <small className="text-xs text-ink-muted">
+            {t(`${k}.steps`, { done: service.done, total: service.total })}
+          </small>
+          <progress
+            className="h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink"
+            value={service.done}
+            max={service.total}
+            aria-label={t(`${k}.progress`)}
+          />
+        </span>
+        <a
+          href={service.service_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs font-medium text-ink underline-offset-2 hover:underline"
+        >
+          {t(`${k}.openService`)}
+        </a>
+      </summary>
+      <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
+        {service.notice && <p className="text-xs text-ink-muted">{service.notice}</p>}
+        {mark.isError && <Alert>{errorMessage(mark.error, t("errors.generic"))}</Alert>}
+        {service.sections.map((section, si) => {
+          const progress = sectionProgress(section.steps, notNeeded);
+          return (
+            <section key={section.title || si} className="flex flex-col gap-2">
+              {service.sectioned && (
+                <header className="flex flex-wrap items-center gap-2">
+                  <h4 className="text-sm font-semibold">
+                    {si + 1}. {section.title}
+                  </h4>
+                  <small className="text-xs text-ink-muted">
+                    {t(`${k}.sectionSteps`, {
+                      count: progress.total,
+                      done: progress.done,
+                    })}
+                  </small>
+                  <Pill status={progress.status} />
+                </header>
+              )}
+              <ol className="flex flex-col gap-2">
+                {section.steps.map((step, i) => (
+                  <StepItem
+                    key={step.id}
+                    service={service}
+                    step={step}
+                    number={stepNumber(service.sectioned, si, i)}
+                    website={data.website}
+                    projectId={projectId}
+                    open={current === step.id}
+                    disabled={notNeeded || mark.isPending}
+                    onMark={(done) => mark.mutate({ step: step.id, done })}
+                  />
+                ))}
+              </ol>
+            </section>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
+function StepItem({
+  service,
+  step,
+  number,
+  website,
+  projectId,
+  open,
+  disabled,
+  onMark,
+}: {
+  service: TrafficService;
+  step: TrafficServiceStep;
+  number: string;
+  website: string;
+  projectId: string;
+  open: boolean;
+  disabled: boolean;
+  onMark: (done: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const notNeeded = service.status === "not_needed";
+  const done = step.done && !notNeeded;
+  const plain = !service.sectioned;
+  const title = stepTitle(step);
+  const description = step.title ? step.what : "";
+  const fallback = [
+    ["where", step.where],
+    ["check", step.check],
+    ["troubleshooting", step.troubleshooting],
+    ["reconciliation", step.reconciliation],
+  ].filter(([, text]) => text);
+
+  return (
+    <li id={stepAnchor(service.id, step.id)} className="rounded-lg border border-line px-4 py-3">
+      <div className="flex items-start gap-3">
+        {plain ? (
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={done}
+            disabled={disabled}
+            aria-label={t(`${k}.stepLabel`, { n: number, title })}
+            onChange={(e) => onMark(e.target.checked)}
+          />
+        ) : null}
+        <span className="w-8 shrink-0 text-xs font-semibold text-ink-muted">{number}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium">{title}</span>
+            {!plain && <Pill status={notNeeded ? "not_needed" : done ? "ready" : "not_started"} />}
+          </div>
+          {description && <p className="text-sm text-ink-muted">{description}</p>}
+          <details open={open} className="text-sm">
+            <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${k}.how`)}</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              {step.guide.length > 0
+                ? step.guide.map((part, i) => (
+                    <p key={i} className="text-sm">
+                      {part.text}{" "}
+                      {part.links.map((l) => (
+                        <GuideLink key={l.label} link={l} serviceId={service.id} projectId={projectId} />
+                      ))}
+                    </p>
+                  ))
+                : fallback.map(([key, text]) => (
+                    <div key={key}>
+                      <p className="text-xs font-medium text-ink-muted">{t(`${k}.guide.${key}`)}</p>
+                      <p className="text-sm">{text}</p>
+                    </div>
+                  ))}
+              {step.source_url && (
+                <a
+                  href={step.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs underline underline-offset-2"
+                >
+                  {t(`${k}.help`)}
+                </a>
+              )}
+            </div>
+          </details>
+          {step.site_context && (
+            <p className="text-xs text-ink-muted">
+              {t(`${k}.siteContext`)}{" "}
+              {website ? (
+                <a href={website} target="_blank" rel="noopener noreferrer" className="text-ink underline">
+                  {website}
+                </a>
+              ) : (
+                <strong className="text-ink">{t(`${k}.noUrl`)}</strong>
+              )}
+            </p>
+          )}
+          {!plain && (
+            <div>
+              <button
+                type="button"
+                aria-pressed={done}
+                disabled={disabled}
+                onClick={() => onMark(!done)}
+                className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                  done ? "border-status-ready/40 text-status-ready" : "border-line"
+                }`}
+              >
+                {t(`${k}.done`)}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function GuideLink({ link, serviceId, projectId }: { link: TrafficServiceLink; serviceId: string; projectId: string }) {
+  const cls = "text-xs font-medium underline underline-offset-2";
+  if (link.href)
+    return (
+      <a href={link.href} target="_blank" rel="noopener noreferrer" className={cls}>
+        {link.label} ↗
+      </a>
+    );
+  if (link.passport)
+    return (
+      <Link to="/projects/$projectId/passport" params={{ projectId }} className={cls}>
+        {link.label}
+      </Link>
+    );
+  const target = link.step ? stepAnchor(link.service ?? serviceId, link.step) : "";
+  return (
+    <button
+      type="button"
+      className={cls}
+      onClick={() => {
+        const el = document.getElementById(target);
+        if (!el) return;
+        // Open the service, the Google group and the step's guide before scrolling to it.
+        for (let p = el.parentElement; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
+        const guide = el.querySelector("details");
+        if (guide) guide.open = true;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }}
+    >
+      {link.label}
+    </button>
+  );
+}

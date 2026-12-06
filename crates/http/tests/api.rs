@@ -6877,3 +6877,149 @@ async fn site_audit_product_page_lists(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_company_services(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let ids: Vec<&str> = r.body["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "company-telegram-ads",
+            "company-meta-ads",
+            "company-ga4",
+            "company-gsc",
+            "company-google-ads"
+        ]
+    );
+    assert_eq!(r.body["website"], "");
+    assert_eq!(r.body["services"][0]["status"], "not_started");
+    assert_eq!(r.body["services"][0]["total"], 4);
+    assert_eq!(r.body["services"][0]["sectioned"], false);
+    assert_eq!(
+        r.body["services"][2]["sections"][0]["title"],
+        "Ресурс и веб-поток"
+    );
+    assert_eq!(
+        r.body["services"][2]["sections"][0]["steps"][2]["site_context"],
+        true
+    );
+    assert_eq!(
+        r.body["services"][2]["sections"][0]["steps"][2]["guide"][0]["links"][0]["passport"],
+        true
+    );
+    assert_eq!(r.body["google"]["applicable"], 3);
+    assert_eq!(r.body["google"]["status"], "not_started");
+
+    // «Готово» on a step, then all of them.
+    let step = |service: &str, step: &str| format!("{base}/services/{service}/steps/{step}");
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-gsc", "add"),
+        c,
+        Some(json!({"done": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["services"][3]["status"], "in_progress");
+    assert_eq!(r.body["services"][3]["done"], 1);
+    assert_eq!(
+        r.body["services"][3]["sections"][0]["steps"][0]["done"],
+        true
+    );
+    assert_eq!(r.body["google"]["status"], "in_progress");
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-gsc", "verify"),
+        c,
+        Some(json!({"done": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["services"][3]["status"], "ready");
+    assert_eq!(r.body["google"]["ready"], 1);
+    // Marking twice keeps one mark; clearing removes it.
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-gsc", "verify"),
+        c,
+        Some(json!({"done": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["services"][3]["done"], 2);
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-gsc", "verify"),
+        c,
+        Some(json!({"done": false})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["services"][3]["done"], 1);
+
+    // Unknown services and steps are 404.
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-nope", "add"),
+        c,
+        Some(json!({"done": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-gsc", "nope"),
+        c,
+        Some(json!({"done": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Gate 0 «Не требуется» turns a service off and leaves it out of the Google count.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/marketing-system"),
+        c,
+        Some(
+            json!({"platform": {}, "infra": [{"key": "search-console", "status": "not_needed"}],
+            "channels": [{"key": "meta-feed", "status": "not_needed"}]}),
+        ),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["services"][1]["status"], "not_needed");
+    assert_eq!(r.body["services"][3]["status"], "not_needed");
+    assert_eq!(r.body["services"][3]["done"], 0);
+    assert_eq!(r.body["google"]["applicable"], 2);
+    assert_eq!(r.body["google"]["ready"], 0);
+
+    // Another organization cannot read it.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

@@ -2225,6 +2225,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_traffic_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Marks a step «Готово» or clears the mark; answers the whole Gate 2 company state. */
+        put: operations["set_service_step"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unit-economics": {
         parameters: {
             query?: never;
@@ -4772,6 +4805,26 @@ export interface components {
             /** @description `phrase,source,status` (ГУРУ format) rather than a first-column list. */
             guru_format: boolean;
         };
+        /** @description «Google»: «Готово N из M сервисов». */
+        ServiceGroup: {
+            applicable: number;
+            ready: number;
+            status: components["schemas"]["ServiceStatus"];
+            total: number;
+        };
+        ServiceGuidePart: {
+            links: components["schemas"]["ServiceLink"][];
+            text: string;
+        };
+        /** @description A link of «Как сделать». Exactly one of `href`, `step` (with `service` for another service) or `passport`. */
+        ServiceLink: {
+            href?: string | null;
+            label: string;
+            /** @description The «Сайт» field of the project passport. */
+            passport: boolean;
+            service?: string | null;
+            step?: string | null;
+        };
         /** @description A service's «Страница услуги» (only services whose page was added). */
         ServicePageAudit: {
             /** @description Texts, flags (`<key>__flag`) and notes (`<key>__flagNote`). */
@@ -4790,6 +4843,33 @@ export interface components {
             status: components["schemas"]["BlockStatus"];
             /** @description The product URL from «Платформа». */
             url: string;
+        };
+        /** @description A numbered section of a service; a service without sections has one untitled. */
+        ServiceSection: {
+            steps: components["schemas"]["ServiceStep"][];
+            title: string;
+        };
+        /** @enum {string} */
+        ServiceStatus: "not_started" | "in_progress" | "ready" | "not_needed";
+        ServiceStep: {
+            /** @description «Как проверить». */
+            check: string;
+            done: boolean;
+            guide: components["schemas"]["ServiceGuidePart"][];
+            id: string;
+            reconciliation: string;
+            /** @description Shows «Адрес сайта из Gate 0». */
+            site_context: boolean;
+            source_url: string;
+            /** @description Empty: titled by `what`. */
+            title: string;
+            troubleshooting: string;
+            what: string;
+            /** @description «Где нажать». */
+            where: string;
+        };
+        ServiceStepInput: {
+            done: boolean;
         };
         SiteAudit: {
             blog: components["schemas"]["BlogAudit"];
@@ -4912,6 +4992,27 @@ export interface components {
          * @enum {string}
          */
         ToolStatus: "works" | "needs_improvement" | "broken" | "missing" | "not_needed";
+        TrafficReadiness: {
+            google: components["schemas"]["ServiceGroup"];
+            /** @description Company services in live order. */
+            services: components["schemas"]["TrafficService"][];
+            /** @description «Адрес сайта из Gate 0» (the passport website); empty → «URL не указан». */
+            website: string;
+        };
+        TrafficService: {
+            done: number;
+            id: string;
+            /** @description The «Не требуется» label when Gate 0 says so. */
+            not_needed_reason: string;
+            notice: string;
+            /** @description Numbered sections («1. …», steps «1.1») rather than one list. */
+            sectioned: boolean;
+            sections: components["schemas"]["ServiceSection"][];
+            service_url: string;
+            status: components["schemas"]["ServiceStatus"];
+            title: string;
+            total: number;
+        };
         /** @description «Материал из общей базы» used by one unit. */
         UnitBaseMaterial: {
             id: string;
@@ -12170,6 +12271,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TargetAudience"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_traffic_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_service_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                service_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceStepInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
                 };
             };
             401: {
