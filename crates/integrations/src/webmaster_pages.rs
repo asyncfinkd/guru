@@ -1,0 +1,256 @@
+//! The public crawl of «Яндекс Вебмастер · Компания» 2.1 / 2.2 / 3.4 (legacy `diagnose` with `discover` in
+//! `site-check.cjs`): robots.txt, the Sitemap files it declares (else `/sitemap.xml`, at most 8, indexes
+//! expanded), then the Passport home, the published Gate 0 pages and the Sitemap locations (at most 40 pages),
+//! all on the site's own names, under one budget of 30 s and 80 requests, 5 s a hop, three pages at a time.
+//! Every decision is in `guru_domain::webmaster_audit`. Rules: docs/domain/01-gates-0-2.md
+//! «Яндекс Вебмастер · автоматические проверки».
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use chrono::Utc;
+use guru_domain::legal_check::{HOP_MS, MAX_PAGES, Response, TOTAL_MS};
+use guru_domain::site_check::{self as site, FailureCode};
+use guru_domain::webmaster_audit::{self as domain, KnownPage, MAX_FILES, PageObservation};
+use url::Url;
+
+use crate::legal_pages::{PageFetch, Run};
+use crate::site_check::Net;
+
+/// Crawls the site of `home` (the Passport website) with the known project pages.
+pub async fn crawl(home: &str, known: &[KnownPage]) -> Result<PageObservation, FailureCode> {
+    crawl_with(
+        &Net::new(),
+        home,
+        known,
+        Duration::from_millis(TOTAL_MS),
+        Duration::from_millis(HOP_MS),
+    )
+    .await
+}
+
+pub async fn crawl_with<F: PageFetch>(
+    fetch: &F,
+    home: &str,
+    known: &[KnownPage],
+    total: Duration,
+    hop: Duration,
+) -> Result<PageObservation, FailureCode> {
+    let target = site::target(home)?;
+    let run = Run {
+        fetch,
+        target: &target,
+        started: Instant::now(),
+        total,
+        hop,
+        requests: AtomicU32::new(0),
+    };
+    let origin = Url::parse(&target.url).map_err(|_| FailureCode::InvalidDomain)?;
+    let robots_url = origin
+        .join("/robots.txt")
+        .map_err(|_| FailureCode::InvalidDomain)?;
+    let robots = domain::robots_from(&run.walk(robots_url.as_str()).await);
+
+    // Sitemap files: declared in robots.txt, else the conventional address; indexes add their children.
+    let mut queue: Vec<String> = robots
+        .as_ref()
+        .map(|r| r.sitemaps.clone())
+        .unwrap_or_default();
+    if queue.is_empty()
+        && let Ok(u) = origin.join("/sitemap.xml")
+    {
+        queue.push(u.as_str().to_owned());
+    }
+    let mut files = Vec::new();
+    let mut locations: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < queue.len() && files.len() < MAX_FILES {
+        let input = queue[i].clone();
+        i += 1;
+        if queue[..i - 1].contains(&input) {
+            continue;
+        }
+        let response = match Url::parse(&input) {
+            Ok(u) if site::within(&target, &u) => run.walk(&input).await,
+            _ => Response {
+                url: input.clone(),
+                error: Some(FailureCode::RedirectTarget),
+                ..Default::default()
+            },
+        };
+        let (file, locs) = domain::read_sitemap(&input, &response, robots.as_ref(), &target);
+        if file.kind == "sitemapindex" {
+            queue.extend(locs);
+        } else {
+            for l in locs {
+                if !locations.contains(&l) {
+                    locations.push(l);
+                }
+            }
+        }
+        files.push(file);
+    }
+    let skipped = queue[i.min(queue.len())..]
+        .iter()
+        .filter(|u| !queue[..i].contains(u))
+        .count();
+
+    let (pages, known_total) = domain::page_set(&target, known, &locations, MAX_PAGES);
+    let cursor = AtomicUsize::new(0);
+    let out: Mutex<Vec<Option<Response>>> = Mutex::new(vec![None; pages.len()]);
+    let worker = || async {
+        loop {
+            let n = cursor.fetch_add(1, Ordering::SeqCst);
+            let Some(p) = pages.get(n) else { break };
+            let r = run.walk(&p.url).await;
+            out.lock().unwrap_or_else(|e| e.into_inner())[n] = Some(r);
+        }
+    };
+    tokio::join!(worker(), worker(), worker());
+    let responses = out.into_inner().unwrap_or_else(|e| e.into_inner());
+    let fetched: Vec<(KnownPage, Response)> = pages
+        .into_iter()
+        .zip(responses)
+        .filter_map(|(p, r)| r.map(|r| (p, r)))
+        .collect();
+    Ok(domain::observe(domain::Crawl {
+        target: &target,
+        settings: domain::settings(&target.url, known),
+        robots: robots.as_ref(),
+        files,
+        skipped,
+        locations: &locations,
+        pages: fetched,
+        total: known_total,
+        at: Utc::now(),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::net::IpAddr;
+
+    use guru_domain::site_check::Verdict;
+
+    use super::*;
+    use crate::legal_pages::Page;
+
+    struct Fake {
+        pages: HashMap<&'static str, Page>,
+    }
+
+    impl PageFetch for Fake {
+        async fn resolve(&self, _host: &str) -> Result<Vec<IpAddr>, FailureCode> {
+            Ok(vec!["93.184.216.34".parse().unwrap()])
+        }
+
+        async fn get(&self, url: &Url, _ip: IpAddr) -> Result<Page, FailureCode> {
+            Ok(self.pages.get(url.as_str()).cloned().unwrap_or(Page {
+                code: 404,
+                ..Default::default()
+            }))
+        }
+    }
+
+    fn ok(content_type: &str, body: &str) -> Page {
+        Page {
+            code: 200,
+            content_type: content_type.into(),
+            body: Some(body.into()),
+            ..Default::default()
+        }
+    }
+
+    fn html(head: &str) -> Page {
+        ok(
+            "text/html; charset=utf-8",
+            &format!("<html><head>{head}</head><body>ok</body></html>"),
+        )
+    }
+
+    fn crawl(f: &Fake, known: &[KnownPage]) -> PageObservation {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(crawl_with(
+                f,
+                "site.ru",
+                known,
+                Duration::from_secs(30),
+                Duration::from_secs(5),
+            ))
+            .unwrap()
+    }
+
+    const URLSET: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://site.ru/</loc></url><url><loc>https://site.ru/about</loc></url></urlset>"#;
+
+    /// docs/domain/01-gates-0-2.md «Яндекс Вебмастер · автоматические проверки»: robots → Sitemap index → pages.
+    #[test]
+    fn webmaster_crawl_reads_robots_sitemaps_and_pages() {
+        let index = r#"<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>/pages.xml</loc></sitemap></sitemapindex>"#;
+        let f = Fake {
+            pages: [
+                (
+                    "https://site.ru/robots.txt",
+                    ok(
+                        "text/plain",
+                        "User-agent: *\nDisallow: /admin\nSitemap: https://site.ru/index.xml\n",
+                    ),
+                ),
+                ("https://site.ru/index.xml", ok("application/xml", index)),
+                ("https://site.ru/pages.xml", ok("application/xml", URLSET)),
+                (
+                    "https://site.ru/",
+                    html("<meta name=\"yandex-verification\" content=\"x\">"),
+                ),
+                ("https://site.ru/about", html("")),
+                (
+                    "https://site.ru/contacts",
+                    html("<meta name=\"robots\" content=\"noindex\">"),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let known = [KnownPage {
+            url: "https://site.ru/contacts".into(),
+            name: "Контакты".into(),
+            indexable: true,
+        }];
+        let o = crawl(&f, &known);
+        assert!(o.robots_readable);
+        assert_eq!(o.sitemap.files.len(), 2);
+        assert_eq!(o.sitemap.total_locations, 2);
+        assert_eq!(o.pages.len(), 3);
+        assert_eq!(o.coverage.total, 3);
+        let contacts = o.pages.iter().find(|p| p.name == "Контакты").unwrap();
+        assert_eq!(contacts.issues, ["noindex"]);
+        assert_eq!(contacts.result, Verdict::Failed);
+        // A noindex page is not «missing» from the Sitemap; the two listed pages pass.
+        assert_eq!(o.sitemap.result, Verdict::Passed);
+        assert_eq!(domain::step_verdict("s21", &o), Verdict::Failed);
+        assert_eq!(domain::step_verdict("s22", &o), Verdict::Passed);
+        assert_eq!(o.metrika_ids, Some(vec![]));
+    }
+
+    /// Without robots.txt and Sitemap the pages are «unknown» and the Sitemap fails.
+    #[test]
+    fn webmaster_crawl_without_sitemap() {
+        let f = Fake {
+            pages: [("https://site.ru/", html(""))].into_iter().collect(),
+        };
+        let o = crawl(&f, &[]);
+        assert!(o.robots_readable, "404 robots.txt means no rules");
+        assert_eq!(o.sitemap.files[0].error, "sitemap_unavailable");
+        assert_eq!(o.sitemap.result, Verdict::Failed);
+        assert_eq!(o.pages[0].result, Verdict::Passed);
+        assert!(!o.coverage.complete);
+        assert_eq!(domain::step_verdict("s21", &o), Verdict::Unknown);
+        assert_eq!(domain::step_verdict("s34", &o), Verdict::Failed);
+    }
+}

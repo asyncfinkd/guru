@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use guru_domain::webmaster_audit::{self as audit, Reports};
+
 use super::{Provider, Raw, Yandex, YandexError, YandexResult};
 
 /// A Webmaster host confirmed for the project target.
@@ -164,6 +166,34 @@ impl Yandex {
             .ok_or(YandexError::ApiSchema)
     }
 
+    /// The setup reads of the host (legacy `readSetupAudit`): `/diagnostics` and `/sitemaps?limit=100`, each part
+    /// on its own — a failed part is «unavailable» with its code, only a revoked authorization stops the read.
+    pub async fn webmaster_setup_audit(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+        target: &str,
+    ) -> YandexResult<Reports> {
+        let base = format!("/v4/user/{user_id}/hosts/{}", encode(host_id));
+        let diagnostics = self
+            .webmaster_get(token, &format!("{base}/diagnostics"))
+            .await;
+        if let Err(YandexError::AuthorizationRevoked) = diagnostics {
+            return Err(YandexError::AuthorizationRevoked);
+        }
+        let sitemaps = self
+            .webmaster_get(token, &format!("{base}/sitemaps?limit=100"))
+            .await;
+        if let Err(YandexError::AuthorizationRevoked) = sitemaps {
+            return Err(YandexError::AuthorizationRevoked);
+        }
+        Ok(Reports {
+            diagnostics: audit::diagnostics_part(diagnostics.as_ref().map_err(|e| e.code())),
+            sitemaps: audit::sitemaps_part(sitemaps.as_ref().map_err(|e| e.code()), target),
+        })
+    }
+
     /// `GET …/hosts/{host}/summary`: SQI, pages in search, excluded pages, site problems by severity.
     pub async fn webmaster_summary(
         &self,
@@ -276,6 +306,69 @@ mod tests {
         assert_eq!(
             (s.sqi, s.searchable_pages, s.critical, s.recommendation),
             (Some(40), Some(120), Some(1), None)
+        );
+    }
+
+    /// docs/integrations/yandex.md «Webmaster setup audit»: diagnostics and Sitemap rows, each part on its own.
+    #[tokio::test]
+    async fn reads_the_setup_audit() {
+        use guru_domain::webmaster_audit::PartStatus;
+        let server = MockServer::start().await;
+        let host = "/v4/user/7/hosts/https%3Ashop.ru%3A443";
+        mount(
+            &server,
+            &format!("{host}/diagnostics"),
+            200,
+            json!({"problems": {
+                "NO_SITEMAPS": {"severity": "POSSIBLE_PROBLEM", "state": "PRESENT"},
+                "DNS_ERROR": {"severity": "FATAL", "state": "ABSENT"}
+            }}),
+        )
+        .await;
+        Mock::given(method("GET"))
+            .and(path(format!("{host}/sitemaps")))
+            .and(wiremock::matchers::query_param("limit", "100"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"sitemaps": [
+                    {"sitemap_id": "a", "sitemap_url": "https://shop.ru/sitemap.xml",
+                     "last_access_date": "2026-12-01T10:00:00.000+03:00", "errors_count": 2},
+                    {"sitemap_id": "b", "sitemap_url": "https://other.ru/sitemap.xml"}
+                ]})),
+            )
+            .mount(&server)
+            .await;
+        let y = client(&server.uri());
+        let r = y
+            .webmaster_setup_audit("tok", "7", "https:shop.ru:443", "https://shop.ru/")
+            .await
+            .unwrap();
+        assert_eq!(r.diagnostics.status, PartStatus::Data);
+        assert_eq!(r.diagnostics.issues.len(), 1);
+        assert_eq!(r.diagnostics.issues[0].code, "NO_SITEMAPS");
+        assert_eq!(r.sitemaps.files.len(), 1);
+        assert_eq!(r.sitemaps.files[0].errors, Some(2));
+        assert!(r.sitemaps.incomplete, "a row outside the site");
+
+        // A part Yandex refuses is unavailable; a revoked token stops the read.
+        let server = MockServer::start().await;
+        mount(&server, &format!("{host}/diagnostics"), 403, json!({})).await;
+        mount(&server, &format!("{host}/sitemaps"), 200, json!({"x": 1})).await;
+        let r = client(&server.uri())
+            .webmaster_setup_audit("tok", "7", "https:shop.ru:443", "https://shop.ru/")
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.diagnostics.status, r.diagnostics.error.as_str()),
+            (PartStatus::Unavailable, "permission_missing")
+        );
+        assert_eq!(r.sitemaps.error, "api_schema");
+        let server = MockServer::start().await;
+        mount(&server, &format!("{host}/diagnostics"), 401, json!({})).await;
+        assert_eq!(
+            client(&server.uri())
+                .webmaster_setup_audit("tok", "7", "https:shop.ru:443", "https://shop.ru/")
+                .await,
+            Err(YandexError::AuthorizationRevoked)
         );
     }
 

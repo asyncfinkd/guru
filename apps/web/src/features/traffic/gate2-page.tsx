@@ -27,6 +27,7 @@ import { ProductServices } from "./product-services";
 import { RelatedSettings } from "./related-settings";
 import { RetiredCards } from "./retired-cards";
 import { StepEditor, StepEditorProvider, StepFieldInputs } from "./step-editor";
+import { YandexAudit } from "./yandex-audit";
 import { WebmasterBlock } from "./webmaster-block";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
@@ -168,6 +169,7 @@ function YandexGroup({
         </summary>
       }
     >
+      <YandexAudit projectId={projectId} data={data} services={services} />
       {yandexGroups.map(([key, ids]) => {
         const items = services.filter((s) => ids.includes(s.id));
         const webmaster = ids.includes("company-webmaster");

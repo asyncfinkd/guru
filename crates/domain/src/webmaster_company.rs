@@ -2,10 +2,10 @@
 //! `g2wmAggregate`, `g2wmFingerprintValue`, `g2wmManualAvailable`, `g2wmIndexingPages`).
 //! Rules: docs/domain/01-gates-0-2.md «Яндекс Вебмастер · Компания».
 //!
-//! Live shows five steps in three sections. 1.1 and 1.2 are checked by the user in the service (the Webmaster API
-//! connection is not ported): «Подтвердить успешную проверку в сервисе», «В сервисе обнаружена ошибка», «Данных
-//! пока нет». 2.1, 2.2 and 3.4 are automatic checks of the published pages and Sitemap, not ported yet: they stay
-//! «Не начато».
+//! Live shows five steps in three sections. 1.1 and 1.2 are decided by the Webmaster API read when there is one,
+//! else by the user's observation in the service: «Подтвердить успешную проверку в сервисе», «В сервисе обнаружена
+//! ошибка», «Данных пока нет». 2.1, 2.2 and 3.4 are automatic checks of the published pages and Sitemap
+//! (`crate::webmaster_audit`); before the first run they stay «Не начато».
 
 use url::Url;
 
@@ -96,10 +96,19 @@ pub struct Context<'a> {
 /// The state of a step from its saved mark (result, what it was made for; legacy `g2wmStepStatus`):
 /// a mark for other inputs → «Требует повторной проверки»; «В сервисе обнаружена ошибка» → «Проблема»;
 /// «Данных пока нет» → «Требует проверки»; a confirmation of 1.1 without an https address → «В работе», without a
-/// site to check → «Требует проверки», else «Готово». The automatic steps stay «Не начато».
-pub fn step_state(step: &Step, ctx: &Context<'_>, saved: Option<(StepResult, &str)>) -> StepState {
+/// site to check → «Требует проверки», else «Готово». `automatic` (`webmaster_audit::automatic`) decides first;
+/// without it the automatic steps stay «Не начато».
+pub fn step_state(
+    step: &Step,
+    ctx: &Context<'_>,
+    saved: Option<(StepResult, &str)>,
+    automatic: Option<StepState>,
+) -> StepState {
     if !ctx.needed {
         return StepState::NotNeeded;
+    }
+    if let Some(state) = automatic {
+        return state;
     }
     if !step.manual {
         return StepState::NotStarted;
@@ -220,6 +229,26 @@ pub fn unpublished(pages: &[SitePage]) -> Vec<&SitePage> {
     out
 }
 
+/// The published Gate 0 pages the crawl knows (legacy `g2wmDiagnosticInputs`): a public URL without an anchor;
+/// technical pages (404, thank you, legal documents) are checked but not expected in search.
+pub fn known_pages(pages: &[SitePage]) -> Vec<crate::webmaster_audit::KnownPage> {
+    pages
+        .iter()
+        .filter(|p| {
+            let (public, anchor) = published(&p.url);
+            public && !anchor
+        })
+        .map(|p| crate::webmaster_audit::KnownPage {
+            url: p.url.trim().to_owned(),
+            name: p.name.clone(),
+            indexable: !p
+                .key
+                .strip_prefix("fixed:")
+                .is_some_and(|id| TECHNICAL.contains(&id)),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,7 +312,7 @@ mod tests {
         let c = ctx(https);
         let done = |f: &str| Some((StepResult::Done, f.to_owned()));
         let st = |s: &Step, c: &Context<'_>, saved: Option<(StepResult, String)>| {
-            step_state(s, c, saved.as_ref().map(|(r, f)| (*r, f.as_str())))
+            step_state(s, c, saved.as_ref().map(|(r, f)| (*r, f.as_str())), None)
         };
         assert_eq!(st(s11, &c, None), StepState::NotStarted);
         assert_eq!(st(s11, &c, done(&fp)), StepState::Ready);
@@ -308,10 +337,27 @@ mod tests {
             ..c
         };
         assert_eq!(st(s12, &no_site, done(&fp)), StepState::NeedsCheck);
-        // Automatic steps are not ported.
+        // Automatic steps wait for their first run; an automatic state wins over a mark, «Не требуется» over all.
         assert_eq!(st(s21, &c, done("[]")), StepState::NotStarted);
+        assert_eq!(
+            step_state(s21, &c, None, Some(StepState::Problem)),
+            StepState::Problem
+        );
+        assert_eq!(
+            step_state(
+                s11,
+                &c,
+                Some((StepResult::Failed, fp.as_str())),
+                Some(StepState::Ready)
+            ),
+            StepState::Ready
+        );
         let off = Context { needed: false, ..c };
         assert_eq!(st(s21, &off, None), StepState::NotNeeded);
+        assert_eq!(
+            step_state(s21, &off, None, Some(StepState::Ready)),
+            StepState::NotNeeded
+        );
     }
 
     /// «Яндекс Вебмастер · Компания»: section and block status (legacy `g2wmAggregate`).

@@ -1,8 +1,16 @@
-import type { WebmasterService, WebmasterStep } from "@guru/api-client";
+import type { WebmasterPageObservation, WebmasterService, WebmasterStep, YandexSourceView } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { webmasterHistory, webmasterMarker, webmasterStateKey, webmasterStepView } from "./webmaster-view";
+import {
+  connectionView,
+  metrikaAuditFact,
+  webmasterHistory,
+  webmasterMarker,
+  webmasterStateKey,
+  webmasterStepView,
+} from "./webmaster-view";
 
+const k = "traffic.webmaster";
 const step = (over: Partial<WebmasterStep>): WebmasterStep => ({
   id: "s11",
   number: "1.1",
@@ -10,39 +18,109 @@ const step = (over: Partial<WebmasterStep>): WebmasterStep => ({
   state: "not_started",
   ...over,
 });
+const conn = (over: Partial<YandexSourceView> = {}) =>
+  ({ source: "webmaster", state: "not_connected", note: "connect", advertiser: "", ...over }) as YandexSourceView;
 const service = (over: Partial<WebmasterService> = {}) =>
-  ({ site_target: true, https_confirmed: false, ...over }) as WebmasterService;
+  ({ site_target: true, https_confirmed: false, pages_current: false, connection: conn(), ...over }) as WebmasterService;
+const keys = (v: { facts: { key: string }[] }) => v.facts.map((f) => f.key);
+
+const observation = (over: Partial<WebmasterPageObservation> = {}) =>
+  ({
+    pages: [
+      { input: "https://a.ru/", url: "https://a.ru/", code: 200, issues: [], result: "passed", rule: "" },
+      { input: "https://a.ru/x", url: "https://a.ru/x", code: 404, issues: ["http_error"], result: "failed", rule: "" },
+    ],
+    sitemap: { result: "failed", files: [], issues: [], partial: false, total_locations: 0 },
+    coverage: { total: 2, checked: 2, available: 1, problems: 1, unknown: 0, complete: true },
+    ...over,
+  }) as WebmasterPageObservation;
 
 describe("Яндекс Вебмастер · Компания", () => {
   it("asks for the observation until a step is confirmed", () => {
     const v = webmasterStepView(step({}), service());
     expect(v).toEqual({
       labelKey: "traffic.status.not_started",
-      factKeys: ["traffic.webmaster.fact.connection"],
+      facts: [{ key: `${k}.fact.connection` }],
       action: true,
+      nextKey: `${k}.next.manual`,
       confirm: true,
       reset: false,
     });
     // Without a site the confirmation is not offered.
     expect(webmasterStepView(step({}), service({ site_target: false })).confirm).toBe(false);
+    // A connected grant with a confirmed site says so.
+    const connected = service({ connection: conn({ state: "connected", access: "available" }) });
+    expect(keys(webmasterStepView(step({}), connected))).toEqual([`${k}.fact.apiConnected`]);
   });
 
   it("shows a confirmed step with the domain check", () => {
     const v = webmasterStepView(step({ state: "ready", result: "done" }), service({ https_confirmed: true }));
-    expect(v.factKeys).toEqual(["traffic.webmaster.fact.confirmed", "traffic.webmaster.fact.https"]);
+    expect(keys(v)).toEqual([`${k}.fact.confirmed`, `${k}.fact.https`]);
     expect([v.action, v.confirm, v.reset]).toEqual([false, false, true]);
-    expect(webmasterStepView(step({ id: "s12", state: "ready" }), service({ https_confirmed: true })).factKeys).toEqual(
-      ["traffic.webmaster.fact.confirmed"],
-    );
+    expect(keys(webmasterStepView(step({ id: "s12", state: "ready" }), service({ https_confirmed: true })))).toEqual([
+      `${k}.fact.confirmed`,
+    ]);
   });
 
-  it("leaves the automatic checks waiting", () => {
-    const v = webmasterStepView(step({ id: "s22", manual: false }), service());
-    expect(v.labelKey).toBe("traffic.webmaster.actionNeeded");
-    expect(v.factKeys).toEqual(["traffic.webmaster.fact.notRun"]);
-    expect(webmasterStepView(step({ state: "not_needed" }), service()).factKeys).toEqual([
-      "traffic.webmaster.fact.notNeeded",
+  it("explains what the Webmaster API decided for 1.1 / 1.2", () => {
+    const v = webmasterStepView(step({ id: "s12", state: "ready", api: "ready" }), service());
+    expect(keys(v)).toEqual([`${k}.fact.apiReady.s12`]);
+    expect(v.action).toBe(false);
+    const api = (error: string) =>
+      service({ api: { error, status: "unavailable", target: "", checked_at: "" } as WebmasterService["api"] });
+    expect(keys(webmasterStepView(step({ state: "problem", api: "problem" }), api("host_not_found")))).toEqual([
+      `${k}.fact.apiError.host_not_found`,
     ]);
+    expect(keys(webmasterStepView(step({ state: "problem", api: "problem" }), api("other")))).toEqual([
+      `${k}.fact.apiFallback`,
+    ]);
+    expect(keys(webmasterStepView(step({ state: "needs_check", api: "needs_check" }), service()))).toEqual([
+      `${k}.fact.apiHttps`,
+    ]);
+  });
+
+  it("leaves the automatic checks waiting for the first run", () => {
+    const v = webmasterStepView(step({ id: "s22", manual: false }), service());
+    expect(v.labelKey).toBe(`${k}.actionNeeded`);
+    expect(keys(v)).toEqual([`${k}.fact.notRun`]);
+    expect(v.nextKey).toBe(`${k}.next.auto`);
+    expect(keys(webmasterStepView(step({ state: "not_needed" }), service()))).toEqual([`${k}.fact.notNeeded`]);
+    // A stale run asks for a new one.
+    const stale = webmasterStepView(step({ id: "s21", manual: false }), service({ pages: observation() }));
+    expect(keys(stale)).toEqual([`${k}.fact.stale`]);
+  });
+
+  it("reports the crawl and the Sitemap problem of the API", () => {
+    const s = service({ pages: observation(), pages_current: true, api_sitemap: "undiscovered" });
+    const v34 = webmasterStepView(step({ id: "s34", manual: false, state: "problem", crawl: "failed" }), s);
+    expect(keys(v34)).toEqual([
+      `${k}.fact.failed`,
+      `${k}.fact.sitemapStep`,
+      `${k}.fact.apiSitemapUndiscovered`,
+    ]);
+    expect(v34.primary).toEqual({
+      url: "https://a.ru/x",
+      fact: { key: `${k}.issue.http_error`, params: { code: 404, rule: "" } },
+    });
+    expect(v34.nextKey).toBe(`${k}.next.issue`);
+    const v21 = webmasterStepView(step({ id: "s21", manual: false, state: "ready", crawl: "passed" }), s);
+    expect(v21.facts).toEqual([{ key: `${k}.fact.passed.s21`, params: { count: 2 } }]);
+    expect(v21.labelKey).toBe("traffic.status.ready");
+    const v22 = webmasterStepView(step({ id: "s22", manual: false, state: "needs_check", crawl: "unknown" }), s);
+    expect(v22.labelKey).toBe(`${k}.cantCheck`);
+    expect(v22.primary).toBeUndefined();
+  });
+
+  it("labels the connection like live", () => {
+    expect(connectionView(conn())).toMatchObject({ label: `${k}.connection.label.not_connected`, connected: false });
+    expect(connectionView(conn({ state: "connected" }))).toMatchObject({
+      auth: `${k}.connection.auth.authorized`,
+      site: `${k}.connection.site.available`,
+      connected: true,
+    });
+    expect(connectionView(conn({ state: "authorized", access: "forbidden" })).label).toBe(
+      `${k}.connection.label.forbidden`,
+    );
   });
 
   it("labels states and markers like live", () => {
@@ -59,5 +137,16 @@ describe("Яндекс Вебмастер · Компания", () => {
       result: "pending",
       fingerprint: '["https://a.ru",""]',
     });
+  });
+});
+
+describe("Проверить Яндекс", () => {
+  it("compares the Metrika counter with the published home page", () => {
+    const a = "traffic.yandex.audit";
+    expect(metrikaAuditFact("", ["1"]).key).toBe(`${a}.metrikaNoCounter`);
+    expect(metrikaAuditFact("5", ["5"])).toEqual({ key: `${a}.metrikaFound`, params: { id: "5" } });
+    expect(metrikaAuditFact("5", ["6", "7"])).toEqual({ key: `${a}.metrikaOther`, params: { ids: "6, 7" } });
+    expect(metrikaAuditFact("5", []).key).toBe(`${a}.metrikaMissing`);
+    expect(metrikaAuditFact("5", null).key).toBe(`${a}.metrikaUnchecked`);
   });
 });

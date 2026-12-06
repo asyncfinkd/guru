@@ -24,6 +24,8 @@ pub struct Page {
     pub location: String,
     pub content_type: String,
     pub body: Option<String>,
+    /// The `X-Robots-Tag` header.
+    pub robots: String,
 }
 
 /// The network of the page check; tests replace it.
@@ -97,17 +99,19 @@ pub async fn check_with<F: PageFetch>(
         .collect())
 }
 
-struct Run<'a, F> {
-    fetch: &'a F,
-    target: &'a Target,
-    started: Instant,
-    total: Duration,
-    hop: Duration,
-    requests: AtomicU32,
+/// One bounded run: a shared deadline and request budget for every walk.
+pub(crate) struct Run<'a, F> {
+    pub(crate) fetch: &'a F,
+    pub(crate) target: &'a Target,
+    pub(crate) started: Instant,
+    pub(crate) total: Duration,
+    pub(crate) hop: Duration,
+    pub(crate) requests: AtomicU32,
 }
 
 impl<F: PageFetch> Run<'_, F> {
-    async fn walk(&self, start: &str) -> Response {
+    /// GETs `start` following redirects on the site's own names.
+    pub(crate) async fn walk(&self, start: &str) -> Response {
         let mut current = match Url::parse(start) {
             Ok(mut u) => {
                 u.set_fragment(None);
@@ -167,6 +171,7 @@ impl<F: PageFetch> Run<'_, F> {
                 error: None,
                 content_type: page.content_type,
                 body: page.body,
+                robots: page.robots,
             };
         }
         failed(current.as_str(), FailureCode::RedirectLimit)
@@ -237,6 +242,7 @@ async fn read_page<S: AsyncRead + AsyncWrite + Unpin>(
         location: h.location.clone(),
         content_type: h.content_type.clone(),
         body: None,
+        robots: h.robots.clone(),
     };
     if h.code != 200 {
         return Ok(page);
@@ -273,6 +279,7 @@ struct Head {
     code: u16,
     location: String,
     content_type: String,
+    robots: String,
     encoding: String,
     chunked: bool,
     length: Option<usize>,
@@ -299,6 +306,7 @@ fn parse_head(buf: &[u8]) -> Result<Option<Head>, FailureCode> {
                 code: response.code.ok_or(FailureCode::Network)?,
                 location: get("location"),
                 content_type: get("content-type"),
+                robots: get("x-robots-tag"),
                 encoding: get("content-encoding"),
                 length: if chunked {
                     None

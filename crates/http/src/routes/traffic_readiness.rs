@@ -19,6 +19,7 @@ use guru_domain::traffic_services::{
     self as domain, Review, ServiceStatus, StepResult, StepState, Target,
 };
 use guru_domain::vk_company as vk;
+use guru_domain::webmaster_audit::{self as audit, ApiAudit, PageObservation};
 use guru_domain::webmaster_company as webmaster;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -57,6 +58,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/traffic-readiness/webmaster/steps/{step_id}",
             put(set_webmaster_step),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/webmaster/audit",
+            post(run_webmaster_audit),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/webmaster/pages",
+            post(run_webmaster_pages),
         )
         .route(
             "/projects/{id}/traffic-readiness/site-check",
@@ -264,7 +273,8 @@ pub struct WebmasterStep {
     pub id: String,
     /// «1.1».
     pub number: String,
-    /// Checked by the user in the service (1.1, 1.2); otherwise an automatic check (not ported).
+    /// Checked by the user in the service when the Webmaster API gives no answer (1.1, 1.2); otherwise an
+    /// automatic check of the published pages and Sitemap.
     pub manual: bool,
     pub state: StepState,
     /// The saved mark: `done` «Подтвердить успешную проверку в сервисе», `failed` «В сервисе обнаружена ошибка»,
@@ -272,6 +282,10 @@ pub struct WebmasterStep {
     pub result: Option<StepResult>,
     /// What the mark was made for (main address, platform).
     pub made_for: Option<String>,
+    /// 2.1 / 2.2 / 3.4: the verdict of the current public crawl; none without one.
+    pub crawl: Option<Verdict>,
+    /// 1.1 / 1.2 / 2.2 / 3.4: what the current Webmaster API read decides; none when it decides nothing.
+    pub api: Option<StepState>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -309,6 +323,17 @@ pub struct WebmasterService {
     pub sections: Vec<WebmasterSection>,
     /// «Страницы без опубликованного URL».
     pub unpublished: Vec<WebmasterPage>,
+    /// The passport Webmaster source («Подключение Яндекс Вебмастера»: Яндекс ID, данные сайта).
+    pub connection: crate::routes::yandex::SourceView,
+    /// The current Webmaster API read («Диагностика и Sitemap из API Яндекса»); none when missing, stale or made
+    /// for another site.
+    pub api: Option<ApiAudit>,
+    /// The latest public crawl (2.1 «Доступно N из M», problems, Sitemap files).
+    pub pages: Option<PageObservation>,
+    /// The crawl still describes the project (same site and pages, under 24 hours).
+    pub pages_current: bool,
+    /// The Sitemap problem the API read reports: `errors` or `undiscovered`.
+    pub api_sitemap: Option<String>,
 }
 
 /// One stored check («История»).
@@ -730,6 +755,35 @@ async fn webmaster_service(
         address: i.address,
         site_target: !site_check::passport_target(i.website).is_empty(),
     };
+    let site_pages = site_pages(state, user, pid, i.platform, i.address).await?;
+    let known = webmaster::known_pages(&site_pages);
+    let crawl_target = site_check::passport_target(i.website);
+    let api_target = guru_domain::yandex::target(i.website).unwrap_or_default();
+    let settings = audit::settings(&crawl_target, &known);
+    let (mut api, mut pages) = (None, None);
+    for c in guru_db::webmaster_checks::list(&state.pool, user.id, pid).await? {
+        match c.kind.as_str() {
+            "api" => api = serde_json::from_value::<ApiAudit>(c.result.0).ok(),
+            _ => pages = serde_json::from_value::<PageObservation>(c.result.0).ok(),
+        }
+    }
+    let now = Utc::now();
+    let api = audit::api_current(api.as_ref(), &api_target, now).cloned();
+    let pages_current = pages
+        .as_ref()
+        .is_some_and(|o| audit::crawl_current(o, &crawl_target, &settings, now));
+    let automatic = |id: &str| {
+        audit::automatic(
+            audit::crawl_state(id, pages.as_ref(), &crawl_target, &settings, now),
+            audit::api_state(id, api.as_ref(), i.address),
+        )
+    };
+    let crawl = |id: &str| {
+        pages
+            .as_ref()
+            .filter(|_| pages_current && ["s21", "s22", "s34"].contains(&id))
+            .map(|o| audit::step_verdict(id, o))
+    };
     let saved = |id: &str| {
         i.saved
             .iter()
@@ -748,9 +802,11 @@ async fn webmaster_service(
                         id: st.id.to_owned(),
                         number: st.number.to_owned(),
                         manual: st.manual,
-                        state: webmaster::step_state(st, &ctx, mark),
+                        state: webmaster::step_state(st, &ctx, mark, automatic(st.id)),
                         result: mark.map(|m| m.0),
                         made_for: mark.map(|m| m.1.to_owned()),
+                        crawl: crawl(st.id),
+                        api: audit::api_state(st.id, api.as_ref(), i.address),
                     }
                 })
                 .collect();
@@ -768,21 +824,63 @@ async fn webmaster_service(
         .iter()
         .flat_map(|s| s.steps.iter().map(|x| x.state))
         .collect();
+    Ok(WebmasterService {
+        status: webmaster::aggregate(&states),
+        done: states.iter().filter(|s| **s == StepState::Ready).count(),
+        total: states.len(),
+        address: i.address.to_owned(),
+        site_target: ctx.site_target,
+        https_confirmed: i.https_confirmed,
+        sections,
+        unpublished: webmaster::unpublished(&site_pages)
+            .into_iter()
+            .map(|p| WebmasterPage {
+                key: p.key.clone(),
+                name: p.name.clone(),
+            })
+            .collect(),
+        connection: crate::routes::yandex::reload_view(
+            state,
+            user,
+            pid,
+            guru_domain::yandex::Source::Webmaster,
+        )
+        .await?,
+        api_sitemap: api.as_ref().and_then(audit::sitemap_issue).map(|x| {
+            match x {
+                audit::SitemapIssue::Errors => "errors",
+                audit::SitemapIssue::Undiscovered => "undiscovered",
+            }
+            .to_owned()
+        }),
+        api,
+        pages,
+        pages_current,
+    })
+}
+
+/// The Gate 0 «Платформа» pages with their published URL (the home page is the main address).
+async fn site_pages(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    p: &Platform,
+    address: &str,
+) -> ApiResult<Vec<webmaster::SitePage>> {
     let (categories, products) =
         crate::routes::marketing::catalog_names(state, user.id, pid).await?;
-    let p = i.platform;
     let hub = p
         .hub_name
         .as_deref()
         .unwrap_or(guru_domain::platform::DEFAULT_HUB_NAME);
-    let pages: Vec<webmaster::SitePage> =
+    Ok(
         guru_domain::intent::pages(hub, &categories, &products, &p.pages)
             .into_iter()
             .map(|(key, _, name)| {
                 let (kind, id) = key.split_once(':').unwrap_or_default();
                 let uuid = Uuid::parse_str(id).ok();
                 let url = match kind {
-                    "fixed" if id == "home" => Some(i.address.to_owned()),
+                    "fixed" if id == "home" => Some(address.to_owned()),
                     "fixed" => p.fixed.get(id).cloned(),
                     "category" => uuid.and_then(|u| p.categories.get(&u).cloned()),
                     "product" => uuid.and_then(|u| p.products.get(&u).cloned()),
@@ -802,23 +900,91 @@ async fn webmaster_service(
                     key,
                 }
             })
-            .collect();
-    Ok(WebmasterService {
-        status: webmaster::aggregate(&states),
-        done: states.iter().filter(|s| **s == StepState::Ready).count(),
-        total: states.len(),
-        address: i.address.to_owned(),
-        site_target: ctx.site_target,
-        https_confirmed: i.https_confirmed,
-        sections,
-        unpublished: webmaster::unpublished(&pages)
-            .into_iter()
-            .map(|p| WebmasterPage {
-                key: p.key.clone(),
-                name: p.name.clone(),
-            })
             .collect(),
-    })
+    )
+}
+
+/// «Проверить Вебмастер» / «Проверить Яндекс» (legacy `g2wmSetupAuditRun`): the Webmaster API read of the stored
+/// grant and the public crawl of the site, together; both are stored and the whole Gate 2 company state is
+/// answered. A connection failure is the read's code, not an error of the call.
+#[utoipa::path(post, path = "/api/projects/{id}/traffic-readiness/webmaster/audit", tag = "traffic-readiness",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn run_webmaster_audit(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    run_webmaster(&state, &user, project_id, true).await
+}
+
+/// «Проверить» of 2.1 / 2.2 / 3.4 (legacy `g2wmDiagnosticRun`): the public crawl only.
+#[utoipa::path(post, path = "/api/projects/{id}/traffic-readiness/webmaster/pages", tag = "traffic-readiness",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn run_webmaster_pages(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    run_webmaster(&state, &user, project_id, false).await
+}
+
+async fn run_webmaster(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    with_api: bool,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(state, user, pid).await?;
+    let current = build(state, user, pid).await?;
+    if current.webmaster.status == ServiceStatus::NotNeeded {
+        return Err(ApiError::validation("webmaster", "the block is not needed"));
+    }
+    let website = current.website.clone();
+    let api_target = guru_domain::yandex::target(&website);
+    let crawl_target = site_check::passport_target(&website);
+    if api_target.is_none() || !with_api && crawl_target.is_empty() {
+        return Err(ApiError::validation(
+            "website",
+            "Укажите сайт в Паспорте проекта.",
+        ));
+    }
+    let marketing = guru_db::marketing::get(&state.pool, user.id, pid).await?;
+    let platform: Platform = marketing
+        .as_ref()
+        .and_then(|m| serde_json::from_value(m.platform.clone()).ok())
+        .unwrap_or_default();
+    let pages = site_pages(state, user, pid, &platform, &current.webmaster.address).await?;
+    let known = webmaster::known_pages(&pages);
+    let crawl = async {
+        if crawl_target.is_empty() {
+            None
+        } else {
+            guru_integrations::webmaster_pages::crawl(&crawl_target, &known)
+                .await
+                .ok()
+        }
+    };
+    let api = async {
+        match (&api_target, with_api) {
+            (Some(t), true) => {
+                Some(crate::routes::yandex::webmaster_api_audit(state, user, pid, t).await)
+            }
+            _ => None,
+        }
+    };
+    let (crawled, read) = tokio::join!(crawl, api);
+    if let Some(o) = crawled {
+        let json = serde_json::to_value(&o).map_err(|e| ApiError::Internal(e.to_string()))?;
+        guru_db::webmaster_checks::upsert(&state.pool, pid, "pages", o.checked_at, &json).await?;
+    }
+    if let Some(a) = read {
+        let a = a?;
+        let json = serde_json::to_value(&a).map_err(|e| ApiError::Internal(e.to_string()))?;
+        guru_db::webmaster_checks::upsert(&state.pool, pid, "api", a.checked_at, &json).await?;
+    }
+    Ok(Json(build(state, user, pid).await?))
 }
 
 /// Saves a mark of «Яндекс Вебмастер · Компания» 1.1 / 1.2 with what it was made for, or clears a confirmation
@@ -838,7 +1004,7 @@ pub async fn set_webmaster_step(
     if !step.manual {
         return Err(ApiError::validation(
             "step",
-            "the automatic checks are not available yet",
+            "the step is checked automatically",
         ));
     }
     let current = build(&state, &user, project_id).await?;

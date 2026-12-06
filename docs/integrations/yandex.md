@@ -120,7 +120,7 @@ Int64 ids (counters, ClientId, campaign ids) are kept as strings.
 | Client | Calls |
 |---|---|
 | `oauth` | `authorize_url`, `exchange_code`, `refresh`, `revoke`, `identity` |
-| `webmaster` | `webmaster_user`, `webmaster_discover`, `webmaster_verification`, `webmaster_summary` |
+| `webmaster` | `webmaster_user`, `webmaster_discover`, `webmaster_verification`, `webmaster_summary`, `webmaster_setup_audit` |
 | `metrika` | `metrika_discover`, `metrika_goals`, `metrika_totals` |
 | `direct` | `direct_principal`, `direct_managed_client` (v501, `Client-Login`), `direct_agency_client`, `direct_campaigns_by_ids`, `direct_ads` (v501), `direct_campaigns` and `direct_report` (API **v501**, legacy `DIRECT_EXTENDED`: v5 does not return «Единая перфоманс-кампания», the default type of new cabinets; `direct_report` 201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
 | `wordstat` | `wordstat_dynamics` (Search API, behind the Cloud config) |
@@ -146,6 +146,14 @@ The passport Direct card «Обновить» (connected and bound) starts the i
 - Retryable codes (legacy `GURU_PASSPORT_RETRYABLE`): `network_unavailable`, `api_unavailable`, `rate_limit` (after `Retry-After`), `report_pending`, `api_schema`, `database`; backoff 30 s doubling to 1 h, 5 attempts, then «Ошибка получения: автоматические повторы исчерпаны. …». Other codes fail at once («Ошибка получения: …»).
 - Web: «Обновляем…» while the job runs (the card polls every 2 s), then «Данные обновлены.» / the error line; «Подробности» «Последнее обновление: <время> · данные по <дата>» or «Не выполнялось».
 - Not built: Metrika and Webmaster imports, the agency sub-client choice, a trigger from the Gate 4 card.
+
+## Webmaster setup audit
+
+Gate 2 «Яндекс Вебмастер · Компания» (rules: domain/01-gates-0-2.md «Яндекс Вебмастер · автоматические проверки»).
+
+- `POST /api/projects/{id}/traffic-readiness/webmaster/audit` («Проверить Вебмастер», «Проверить Яндекс»): the API read and the public crawl in parallel; `POST …/webmaster/pages` (a step's «Проверить»): the crawl only. Both store the reads in `webmaster_checks` (migration `20270151000000_webmaster_checks.sql`, one row per project and kind) and return the Gate 2 view. 422 when the block is «Не требуется» or the project has no usable main address.
+- The API read (`webmaster_setup_audit`) uses the bound host, else discovery for the main address (none → `host_not_found`, several → `binding_ambiguous`); an unverified host → `host_not_verified`. It reads `/user/{uid}/hosts/{host}/diagnostics` and `/sitemaps?limit=100` through `with_token`; a failed part is stored as unavailable, only `authorization_revoked` stops the read. Provider codes become an «unavailable» audit with that code, never a 5xx. Nothing but codes and counts is logged.
+- The passport Webmaster card shows «Сводка Яндекса» (`GET …/yandex/webmaster/summary`) when connected: «В поиске N, исключено M.», «ИКС», «Проблемы сайта: фатальные …».
 
 ## Gaps against legacy
 

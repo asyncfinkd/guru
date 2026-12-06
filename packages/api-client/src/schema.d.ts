@@ -4437,6 +4437,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/webmaster/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Проверить Вебмастер» / «Проверить Яндекс» (legacy `g2wmSetupAuditRun`): the Webmaster API read of the stored
+         *     grant and the public crawl of the site, together; both are stored and the whole Gate 2 company state is
+         *     answered. A connection failure is the read's code, not an error of the call.
+         */
+        post: operations["run_webmaster_audit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/traffic-readiness/webmaster/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Проверить» of 2.1 / 2.2 / 3.4 (legacy `g2wmDiagnosticRun`): the public crawl only. */
+        post: operations["run_webmaster_pages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}": {
         parameters: {
             query?: never;
@@ -13779,11 +13817,120 @@ export interface components {
             /** @description «Название или ID кабинета» (1.1 of the ads); only digits let 1.1 be confirmed. */
             vk_account?: string | null;
         };
+        /** @description One read of the Webmaster API for the setup (legacy `reviews.s12.setupApiV1`). */
+        WebmasterApiAudit: {
+            /** Format: date-time */
+            checked_at: string;
+            /**
+             * @description The provider or connection code when the host could not be read (`authorization_required`,
+             *     `host_not_found`, `host_not_verified`, `permission_missing`, `rate_limit`, …).
+             */
+            error: string;
+            reports?: null | components["schemas"]["WebmasterReports"];
+            status: components["schemas"]["WebmasterApiStatus"];
+            /** @description The site the read was made for (`https://host/`). */
+            target: string;
+        };
+        /** @enum {string} */
+        WebmasterApiStatus: "connected" | "unavailable";
+        /** @description «Проверено N из M»: the reach of the crawl. */
+        WebmasterCoverage: {
+            available: number;
+            checked: number;
+            /** @description Every Sitemap read and every known page answered. */
+            complete: boolean;
+            problems: number;
+            total: number;
+            unknown: number;
+        };
+        /** @description An active problem of the site in Webmaster «Диагностика» (`state = PRESENT`). */
+        WebmasterDiagnosticIssue: {
+            /** @description `NO_SITEMAPS`, `ERRORS_IN_SITEMAPS`, `MAIN_PAGE_ERROR`, … */
+            code: string;
+            /** @description `FATAL`, `CRITICAL`, `POSSIBLE_PROBLEM`, `RECOMMENDATION`; empty when Yandex gave none. */
+            severity: string;
+        };
+        WebmasterDiagnostics: {
+            /** @description Why the part is unavailable (`api_schema`, `permission_missing`, …). */
+            error: string;
+            /** @description No diagnostics at all, one of them `UNDEFINED`, or more than 100 problems. */
+            incomplete: boolean;
+            issues: components["schemas"]["WebmasterDiagnosticIssue"][];
+            status: components["schemas"]["WebmasterPartStatus"];
+        };
+        /** @description A Sitemap file read by the crawl. */
+        WebmasterMapFile: {
+            /** Format: int32 */
+            code?: number | null;
+            /** @description `<loc>` entries. */
+            entries: number;
+            /**
+             * @description `sitemap_unavailable`, `sitemap_blocked`, `xml_format`, `xml_unsupported`, `sitemap_namespace`, a
+             *     transport code, …; empty when read.
+             */
+            error: string;
+            /** @description The address asked for. */
+            input: string;
+            /** @description `urlset` or `sitemapindex`; empty when unread. */
+            kind: string;
+            result: components["schemas"]["SiteCheckVerdict"];
+            /** @description Where the redirects ended. */
+            url: string;
+        };
+        /** @description One Sitemap problem of the crawl. */
+        WebmasterMapIssue: {
+            /** @description A file error, `maps_unchecked`, `empty_sitemap`, `url_missing`, `listed_robots_blocked`, `listed_noindex`. */
+            code: string;
+            result: components["schemas"]["SiteCheckVerdict"];
+            url: string;
+        };
         /** @description A Gate 0 «Платформа» page without a published URL. */
         WebmasterPage: {
             /** @description `fixed:<id>`, `category:<id>`, `product:<id>` or `custom:<id>`. */
             key: string;
             name: string;
+        };
+        /** @description One run of the public crawl (legacy `reviews.s21.observation`). */
+        WebmasterPageObservation: {
+            /** Format: date-time */
+            checked_at: string;
+            coverage: components["schemas"]["WebmasterCoverage"];
+            /** @description Metrika counters started in the home page HTML; none when the home page was not read. */
+            metrika_ids?: string[] | null;
+            pages: components["schemas"]["WebmasterPageResult"][];
+            policy: string;
+            robots_readable: boolean;
+            /** @description What the run was made for ([`settings`]); other inputs make it stale. */
+            settings: string;
+            sitemap: components["schemas"]["WebmasterSitemapCheck"];
+            target: string;
+        };
+        /** @description One checked page. */
+        WebmasterPageResult: {
+            /** @description HTTP 200 over HTTPS. */
+            available: boolean;
+            canonical: string;
+            /** Format: int32 */
+            code?: number | null;
+            /** @description The address checked. */
+            input: string;
+            /**
+             * @description `http_error`, `not_html`, `body_unavailable`, `robots_blocked`, `robots_unknown`, `noindex`,
+             *     `canonical_multiple`, `canonical_other`, `https_required`, or a transport code.
+             */
+            issues: string[];
+            name: string;
+            result: components["schemas"]["SiteCheckVerdict"];
+            /** @description The deciding `robots.txt` rule of `robots_blocked`. */
+            rule: string;
+            /** @description Where the redirects ended. */
+            url: string;
+        };
+        /** @enum {string} */
+        WebmasterPartStatus: "data" | "unavailable";
+        WebmasterReports: {
+            diagnostics: components["schemas"]["WebmasterDiagnostics"];
+            sitemaps: components["schemas"]["WebmasterSitemaps"];
         };
         WebmasterSection: {
             /** @description «N из M шагов». */
@@ -13798,10 +13945,18 @@ export interface components {
         WebmasterService: {
             /** @description The main address: the Gate 0 «Платформа» home page, else the passport website. */
             address: string;
+            api?: null | components["schemas"]["WebmasterApiAudit"];
+            /** @description The Sitemap problem the API read reports: `errors` or `undiscovered`. */
+            api_sitemap?: string | null;
+            /** @description The passport Webmaster source («Подключение Яндекс Вебмастера»: Яндекс ID, данные сайта). */
+            connection: components["schemas"]["YandexSourceView"];
             /** @description «N из 5 шагов». */
             done: number;
             /** @description «Домен и HTTPS» passed: 1.1 adds «HTTPS уже подтверждён общей проверкой домена.». */
             https_confirmed: boolean;
+            pages?: null | components["schemas"]["WebmasterPageObservation"];
+            /** @description The crawl still describes the project (same site and pages, under 24 hours). */
+            pages_current: boolean;
             sections: components["schemas"]["WebmasterSection"][];
             /** @description A usable passport website exists: 1.1 / 1.2 can be confirmed. */
             site_target: boolean;
@@ -13810,13 +13965,48 @@ export interface components {
             /** @description «Страницы без опубликованного URL». */
             unpublished: components["schemas"]["WebmasterPage"][];
         };
+        /** @description The Sitemap side of the crawl (legacy `observation.sitemap`). */
+        WebmasterSitemapCheck: {
+            files: components["schemas"]["WebmasterMapFile"][];
+            issues: components["schemas"]["WebmasterMapIssue"][];
+            /** @description Not every file could be read. */
+            partial: boolean;
+            result: components["schemas"]["SiteCheckVerdict"];
+            total_locations: number;
+        };
+        /** @description A Sitemap file Yandex knows for the host. */
+        WebmasterSitemapFile: {
+            /**
+             * Format: date-time
+             * @description When the robot last read it; none → «чтение не подтверждено».
+             */
+            checked_at?: string | null;
+            /**
+             * Format: int64
+             * @description Errors Yandex found in it; none when not reported.
+             */
+            errors?: number | null;
+            url: string;
+        };
+        WebmasterSitemaps: {
+            error: string;
+            files: components["schemas"]["WebmasterSitemapFile"][];
+            /** @description 100 files or more, or a row outside the project site. */
+            incomplete: boolean;
+            status: components["schemas"]["WebmasterPartStatus"];
+        };
         /** @description A step of «Яндекс Вебмастер · Компания». */
         WebmasterStep: {
+            api?: null | components["schemas"]["StepState"];
+            crawl?: null | components["schemas"]["SiteCheckVerdict"];
             /** @description `s11`, `s12`, `s21`, `s22`, `s34`. */
             id: string;
             /** @description What the mark was made for (main address, platform). */
             made_for?: string | null;
-            /** @description Checked by the user in the service (1.1, 1.2); otherwise an automatic check (not ported). */
+            /**
+             * @description Checked by the user in the service when the Webmaster API gives no answer (1.1, 1.2); otherwise an
+             *     automatic check of the published pages and Sitemap.
+             */
             manual: boolean;
             /** @description «1.1». */
             number: string;
@@ -26650,6 +26840,96 @@ export interface operations {
                 "application/json": components["schemas"]["VkFields"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_webmaster_audit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_webmaster_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

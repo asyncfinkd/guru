@@ -301,7 +301,7 @@ async fn account(
         .ok_or_else(|| code_error(StatusCode::CONFLICT, "authorization_required"))
 }
 
-async fn reload_view(
+pub(crate) async fn reload_view(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,
@@ -1109,4 +1109,69 @@ pub async fn get_webmaster_summary(
     })
     .await?;
     Ok(Json(s.into()))
+}
+
+/// «Проверить Вебмастер» (legacy `check` with `audit`): the host of the project in the stored Webmaster grant (the
+/// bound one, else the single exact verified host), its verification and the setup reads (diagnostics, Sitemap).
+/// Every connection or provider failure is the read's `error` (`authorization_required`, `host_not_found`,
+/// `host_not_verified`, `permission_missing`, …), never an HTTP error; only storage failures propagate.
+pub(crate) async fn webmaster_api_audit(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    target: &str,
+) -> ApiResult<guru_domain::webmaster_audit::ApiAudit> {
+    use guru_domain::webmaster_audit::{ApiAudit, ApiStatus};
+    let read = async {
+        let acc = db::get(&state.pool, user.id, pid, Source::Webmaster.key())
+            .await?
+            .ok_or_else(|| code_error(StatusCode::CONFLICT, "authorization_required"))?;
+        let uid = acc.account_id.clone();
+        let y = &state.integrations.yandex;
+        let host = match acc
+            .resource_id
+            .clone()
+            .filter(|_| acc.resource_target.as_deref() == Some(target))
+        {
+            Some(h) => h,
+            None => {
+                let hosts = with_token(state, &acc, |t| {
+                    let (y, uid, target) = (y.clone(), uid.clone(), target.to_owned());
+                    async move { y.webmaster_discover(&t, &uid, &target).await }
+                })
+                .await?;
+                match hosts.as_slice() {
+                    [one] => one.host_id.clone(),
+                    [] => return Err(code_error(StatusCode::CONFLICT, "host_not_found")),
+                    _ => return Err(code_error(StatusCode::CONFLICT, "binding_ambiguous")),
+                }
+            }
+        };
+        let proof = with_token(state, &acc, |t| {
+            let (y, uid, host) = (y.clone(), uid.clone(), host.clone());
+            async move { y.webmaster_verification(&t, &uid, &host).await }
+        })
+        .await?;
+        if proof != "VERIFIED" {
+            return Err(code_error(StatusCode::CONFLICT, "host_not_verified"));
+        }
+        with_token(state, &acc, |t| {
+            let (y, uid, host, target) = (y.clone(), uid.clone(), host.clone(), target.to_owned());
+            async move { y.webmaster_setup_audit(&t, &uid, &host, &target).await }
+        })
+        .await
+    };
+    let checked_at = Utc::now();
+    let (status, error, reports) = match read.await {
+        Ok(r) => (ApiStatus::Connected, String::new(), Some(r)),
+        Err(ApiError::Yandex { code, .. }) => (ApiStatus::Unavailable, code.to_owned(), None),
+        Err(e) => return Err(e),
+    };
+    Ok(ApiAudit {
+        target: target.to_owned(),
+        checked_at,
+        status,
+        error,
+        reports,
+    })
 }

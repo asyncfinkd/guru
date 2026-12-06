@@ -80,6 +80,23 @@ impl FailureCode {
         }
     }
 
+    /// The stored code (`tls_invalid`, `timeout`, …), as serde writes it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::TlsInvalid => "tls_invalid",
+            Self::HttpError => "http_error",
+            Self::RedirectLoop => "redirect_loop",
+            Self::RedirectLimit => "redirect_limit",
+            Self::RedirectTarget => "redirect_target",
+            Self::RedirectWrong => "redirect_wrong",
+            Self::PrivateAddress => "private_address",
+            Self::InvalidDomain => "invalid_domain",
+            Self::Timeout => "timeout",
+            Self::Network => "network",
+            Self::RequestLimit => "request_limit",
+        }
+    }
+
     /// The site itself is wrong (the chain failed) rather than the check being inconclusive.
     pub fn fails(self) -> bool {
         matches!(

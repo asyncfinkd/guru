@@ -61,6 +61,7 @@ pub mod unit_economics;
 pub mod users;
 pub mod usp;
 pub mod vk_company;
+pub mod webmaster_checks;
 
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;

@@ -1,6 +1,8 @@
 import {
+  type TrafficReadiness,
   type TrafficStepResult,
   type WebmasterPage,
+  type WebmasterPageResult,
   type WebmasterService,
   type WebmasterStep,
   unwrap,
@@ -13,22 +15,51 @@ import { Alert } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { trafficReadinessQuery } from "./traffic-query";
 import { Pill } from "./traffic-ui";
-import { webmasterHistory, webmasterMarker, webmasterStateKey, webmasterStepView } from "./webmaster-view";
+import {
+  type Fact,
+  connectionView,
+  issueFact,
+  webmasterHistory,
+  webmasterMarker,
+  webmasterStateKey,
+  webmasterStepView,
+} from "./webmaster-view";
 
 const k = "traffic.webmaster";
 const WEBMASTER_URL = "https://webmaster.yandex.ru/";
 const btn = "rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
 const link = "text-xs font-medium underline underline-offset-2";
 
+/** «Проверить Вебмастер» / «Проверить Яндекс» (`audit`: the Webmaster API and the crawl) and «Проверить» of 2.1 /
+ * 2.2 / 3.4 (`pages`: the crawl only); both answer the whole Gate 2 company state. */
+export function useWebmasterRun(projectId: string, kind: "audit" | "pages") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        kind === "audit"
+          ? api.POST("/api/projects/{id}/traffic-readiness/webmaster/audit", { params: { path: { id: projectId } } })
+          : api.POST("/api/projects/{id}/traffic-readiness/webmaster/pages", { params: { path: { id: projectId } } }),
+      ),
+    onSuccess: (next: TrafficReadiness) => qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
+  });
+}
+
+const factText = (t: (key: string, o?: Record<string, unknown>) => string, f: Fact) => t(f.key, f.params);
+
 /**
- * «Яндекс Вебмастер · Компания» (docs/domain/01-gates-0-2.md; legacy `gate2-webmaster-unified.js`): three sections,
- * 1.1 / 1.2 confirmed by the user's observation in the service; the API connection and the automatic checks of
- * 2.1, 2.2, 3.4 are not ported, so their buttons stay disabled as on live without a connection.
+ * «Яндекс Вебмастер · Компания» (docs/domain/01-gates-0-2.md; legacy `gate2-webmaster-unified.js`): three sections.
+ * 1.1 / 1.2 come from the Webmaster API read of the passport grant, else from the user's observation in the
+ * service; 2.1, 2.2, 3.4 from the public crawl of the site («Проверить»).
  */
 export function WebmasterBlock({ projectId, service }: { projectId: string; service: WebmasterService }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const notNeeded = service.status === "not_needed";
+  const audit = useWebmasterRun(projectId, "audit");
+  const pages = useWebmasterRun(projectId, "pages");
+  const conn = connectionView(service.connection);
+  const running = audit.isPending || pages.isPending;
   const mark = useMutation({
     mutationFn: ({ step, result }: { step: string; result: TrafficStepResult | null }) =>
       unwrap(
@@ -63,19 +94,29 @@ export function WebmasterBlock({ projectId, service }: { projectId: string; serv
         </span>
         <span className="flex flex-wrap items-center gap-3">
           <small className="text-xs text-ink-muted" aria-live="polite">
-            {t(`${k}.connection.unchecked`)}
+            {t(conn.label)}
           </small>
-          <button type="button" disabled title={t(`${k}.connection.unavailable`)} className={btn}>
-            {t(`${k}.connection.connect`)}
-          </button>
+          {!conn.connected && (
+            <Link to="/projects/$projectId/passport" params={{ projectId }} className={btn}>
+              {t(`${k}.connection.connect`)}
+            </Link>
+          )}
           <a href={WEBMASTER_URL} target="_blank" rel="noopener noreferrer" className={link}>
             {t("traffic.openService")}
           </a>
         </span>
       </summary>
       <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
-        <Connection />
-        {mark.isError && <Alert>{errorMessage(mark.error, t("errors.generic"))}</Alert>}
+        <Connection
+          projectId={projectId}
+          service={service}
+          busy={running}
+          auditing={audit.isPending}
+          onAudit={() => audit.mutate()}
+        />
+        {[mark, audit, pages].map(
+          (m, i) => m.isError && <Alert key={i}>{errorMessage(m.error, t("errors.generic"))}</Alert>,
+        )}
         {service.sections.map((section) => (
           <details key={section.number} open={section.number === "1"} className="rounded-lg border border-line">
             <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -97,6 +138,8 @@ export function WebmasterBlock({ projectId, service }: { projectId: string; serv
                   service={service}
                   step={step}
                   busy={mark.isPending}
+                  checking={running}
+                  onCheck={() => pages.mutate()}
                   onMark={(result) => mark.mutate({ step: step.id, result })}
                 />
               ))}
@@ -119,10 +162,42 @@ export function WebmasterBlock({ projectId, service }: { projectId: string; serv
   );
 }
 
-/** «Подключение Яндекс Вебмастера» without a connection (the OAuth connection is not ported). */
-function Connection() {
-  const { t } = useTranslation();
+/** «Подключение Яндекс Вебмастера» (legacy `g2wmOauthPanelHtml`): the passport grant, «Проверить Вебмастер» and
+ * «Проверить подключение»; connecting and disconnecting live in the Паспорт проекта (a shared account). */
+function Connection({
+  projectId,
+  service,
+  busy,
+  auditing,
+  onAudit,
+}: {
+  projectId: string;
+  service: WebmasterService;
+  busy: boolean;
+  auditing: boolean;
+  onAudit: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
   const c = `${k}.connection`;
+  const v = connectionView(service.connection);
+  const check = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/api/projects/{id}/yandex/{source}/check", {
+          params: { path: { id: projectId, source: "webmaster" } },
+        }),
+      ),
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: trafficReadinessQuery(projectId).queryKey }),
+        qc.invalidateQueries({ queryKey: ["project", projectId, "yandex"] }),
+      ]),
+  });
+  const notNeeded = service.status === "not_needed";
+  const checkedAt = service.connection.checked_at
+    ? new Date(service.connection.checked_at).toLocaleString(i18n.language)
+    : "";
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3" aria-labelledby="g2wm-oauth-title">
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -131,24 +206,48 @@ function Connection() {
             {t(`${c}.title`)}
           </h4>
           <p className="text-xs text-ink-muted" role="status">
-            {t(`${c}.unchecked`)}
+            {t(v.label)}
           </p>
         </div>
-        <button type="button" disabled title={t(`${c}.unavailable`)} className={btn}>
-          {t(`${c}.audit`)}
+        <button
+          type="button"
+          disabled={busy || !service.site_target || notNeeded}
+          className={`${btn} border-ink bg-ink text-surface`}
+          onClick={onAudit}
+        >
+          {auditing ? t(`${c}.auditing`) : t(`${c}.audit`)}
         </button>
       </header>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
         <dt className="text-ink-muted">{t(`${c}.yandexId`)}</dt>
-        <dd>{t(`${c}.authUnconfirmed`)}</dd>
+        <dd>{t(v.auth)}</dd>
         <dt className="text-ink-muted">{t(`${c}.siteData`)}</dt>
-        <dd>{t(`${c}.accessUnchecked`)}</dd>
+        <dd>{t(v.site)}</dd>
+        {service.connection.resource && (
+          <>
+            <dt className="text-ink-muted">{t(`${c}.siteLabel`)}</dt>
+            <dd>{service.connection.resource.site}</dd>
+          </>
+        )}
       </dl>
+      {check.isSuccess && checkedAt && (
+        <p className="text-xs">
+          <strong>{t(`${c}.outcome`)}</strong> {t(v.label)}
+          <br />
+          {t(`${c}.source`, { source: "Яндекс Вебмастер API", at: checkedAt })}
+        </p>
+      )}
+      {check.isError && <Alert>{errorMessage(check.error, t("errors.generic"))}</Alert>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled title={t(`${c}.unavailable`)} className={btn}>
-          {t(`${c}.connect`)}
-        </button>
-        <button type="button" disabled title={t(`${c}.unavailable`)} className={btn}>
+        <Link to="/projects/$projectId/passport" params={{ projectId }} className={btn}>
+          {t(`${c}.passport`)}
+        </Link>
+        <button
+          type="button"
+          disabled={check.isPending || !service.site_target || service.connection.state === "not_connected"}
+          className={btn}
+          onClick={() => check.mutate()}
+        >
           {t(`${c}.check`)}
         </button>
       </div>
@@ -161,12 +260,16 @@ function StepItem({
   service,
   step,
   busy,
+  checking,
+  onCheck,
   onMark,
 }: {
   projectId: string;
   service: WebmasterService;
   step: WebmasterStep;
   busy: boolean;
+  checking: boolean;
+  onCheck: () => void;
   onMark: (result: TrafficStepResult | null) => void;
 }) {
   const { t } = useTranslation();
@@ -174,6 +277,12 @@ function StepItem({
   const notNeeded = step.state === "not_needed";
   const s = `${k}.step.${step.id}`;
   const pages = step.id === "s21";
+  const canCheck = !notNeeded && service.site_target && !checking;
+  const checkButton = (
+    <button type="button" disabled={!canCheck} className={btn} onClick={onCheck}>
+      {checking ? t(`${k}.checking`) : service.pages ? t(`${k}.recheck`) : t(`${k}.check`)}
+    </button>
+  );
 
   return (
     <li id={`g2-company-webmaster-${step.id}`} className="rounded-lg border border-line px-4 py-3">
@@ -224,26 +333,20 @@ function StepItem({
             <strong>{t(`${k}.current`, { label: t(view.labelKey) })}</strong>
           </p>
           {pages ? (
-            <>
-              <p className="text-sm">{t(`${k}.pagesLead`)}</p>
-              <div>
-                <button type="button" disabled title={t(`${k}.checkUnavailable`)} className={btn}>
-                  {t(`${k}.check`)}
-                </button>
-              </div>
-            </>
+            <PageReport service={service} checkButton={checkButton} />
           ) : (
-            <p className="text-sm">{t(`${k}.result`, { text: view.factKeys.map((f) => t(f)).join("") })}</p>
+            <p className="text-sm">{t(`${k}.result`, { text: view.facts.map((f) => factText(t, f)).join("") })}</p>
+          )}
+          {!pages && view.primary && (
+            <p className="text-sm">
+              {view.primary.url}: {factText(t, view.primary.fact)}
+            </p>
           )}
           {!notNeeded && !pages && (
             <>
-              {view.action && <p className="text-sm">{t(`${k}.next.${step.manual ? "manual" : "auto"}`)}</p>}
+              {view.action && <p className="text-sm">{t(view.nextKey)}</p>}
               <div className="flex flex-wrap items-center gap-2">
-                {!step.manual && (
-                  <button type="button" disabled title={t(`${k}.checkUnavailable`)} className={btn}>
-                    {t(`${k}.check`)}
-                  </button>
-                )}
+                {!step.manual && checkButton}
                 {step.manual && (
                   <a href={WEBMASTER_URL} target="_blank" rel="noopener noreferrer" className={link}>
                     {t(`${k}.openWebmaster`)}
@@ -294,14 +397,8 @@ function StepItem({
               )}
             </>
           )}
-          {pages && (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-xs font-medium text-ink-muted">
-                {t(`${k}.success`, { count: 0 })}
-              </summary>
-            </details>
-          )}
-          <Details projectId={projectId} step={step} pages={service.unpublished} />
+          {pages && <SuccessList pages={service.pages_current ? (service.pages?.pages ?? []) : []} />}
+          <Details projectId={projectId} service={service} step={step} pages={service.unpublished} />
         </div>
       </div>
     </li>
@@ -309,8 +406,19 @@ function StepItem({
 }
 
 /** «Детали проверки, источники и история». */
-function Details({ projectId, step, pages }: { projectId: string; step: WebmasterStep; pages: WebmasterPage[] }) {
-  const { t } = useTranslation();
+function Details({
+  projectId,
+  service,
+  step,
+  pages,
+}: {
+  projectId: string;
+  service: WebmasterService;
+  step: WebmasterStep;
+  pages: WebmasterPage[];
+}) {
+  const { t, i18n } = useTranslation();
+  const o = service.pages;
   const d = `${k}.details`;
   const pre = <pre className="text-xs break-all whitespace-pre-wrap">{webmasterHistory(step)}</pre>;
   return (
@@ -318,7 +426,17 @@ function Details({ projectId, step, pages }: { projectId: string; step: Webmaste
       <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${d}.title`)}</summary>
       {step.id === "s21" ? (
         <div className="mt-2 flex flex-col gap-2">
-          <p>{t(`${d}.pagesEmpty`)}</p>
+          <p>{o ? "" : t(`${d}.pagesEmpty`)}</p>
+          {o && (
+            <p>
+              {t(`${k}.pages.checked`, {
+                checked: o.coverage.checked,
+                total: o.coverage.total,
+                at: new Date(o.checked_at).toLocaleString(i18n.language),
+              })}{" "}
+              {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
+            </p>
+          )}
           {pre}
           <a
             href="https://yandex.ru/support/webmaster/ru/indexing-options/sitemap"
@@ -333,6 +451,7 @@ function Details({ projectId, step, pages }: { projectId: string; step: Webmaste
         <div className="mt-2 flex flex-col gap-2">
           <p>{t(`${d}.sources`)}</p>
           <p>{t(`${d}.http`)}</p>
+          {o && !step.manual && <CrawlFacts service={service} sitemap={step.id !== "s21"} />}
           {pages.length > 0 && (
             <details>
               <summary className="cursor-pointer text-xs font-medium text-ink-muted">
@@ -374,5 +493,111 @@ function Details({ projectId, step, pages }: { projectId: string; step: Webmaste
         </div>
       )}
     </details>
+  );
+}
+
+/** 2.1 «Проверка доступности страниц» (legacy `g2wmPageReportHtml`): «Доступно N из M», the problems with their
+ * cause, «Повторить проверку». */
+function PageReport({ service, checkButton }: { service: WebmasterService; checkButton: React.ReactNode }) {
+  const { t } = useTranslation();
+  const o = service.pages_current ? service.pages : null;
+  const problems = (o?.pages ?? []).filter((p) => p.result !== "passed");
+  return (
+    <>
+      {o ? (
+        <div aria-live="polite" className="text-sm">
+          <p>
+            {t(`${k}.pages.summary`, { available: o.coverage.available, total: o.coverage.total })}{" "}
+            <strong>{t(`${k}.pages.problems`, { count: o.coverage.problems })}</strong>
+            {o.coverage.unknown > 0 && <> {t(`${k}.pages.unknown`, { count: o.coverage.unknown })}</>}
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm">{service.pages ? t(`${k}.fact.stale`) : t(`${k}.pagesLead`)}</p>
+      )}
+      <div>{checkButton}</div>
+      {problems.length > 0 && <p className="text-sm">{t(`${k}.pages.fix`)}</p>}
+      {problems.map((p) => (
+        <PageProblem key={p.input} page={p} />
+      ))}
+    </>
+  );
+}
+
+function PageProblem({ page }: { page: WebmasterPageResult }) {
+  const { t } = useTranslation();
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer">
+        <strong>{page.input}</strong> — HTTP {page.code ?? t(`${k}.pages.noCode`)}
+      </summary>
+      <ul className="mt-1 list-disc pl-5">
+        {page.issues.map((code) => (
+          <li key={code}>{factText(t, issueFact(page, code))}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** «Успешные результаты · N». */
+function SuccessList({ pages }: { pages: WebmasterPageResult[] }) {
+  const { t } = useTranslation();
+  const ok = pages.filter((p) => p.result === "passed");
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-xs font-medium text-ink-muted">
+        {t(`${k}.success`, { count: ok.length })}
+      </summary>
+      {ok.map((p) => (
+        <p key={p.input}>{t(`${k}.pages.row`, { url: p.input, code: p.code ?? "" })}</p>
+      ))}
+    </details>
+  );
+}
+
+/** The pages and Sitemap files of the latest crawl in «Детали проверки». */
+function CrawlFacts({ service, sitemap }: { service: WebmasterService; sitemap: boolean }) {
+  const { t } = useTranslation();
+  const o = service.pages;
+  if (!o) return null;
+  const mapText = (code: string) => t(`${k}.mapIssue.${code}`, { defaultValue: t(`${k}.mapIssue.fallback`) });
+  return (
+    <div className="flex flex-col gap-1">
+      {sitemap && (
+        <>
+          <p>{t(`${k}.pages.files`, { count: o.sitemap.files.length })}</p>
+          <ul className="list-disc pl-5">
+            {o.sitemap.files.map((f) => (
+              <li key={f.input}>
+                {f.error
+                  ? t(`${k}.pages.fileError`, { url: f.input, error: mapText(f.error) })
+                  : t(`${k}.pages.file`, { url: f.url, entries: f.entries })}
+              </li>
+            ))}
+            {o.sitemap.issues
+              .filter((i) => !o.sitemap.files.some((f) => f.input === i.url && f.error === i.code))
+              .map((i) => (
+                <li key={`${i.code}:${i.url}`}>
+                  {i.url ? t(`${k}.pages.mapIssue`, { url: i.url, text: mapText(i.code) }) : mapText(i.code)}
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+      <ul className="list-disc pl-5">
+        {o.pages.map((p) => (
+          <li key={p.input}>
+            <strong>{p.input}</strong> → HTTP {p.code ?? t(`${k}.pages.noCode`)}, {p.result}
+            {p.issues.map((code) => (
+              <span key={code}>
+                <br />
+                {factText(t, issueFact(p, code))}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

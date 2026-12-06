@@ -8,6 +8,7 @@ import { Alert, Card } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { directImportLine, directImportQuery, importBusy } from "./passport-direct-import";
 import { Details, Guide, k, type Panel, type Pending } from "./passport-source-panels";
+import { WebmasterSummary } from "./passport-webmaster-summary";
 
 export const yandexSourcesQuery = (projectId: string) =>
   queryOptions({
@@ -214,6 +215,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                   </button>
                 ))}
               </div>
+              {s === "webmaster" && connected && <WebmasterSummary projectId={projectId} />}
               {open[s] === "guide" && <Guide view={v} sources={data} />}
               {open[s] === "details" && (
                 <Details

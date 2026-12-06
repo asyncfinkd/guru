@@ -20178,6 +20178,130 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/webmaster/audit": {
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Проверить Вебмастер» / «Проверить Яндекс» (legacy `g2wmSetupAuditRun`): the Webmaster API read of the stored\ngrant and the public crawl of the site, together; both are stored and the whole Gate 2 company state is\nanswered. A connection failure is the read's code, not an error of the call.",
+        "operationId": "run_webmaster_audit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/traffic-readiness/webmaster/pages": {
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Проверить» of 2.1 / 2.2 / 3.4 (legacy `g2wmDiagnosticRun`): the public crawl only.",
+        "operationId": "run_webmaster_pages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}": {
       "put": {
         "tags": [
@@ -51666,6 +51790,202 @@
           }
         }
       },
+      "WebmasterApiAudit": {
+        "type": "object",
+        "description": "One read of the Webmaster API for the setup (legacy `reviews.s12.setupApiV1`).",
+        "required": [
+          "target",
+          "checked_at",
+          "status",
+          "error"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": "string",
+            "description": "The provider or connection code when the host could not be read (`authorization_required`,\n`host_not_found`, `host_not_verified`, `permission_missing`, `rate_limit`, …)."
+          },
+          "reports": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebmasterReports",
+                "description": "The diagnostics and Sitemap parts; none when the host could not be read."
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/WebmasterApiStatus"
+          },
+          "target": {
+            "type": "string",
+            "description": "The site the read was made for (`https://host/`)."
+          }
+        }
+      },
+      "WebmasterApiStatus": {
+        "type": "string",
+        "enum": [
+          "connected",
+          "unavailable"
+        ]
+      },
+      "WebmasterCoverage": {
+        "type": "object",
+        "description": "«Проверено N из M»: the reach of the crawl.",
+        "required": [
+          "total",
+          "checked",
+          "available",
+          "problems",
+          "unknown",
+          "complete"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Every Sitemap read and every known page answered."
+          },
+          "problems": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "WebmasterDiagnosticIssue": {
+        "type": "object",
+        "description": "An active problem of the site in Webmaster «Диагностика» (`state = PRESENT`).",
+        "required": [
+          "code",
+          "severity"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`NO_SITEMAPS`, `ERRORS_IN_SITEMAPS`, `MAIN_PAGE_ERROR`, …"
+          },
+          "severity": {
+            "type": "string",
+            "description": "`FATAL`, `CRITICAL`, `POSSIBLE_PROBLEM`, `RECOMMENDATION`; empty when Yandex gave none."
+          }
+        }
+      },
+      "WebmasterDiagnostics": {
+        "type": "object",
+        "required": [
+          "status",
+          "error",
+          "issues",
+          "incomplete"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Why the part is unavailable (`api_schema`, `permission_missing`, …)."
+          },
+          "incomplete": {
+            "type": "boolean",
+            "description": "No diagnostics at all, one of them `UNDEFINED`, or more than 100 problems."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterDiagnosticIssue"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/WebmasterPartStatus"
+          }
+        }
+      },
+      "WebmasterMapFile": {
+        "type": "object",
+        "description": "A Sitemap file read by the crawl.",
+        "required": [
+          "input",
+          "url",
+          "kind",
+          "entries",
+          "result",
+          "error"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "integer",
+            "description": "`<loc>` entries.",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string",
+            "description": "`sitemap_unavailable`, `sitemap_blocked`, `xml_format`, `xml_unsupported`, `sitemap_namespace`, a\ntransport code, …; empty when read."
+          },
+          "input": {
+            "type": "string",
+            "description": "The address asked for."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`urlset` or `sitemapindex`; empty when unread."
+          },
+          "result": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the redirects ended."
+          }
+        }
+      },
+      "WebmasterMapIssue": {
+        "type": "object",
+        "description": "One Sitemap problem of the crawl.",
+        "required": [
+          "code",
+          "url",
+          "result"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A file error, `maps_unchecked`, `empty_sitemap`, `url_missing`, `listed_robots_blocked`, `listed_noindex`."
+          },
+          "result": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "WebmasterPage": {
         "type": "object",
         "description": "A Gate 0 «Платформа» page without a published URL.",
@@ -51680,6 +52000,139 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "WebmasterPageObservation": {
+        "type": "object",
+        "description": "One run of the public crawl (legacy `reviews.s21.observation`).",
+        "required": [
+          "policy",
+          "target",
+          "settings",
+          "checked_at",
+          "robots_readable",
+          "pages",
+          "sitemap",
+          "coverage"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/WebmasterCoverage"
+          },
+          "metrika_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Metrika counters started in the home page HTML; none when the home page was not read."
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterPageResult"
+            }
+          },
+          "policy": {
+            "type": "string"
+          },
+          "robots_readable": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "string",
+            "description": "What the run was made for ([`settings`]); other inputs make it stale."
+          },
+          "sitemap": {
+            "$ref": "#/components/schemas/WebmasterSitemapCheck"
+          },
+          "target": {
+            "type": "string"
+          }
+        }
+      },
+      "WebmasterPageResult": {
+        "type": "object",
+        "description": "One checked page.",
+        "required": [
+          "input",
+          "url",
+          "name",
+          "available",
+          "issues",
+          "rule",
+          "canonical",
+          "result"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "HTTP 200 over HTTPS."
+          },
+          "canonical": {
+            "type": "string"
+          },
+          "code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "input": {
+            "type": "string",
+            "description": "The address checked."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`http_error`, `not_html`, `body_unavailable`, `robots_blocked`, `robots_unknown`, `noindex`,\n`canonical_multiple`, `canonical_other`, `https_required`, or a transport code."
+          },
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "rule": {
+            "type": "string",
+            "description": "The deciding `robots.txt` rule of `robots_blocked`."
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the redirects ended."
+          }
+        }
+      },
+      "WebmasterPartStatus": {
+        "type": "string",
+        "enum": [
+          "data",
+          "unavailable"
+        ]
+      },
+      "WebmasterReports": {
+        "type": "object",
+        "required": [
+          "diagnostics",
+          "sitemaps"
+        ],
+        "properties": {
+          "diagnostics": {
+            "$ref": "#/components/schemas/WebmasterDiagnostics"
+          },
+          "sitemaps": {
+            "$ref": "#/components/schemas/WebmasterSitemaps"
           }
         }
       },
@@ -51728,12 +52181,36 @@
           "site_target",
           "https_confirmed",
           "sections",
-          "unpublished"
+          "unpublished",
+          "connection",
+          "pages_current"
         ],
         "properties": {
           "address": {
             "type": "string",
             "description": "The main address: the Gate 0 «Платформа» home page, else the passport website."
+          },
+          "api": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebmasterApiAudit",
+                "description": "The current Webmaster API read («Диагностика и Sitemap из API Яндекса»); none when missing, stale or made\nfor another site."
+              }
+            ]
+          },
+          "api_sitemap": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Sitemap problem the API read reports: `errors` or `undiscovered`."
+          },
+          "connection": {
+            "$ref": "#/components/schemas/YandexSourceView",
+            "description": "The passport Webmaster source («Подключение Яндекс Вебмастера»: Яндекс ID, данные сайта)."
           },
           "done": {
             "type": "integer",
@@ -51743,6 +52220,21 @@
           "https_confirmed": {
             "type": "boolean",
             "description": "«Домен и HTTPS» passed: 1.1 adds «HTTPS уже подтверждён общей проверкой домена.»."
+          },
+          "pages": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WebmasterPageObservation",
+                "description": "The latest public crawl (2.1 «Доступно N из M», problems, Sitemap files)."
+              }
+            ]
+          },
+          "pages_current": {
+            "type": "boolean",
+            "description": "The crawl still describes the project (same site and pages, under 24 hours)."
           },
           "sections": {
             "type": "array",
@@ -51770,6 +52262,98 @@
           }
         }
       },
+      "WebmasterSitemapCheck": {
+        "type": "object",
+        "description": "The Sitemap side of the crawl (legacy `observation.sitemap`).",
+        "required": [
+          "files",
+          "total_locations",
+          "issues",
+          "result",
+          "partial"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterMapFile"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterMapIssue"
+            }
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Not every file could be read."
+          },
+          "result": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "total_locations": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "WebmasterSitemapFile": {
+        "type": "object",
+        "description": "A Sitemap file Yandex knows for the host.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the robot last read it; none → «чтение не подтверждено»."
+          },
+          "errors": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Errors Yandex found in it; none when not reported.",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "WebmasterSitemaps": {
+        "type": "object",
+        "required": [
+          "status",
+          "error",
+          "files",
+          "incomplete"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterSitemapFile"
+            }
+          },
+          "incomplete": {
+            "type": "boolean",
+            "description": "100 files or more, or a row outside the project site."
+          },
+          "status": {
+            "$ref": "#/components/schemas/WebmasterPartStatus"
+          }
+        }
+      },
       "WebmasterStep": {
         "type": "object",
         "description": "A step of «Яндекс Вебмастер · Компания».",
@@ -51780,6 +52364,28 @@
           "state"
         ],
         "properties": {
+          "api": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepState",
+                "description": "1.1 / 1.2 / 2.2 / 3.4: what the current Webmaster API read decides; none when it decides nothing."
+              }
+            ]
+          },
+          "crawl": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteCheckVerdict",
+                "description": "2.1 / 2.2 / 3.4: the verdict of the current public crawl; none without one."
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "description": "`s11`, `s12`, `s21`, `s22`, `s34`."
@@ -51793,7 +52399,7 @@
           },
           "manual": {
             "type": "boolean",
-            "description": "Checked by the user in the service (1.1, 1.2); otherwise an automatic check (not ported)."
+            "description": "Checked by the user in the service when the Webmaster API gives no answer (1.1, 1.2); otherwise an\nautomatic check of the published pages and Sitemap."
           },
           "number": {
             "type": "string",

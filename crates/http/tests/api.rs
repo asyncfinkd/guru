@@ -15089,3 +15089,177 @@ async fn evaluation_search_history_open(pool: PgPool) {
     let r = call(&app, "GET", &opened, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/01-gates-0-2.md «Яндекс Вебмастер · автоматические проверки»: «Проверить Вебмастер» reads the
+/// diagnostics and Sitemap of the bound host and decides 1.1 / 1.2 / 2.2 / 3.4; without a grant the read records
+/// `authorization_required` and the steps stay with the user's marks. The `.test` site is never crawled.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_webmaster_audit(pool: PgPool) {
+    use wiremock::matchers::{body_string_contains, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let stub = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("code=wm&"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({"access_token": "wm-token", "refresh_token": "wm-ref", "expires_in": 3600,
+                   "token_type": "bearer", "scope": "webmaster:hostinfo webmaster:verify"}),
+        ))
+        .mount(&stub)
+        .await;
+    let get = |p: &str, body: Value| {
+        Mock::given(method("GET"))
+            .and(path(p.to_owned()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+    };
+    get("/v4/user", json!({"user_id": 555})).mount(&stub).await;
+    get(
+        "/v4/user/555/hosts",
+        json!({"hosts": [{"host_id": "https:pizza.test:443", "ascii_host_url": "https://pizza.test/", "verified": true}]}),
+    )
+    .mount(&stub)
+    .await;
+    let host = "/v4/user/555/hosts/https%3Apizza.test%3A443";
+    get(
+        host,
+        json!({"host_id": "https:pizza.test:443", "verified": true}),
+    )
+    .mount(&stub)
+    .await;
+    get(
+        &format!("{host}/verification"),
+        json!({"verification_state": "VERIFIED"}),
+    )
+    .mount(&stub)
+    .await;
+    get(
+        &format!("{host}/diagnostics"),
+        json!({"problems": {"NO_SITEMAPS": {"severity": "CRITICAL", "state": "PRESENT"},
+                            "DNS_ERROR": {"severity": "FATAL", "state": "ABSENT"}}}),
+    )
+    .mount(&stub)
+    .await;
+    get(&format!("{host}/sitemaps"), json!({"sitemaps": []}))
+        .mount(&stub)
+        .await;
+
+    let app = yandex_app(pool.clone(), &stub.uri());
+    let (cookie, project) =
+        yandex_project(&app, "wm-audit@example.com", "https://pizza.test").await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let state = |body: &Value, s: usize, i: usize| {
+        body["webmaster"]["sections"][s]["steps"][i]["state"].clone()
+    };
+
+    // No grant yet: the read is recorded as `authorization_required` and decides nothing.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["webmaster"]["connection"]["state"], "not_connected");
+    assert!(r.body["webmaster"]["api"].is_null());
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/webmaster/pages"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "a reserved name is never crawled"
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/webmaster/audit"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let w = &r.body["webmaster"];
+    assert_eq!(w["api"]["status"], "unavailable");
+    assert_eq!(w["api"]["error"], "authorization_required");
+    assert!(w["pages"].is_null());
+    assert_eq!(state(&r.body, 0, 1), "not_started");
+
+    // Connect and bind Webmaster in the passport, then check again.
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "webmaster").await;
+    let query = format!("state={}&code=wm&cid=1", yandex_query(&url)["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert!(location.ends_with("result=authorized"), "{location}");
+    let d = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/yandex/webmaster/discover"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(d.body["view"]["state"], "connected", "{:?}", d.body);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/webmaster/audit"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let w = &r.body["webmaster"];
+    assert_eq!(w["connection"]["state"], "connected");
+    assert_eq!(w["api"]["status"], "connected", "{:?}", w["api"]);
+    assert_eq!(w["api"]["target"], "https://pizza.test/");
+    let diag = &w["api"]["reports"]["diagnostics"];
+    assert_eq!(diag["issues"][0]["code"], "NO_SITEMAPS");
+    assert_eq!(diag["issues"].as_array().unwrap().len(), 1);
+    assert_eq!(w["api"]["reports"]["sitemaps"]["files"], json!([]));
+    assert_eq!(
+        state(&r.body, 0, 0),
+        "ready",
+        "1.1 · the https host is in Webmaster"
+    );
+    assert_eq!(
+        state(&r.body, 0, 1),
+        "ready",
+        "1.2 · rights confirmed by the API"
+    );
+    assert_eq!(state(&r.body, 1, 0), "not_started", "2.1 · crawl only");
+    assert_eq!(
+        state(&r.body, 1, 1),
+        "needs_check",
+        "2.2 · Yandex found no Sitemap"
+    );
+    assert_eq!(
+        state(&r.body, 2, 0),
+        "needs_check",
+        "3.4 · Sitemap to reconcile"
+    );
+    assert_eq!(r.body["webmaster"]["sections"][0]["status"], "ready");
+
+    // One stored read per source; another member's project is not reachable.
+    let rows: Vec<(String,)> = sqlx::query_as("select kind from webmaster_checks")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, [("api".to_owned(),)]);
+    let other = register(&app, "wm-other@example.com").await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/webmaster/audit"),
+        Some(other.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

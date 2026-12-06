@@ -85,6 +85,7 @@ pub mod unit_economics;
 pub mod usp;
 pub mod vk_ads;
 pub mod vk_company;
+pub mod webmaster_audit;
 pub mod webmaster_company;
 pub mod yandex;
 

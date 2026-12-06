@@ -142,6 +142,7 @@ pub const TABLES: &[Table] = &[
     t("traffic_step_layouts", G2),
     t("site_checks", G2),
     t("legal_page_checks", G2),
+    t("webmaster_checks", G2),
     t("metrika_company", G2),
     t("vk_company", G2),
     t("product_services", G2),

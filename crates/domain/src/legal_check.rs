@@ -46,6 +46,8 @@ pub struct Response {
     pub content_type: String,
     /// Decoded text; `None` when cut at [`MAX_BYTES`], compressed or not decodable.
     pub body: Option<String>,
+    /// The `X-Robots-Tag` header.
+    pub robots: String,
 }
 
 /// The verdict on a fetched page (legacy `diagnose` for `pageOnly` + `legalTerms`).
@@ -99,7 +101,7 @@ pub fn page_text(html: &str) -> String {
 }
 
 /// Removes each `<script|style|template|svg …>` up to its own closing tag (or the end), left to right.
-fn strip_blocks(s: &str, open: &Regex) -> String {
+pub(crate) fn strip_blocks(s: &str, open: &Regex) -> String {
     let mut out = String::with_capacity(s.len());
     let mut at = 0;
     while let Some(c) = open.captures_at(s, at) {
