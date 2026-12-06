@@ -10806,7 +10806,7 @@
         "tags": [
           "traffic-readiness"
         ],
-        "summary": "Marks a step «Готово» or clears the mark; answers the whole Gate 2 company state.",
+        "summary": "Saves a step's result («Готово», «Заявка получена» / «Не получена») or clears it; answers the whole Gate 2 company state.",
         "operationId": "set_service_step",
         "parameters": [
           {
@@ -19606,9 +19606,14 @@
         "description": "A link of «Как сделать». Exactly one of `href`, `step` (with `service` for another service) or `passport`.",
         "required": [
           "label",
-          "passport"
+          "passport",
+          "gate0_marketing"
         ],
         "properties": {
+          "gate0_marketing": {
+            "type": "boolean",
+            "description": "Gate 0 «Текущее состояние маркетинговой системы» (the «CRM» row)."
+          },
           "href": {
             "type": [
               "string",
@@ -19716,6 +19721,7 @@
           "not_started",
           "in_progress",
           "ready",
+          "problem",
           "not_needed"
         ]
       },
@@ -19732,15 +19738,18 @@
           "reconciliation",
           "guide",
           "site_context",
-          "done"
+          "state",
+          "ok_label",
+          "fail_label",
+          "needs_crm"
         ],
         "properties": {
           "check": {
             "type": "string",
             "description": "«Как проверить»."
           },
-          "done": {
-            "type": "boolean"
+          "fail_label": {
+            "type": "string"
           },
           "guide": {
             "type": "array",
@@ -19751,8 +19760,26 @@
           "id": {
             "type": "string"
           },
+          "needs_crm": {
+            "type": "boolean",
+            "description": "Relies on the receiving system named in Gate 0 («CRM из Gate 0»)."
+          },
+          "ok_label": {
+            "type": "string",
+            "description": "A result step: «Заявка получена» / «Не получена» instead of «Готово» (both empty otherwise)."
+          },
           "reconciliation": {
             "type": "string"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepResult"
+              }
+            ]
           },
           "site_context": {
             "type": "boolean",
@@ -19760,6 +19787,10 @@
           },
           "source_url": {
             "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StepState",
+            "description": "Ready counts as done; «Требует проверки» keeps a saved mark that does not count yet."
           },
           "title": {
             "type": "string",
@@ -19779,12 +19810,17 @@
       },
       "ServiceStepInput": {
         "type": "object",
-        "required": [
-          "done"
-        ],
         "properties": {
-          "done": {
-            "type": "boolean"
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepResult",
+                "description": "`done` («Готово», «Заявка получена»), `failed` («Не получена», result steps only) or null to clear."
+              }
+            ]
           }
         }
       },
@@ -20121,6 +20157,24 @@
           }
         }
       },
+      "StepResult": {
+        "type": "string",
+        "description": "The saved result of a step.",
+        "enum": [
+          "done",
+          "failed"
+        ]
+      },
+      "StepState": {
+        "type": "string",
+        "description": "What a step shows (legacy `g2UnifiedStepState` / `g2SectionedStepLabel`).",
+        "enum": [
+          "not_started",
+          "ready",
+          "needs_check",
+          "problem"
+        ]
+      },
       "Target": {
         "type": "string",
         "description": "Where «Как считается статус» links to.",
@@ -20241,10 +20295,15 @@
         "type": "object",
         "required": [
           "website",
+          "crm",
           "services",
           "google"
         ],
         "properties": {
+          "crm": {
+            "type": "string",
+            "description": "«CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»)."
+          },
           "google": {
             "$ref": "#/components/schemas/ServiceGroup"
           },
@@ -20272,6 +20331,7 @@
           "not_needed_reason",
           "done",
           "total",
+          "verified",
           "sectioned",
           "sections"
         ],
@@ -20312,6 +20372,10 @@
           "total": {
             "type": "integer",
             "minimum": 0
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "«Проверено N из M шагов»: the service has checked steps (a Gate 0 input or a result)."
           }
         }
       },

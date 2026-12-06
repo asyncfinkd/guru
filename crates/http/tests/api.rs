@@ -6902,7 +6902,8 @@ async fn traffic_readiness_company_services(pool: PgPool) {
             "company-meta-ads",
             "company-ga4",
             "company-gsc",
-            "company-google-ads"
+            "company-google-ads",
+            "company-leads"
         ]
     );
     assert_eq!(r.body["website"], "");
@@ -6941,7 +6942,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         "PUT",
         &step("company-gsc", "add"),
         c,
-        Some(json!({"done": true})),
+        Some(json!({"result": "done"})),
         None,
     )
     .await;
@@ -6949,8 +6950,8 @@ async fn traffic_readiness_company_services(pool: PgPool) {
     assert_eq!(r.body["services"][4]["status"], "in_progress");
     assert_eq!(r.body["services"][4]["done"], 1);
     assert_eq!(
-        r.body["services"][4]["sections"][0]["steps"][0]["done"],
-        true
+        r.body["services"][4]["sections"][0]["steps"][0]["state"],
+        "ready"
     );
     assert_eq!(r.body["google"]["status"], "in_progress");
     let r = call(
@@ -6958,7 +6959,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         "PUT",
         &step("company-gsc", "verify"),
         c,
-        Some(json!({"done": true})),
+        Some(json!({"result": "done"})),
         None,
     )
     .await;
@@ -6970,7 +6971,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         "PUT",
         &step("company-gsc", "verify"),
         c,
-        Some(json!({"done": true})),
+        Some(json!({"result": "done"})),
         None,
     )
     .await;
@@ -6980,7 +6981,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         "PUT",
         &step("company-gsc", "verify"),
         c,
-        Some(json!({"done": false})),
+        Some(json!({"result": null})),
         None,
     )
     .await;
@@ -6992,7 +6993,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         "PUT",
         &step("company-nope", "add"),
         c,
-        Some(json!({"done": true})),
+        Some(json!({"result": "done"})),
         None,
     )
     .await;
@@ -7002,7 +7003,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         "PUT",
         &step("company-gsc", "nope"),
         c,
-        Some(json!({"done": true})),
+        Some(json!({"result": "done"})),
         None,
     )
     .await;
@@ -7028,6 +7029,85 @@ async fn traffic_readiness_company_services(pool: PgPool) {
     assert_eq!(r.body["services"][4]["done"], 0);
     assert_eq!(r.body["google"]["applicable"], 2);
     assert_eq!(r.body["google"]["ready"], 0);
+
+    // «Приём заявок»: 1.1 needs the CRM from Gate 0; «Не получена» is a problem; only result steps fail.
+    assert_eq!(r.body["services"][6]["id"], "company-leads");
+    assert_eq!(r.body["services"][6]["verified"], true);
+    assert_eq!(r.body["crm"], "");
+    assert_eq!(
+        r.body["services"][6]["sections"][0]["steps"][0]["state"],
+        "needs_check"
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-leads", "system"),
+        c,
+        Some(json!({"result": "done"})),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.body["services"][6]["sections"][0]["steps"][0]["state"],
+        "needs_check"
+    );
+    assert_eq!(r.body["services"][6]["done"], 0);
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-leads", "connect"),
+        c,
+        Some(json!({"result": "failed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-leads", "receive"),
+        c,
+        Some(json!({"result": "failed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["services"][6]["status"], "problem");
+    assert_eq!(
+        r.body["services"][6]["sections"][2]["steps"][1]["ok_label"],
+        "Заявка получена"
+    );
+    assert_eq!(
+        r.body["services"][6]["sections"][2]["steps"][1]["result"],
+        "failed"
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/marketing-system"),
+        c,
+        Some(json!({"platform": {}, "infra": [{"key": "search-console", "status": "not_needed"}, {"key": "crm", "comment": "Битрикс24"}],
+            "channels": [{"key": "meta-feed", "status": "not_needed"}]})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &step("company-leads", "receive"),
+        c,
+        Some(json!({"result": "done"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["crm"], "Битрикс24");
+    assert_eq!(
+        r.body["services"][6]["sections"][0]["steps"][0]["state"],
+        "ready"
+    );
+    assert_eq!(r.body["services"][6]["done"], 2);
+    assert_eq!(r.body["services"][6]["status"], "in_progress");
 
     // Another organization cannot read it.
     let other = register(&app, "other@example.com").await;

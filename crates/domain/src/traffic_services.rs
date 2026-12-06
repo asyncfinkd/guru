@@ -18,6 +18,8 @@ pub enum Target {
     ServiceStep(&'static str, &'static str),
     /// The «Сайт» field of the project passport.
     Passport,
+    /// Gate 0 «Текущее состояние маркетинговой системы» (the «CRM» row).
+    Gate0Marketing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +55,10 @@ pub struct Step {
     pub guide: &'static [Part],
     /// Shows «Адрес сайта из Gate 0».
     pub site_context: bool,
+    /// A result step: the labels of its two buttons («Заявка получена» / «Не получена») instead of «Готово».
+    pub result: Option<(&'static str, &'static str)>,
+    /// Needs the receiving system from Gate 0 (the «CRM» infrastructure row): «Требует проверки» without it.
+    pub needs_crm: bool,
 }
 
 /// When Gate 0 makes a service «Не требуется».
@@ -93,7 +99,46 @@ pub enum ServiceStatus {
     NotStarted,
     InProgress,
     Ready,
+    Problem,
     NotNeeded,
+}
+
+/// The saved result of a step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StepResult {
+    /// «Готово», or the positive result («Заявка получена»).
+    Done,
+    /// The negative result («Не получена»).
+    Failed,
+}
+
+impl StepResult {
+    pub fn key(self) -> &'static str {
+        match self {
+            StepResult::Done => "done",
+            StepResult::Failed => "failed",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "done" => Some(StepResult::Done),
+            "failed" => Some(StepResult::Failed),
+            _ => None,
+        }
+    }
+}
+
+/// What a step shows (legacy `g2UnifiedStepState` / `g2SectionedStepLabel`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StepState {
+    NotStarted,
+    Ready,
+    /// «Требует проверки»: the Gate 0 input it relies on is missing (a saved mark is kept).
+    NeedsCheck,
+    Problem,
 }
 
 const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step {
@@ -108,6 +153,8 @@ const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step
         reconciliation: "",
         guide: &[],
         site_context: false,
+        result: None,
+        needs_crm: false,
     }
 }
 
@@ -635,14 +682,243 @@ pub const YANDEX_BUSINESS: Service = Service {
     ],
 };
 
+const FORMS_DOC: &str = "https://help-ru.tilda.cc/forms";
+const FORM_SETTINGS_DOC: &str = "https://help-ru.tilda.cc/forms/settings";
+const LEADS_DOC: &str = "https://help-ru.tilda.cc/leads";
+const CRM_FIELD: Link = Link {
+    label: "Открыть поле CRM в Gate 0",
+    target: Target::Gate0Marketing,
+};
+const TILDA_PROJECTS: Link = href("Открыть список сайтов Tilda", "https://tilda.cc/projects/");
+const TO_SEND: Link = to_step("Открыть шаг «Отправьте тестовую заявку»", "send");
+
+/// The hint of «Приём заявок» while Gate 0 names no receiving system (legacy `verificationInput.hint`).
+pub const CRM_HINT: &str = "Укажите систему приёма заявок в Gate 0 → «Маркетинг» → «Инфраструктура» → строка «CRM», поле «Платформа».";
+
+pub const LEADS: Service = Service {
+    id: "company-leads",
+    title: "Приём заявок",
+    service_url: "https://tilda.cc/",
+    notice: "",
+    rule: Rule::Infra {
+        name: "CRM",
+        platform: None,
+    },
+    not_needed_reason: "Не требуется по Gate 0",
+    groups: &[
+        ("Система заявок", &["system", "connect"]),
+        ("Передача данных", &["fields", "utm"]),
+        ("Проверка заявки", &["send", "receive", "storage"]),
+    ],
+    sectioned: true,
+    steps: &[
+        Step {
+            place: "Tilda: Настройки сайта → нужный сервис.",
+            check: "Способ выбран.",
+            source_url: FORMS_DOC,
+            needs_crm: true,
+            guide: &[
+                part(
+                    "Решите, где вы будете открывать новые обращения. Если проверяете их в панели сайта, выберите «Заявки» Tilda. Если команда уже обрабатывает обращения в почте, Telegram или CRM, укажите сервис, который она использует.",
+                ),
+                part(
+                    "Убедитесь, что у ответственного сотрудника есть доступ к выбранному месту. Для почты проверьте нужный ящик, для Telegram - нужный чат, для CRM - нужный аккаунт.",
+                ),
+                Part {
+                    text: "Откройте поле CRM. В строке «CRM» введите в поле «Платформа» фактическое название получателя, например «Заявки Tilda» или «Битрикс24». Нажмите Tab или щёлкните за пределами поля, чтобы GURU сохранил ввод.",
+                    links: &[CRM_FIELD],
+                },
+                part(
+                    "В той же строке CRM нажмите «Gate 2 ↗» в колонке «Источник». Откройте «Система заявок» и проверьте, что в шаге 1.1 показано введённое название. Если ещё не поставили ручную отметку, нажмите «Готово».",
+                ),
+            ],
+            ..step(
+                "system",
+                "Определите систему приёма заявок",
+                "Выберите получателя для форм сайта: «Заявки» Tilda, Email, Telegram, amoCRM или Битрикс24. Сервисы работают при активной подписке.",
+            )
+        },
+        Step {
+            place: "Настройки сайта → сервис → заполнить поля → активировать. Затем на странице: настройки блока формы → отметить сервис → сохранить.",
+            check: "Сервис отмечен в блоке формы.",
+            source_url: FORMS_DOC,
+            guide: &[
+                Part {
+                    text: "Уточните, какой приёмщик указан в GURU. В списке сайтов Tilda откройте проект с тем же доменом, что и рабочая форма.",
+                    links: &[
+                        to_step("Открыть шаг «Определите систему приёма заявок»", "system"),
+                        TILDA_PROJECTS,
+                    ],
+                },
+                part(
+                    "Для отдельного приёмщика откройте «Настройки сайта» → «Формы». Если приёмщик уже подключён, проверьте его аккаунт или адрес. Если его нет, выберите нужный сервис и завершите настройку. Для встроенных «Заявок» Tilda проверьте в «Общих настройках форм», что сохранение заявок включено.",
+                ),
+                part(
+                    "Если используете отдельный приёмщик, откройте редактор страницы с нужной формой. Нажмите «Контент» у блока формы, отметьте нужный приёмщик, сохраните изменения и опубликуйте страницу. Повторите для каждой рабочей формы, которая должна отправлять заявки туда же.",
+                ),
+                Part {
+                    text: "Убедитесь, что форма сохранила нужный приёмщик или что для встроенных «Заявок» включено хранение. Отметьте шаг «Готово». Фактическую доставку проверьте тестовой отправкой.",
+                    links: &[TO_SEND],
+                },
+            ],
+            ..step(
+                "connect",
+                "Подключите получателя к форме",
+                "Привяжите выбранный сервис к нужной форме, чтобы отправки попадали к получателю.",
+            )
+        },
+        Step {
+            place: "Tilda → ваш сайт → «Заявки» → открыть тестовую заявку; затем открыть её в подключённом сервисе.",
+            check: "Контактные поля и страница отправки совпадают в заявке и сервисе.",
+            source_url: FORM_SETTINGS_DOC,
+            guide: &[
+                Part {
+                    text: "Если ещё не отправляли тестовую заявку, сделайте это и запишите имя, контакт, адрес страницы и время отправки.",
+                    links: &[TO_SEND],
+                },
+                part(
+                    "В панели нужного сайта Tilda нажмите «Заявки» в верхнем меню. Найдите строку по тестовой пометке и времени, затем откройте её. Адрес страницы можно посмотреть в «Системных данных».",
+                ),
+                part(
+                    "Если настроен внешний приёмщик, откройте тот же тест в указанном ящике, чате или CRM. Сравните имя и контакт с тем, что ввели в форму. Проверьте страницу и источник в тех местах, куда они должны передаваться.",
+                ),
+                part(
+                    "Если обязательное поле потерялось, проверьте настройки поля в «Контенте» формы и его соответствие полю у приёмщика. После изменения опубликуйте страницу и отправьте новый тест. Нажмите «Готово», когда нужные поля совпадают.",
+                ),
+            ],
+            ..step(
+                "fields",
+                "Сверьте поля тестовой заявки",
+                "Сопоставьте имя, контакт, источник и страницу обращения в форме и у получателя.",
+            )
+        },
+        Step {
+            place: "Tilda → ваш сайт → «Заявки» → открыть тестовую заявку с UTM-ссылки; затем открыть её в подключённом сервисе.",
+            check: "В заявке есть ожидаемые UTM и идентификатор продукта, если они передаются формой.",
+            source_url: FORM_SETTINGS_DOC,
+            guide: &[
+                part(
+                    "UTM-метки - параметры ссылки, по которым видно, откуда пришёл посетитель. Если форма должна передавать эти метки, откройте её страницу в новой приватной вкладке по тестовой ссылке. К адресу без параметров добавьте ?utm_source=check&utm_medium=test&utm_campaign=guru, а если параметры уже есть - добавьте метки через &.",
+                ),
+                Part {
+                    text: "Отправьте форму с отличимой пометкой, например «Тест UTM». Если форма должна передавать товар или услугу, отправьте заявку с нужной страницы или выберите нужный товар в форме.",
+                    links: &[to_step("Открыть инструкцию по тестовой отправке", "send")],
+                },
+                part(
+                    "Найдите запись по пометке и времени. В данных заявки или у настроенного приёмщика найдите значения UTM. Сравните их с тестовой ссылкой. Для привязки к продукту сравните полученный ID с ожидаемым значением.",
+                ),
+                Part {
+                    text: "Если обязательные данные отсутствуют, проверьте параметры ссылки и настройки передачи у приёмщика. Для ID проверьте соответствующее поле формы. Повторите тест. Если маршрутом предусмотрена только передача контактов, проверьте именно её. Отметьте «Готово» после проверки ожидаемых данных.",
+                    links: &[href(
+                        "Справка Tilda о метках",
+                        "https://help-ru.tilda.cc/statistics",
+                    )],
+                },
+            ],
+            ..step(
+                "utm",
+                "Проверьте UTM и привязку к продукту",
+                "Убедитесь, что заявка содержит ожидаемые метки и идентификатор продукта, если форма передаёт эти данные.",
+            )
+        },
+        Step {
+            place: "Опубликуйте страницу в Tilda. На опубликованном адресе откройте форму, укажите тестовую пометку и отправьте её.",
+            check: "Форма показала сообщение об успешной отправке. Запишите адрес страницы и время теста.",
+            source_url: FORMS_DOC,
+            site_context: true,
+            guide: &[
+                Part {
+                    text: "В редакторе Tilda откройте страницу с рабочей формой. Если вы меняли форму, нажмите «Опубликовать». Для теста откройте именно опубликованную страницу с формой.",
+                    links: &[TILDA_PROJECTS],
+                },
+                Part {
+                    text: "Сверьте домен с адресом сайта в GURU. Если адрес отсутствует или устарел, откройте поле «Сайт» в Паспорте проекта и укажите опубликованный адрес. Если форма расположена на отдельной странице, используйте её полный адрес.",
+                    links: &[WEBSITE],
+                },
+                part(
+                    "Заполните обязательные поля формы тестовыми данными. В качестве имени или сообщения укажите заметную пометку, например «Тест GURU 14:35». Используйте контакт, доступный вам для теста. Нажмите кнопку отправки один раз.",
+                ),
+                Part {
+                    text: "Проверьте сообщение об успешной отправке. Если форма выделила незаполненное поле, заполните его и повторите отправку. Запишите пометку, адрес страницы и точное время, отметьте шаг «Готово» и проверьте доставку.",
+                    links: &[to_step(
+                        "Открыть шаг «Подтвердите получение заявки»",
+                        "receive",
+                    )],
+                },
+            ],
+            ..step(
+                "send",
+                "Отправьте тестовую заявку",
+                "Опубликуйте страницу и заполните рабочую форму. Запишите пометку и время отправки для поиска заявки.",
+            )
+        },
+        Step {
+            place: "Откройте «Заявки» в проекте Tilda и подключённый сервис. Найдите отправку по тестовой пометке и времени.",
+            check: "Сверьте запись в Tilda с обращением у получателя и укажите результат проверки.",
+            source_url: LEADS_DOC,
+            result: Some(("Заявка получена", "Не получена")),
+            guide: &[
+                Part {
+                    text: "Отправьте тестовую заявку, если ещё этого не сделали. Возьмите пометку и время отправки.",
+                    links: &[TO_SEND],
+                },
+                part(
+                    "Откройте выбранного получателя. В панели Tilda нажмите «Заявки», в почте или Telegram найдите сообщение, в CRM - новую запись. Сверьте пометку, время и контакт.",
+                ),
+                Part {
+                    text: "Если записи нет, проверьте «Журнал ошибок» в заявках Tilda. Для почты проверьте также «Спам».",
+                    links: &[href(
+                        "Справка Tilda по ошибкам отправки",
+                        "https://help-ru.tilda.cc/forms/errors",
+                    )],
+                },
+                part(
+                    "Отметьте выполненную проверку круглым маркером и нажмите «Заявка получена» или «Не получена» по фактическому результату.",
+                ),
+            ],
+            ..step(
+                "receive",
+                "Подтвердите получение заявки",
+                "Убедитесь, что тестовая заявка дошла до выбранного получателя.",
+            )
+        },
+        Step {
+            place: "Настройки сайта → Формы → Общие настройки форм (1, 7, 60, 90 дней или не хранить).",
+            check: "Срок выбран осознанно.",
+            source_url: LEADS_DOC,
+            guide: &[
+                Part {
+                    text: "В списке сайтов Tilda откройте проект, к которому относится рабочая форма.",
+                    links: &[TILDA_PROJECTS],
+                },
+                part(
+                    "Откройте «Настройки сайта» → «Формы» → «Общие настройки форм». Найдите настройку срока хранения заявок и посмотрите текущее значение.",
+                ),
+                part(
+                    "Сверьте срок с тем, сколько времени команде нужно для обработки обращений. Если обращения нужно хранить дольше, убедитесь, что они поступают в выбранный внешний сервис. Если приёмщик - «Заявки» Tilda, убедитесь, что хранение включено.",
+                ),
+                part(
+                    "Если изменили срок, сохраните настройки и откройте их повторно, чтобы проверить значение. Когда срок сверён, вернитесь в GURU и отметьте «Готово».",
+                ),
+            ],
+            ..step(
+                "storage",
+                "Проверьте срок хранения заявок",
+                "Сверьте выбранный срок хранения. По умолчанию заявки хранятся один месяц.",
+            )
+        },
+    ],
+};
+
 /// The ported company services in live order.
-pub const COMPANY: [&Service; 6] = [
+pub const COMPANY: [&Service; 7] = [
     &YANDEX_BUSINESS,
     &TELEGRAM_ADS,
     &META_ADS,
     &GA4,
     &SEARCH_CONSOLE,
     &GOOGLE_ADS,
+    &LEADS,
 ];
 /// The ported services of the «Яндекс» group (Метрика, Вебмастер and Директ are not ported yet).
 pub const YANDEX_GROUP: [&str; 1] = ["company-yandex-business"];
@@ -685,13 +961,38 @@ pub fn needed(service: &Service, infra: &[InfraRow], channels: &[ChannelRow]) ->
     }
 }
 
-/// Status of a service from its done steps (legacy `g2ServiceBlockStatus`).
-pub fn status(needed: bool, done: usize, total: usize) -> ServiceStatus {
+/// The receiving system named in Gate 0: the comment of the «CRM» infrastructure row (legacy `g2s3CrmName`).
+pub fn crm_name(infra: &[InfraRow]) -> String {
+    infra
+        .iter()
+        .find(|r| r.name == "CRM")
+        .and_then(|r| r.comment.as_deref())
+        .map(str::trim)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The state of a step from its saved result. A failed result wins; a step that needs the CRM is
+/// «Требует проверки» until Gate 0 names it.
+pub fn step_state(step: &Step, result: Option<StepResult>, crm: &str) -> StepState {
+    match result {
+        Some(StepResult::Failed) => StepState::Problem,
+        _ if step.needs_crm && crm.is_empty() => StepState::NeedsCheck,
+        Some(StepResult::Done) => StepState::Ready,
+        None => StepState::NotStarted,
+    }
+}
+
+/// Status of a service from its steps (legacy `g2ServiceBlockStatus`): a problem wins, then all ready.
+pub fn status(needed: bool, states: &[StepState]) -> ServiceStatus {
+    let ready = states.iter().filter(|s| **s == StepState::Ready).count();
     if !needed {
         ServiceStatus::NotNeeded
-    } else if done >= total {
+    } else if states.contains(&StepState::Problem) {
+        ServiceStatus::Problem
+    } else if ready == states.len() {
         ServiceStatus::Ready
-    } else if done > 0 {
+    } else if ready > 0 {
         ServiceStatus::InProgress
     } else {
         ServiceStatus::NotStarted
@@ -719,9 +1020,12 @@ pub fn group(statuses: &[ServiceStatus]) -> GroupSummary {
         .filter(|s| **s == ServiceStatus::Ready)
         .count();
     let started = statuses.contains(&ServiceStatus::InProgress);
+    let problem = statuses.contains(&ServiceStatus::Problem);
     let applicable = total - not_needed;
     let status = if applicable == 0 {
         ServiceStatus::NotNeeded
+    } else if problem {
+        ServiceStatus::Problem
     } else if ready == applicable {
         ServiceStatus::Ready
     } else if ready > 0 || started {
@@ -823,10 +1127,47 @@ mod tests {
 
     #[test]
     fn service_status_from_steps() {
-        assert_eq!(status(false, 4, 4), ServiceStatus::NotNeeded);
-        assert_eq!(status(true, 0, 4), ServiceStatus::NotStarted);
-        assert_eq!(status(true, 1, 4), ServiceStatus::InProgress);
-        assert_eq!(status(true, 4, 4), ServiceStatus::Ready);
+        use StepState::*;
+        assert_eq!(status(false, &[Ready; 4]), ServiceStatus::NotNeeded);
+        assert_eq!(status(true, &[NotStarted; 4]), ServiceStatus::NotStarted);
+        assert_eq!(
+            status(true, &[Ready, NotStarted]),
+            ServiceStatus::InProgress
+        );
+        assert_eq!(
+            status(true, &[NeedsCheck, NotStarted]),
+            ServiceStatus::NotStarted
+        );
+        assert_eq!(status(true, &[Ready, Ready]), ServiceStatus::Ready);
+        assert_eq!(status(true, &[Ready, Problem]), ServiceStatus::Problem);
+    }
+
+    /// «Приём заявок»: «Требует проверки» without the CRM; «Не получена» is a problem.
+    #[test]
+    fn lead_steps_follow_crm_and_result() {
+        let system = &LEADS.steps[0];
+        let receive = LEADS.steps.iter().find(|s| s.id == "receive").unwrap();
+        assert_eq!(step_state(system, None, ""), StepState::NeedsCheck);
+        assert_eq!(
+            step_state(system, Some(StepResult::Done), ""),
+            StepState::NeedsCheck
+        );
+        assert_eq!(
+            step_state(system, Some(StepResult::Done), "Битрикс24"),
+            StepState::Ready
+        );
+        assert_eq!(step_state(system, None, "Битрикс24"), StepState::NotStarted);
+        assert_eq!(
+            step_state(receive, Some(StepResult::Failed), "x"),
+            StepState::Problem
+        );
+        assert!(receive.result.is_some());
+        let rows = infra_rows(&[InfraEntry {
+            key: Some("crm".into()),
+            comment: Some(" amoCRM ".into()),
+            ..Default::default()
+        }]);
+        assert_eq!(crm_name(&rows), "amoCRM");
     }
 
     /// «Google» group: «Готово N из M сервисов» over the applicable ones.
@@ -845,5 +1186,6 @@ mod tests {
             group(&[InProgress, NotStarted, NotStarted]).status,
             InProgress
         );
+        assert_eq!(group(&[Ready, Problem, Ready]).status, Problem);
     }
 }

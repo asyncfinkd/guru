@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { currentStep, sectionProgress, stepNumber, stepOffsets, stepTitle } from "./traffic-view";
 
-const step = (id: string, done: boolean, title = ""): TrafficServiceStep => ({
+const step = (id: string, done: boolean, title = "", state?: TrafficServiceStep["state"]): TrafficServiceStep => ({
   id,
   title,
   what: `what ${id}`,
@@ -14,7 +14,11 @@ const step = (id: string, done: boolean, title = ""): TrafficServiceStep => ({
   reconciliation: "",
   guide: [],
   site_context: false,
-  done,
+  state: state ?? (done ? "ready" : "not_started"),
+  result: done ? "done" : null,
+  ok_label: "",
+  fail_label: "",
+  needs_crm: false,
 });
 
 describe("traffic readiness view", () => {
@@ -32,6 +36,8 @@ describe("traffic readiness view", () => {
       status: "in_progress",
     });
     expect(sectionProgress([step("a", true)], false).status).toBe("ready");
+    expect(sectionProgress([step("a", false, "", "needs_check")], false).status).toBe("in_progress");
+    expect(sectionProgress([step("a", true), step("b", false, "", "problem")], false).status).toBe("problem");
     expect(sectionProgress([step("a", true)], true)).toEqual({
       done: 0,
       total: 1,

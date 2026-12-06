@@ -13,26 +13,31 @@ export function stepNumber(sectioned: boolean, section: number, index: number): 
   return sectioned ? `${section + 1}.${index + 1}` : String(index + 1).padStart(2, "0");
 }
 
-/** Done steps of a section and its status (legacy `g2SectionedGroupProgress`). */
+/**
+ * Ready steps of a section and its status (legacy `g2SectionedGroupProgress`): a problem wins; a step that
+ * waits for Gate 0 («Требует проверки») already makes the section «В работе».
+ */
 export function sectionProgress(
   steps: TrafficServiceStep[],
   notNeeded: boolean,
 ): { done: number; total: number; status: TrafficServiceStatus } {
-  const done = notNeeded ? 0 : steps.filter((s) => s.done).length;
+  const done = notNeeded ? 0 : steps.filter((s) => s.state === "ready").length;
   const status: TrafficServiceStatus = notNeeded
     ? "not_needed"
-    : done === steps.length
-      ? "ready"
-      : done
-        ? "in_progress"
-        : "not_started";
+    : steps.some((s) => s.state === "problem")
+      ? "problem"
+      : done === steps.length
+        ? "ready"
+        : done || steps.some((s) => s.state === "needs_check")
+          ? "in_progress"
+          : "not_started";
   return { done, total: steps.length, status };
 }
 
-/** The first step that is not done: it opens by default (legacy `currentId`). */
+/** The first step that is not ready: it opens by default (legacy `currentId`). */
 export function currentStep(service: TrafficService): string | null {
   if (service.status === "not_needed") return null;
-  for (const section of service.sections) for (const s of section.steps) if (!s.done) return s.id;
+  for (const section of service.sections) for (const s of section.steps) if (s.state !== "ready") return s.id;
   return null;
 }
 

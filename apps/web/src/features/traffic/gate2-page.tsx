@@ -5,6 +5,8 @@ import {
   type TrafficServiceLink,
   type TrafficServiceStatus,
   type TrafficServiceStep,
+  type TrafficStepResult,
+  type TrafficStepState,
   unwrap,
 } from "@guru/api-client";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,6 +35,7 @@ const pillStyles: Record<TrafficServiceStatus, string> = {
   not_started: "border-line text-ink-muted",
   in_progress: "border-status-work/40 text-status-work",
   ready: "border-status-ready/40 text-status-ready",
+  problem: "border-status-problem/40 text-status-problem",
   not_needed: "border-line text-ink-faint",
 };
 
@@ -43,6 +46,18 @@ function Pill({ status, label }: { status: TrafficServiceStatus; label?: string 
       {label ?? t(`${k}.status.${status}`)}
     </span>
   );
+}
+
+/** A step badge: «Требует проверки» when it waits for Gate 0. */
+function StepPill({ state }: { state: TrafficStepState | "not_needed" }) {
+  const { t } = useTranslation();
+  if (state === "needs_check")
+    return (
+      <span className="shrink-0 rounded-full border border-status-work/40 px-2 py-0.5 text-xs font-medium text-status-work">
+        {t(`${k}.needsCheck`)}
+      </span>
+    );
+  return <Pill status={state} />;
 }
 
 /** Gate 2 «Готовность к трафику» (docs/domain/01-gates-0-2.md «Gate 2»): the company services in live order. */
@@ -76,6 +91,9 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
               return s && <ServiceBlock key={id} projectId={projectId} data={data} service={s} />;
             })}
             <GoogleGroup projectId={projectId} data={data} services={google} />
+            {byId("company-leads") && (
+              <ServiceBlock projectId={projectId} data={data} service={byId("company-leads") as TrafficService} />
+            )}
             <Card className="px-6 py-6">
               <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
             </Card>
@@ -173,13 +191,13 @@ function ServiceBlock({
   const qc = useQueryClient();
   const notNeeded = service.status === "not_needed";
   const mark = useMutation({
-    mutationFn: ({ step, done }: { step: string; done: boolean }) =>
+    mutationFn: ({ step, result }: { step: string; result: TrafficStepResult | null }) =>
       unwrap(
         api.PUT("/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}", {
           params: {
             path: { id: projectId, service_id: service.id, step_id: step },
           },
-          body: { done },
+          body: { result },
         }),
       ),
     onSuccess: (next) => qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
@@ -200,7 +218,8 @@ function ServiceBlock({
             <Pill status={service.status} label={notNeeded ? service.not_needed_reason : undefined} />
           </span>
           <small className="text-xs text-ink-muted">
-            {t(`${k}.steps`, { done: service.done, total: service.total })}
+            {t(`${k}.${service.verified ? "verifiedSteps" : "steps"}`, { done: service.done, total: service.total })}
+            {service.verified && !notNeeded && !data.crm && ` · ${t(`${k}.crmMissing`)}`}
           </small>
           <progress
             className="h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink"
@@ -232,10 +251,13 @@ function ServiceBlock({
                     {si + 1}. {section.title}
                   </h4>
                   <small className="text-xs text-ink-muted">
-                    {t(`${k}.sectionSteps`, {
-                      count: progress.total,
-                      done: progress.done,
-                    })}
+                    {t(
+                      `${k}.${section.steps.some((s) => s.needs_crm || s.ok_label) ? "verifiedSectionSteps" : "sectionSteps"}`,
+                      {
+                        count: progress.total,
+                        done: progress.done,
+                      },
+                    )}
                   </small>
                   <Pill status={progress.status} />
                 </header>
@@ -248,10 +270,11 @@ function ServiceBlock({
                     step={step}
                     number={stepNumber(service.sectioned, si, service.sectioned ? i : (offsets[si] ?? 0) + i)}
                     website={data.website}
+                    crm={data.crm}
                     projectId={projectId}
                     open={current === step.id}
                     disabled={notNeeded || mark.isPending}
-                    onMark={(done) => mark.mutate({ step: step.id, done })}
+                    onMark={(result) => mark.mutate({ step: step.id, result })}
                   />
                 ))}
               </ol>
@@ -268,6 +291,7 @@ function StepItem({
   step,
   number,
   website,
+  crm,
   projectId,
   open,
   disabled,
@@ -277,14 +301,17 @@ function StepItem({
   step: TrafficServiceStep;
   number: string;
   website: string;
+  crm: string;
   projectId: string;
   open: boolean;
   disabled: boolean;
-  onMark: (done: boolean) => void;
+  onMark: (result: TrafficStepResult | null) => void;
 }) {
   const { t } = useTranslation();
   const notNeeded = service.status === "not_needed";
-  const done = step.done && !notNeeded;
+  // A saved mark counts as pressed even while the step waits for Gate 0 («Требует проверки»).
+  const done = !notNeeded && step.result === "done";
+  const state = notNeeded ? "not_needed" : step.state;
   const plain = !service.sectioned;
   const title = stepTitle(step);
   const description = step.title ? step.what : "";
@@ -305,14 +332,14 @@ function StepItem({
             checked={done}
             disabled={disabled}
             aria-label={t(`${k}.stepLabel`, { n: number, title })}
-            onChange={(e) => onMark(e.target.checked)}
+            onChange={(e) => onMark(e.target.checked ? "done" : null)}
           />
         ) : null}
         <span className="w-8 shrink-0 text-xs font-semibold text-ink-muted">{number}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">{title}</span>
-            {!plain && <Pill status={notNeeded ? "not_needed" : done ? "ready" : "not_started"} />}
+            {!plain && <StepPill state={state} />}
           </div>
           {description && <p className="text-sm text-ink-muted">{description}</p>}
           <details open={open} className="text-sm">
@@ -345,6 +372,21 @@ function StepItem({
               )}
             </div>
           </details>
+          {step.needs_crm && (
+            <p className="text-xs text-ink-muted">
+              {t(`${k}.crmContext`)} <strong className="text-ink">{crm || t(`${k}.crmNone`)}</strong>
+            </p>
+          )}
+          {step.needs_crm && !crm && !notNeeded && (
+            <p className="text-xs text-status-work">
+              {t(`${k}.crmHint`)}{" "}
+              <GuideLink
+                link={{ label: t(`${k}.crmLink`), passport: false, gate0_marketing: true }}
+                serviceId={service.id}
+                projectId={projectId}
+              />
+            </p>
+          )}
           {step.site_context && (
             <p className="text-xs text-ink-muted">
               {t(`${k}.siteContext`)}{" "}
@@ -357,13 +399,35 @@ function StepItem({
               )}
             </p>
           )}
-          {!plain && (
+          {!plain && step.ok_label && (
+            <div className="flex flex-wrap gap-2">
+              {(["done", "failed"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={!notNeeded && step.result === r}
+                  disabled={disabled}
+                  onClick={() => onMark(step.result === r ? null : r)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                    !notNeeded && step.result === r
+                      ? r === "done"
+                        ? "border-status-ready/40 text-status-ready"
+                        : "border-status-problem/40 text-status-problem"
+                      : "border-line"
+                  }`}
+                >
+                  {r === "done" ? step.ok_label : step.fail_label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!plain && !step.ok_label && (
             <div>
               <button
                 type="button"
                 aria-pressed={done}
                 disabled={disabled}
-                onClick={() => onMark(!done)}
+                onClick={() => onMark(done ? null : "done")}
                 className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
                   done ? "border-status-ready/40 text-status-ready" : "border-line"
                 }`}
@@ -385,6 +449,16 @@ function GuideLink({ link, serviceId, projectId }: { link: TrafficServiceLink; s
       <a href={link.href} target="_blank" rel="noopener noreferrer" className={cls}>
         {link.label} ↗
       </a>
+    );
+  if (link.gate0_marketing)
+    return (
+      <Link
+        to="/projects/$projectId/gates/$gateSlug"
+        params={{ projectId, gateSlug: "starting-point" }}
+        className={cls}
+      >
+        {link.label}
+      </Link>
     );
   if (link.passport)
     return (

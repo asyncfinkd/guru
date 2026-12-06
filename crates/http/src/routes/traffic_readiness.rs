@@ -5,7 +5,7 @@ use axum::extract::{Path, State};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use guru_domain::marketing::{channel_rows, infra_rows};
-use guru_domain::traffic_services::{self as domain, ServiceStatus, Target};
+use guru_domain::traffic_services::{self as domain, ServiceStatus, StepResult, StepState, Target};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -37,6 +37,8 @@ pub struct ServiceLink {
     pub step: Option<String>,
     /// The «Сайт» field of the project passport.
     pub passport: bool,
+    /// Gate 0 «Текущее состояние маркетинговой системы» (the «CRM» row).
+    pub gate0_marketing: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -62,7 +64,14 @@ pub struct ServiceStep {
     pub guide: Vec<ServiceGuidePart>,
     /// Shows «Адрес сайта из Gate 0».
     pub site_context: bool,
-    pub done: bool,
+    /// Ready counts as done; «Требует проверки» keeps a saved mark that does not count yet.
+    pub state: StepState,
+    pub result: Option<StepResult>,
+    /// A result step: «Заявка получена» / «Не получена» instead of «Готово» (both empty otherwise).
+    pub ok_label: String,
+    pub fail_label: String,
+    /// Relies on the receiving system named in Gate 0 («CRM из Gate 0»).
+    pub needs_crm: bool,
 }
 
 /// A numbered section of a service; a service without sections has one untitled.
@@ -83,6 +92,8 @@ pub struct TrafficService {
     pub not_needed_reason: String,
     pub done: usize,
     pub total: usize,
+    /// «Проверено N из M шагов»: the service has checked steps (a Gate 0 input or a result).
+    pub verified: bool,
     /// Numbered sections («1. …», steps «1.1») rather than one list.
     pub sectioned: bool,
     pub sections: Vec<ServiceSection>,
@@ -101,6 +112,8 @@ pub struct ServiceGroup {
 pub struct TrafficReadiness {
     /// «Адрес сайта из Gate 0» (the passport website); empty → «URL не указан».
     pub website: String,
+    /// «CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»).
+    pub crm: String,
     /// Company services in live order.
     pub services: Vec<TrafficService>,
     pub google: ServiceGroup,
@@ -108,26 +121,28 @@ pub struct TrafficReadiness {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ServiceStepInput {
-    pub done: bool,
+    /// `done` («Готово», «Заявка получена»), `failed` («Не получена», result steps only) or null to clear.
+    pub result: Option<StepResult>,
 }
 
 fn link(l: &domain::Link) -> ServiceLink {
-    let (href, service, step, passport) = match l.target {
-        Target::Href(u) => (Some(u.to_owned()), None, None, false),
-        Target::Step(s) => (None, None, Some(s.to_owned()), false),
-        Target::ServiceStep(sv, s) => (None, Some(sv.to_owned()), Some(s.to_owned()), false),
-        Target::Passport => (None, None, None, true),
+    let (href, service, step) = match l.target {
+        Target::Href(u) => (Some(u.to_owned()), None, None),
+        Target::Step(s) => (None, None, Some(s.to_owned())),
+        Target::ServiceStep(sv, s) => (None, Some(sv.to_owned()), Some(s.to_owned())),
+        Target::Passport | Target::Gate0Marketing => (None, None, None),
     };
     ServiceLink {
         label: l.label.to_owned(),
         href,
         service,
         step,
-        passport,
+        passport: l.target == Target::Passport,
+        gate0_marketing: l.target == Target::Gate0Marketing,
     }
 }
 
-fn step_view(s: &domain::Step, done: bool) -> ServiceStep {
+fn step_view(s: &domain::Step, state: StepState, result: Option<StepResult>) -> ServiceStep {
     ServiceStep {
         id: s.id.to_owned(),
         title: s.title.to_owned(),
@@ -146,7 +161,11 @@ fn step_view(s: &domain::Step, done: bool) -> ServiceStep {
             })
             .collect(),
         site_context: s.site_context,
-        done,
+        state,
+        result,
+        ok_label: s.result.map(|r| r.0).unwrap_or_default().to_owned(),
+        fail_label: s.result.map(|r| r.1).unwrap_or_default().to_owned(),
+        needs_crm: s.needs_crm,
     }
 }
 
@@ -155,7 +174,8 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
     let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
     let (infra, channels, _) = entries(marketing.as_ref());
     let (infra, channels) = (infra_rows(&infra), channel_rows(&channels));
-    let marks = guru_db::traffic_services::list(pool, user.id, pid).await?;
+    let saved = guru_db::traffic_services::list(pool, user.id, pid).await?;
+    let crm = domain::crm_name(&infra);
     let website = guru_db::profiles::get(pool, user.id, pid)
         .await?
         .and_then(|p| p.website)
@@ -165,24 +185,30 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
     let services: Vec<TrafficService> = domain::COMPANY
         .iter()
         .map(|s| {
-            let is_done = |step: &str| {
-                marks
+            let result = |step: &str| {
+                saved
                     .iter()
-                    .any(|m| m.service_id == s.id && m.step_id == step)
+                    .find(|m| m.service_id == s.id && m.step_id == step)
+                    .and_then(|m| StepResult::from_key(&m.result))
             };
             let needed = domain::needed(s, &infra, &channels);
-            let done = if needed {
-                s.steps.iter().filter(|st| is_done(st.id)).count()
-            } else {
-                0
+            // A service that is not needed shows its steps as not started.
+            let state = |st: &domain::Step| {
+                if needed {
+                    domain::step_state(st, result(st.id), &crm)
+                } else {
+                    StepState::NotStarted
+                }
             };
+            let states: Vec<StepState> = s.steps.iter().map(state).collect();
+            let done = states.iter().filter(|x| **x == StepState::Ready).count();
             let view = |id: &str| {
                 let st = s
                     .steps
                     .iter()
                     .find(|x| x.id == id)
                     .expect("grouped step exists");
-                step_view(st, needed && is_done(st.id))
+                step_view(st, state(st), result(st.id))
             };
             let sections = if s.groups.is_empty() {
                 vec![ServiceSection {
@@ -203,10 +229,11 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
                 title: s.title.to_owned(),
                 service_url: s.service_url.to_owned(),
                 notice: s.notice.to_owned(),
-                status: domain::status(needed, done, s.steps.len()),
+                status: domain::status(needed, &states),
                 not_needed_reason: s.not_needed_reason.to_owned(),
                 done,
                 total: s.steps.len(),
+                verified: s.steps.iter().any(|x| x.needs_crm || x.result.is_some()),
                 sectioned: s.sectioned,
                 sections,
             }
@@ -220,6 +247,7 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
     let g = domain::group(&google);
     Ok(TrafficReadiness {
         website,
+        crm,
         services,
         google: ServiceGroup {
             status: g.status,
@@ -241,7 +269,7 @@ pub async fn get_traffic_readiness(
     Ok(Json(build(&state, &user, project_id).await?))
 }
 
-/// Marks a step «Готово» or clears the mark; answers the whole Gate 2 company state.
+/// Saves a step's result («Готово», «Заявка получена» / «Не получена») or clears it; answers the whole Gate 2 company state.
 #[utoipa::path(put, path = "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}", tag = "traffic-readiness",
     request_body = ServiceStepInput,
     params(("id" = Uuid, Path), ("service_id" = String, Path), ("step_id" = String, Path)),
@@ -254,10 +282,24 @@ pub async fn set_service_step(
 ) -> ApiResult<Json<TrafficReadiness>> {
     require_project(&state, &user, project_id).await?;
     let service = domain::service(&service_id).ok_or(ApiError::NotFound)?;
-    if !service.has_step(&step_id) {
-        return Err(ApiError::NotFound);
+    let step = service
+        .steps
+        .iter()
+        .find(|s| s.id == step_id)
+        .ok_or(ApiError::NotFound)?;
+    if input.result == Some(StepResult::Failed) && step.result.is_none() {
+        return Err(ApiError::validation(
+            "result",
+            "only a result step can fail",
+        ));
     }
-    guru_db::traffic_services::set(&state.pool, project_id, service.id, &step_id, input.done)
-        .await?;
+    guru_db::traffic_services::set(
+        &state.pool,
+        project_id,
+        service.id,
+        &step_id,
+        input.result.map(StepResult::key),
+    )
+    .await?;
     Ok(Json(build(&state, &user, project_id).await?))
 }

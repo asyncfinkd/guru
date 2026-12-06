@@ -78,7 +78,7 @@ Header «Техническая основа компании · N из 14 бл�
 | Company | Telegram Ads · кабинет | 4 | ✅ steps, «Готово», Gate 0 «Не требуется»; «Изменить» (step editor) ⬜ | 01 «Gate 2 · Status of the port» |
 | Company | Meta Ads · кабинет и пиксель | 4 | ✅ (as Telegram Ads) | 01 «Gate 2 · Status of the port» |
 | Company | **Google** group «Готово N из 3 сервисов»: Google Analytics 4; Google Search Console; Google Ads · конверсии | | ✅ sections, steps, «Готово», group summary; «Изменить» and «Связанные настройки» ⬜ | 01 |
-| Company | Приём заявок · Компания («Проверено N из 7 шагов · Укажите систему приёма заявок в Gate 0») | 7 | ⬜ | 01 |
+| Company | Приём заявок · Компания («Проверено N из 7 шагов · Укажите систему приёма заявок в Gate 0») | 7 | ✅ 3 sections, 7 steps, «Требует проверки» without the Gate 0 CRM, «Заявка получена» / «Не получена» («Проблема»); «Изменить», «Связанные настройки» ⬜ | 01 |
 | Company | Юридическая защита · Компания («Проверено N из 17 шагов», «URL политики не указан») | 17 | ⬜ | 01 |
 | Company | Ранее сохранённые разделы · 16 карточек | | ⬜ | gap |
 | Company | «Технический SEO» (in older docs) | | — | **Not a company block on live** — check where it lives (site-check / Webmaster?) before porting. |

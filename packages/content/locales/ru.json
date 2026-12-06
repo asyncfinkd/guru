@@ -3989,7 +3989,8 @@
       "not_started": "Не начато",
       "in_progress": "В работе",
       "ready": "Готово",
-      "not_needed": "Не требуется"
+      "not_needed": "Не требуется",
+      "problem": "Проблема"
     },
     "steps": "{{done}} из {{total}} шагов",
     "sectionSteps_one": "{{done}} из {{count}} шага",
@@ -4014,10 +4015,21 @@
       "ready": "Готово {{ready}} из {{total}} сервисов",
       "outside": "{{count}} из {{total}} вне расчёта"
     },
-    "notBuilt": "Домен и HTTPS, Яндекс Метрика, Яндекс Вебмастер, Яндекс Директ, VK, Приём заявок, Юридическая защита и блоки продукта появятся в следующих этапах переноса.",
+    "notBuilt": "Домен и HTTPS, Яндекс Метрика, Яндекс Вебмастер, Яндекс Директ, VK, Юридическая защита и блоки продукта появятся в следующих этапах переноса.",
     "yandex": {
       "title": "Яндекс",
       "lead": "Аналитика, поиск, карты и реклама"
-    }
+    },
+    "needsCheck": "Требует проверки",
+    "verifiedSteps": "Проверено {{done}} из {{total}} шагов",
+    "crmMissing": "Укажите систему приёма заявок в Gate 0",
+    "verifiedSectionSteps_one": "Проверено {{done}} из {{count}} шага",
+    "verifiedSectionSteps_few": "Проверено {{done}} из {{count}} шагов",
+    "verifiedSectionSteps_many": "Проверено {{done}} из {{count}} шагов",
+    "verifiedSectionSteps_other": "Проверено {{done}} из {{count}} шагов",
+    "crmContext": "CRM из Gate 0",
+    "crmNone": "Не указана в Gate 0",
+    "crmHint": "Укажите систему приёма заявок в Gate 0 → «Маркетинг» → «Инфраструктура» → строка «CRM», поле «Платформа».",
+    "crmLink": "Открыть поле CRM в Gate 0"
   }
 }

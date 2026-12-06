@@ -1,4 +1,4 @@
-//! Gate 2 «Готовность к трафику»: the «Готово» marks of the company service steps. Reads are scoped by
+//! Gate 2 «Готовность к трафику»: the saved results of the company service steps. Reads are scoped by
 //! membership; writes run after the route checked access (`require_project`).
 
 use sqlx::{FromRow, PgPool};
@@ -7,19 +7,21 @@ use uuid::Uuid;
 use crate::project_access;
 
 #[derive(Debug, Clone, FromRow)]
-pub struct DoneStep {
+pub struct SavedStep {
     pub service_id: String,
     pub step_id: String,
+    /// `done` or `failed`.
+    pub result: String,
 }
 
-/// Every done step of the project's company services.
+/// Every saved step of the project's company services.
 pub async fn list(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Uuid,
-) -> Result<Vec<DoneStep>, sqlx::Error> {
+) -> Result<Vec<SavedStep>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select s.service_id, s.step_id from company_service_steps s where s.project_id = $1 and {}
+        "select s.service_id, s.step_id, s.result from company_service_steps s where s.project_id = $1 and {}
           order by s.service_id, s.step_id",
         project_access("s.project_id", "$2")
     ))
@@ -29,25 +31,30 @@ pub async fn list(
     .await
 }
 
-/// Marks a step done or clears the mark.
+/// Saves a step's result (`done` / `failed`) or clears it (`None`).
 pub async fn set(
     pool: &PgPool,
     project_id: Uuid,
     service_id: &str,
     step_id: &str,
-    done: bool,
+    result: Option<&str>,
 ) -> Result<(), sqlx::Error> {
-    let sql = if done {
-        "insert into company_service_steps (project_id, service_id, step_id) values ($1, $2, $3)
-         on conflict do nothing"
-    } else {
-        "delete from company_service_steps where project_id = $1 and service_id = $2 and step_id = $3"
-    };
-    sqlx::query(sql)
+    let query = match result {
+        Some(r) => sqlx::query(
+            "insert into company_service_steps (project_id, service_id, step_id, result) values ($1, $2, $3, $4)
+             on conflict (project_id, service_id, step_id) do update set result = excluded.result",
+        )
         .bind(project_id)
         .bind(service_id)
         .bind(step_id)
-        .execute(pool)
-        .await?;
+        .bind(r),
+        None => sqlx::query(
+            "delete from company_service_steps where project_id = $1 and service_id = $2 and step_id = $3",
+        )
+        .bind(project_id)
+        .bind(service_id)
+        .bind(step_id),
+    };
+    query.execute(pool).await?;
     Ok(())
 }

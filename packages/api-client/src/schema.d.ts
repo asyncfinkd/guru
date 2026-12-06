@@ -2249,7 +2249,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Marks a step «Готово» or clears the mark; answers the whole Gate 2 company state. */
+        /** Saves a step's result («Готово», «Заявка получена» / «Не получена») or clears it; answers the whole Gate 2 company state. */
         put: operations["set_service_step"];
         post?: never;
         delete?: never;
@@ -4818,6 +4818,8 @@ export interface components {
         };
         /** @description A link of «Как сделать». Exactly one of `href`, `step` (with `service` for another service) or `passport`. */
         ServiceLink: {
+            /** @description Gate 0 «Текущее состояние маркетинговой системы» (the «CRM» row). */
+            gate0_marketing: boolean;
             href?: string | null;
             label: string;
             /** @description The «Сайт» field of the project passport. */
@@ -4850,17 +4852,24 @@ export interface components {
             title: string;
         };
         /** @enum {string} */
-        ServiceStatus: "not_started" | "in_progress" | "ready" | "not_needed";
+        ServiceStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_needed";
         ServiceStep: {
             /** @description «Как проверить». */
             check: string;
-            done: boolean;
+            fail_label: string;
             guide: components["schemas"]["ServiceGuidePart"][];
             id: string;
+            /** @description Relies on the receiving system named in Gate 0 («CRM из Gate 0»). */
+            needs_crm: boolean;
+            /** @description A result step: «Заявка получена» / «Не получена» instead of «Готово» (both empty otherwise). */
+            ok_label: string;
             reconciliation: string;
+            result?: null | components["schemas"]["StepResult"];
             /** @description Shows «Адрес сайта из Gate 0». */
             site_context: boolean;
             source_url: string;
+            /** @description Ready counts as done; «Требует проверки» keeps a saved mark that does not count yet. */
+            state: components["schemas"]["StepState"];
             /** @description Empty: titled by `what`. */
             title: string;
             troubleshooting: string;
@@ -4869,7 +4878,7 @@ export interface components {
             where: string;
         };
         ServiceStepInput: {
-            done: boolean;
+            result?: null | components["schemas"]["StepResult"];
         };
         SiteAudit: {
             blog: components["schemas"]["BlogAudit"];
@@ -4957,6 +4966,16 @@ export interface components {
             progress: number;
         };
         /**
+         * @description The saved result of a step.
+         * @enum {string}
+         */
+        StepResult: "done" | "failed";
+        /**
+         * @description What a step shows (legacy `g2UnifiedStepState` / `g2SectionedStepLabel`).
+         * @enum {string}
+         */
+        StepState: "not_started" | "ready" | "needs_check" | "problem";
+        /**
          * @description Where «Как считается статус» links to.
          * @enum {string}
          */
@@ -4993,6 +5012,8 @@ export interface components {
          */
         ToolStatus: "works" | "needs_improvement" | "broken" | "missing" | "not_needed";
         TrafficReadiness: {
+            /** @description «CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»). */
+            crm: string;
             google: components["schemas"]["ServiceGroup"];
             /** @description Company services in live order. */
             services: components["schemas"]["TrafficService"][];
@@ -5012,6 +5033,8 @@ export interface components {
             status: components["schemas"]["ServiceStatus"];
             title: string;
             total: number;
+            /** @description «Проверено N из M шагов»: the service has checked steps (a Gate 0 input or a result). */
+            verified: boolean;
         };
         /** @description «Материал из общей базы» used by one unit. */
         UnitBaseMaterial: {
