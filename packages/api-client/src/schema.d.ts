@@ -2672,6 +2672,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/vk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The «VK Реклама» row: product context, the workspace and the «Таргет · VK Реклама» card. */
+        get: operations["get_vk_ads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/creatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Креатив» / «Создать из идеи»: a new card «Не начато». */
+        post: operations["add_vk_creative"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/creatives/{creative}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A value of a creative card («Готово» / «Запущено» need the card complete). */
+        put: operations["edit_vk_creative"];
+        post?: never;
+        /** «Удалить карточку». */
+        delete: operations["delete_vk_creative"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A stage value (an empty value clears it; «Статус запуска» «Готово к запуску» / «Запущено» need the stages). */
+        put: operations["set_vk_field"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Готово к запуску» / «Зафиксировать запуск». */
+        put: operations["set_vk_launch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Форматы и план»: the plan of one format. */
+        put: operations["set_vk_plan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/stage-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Статус этапа»: «Авто» or a manual status (not for «Запуск»). */
+        put: operations["set_vk_stage_status"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/target/field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A value of the «Таргет · VK Реклама» card (selects, texts, the JTBD, the targeting fields). */
+        put: operations["set_vk_target_field"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/vk/target/segment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Сегмент аудитории» of the card: a Gate 1 portrait or none; the JTBD choice is cleared. */
+        put: operations["set_vk_target_segment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/jtbd": {
         parameters: {
             query?: never;
@@ -12744,6 +12898,277 @@ export interface components {
             unified?: string | null;
             uniqueness?: string | null;
         };
+        /** @description The «VK Реклама» row of «Платные инструменты продукта». */
+        VkAds: {
+            context: components["schemas"]["VkAdsContext"];
+            /** @description The row pill («Не начато» / «В работе» / «Готово»). */
+            row_status: components["schemas"]["BlockStatus"];
+            target: components["schemas"]["VkAdsTarget"];
+            workspace: components["schemas"]["VkAdsWorkspace"];
+        };
+        /** @description «Данные выбранного продукта · Gate 0»; an empty value is «Нет источника». */
+        VkAdsContext: {
+            /** @description The first CTA of the product's offers. */
+            action: string;
+            offer: string;
+            page: string;
+            product: string;
+            segment: string;
+        };
+        VkAdsCreativeAddInput: {
+            /** @description «Создать из идеи»: an organic SMM idea id. */
+            idea?: string | null;
+        };
+        /**
+         * @description A value of a creative card.
+         * @enum {string}
+         */
+        VkAdsCreativeField: "campaign_goal" | "format" | "creative_angle" | "offer_ref" | "cta_ref" | "asset" | "text" | "headline" | "destination" | "budget" | "spend" | "result" | "status";
+        VkAdsCreativeFieldInput: {
+            field: components["schemas"]["VkAdsCreativeField"];
+            value: string;
+        };
+        /** @description A creative card. */
+        VkAdsCreativeView: {
+            asset: string;
+            budget: string;
+            campaign_goal: string;
+            creative_angle: string;
+            cta_missing: boolean;
+            cta_ref: string;
+            cta_selected: string;
+            destination: string;
+            /** @description «Destination URL» shown when the card has none, with its note. */
+            destination_fallback: string;
+            destination_origin?: null | components["schemas"]["VkAdsOrigin"];
+            format: string;
+            /** @description «Цель кампании» shown when the card has none, with its note. */
+            goal_fallback: string;
+            goal_origin?: null | components["schemas"]["VkAdsOrigin"];
+            headline: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The card's record is gone («Ранее выбранный CTA · источник недоступен»). */
+            offer_missing: boolean;
+            offer_ref: string;
+            /** @description The selected offer / CTA (the card's, else the first record). */
+            offer_selected: string;
+            /** @description Counts in «Готово» (docs «Готовность креатива»). */
+            ready: boolean;
+            result: string;
+            spend: string;
+            status: components["schemas"]["VkAdsStatus"];
+            text: string;
+        };
+        /**
+         * @description A CTA role: «Основной», «Вторичный», «Альтернативный».
+         * @enum {string}
+         */
+        VkAdsCtaRole: "primary" | "secondary" | "alternative";
+        VkAdsFacts: {
+            /** Format: int32 */
+            launched: number;
+            /** Format: int32 */
+            planned: number;
+            /** Format: int32 */
+            ready: number;
+            /** @description Empty = «—». */
+            result: string;
+            /**
+             * Format: double
+             * @description «Потрачено», ₽.
+             */
+            spent: number;
+        };
+        /**
+         * @description A value of the workspace.
+         * @enum {string}
+         */
+        VkAdsField: "campaign_goal" | "promotion_object" | "target_action" | "landing_url" | "segment_ref" | "geography" | "age" | "gender" | "interests" | "key_phrases" | "communities" | "retargeting" | "placement_mode" | "placements" | "ad_format" | "format_notes" | "creative_card_id" | "jtbd_ref" | "positioning_ref" | "usp_ref" | "offer_ref" | "cta_ref" | "budget" | "period_start" | "period_end" | "bidding_strategy" | "optimization" | "bid_cap" | "labeling" | "policy_checked" | "required_checked" | "moderation_status" | "launch_status" | "launch_date" | "impressions" | "clicks" | "leads" | "spend" | "conclusion" | "next_adjustment";
+        VkAdsFieldInput: {
+            field: components["schemas"]["VkAdsField"];
+            value: string;
+        };
+        /**
+         * @description How a field is edited.
+         * @enum {string}
+         */
+        VkAdsFieldKind: "text" | "url" | "number" | "date" | "textarea" | "checkbox" | "select" | "source" | "creative" | "format" | "launch";
+        VkAdsFieldView: {
+            /** @description Keys of a `select` field. */
+            choices: string[];
+            field: components["schemas"]["VkAdsField"];
+            /** @description A required value that is not acceptable (`is-invalid`). */
+            invalid: boolean;
+            kind: components["schemas"]["VkAdsFieldKind"];
+            /** @description A `source` value whose record is gone («Источник удалён · выберите заново»). */
+            missing: boolean;
+            /** @description Records of a `source` field. */
+            options: components["schemas"]["VkAdsOption"][];
+            origin?: null | components["schemas"]["VkAdsOrigin"];
+            /** @description «*». */
+            required: boolean;
+            /** @description The value the stage reads (typed, inherited or picked by default). */
+            value: string;
+        };
+        VkAdsFormatRow: {
+            angles: string;
+            /**
+             * Format: int32
+             * @description «Готово: N».
+             */
+            completed: number;
+            format: string;
+            /** Format: int32 */
+            plan: number;
+            status: components["schemas"]["VkAdsStatus"];
+        };
+        /** @description An organic SMM idea for «Использовать идею из органического SMM». */
+        VkAdsIdea: {
+            id: string;
+            name: string;
+        };
+        VkAdsJtbdOption: {
+            key: string;
+            text: string;
+        };
+        VkAdsLaunchInput: {
+            /** @description false = «Готово к запуску», true = «Зафиксировать запуск». */
+            launched: boolean;
+        };
+        /** @description An option of a Gate 0 select. */
+        VkAdsOption: {
+            id: string;
+            role?: null | components["schemas"]["VkAdsCtaRole"];
+            value: string;
+        };
+        /**
+         * @description Why a value shows without being typed (the «↳ …» note).
+         * @enum {string}
+         */
+        VkAdsOrigin: "product" | "product_url" | "product_cta" | "campaign" | "source_product" | "source_project" | "only_creative" | "selected_creative";
+        /**
+         * @description «Статус этапа» (every stage but «Запуск»).
+         * @enum {string}
+         */
+        VkAdsOverride: "auto" | "needs_attention" | "problem" | "not_required";
+        VkAdsPlanInput: {
+            /** @description A format key. */
+            format: string;
+            /** Format: int32 */
+            plan: number;
+        };
+        VkAdsSegmentOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /**
+         * @description A stage of the workspace, live order.
+         * @enum {string}
+         */
+        VkAdsStage: "goal" | "audience" | "placements" | "format" | "creative" | "budget" | "review" | "launch" | "analytics";
+        VkAdsStageStatusInput: {
+            stage: components["schemas"]["VkAdsStage"];
+            value: components["schemas"]["VkAdsOverride"];
+        };
+        VkAdsStageView: {
+            fields: components["schemas"]["VkAdsFieldView"][];
+            /**
+             * Format: int32
+             * @description «1»…«9».
+             */
+            number: number;
+            stage: components["schemas"]["VkAdsStage"];
+            stage_override?: null | components["schemas"]["VkAdsOverride"];
+            status: components["schemas"]["VkAdsStatus"];
+        };
+        /**
+         * @description A stage or creative status (the live Russian labels).
+         * @enum {string}
+         */
+        VkAdsStatus: "not_started" | "in_progress" | "ready" | "needs_attention" | "problem" | "not_required" | "on_moderation" | "rejected" | "launched";
+        VkAdsSummary: {
+            jtbd: string;
+            need: string;
+            value: string;
+            who: string;
+        };
+        /** @description «Таргет · VK Реклама · Продукт/Услуга». */
+        VkAdsTarget: {
+            budget: string;
+            campaign_name: string;
+            creative: string;
+            decision?: null | components["schemas"]["MasterCampaignDecision"];
+            /** @description Placeholders; no objective = «Дать охват и привести аудиторию к офферу». */
+            default_name: string;
+            default_objective?: string | null;
+            jtbd_key: string;
+            jtbd_options: components["schemas"]["VkAdsJtbdOption"][];
+            label: components["schemas"]["MasterCampaignLabel"];
+            /** @description «Посадочная · ← из Платформы»; empty = «URL не указан». */
+            landing_url: string;
+            launch_status?: null | components["schemas"]["MasterCampaignLaunchStatus"];
+            notes: string;
+            objective: string;
+            /** Format: uuid */
+            segment_id?: string | null;
+            segments: components["schemas"]["VkAdsSegmentOption"][];
+            status: components["schemas"]["BlockStatus"];
+            summary?: null | components["schemas"]["VkAdsSummary"];
+            targeting: components["schemas"]["VkAdsTargeting"][];
+            utm: string;
+        };
+        /**
+         * @description A value of the campaign card.
+         * @enum {string}
+         */
+        VkAdsTargetField: "decision" | "launch_status" | "campaign_name" | "objective" | "budget" | "utm" | "creative" | "notes" | "jtbd" | "geography" | "age" | "gender" | "search_queries" | "interests" | "communities" | "customer_bases" | "site_visitors" | "lookalikes";
+        VkAdsTargetFieldInput: {
+            field: components["schemas"]["VkAdsTargetField"];
+            value: string;
+        };
+        VkAdsTargetSegmentInput: {
+            /** Format: uuid */
+            segment_id?: string | null;
+        };
+        VkAdsTargeting: {
+            field: components["schemas"]["VkAdsTargetField"];
+            value: string;
+        };
+        /** @description «VK Реклама · Аудитория → размещения → креатив → запуск». */
+        VkAdsWorkspace: {
+            /** @description «Зафиксировать запуск» enabled. */
+            can_launch: boolean;
+            /** @description «Готово к запуску» enabled. */
+            can_ready: boolean;
+            /**
+             * Format: double
+             * @description «CPL / CPA: …» (₽); none = «—».
+             */
+            cpl?: number | null;
+            creatives: components["schemas"]["VkAdsCreativeView"][];
+            cta: components["schemas"]["VkAdsOption"][];
+            /**
+             * Format: double
+             * @description «CTR: …» (%); none = «—».
+             */
+            ctr?: number | null;
+            facts: components["schemas"]["VkAdsFacts"];
+            formats: components["schemas"]["VkAdsFormatRow"][];
+            /** @description The product's organic SMM ideas (product SMM is not ported: none). */
+            ideas: components["schemas"]["VkAdsIdea"][];
+            /** @description The offers and CTA the creative cards pick from. */
+            offers: components["schemas"]["VkAdsOption"][];
+            /**
+             * Format: int32
+             * @description «N / 9 этапов», «Готово N из 9».
+             */
+            ready_stages: number;
+            stages: components["schemas"]["VkAdsStageView"][];
+            /** Format: int32 */
+            total_stages: number;
+        };
         /**
          * @description «Каталог Tilda → VK нужен?»: «Да» / «Не требуется» (none = «Требует решения»).
          * @enum {string}
@@ -20345,6 +20770,484 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_vk_ads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_vk_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsCreativeAddInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_vk_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                creative: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsCreativeFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_vk_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                creative: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_vk_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_vk_launch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsLaunchInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_vk_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsPlanInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_vk_stage_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsStageStatusInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_vk_target_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsTargetFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_vk_target_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkAdsTargetSegmentInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VkAds"];
                 };
             };
             401: {

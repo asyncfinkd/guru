@@ -5858,21 +5858,212 @@
         "search": {
           "title": "Яндекс Директ / Поиск · Продукт/Услуга",
           "kind": "Поиск"
-        },
-        "notPorted": "Этот инструмент ещё не перенесён — карточка показывает только заголовок и статус."
+        }
       },
-      "vkPaid": {
-        "title": "VK Реклама",
+      "vk": {
+        "context": {
+          "title": "Данные выбранного продукта · Gate 0",
+          "productNone": "Продукт",
+          "segment": "Сегмент",
+          "offer": "Оффер",
+          "action": "Действие",
+          "page": "Страница",
+          "none": "Нет источника"
+        },
+        "platform": "VK Реклама",
         "flow": "Аудитория → размещения → креатив → запуск",
-        "stages": "{{done}} / {{total}} этапов",
-        "formats": "Форматы и план",
-        "creatives": "Карточки рекламных креативов · {{count}}",
-        "planFact": "План / факт",
-        "planned": "План креативов",
-        "ready": "Готово",
-        "launched": "Запущено",
-        "spent": "Потрачено",
-        "result": "Результат"
+        "stagesCount": "{{done}} / {{total}} этапов",
+        "progress": "Готово {{done}} из {{total}}",
+        "stages": {
+          "goal": "Цель и объект продвижения",
+          "audience": "Аудитория и таргетинг",
+          "placements": "Размещения",
+          "format": "Рекламный формат",
+          "creative": "Креатив и оффер",
+          "budget": "Бюджет и стратегия",
+          "review": "Проверка и модерация",
+          "launch": "Запуск",
+          "analytics": "Аналитика и оптимизация"
+        },
+        "fields": {
+          "campaign_goal": "Цель кампании",
+          "promotion_object": "Объект продвижения",
+          "target_action": "Целевое действие",
+          "landing_url": "Landing / URL",
+          "segment_ref": "Сегмент из Gate 0",
+          "geography": "География",
+          "age": "Возраст",
+          "gender": "Пол",
+          "interests": "Интересы",
+          "key_phrases": "Ключевые фразы",
+          "communities": "Сообщества",
+          "retargeting": "Ретаргетинг",
+          "placement_mode": "Выбор размещений",
+          "placements": "Размещения из текущего кабинета",
+          "ad_format": "Формат",
+          "format_notes": "Особенности формата",
+          "creative_card_id": "Рекламная идея / креатив",
+          "jtbd_ref": "JTBD из Gate 0",
+          "positioning_ref": "Позиционирование из Gate 0",
+          "usp_ref": "УТП из Gate 0",
+          "offer_ref": "Оффер из Gate 0",
+          "cta_ref": "CTA из Gate 0",
+          "budget": "Бюджет, ₽",
+          "period_start": "Начало периода",
+          "period_end": "Конец периода",
+          "bidding_strategy": "Стратегия",
+          "optimization": "Оптимизация",
+          "bid_cap": "Ставка / ограничение стоимости",
+          "labeling": "Маркировка",
+          "policy_checked": "Соответствие требованиям проверено",
+          "required_checked": "Обязательные поля проверены",
+          "moderation_status": "Модерация",
+          "launch_status": "Статус запуска",
+          "launch_date": "Дата фактического запуска",
+          "impressions": "Показы",
+          "clicks": "Клики",
+          "leads": "Лиды",
+          "spend": "Расход, ₽",
+          "conclusion": "Вывод",
+          "next_adjustment": "Следующая корректировка"
+        },
+        "choices": {
+          "gender": {
+            "any": "Любой",
+            "female": "Женский",
+            "male": "Мужской"
+          },
+          "placement_mode": {
+            "auto": "Автоматический",
+            "manual": "Ручной"
+          },
+          "moderation_status": {
+            "not_sent": "Не отправлено",
+            "on_moderation": "На модерации",
+            "approved": "Одобрено",
+            "rejected": "Отклонено"
+          },
+          "launch_status": {
+            "ready": "Готово к запуску",
+            "launched": "Запущено",
+            "paused": "Пауза"
+          }
+        },
+        "formats": {
+          "short_video": "Короткое видео",
+          "image": "Изображение",
+          "carousel": "Карусель",
+          "universal_post": "Универсальная запись",
+          "other": "Другой формат"
+        },
+        "empty": {
+          "source": "Выбрать из Gate 0",
+          "creative": "Выбрать карточку",
+          "format": "Выбрать формат",
+          "select": "Выбрать",
+          "launch": "Не начато"
+        },
+        "missing": "Источник удалён · выберите заново",
+        "origins": {
+          "product": "Выбранный продукт",
+          "product_url": "Gate 0 · URL продукта",
+          "product_cta": "Gate 0 · CTA продукта",
+          "campaign": "Gate 4 · кампания выбранного продукта",
+          "source_product": "Gate 0 · продукт",
+          "source_project": "Gate 0 · проект",
+          "only_creative": "Единственный креатив этой платформы",
+          "selected_creative": "Выбранный рекламный креатив"
+        },
+        "status": {
+          "not_started": "Не начато",
+          "in_progress": "В работе",
+          "ready": "Готово",
+          "needs_attention": "Требует внимания",
+          "problem": "Проблема",
+          "not_required": "Не требуется",
+          "on_moderation": "На модерации",
+          "rejected": "Отклонено",
+          "launched": "Запущено"
+        },
+        "override": {
+          "label": "Статус этапа",
+          "auto": "Авто",
+          "needs_attention": "Требует внимания",
+          "problem": "Проблема",
+          "not_required": "Не требуется"
+        },
+        "placementsHint": "В карте каналов нет списка размещений. Укажите доступные места из текущего кабинета VK Реклама.",
+        "moderationHint": "Фактический статус модерации отмечается после проверки в рекламном кабинете.",
+        "launch": {
+          "ready": "Готово к запуску",
+          "launched": "Зафиксировать запуск",
+          "hint": "Запуск выполняется в рекламном кабинете. Здесь фиксируются готовность и фактическая дата.",
+          "notReady": "Заполните обязательные этапы и подтвердите проверку. Для Meta снимите юридическое ограничение."
+        },
+        "metrics": "CTR: {{ctr}} · CPL / CPA: {{cpl}}",
+        "cta": {
+          "primary": "Основной",
+          "secondary": "Вторичный",
+          "alternative": "Альтернативный"
+        },
+        "formatsTitle": "Форматы и план",
+        "plan": "План",
+        "planAria": "План: {{format}}",
+        "done": "Готово: {{count}}",
+        "creatives": {
+          "title": "Карточки рекламных креативов · {{count}}",
+          "add": "+ Креатив",
+          "import": "Использовать идею из органического SMM",
+          "pickIdea": "Выбрать идею",
+          "fromIdea": "Создать из идеи",
+          "empty": "Креативов пока нет.",
+          "new": "Новый креатив",
+          "noFormat": "Формат не выбран",
+          "fallback": "Креатив",
+          "fields": {
+            "campaign_goal": "Цель кампании",
+            "format": "Формат",
+            "creative_angle": "Креативный угол",
+            "offer_ref": "Оффер из Gate 0",
+            "cta_ref": "CTA из Gate 0",
+            "asset": "Визуал / ссылка на файл",
+            "text": "Текст",
+            "headline": "Заголовок",
+            "destination": "Destination URL",
+            "budget": "Бюджет",
+            "spend": "Потрачено",
+            "result": "Результат",
+            "status": "Статус"
+          },
+          "missing": "Ранее выбранный CTA · источник недоступен",
+          "hint": "Для статуса «Готово» нужны формат, текст, адрес, бюджет, визуал и заголовок.",
+          "remove": "Удалить карточку",
+          "removeConfirm": "Удалить рекламный креатив?"
+        },
+        "planFact": {
+          "title": "План / факт",
+          "planned": "План креативов",
+          "ready": "Готово",
+          "launched": "Запущено",
+          "spent": "Потрачено",
+          "result": "Результат"
+        },
+        "target": {
+          "role": "Aware → Appeal: охват, интерес, доказательство",
+          "unset": "—",
+          "unset_segment": "Не задано",
+          "objectiveDefault": "Дать охват и привести аудиторию к офферу",
+          "budgetPlaceholder": "бюджет, CPA/CPL",
+          "landingSource": "← из Платформы",
+          "creative": "Креатив / объявление",
+          "creativePlaceholder": "баннер, видео, пост",
+          "notes": "Следующее действие",
+          "notesPlaceholder": "что нужно закрыть перед запуском",
+          "summaryEmpty": {
+            "segment": "Заполните у выбранного сегмента",
+            "jtbd": "Выберите JTBD выбранного товара"
+          }
+        }
       },
       "status": {
         "not_started": "Не начато",

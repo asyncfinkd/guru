@@ -36,6 +36,7 @@ pub mod product_search;
 pub mod product_selection;
 pub mod product_services;
 pub mod product_strategy;
+pub mod product_vk;
 pub mod product_yandex;
 pub mod profiles;
 pub mod projects;

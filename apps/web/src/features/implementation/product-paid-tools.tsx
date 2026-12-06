@@ -14,6 +14,7 @@ import { Step } from "./paid-tools-step";
 import { RsyaCard } from "./rsya-card";
 import { SearchGroupsStep } from "./search-groups";
 import { SearchLaunchStep, SearchPlanStep } from "./search-launch";
+import { VkRow } from "./vk-row";
 
 export const CAMPAIGN_PILL: Record<SearchCampaignStatus, BlockStatus> = {
   not_started: "not_started",
@@ -25,8 +26,8 @@ const hidden = (channels: PaidChannel[], key: string) => channels.find((c) => c.
 
 /**
  * «Платные инструменты продукта · Поиск, РСЯ, ретаргетинг» inside «Контент-план · Продукт/Услуга»
- * (docs/domain/02-gates-3-5.md «Яндекс Директ / Поиск · Продукт/Услуга»): the РСЯ / Мастер кампаний / VK cards as
- * headers, the full «Яндекс Директ / Поиск» editor and the static «Ретаргетинг · VK Реклама».
+ * (docs/domain/02-gates-3-5.md «Яндекс Директ / Поиск · Продукт/Услуга»): the РСЯ and Мастер кампаний
+ * cards, the «VK Реклама» row, the full «Яндекс Директ / Поиск» editor and the static «Ретаргетинг · VK Реклама».
  */
 export function ProductPaidTools({ projectId, productId }: ToolsScope) {
   const { t } = useTranslation();
@@ -69,12 +70,7 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
           {!hidden(ch, "direct-master") && <MasterCard scope={scope} data={data} />}
         </NavRow>
       )}
-      {!vkHidden && (
-        <NavRow parts={["vk.platform", "vk.tool", "vk.formats"]}>
-          <VkPaidSummary />
-          <ToolCard title={t(`${kt}.cards.vkTarget.title`)} subtitle={t(`${kt}.cards.vkTarget.subtitle`)} />
-        </NavRow>
-      )}
+      {!vkHidden && <VkRow scope={scope} />}
       {!hidden(ch, "direct-search") && (
         <SearchCard
           scope={scope}
@@ -112,55 +108,6 @@ function NavRow({ parts, children }: { parts: string[]; children: ReactNode }) {
       </summary>
       <div className="flex flex-col gap-2 border-t border-line px-3 py-2">{children}</div>
     </details>
-  );
-}
-
-/** A tool not ported yet: its header and «Не начато». */
-function ToolCard({ title, subtitle }: { title: string; subtitle: string }) {
-  const { t } = useTranslation();
-  return (
-    <details className="rounded-lg border border-line">
-      <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
-        <span className="flex flex-col">
-          <span className="font-medium">{title}</span>
-          <span className="text-xs text-ink-muted">{subtitle}</span>
-        </span>
-        <StatusPill status="not_started" label={t(`${kt}.notStarted`)} />
-      </summary>
-      <p className="border-t border-line px-3 py-2 text-xs text-ink-muted">{t(`${kt}.cards.notPorted`)}</p>
-    </details>
-  );
-}
-
-/** «VK Реклама»: the paid SMM stages and the empty plan / fact (not ported beyond the header). */
-function VkPaidSummary() {
-  const { t } = useTranslation();
-  const k = `${kt}.vkPaid`;
-  const facts: [string, string][] = [
-    ["planned", "0"],
-    ["ready", "0"],
-    ["launched", "0"],
-    ["spent", "0 ₽"],
-    ["result", "—"],
-  ];
-  return (
-    <section className="flex flex-col gap-2 rounded-lg border border-dashed border-line px-3 py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{t(`${k}.title`)}</span>
-        <span className="text-ink-muted">{t(`${k}.flow`)}</span>
-        <span className="ml-auto text-xs text-ink-muted">{t(`${k}.stages`, { done: 0, total: 9 })}</span>
-      </div>
-      <span className="text-xs text-ink-muted">{t(`${k}.formats`)}</span>
-      <span className="text-xs text-ink-muted">{t(`${k}.creatives`, { count: 0 })}</span>
-      <div className="flex flex-wrap gap-3 text-xs">
-        <span className="font-medium">{t(`${k}.planFact`)}</span>
-        {facts.map(([key, v]) => (
-          <span key={key}>
-            {t(`${k}.${key}`)}: {v}
-          </span>
-        ))}
-      </div>
-    </section>
   );
 }
 

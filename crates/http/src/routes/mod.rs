@@ -42,6 +42,7 @@ pub mod product_search;
 pub mod product_selection;
 pub mod product_strategy;
 pub mod product_traffic;
+pub mod product_vk;
 pub mod projects;
 pub mod report;
 pub mod report_baseline;

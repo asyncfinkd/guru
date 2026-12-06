@@ -11759,6 +11759,792 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/implementation/vk": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "The «VK Реклама» row: product context, the workspace and the «Таргет · VK Реклама» card.",
+        "operationId": "get_vk_ads",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/creatives": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«+ Креатив» / «Создать из идеи»: a new card «Не начато».",
+        "operationId": "add_vk_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsCreativeAddInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/creatives/{creative}": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "A value of a creative card («Готово» / «Запущено» need the card complete).",
+        "operationId": "edit_vk_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "creative",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsCreativeFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Удалить карточку».",
+        "operationId": "delete_vk_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "creative",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/field": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "A stage value (an empty value clears it; «Статус запуска» «Готово к запуску» / «Запущено» need the stages).",
+        "operationId": "set_vk_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/launch": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Готово к запуску» / «Зафиксировать запуск».",
+        "operationId": "set_vk_launch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsLaunchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/plan": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Форматы и план»: the plan of one format.",
+        "operationId": "set_vk_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsPlanInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/stage-status": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Статус этапа»: «Авто» or a manual status (not for «Запуск»).",
+        "operationId": "set_vk_stage_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsStageStatusInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/target/field": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "A value of the «Таргет · VK Реклама» card (selects, texts, the JTBD, the targeting fields).",
+        "operationId": "set_vk_target_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsTargetFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/vk/target/segment": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Сегмент аудитории» of the card: a Gate 1 portrait or none; the JTBD choice is cleared.",
+        "operationId": "set_vk_target_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkAdsTargetSegmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VkAds"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/jtbd": {
       "get": {
         "tags": [
@@ -47728,6 +48514,956 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "VkAds": {
+        "type": "object",
+        "description": "The «VK Реклама» row of «Платные инструменты продукта».",
+        "required": [
+          "row_status",
+          "context",
+          "workspace",
+          "target"
+        ],
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/VkAdsContext"
+          },
+          "row_status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The row pill («Не начато» / «В работе» / «Готово»)."
+          },
+          "target": {
+            "$ref": "#/components/schemas/VkAdsTarget"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/VkAdsWorkspace"
+          }
+        }
+      },
+      "VkAdsContext": {
+        "type": "object",
+        "description": "«Данные выбранного продукта · Gate 0»; an empty value is «Нет источника».",
+        "required": [
+          "product",
+          "segment",
+          "offer",
+          "action",
+          "page"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "The first CTA of the product's offers."
+          },
+          "offer": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsCreativeAddInput": {
+        "type": "object",
+        "properties": {
+          "idea": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Создать из идеи»: an organic SMM idea id."
+          }
+        }
+      },
+      "VkAdsCreativeField": {
+        "type": "string",
+        "description": "A value of a creative card.",
+        "enum": [
+          "campaign_goal",
+          "format",
+          "creative_angle",
+          "offer_ref",
+          "cta_ref",
+          "asset",
+          "text",
+          "headline",
+          "destination",
+          "budget",
+          "spend",
+          "result",
+          "status"
+        ]
+      },
+      "VkAdsCreativeFieldInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/VkAdsCreativeField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsCreativeView": {
+        "type": "object",
+        "description": "A creative card.",
+        "required": [
+          "id",
+          "format",
+          "campaign_goal",
+          "creative_angle",
+          "offer_ref",
+          "cta_ref",
+          "asset",
+          "text",
+          "headline",
+          "destination",
+          "budget",
+          "spend",
+          "result",
+          "status",
+          "ready",
+          "goal_fallback",
+          "destination_fallback",
+          "offer_selected",
+          "cta_selected",
+          "offer_missing",
+          "cta_missing"
+        ],
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "budget": {
+            "type": "string"
+          },
+          "campaign_goal": {
+            "type": "string"
+          },
+          "creative_angle": {
+            "type": "string"
+          },
+          "cta_missing": {
+            "type": "boolean"
+          },
+          "cta_ref": {
+            "type": "string"
+          },
+          "cta_selected": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "destination_fallback": {
+            "type": "string",
+            "description": "«Destination URL» shown when the card has none, with its note."
+          },
+          "destination_origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkAdsOrigin"
+              }
+            ]
+          },
+          "format": {
+            "type": "string"
+          },
+          "goal_fallback": {
+            "type": "string",
+            "description": "«Цель кампании» shown when the card has none, with its note."
+          },
+          "goal_origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkAdsOrigin"
+              }
+            ]
+          },
+          "headline": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_missing": {
+            "type": "boolean",
+            "description": "The card's record is gone («Ранее выбранный CTA · источник недоступен»)."
+          },
+          "offer_ref": {
+            "type": "string"
+          },
+          "offer_selected": {
+            "type": "string",
+            "description": "The selected offer / CTA (the card's, else the first record)."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Counts in «Готово» (docs «Готовность креатива»)."
+          },
+          "result": {
+            "type": "string"
+          },
+          "spend": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VkAdsStatus"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsCtaRole": {
+        "type": "string",
+        "description": "A CTA role: «Основной», «Вторичный», «Альтернативный».",
+        "enum": [
+          "primary",
+          "secondary",
+          "alternative"
+        ]
+      },
+      "VkAdsFacts": {
+        "type": "object",
+        "required": [
+          "planned",
+          "ready",
+          "launched",
+          "spent",
+          "result"
+        ],
+        "properties": {
+          "launched": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "result": {
+            "type": "string",
+            "description": "Empty = «—»."
+          },
+          "spent": {
+            "type": "number",
+            "format": "double",
+            "description": "«Потрачено», ₽."
+          }
+        }
+      },
+      "VkAdsField": {
+        "type": "string",
+        "description": "A value of the workspace.",
+        "enum": [
+          "campaign_goal",
+          "promotion_object",
+          "target_action",
+          "landing_url",
+          "segment_ref",
+          "geography",
+          "age",
+          "gender",
+          "interests",
+          "key_phrases",
+          "communities",
+          "retargeting",
+          "placement_mode",
+          "placements",
+          "ad_format",
+          "format_notes",
+          "creative_card_id",
+          "jtbd_ref",
+          "positioning_ref",
+          "usp_ref",
+          "offer_ref",
+          "cta_ref",
+          "budget",
+          "period_start",
+          "period_end",
+          "bidding_strategy",
+          "optimization",
+          "bid_cap",
+          "labeling",
+          "policy_checked",
+          "required_checked",
+          "moderation_status",
+          "launch_status",
+          "launch_date",
+          "impressions",
+          "clicks",
+          "leads",
+          "spend",
+          "conclusion",
+          "next_adjustment"
+        ]
+      },
+      "VkAdsFieldInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/VkAdsField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsFieldKind": {
+        "type": "string",
+        "description": "How a field is edited.",
+        "enum": [
+          "text",
+          "url",
+          "number",
+          "date",
+          "textarea",
+          "checkbox",
+          "select",
+          "source",
+          "creative",
+          "format",
+          "launch"
+        ]
+      },
+      "VkAdsFieldView": {
+        "type": "object",
+        "required": [
+          "field",
+          "kind",
+          "required",
+          "value",
+          "invalid",
+          "choices",
+          "options",
+          "missing"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys of a `select` field."
+          },
+          "field": {
+            "$ref": "#/components/schemas/VkAdsField"
+          },
+          "invalid": {
+            "type": "boolean",
+            "description": "A required value that is not acceptable (`is-invalid`)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VkAdsFieldKind"
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "A `source` value whose record is gone («Источник удалён · выберите заново»)."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsOption"
+            },
+            "description": "Records of a `source` field."
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkAdsOrigin",
+                "description": "«↳ …» when nobody typed it here."
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "description": "«*»."
+          },
+          "value": {
+            "type": "string",
+            "description": "The value the stage reads (typed, inherited or picked by default)."
+          }
+        }
+      },
+      "VkAdsFormatRow": {
+        "type": "object",
+        "required": [
+          "format",
+          "plan",
+          "completed",
+          "status",
+          "angles"
+        ],
+        "properties": {
+          "angles": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Готово: N».",
+            "minimum": 0
+          },
+          "format": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/VkAdsStatus"
+          }
+        }
+      },
+      "VkAdsIdea": {
+        "type": "object",
+        "description": "An organic SMM idea for «Использовать идею из органического SMM».",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsJtbdOption": {
+        "type": "object",
+        "required": [
+          "key",
+          "text"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsLaunchInput": {
+        "type": "object",
+        "required": [
+          "launched"
+        ],
+        "properties": {
+          "launched": {
+            "type": "boolean",
+            "description": "false = «Готово к запуску», true = «Зафиксировать запуск»."
+          }
+        }
+      },
+      "VkAdsOption": {
+        "type": "object",
+        "description": "An option of a Gate 0 select.",
+        "required": [
+          "id",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkAdsCtaRole",
+                "description": "CTA: «Основной» / «Вторичный» / «Альтернативный» before the value."
+              }
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsOrigin": {
+        "type": "string",
+        "description": "Why a value shows without being typed (the «↳ …» note).",
+        "enum": [
+          "product",
+          "product_url",
+          "product_cta",
+          "campaign",
+          "source_product",
+          "source_project",
+          "only_creative",
+          "selected_creative"
+        ]
+      },
+      "VkAdsOverride": {
+        "type": "string",
+        "description": "«Статус этапа» (every stage but «Запуск»).",
+        "enum": [
+          "auto",
+          "needs_attention",
+          "problem",
+          "not_required"
+        ]
+      },
+      "VkAdsPlanInput": {
+        "type": "object",
+        "required": [
+          "format",
+          "plan"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "A format key."
+          },
+          "plan": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "VkAdsSegmentOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsStage": {
+        "type": "string",
+        "description": "A stage of the workspace, live order.",
+        "enum": [
+          "goal",
+          "audience",
+          "placements",
+          "format",
+          "creative",
+          "budget",
+          "review",
+          "launch",
+          "analytics"
+        ]
+      },
+      "VkAdsStageStatusInput": {
+        "type": "object",
+        "required": [
+          "stage",
+          "value"
+        ],
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/VkAdsStage"
+          },
+          "value": {
+            "$ref": "#/components/schemas/VkAdsOverride"
+          }
+        }
+      },
+      "VkAdsStageView": {
+        "type": "object",
+        "required": [
+          "stage",
+          "number",
+          "status",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsFieldView"
+            }
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«1»…«9».",
+            "minimum": 0
+          },
+          "stage": {
+            "$ref": "#/components/schemas/VkAdsStage"
+          },
+          "stage_override": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkAdsOverride",
+                "description": "«Статус этапа» (none for «Запуск»)."
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/VkAdsStatus"
+          }
+        }
+      },
+      "VkAdsStatus": {
+        "type": "string",
+        "description": "A stage or creative status (the live Russian labels).",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ready",
+          "needs_attention",
+          "problem",
+          "not_required",
+          "on_moderation",
+          "rejected",
+          "launched"
+        ]
+      },
+      "VkAdsSummary": {
+        "type": "object",
+        "required": [
+          "who",
+          "need",
+          "jtbd",
+          "value"
+        ],
+        "properties": {
+          "jtbd": {
+            "type": "string"
+          },
+          "need": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsTarget": {
+        "type": "object",
+        "description": "«Таргет · VK Реклама · Продукт/Услуга».",
+        "required": [
+          "status",
+          "label",
+          "campaign_name",
+          "objective",
+          "budget",
+          "utm",
+          "creative",
+          "notes",
+          "default_name",
+          "landing_url",
+          "segments",
+          "jtbd_key",
+          "jtbd_options",
+          "targeting"
+        ],
+        "properties": {
+          "budget": {
+            "type": "string"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "creative": {
+            "type": "string"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MasterCampaignDecision"
+              }
+            ]
+          },
+          "default_name": {
+            "type": "string",
+            "description": "Placeholders; no objective = «Дать охват и привести аудиторию к офферу»."
+          },
+          "default_objective": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jtbd_key": {
+            "type": "string"
+          },
+          "jtbd_options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsJtbdOption"
+            }
+          },
+          "label": {
+            "$ref": "#/components/schemas/MasterCampaignLabel"
+          },
+          "landing_url": {
+            "type": "string",
+            "description": "«Посадочная · ← из Платформы»; empty = «URL не указан»."
+          },
+          "launch_status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MasterCampaignLaunchStatus"
+              }
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsSegmentOption"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkAdsSummary"
+              }
+            ]
+          },
+          "targeting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsTargeting"
+            }
+          },
+          "utm": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsTargetField": {
+        "type": "string",
+        "description": "A value of the campaign card.",
+        "enum": [
+          "decision",
+          "launch_status",
+          "campaign_name",
+          "objective",
+          "budget",
+          "utm",
+          "creative",
+          "notes",
+          "jtbd",
+          "geography",
+          "age",
+          "gender",
+          "search_queries",
+          "interests",
+          "communities",
+          "customer_bases",
+          "site_visitors",
+          "lookalikes"
+        ]
+      },
+      "VkAdsTargetFieldInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/VkAdsTargetField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsTargetSegmentInput": {
+        "type": "object",
+        "properties": {
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "VkAdsTargeting": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/VkAdsTargetField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "VkAdsWorkspace": {
+        "type": "object",
+        "description": "«VK Реклама · Аудитория → размещения → креатив → запуск».",
+        "required": [
+          "ready_stages",
+          "total_stages",
+          "can_ready",
+          "can_launch",
+          "stages",
+          "formats",
+          "creatives",
+          "ideas",
+          "facts",
+          "offers",
+          "cta"
+        ],
+        "properties": {
+          "can_launch": {
+            "type": "boolean",
+            "description": "«Зафиксировать запуск» enabled."
+          },
+          "can_ready": {
+            "type": "boolean",
+            "description": "«Готово к запуску» enabled."
+          },
+          "cpl": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«CPL / CPA: …» (₽); none = «—»."
+          },
+          "creatives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsCreativeView"
+            }
+          },
+          "cta": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsOption"
+            }
+          },
+          "ctr": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«CTR: …» (%); none = «—»."
+          },
+          "facts": {
+            "$ref": "#/components/schemas/VkAdsFacts"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsFormatRow"
+            }
+          },
+          "ideas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsIdea"
+            },
+            "description": "The product's organic SMM ideas (product SMM is not ported: none)."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsOption"
+            },
+            "description": "The offers and CTA the creative cards pick from."
+          },
+          "ready_stages": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«N / 9 этапов», «Готово N из 9».",
+            "minimum": 0
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VkAdsStageView"
+            }
+          },
+          "total_stages": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
