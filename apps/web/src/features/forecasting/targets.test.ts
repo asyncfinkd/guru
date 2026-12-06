@@ -13,6 +13,7 @@ const stage = (key: FunnelStage["stage"], sources: FunnelStage["entries"][number
 const aladdin: CompanyAladdin = {
   forecast: { metric: null, missing: { kind: "period", why: "days" }, next: "set-period" },
   command: ["set-period", "set-goal"],
+  after: { status: "no_data", value: null, unit: "count", change: { kind: "unknown" }, budget: null, stages: [] },
   recommendations: [
     {
       id: "set-period",

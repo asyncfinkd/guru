@@ -1,4 +1,5 @@
 import type {
+  AdjustedRow,
   AladdinFoundationField,
   AladdinItem,
   AladdinMissing,
@@ -18,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Skeleton } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
+import { formatChange, formatValue } from "./adjusted-format";
 import { aladdinQuery, confirmOrReset, type ForecastScope } from "./scope";
 import { TargetLink } from "./target-link";
 import { recNameKey, recTarget } from "./targets";
@@ -112,23 +114,12 @@ const scopeName = (t: TFunction, scope: ForecastScope) => scope.product?.name ??
 
 /** The status, the KPI and the probability of a forecast (legacy `gsfV14Command` `total`). No measurement source is
  * ported, so the value is «Недостаточно данных» and the probability «Не определена». */
-function ForecastBody({
-  scope,
-  data,
-  note,
-  label,
-}: {
-  scope: ForecastScope;
-  data: CompanyAladdin;
-  note: string;
-  label?: string;
-}) {
+function ForecastBody({ scope, data, note }: { scope: ForecastScope; data: CompanyAladdin; note: string }) {
   const { t } = useTranslation();
   const metric: GoalMetric | null | undefined = data.forecast.metric;
   const next = data.recommendations.find((r) => r.id === data.forecast.next);
   return (
     <div aria-live="polite" className="flex flex-col gap-3">
-      {label && <span className="text-sm font-medium text-ink-muted">{label}</span>}
       <div>
         <StatusPill status="in_progress" label={t(`${k}.status`)} />
       </div>
@@ -145,6 +136,55 @@ function ForecastBody({
       </div>
       <p className="text-sm text-ink-muted">
         {note} {next && <RecLink scope={scope} kind={next.kind} label={t(`forecasting.${recNameKey(next.kind)}`)} />}
+      </p>
+    </div>
+  );
+}
+
+const changeTexts = (t: TFunction) => ({
+  unknown: t(`${k}.noChange`),
+  same: t(`${k}.same`),
+  points: t(`${k}.points`),
+});
+
+/** «После корректировок · совместная модель» (legacy `gsfV14Command` `total(true)`): the goal metric after the
+ * supported correction, read from the server. Its probability needs comparable periods at the corrected budget, which
+ * are not ported («Не определена»). Without a value: «Численный эффект появится …» + the next guidance link. */
+function AfterBody({ scope, data }: { scope: ForecastScope; data: CompanyAladdin }) {
+  const { t } = useTranslation();
+  const { after } = data;
+  const metric: GoalMetric | null | undefined = data.forecast.metric;
+  const next = data.recommendations.find((r) => r.id === data.forecast.next);
+  const measured = after.value !== null && after.value !== undefined;
+  return (
+    <div aria-live="polite" className="flex flex-col gap-3">
+      <span className="text-sm font-medium text-ink-muted">{t(`${k}.afterTitle`)}</span>
+      <div>
+        <StatusPill
+          status={after.status === "below" ? "problem" : "in_progress"}
+          label={t(`${k}.afterStatus.${after.status}`)}
+        />
+      </div>
+      <div className="flex flex-wrap gap-8 text-sm">
+        <div className="flex flex-col">
+          <small className="text-ink-muted">{metric ? t(`forecasting.goal.metric.${metric}`) : t(`${k}.kpi`)}</small>
+          <b>{formatValue(after.value, after.unit, t(`${k}.value`))}</b>
+        </div>
+        <div className="flex flex-col">
+          <small className="text-ink-muted">{t(`${k}.probability`)}</small>
+          <b>{t(`${k}.noProbability`)}</b>
+          <small className="text-ink-muted">{t(`${k}.noSample`)}</small>
+        </div>
+      </div>
+      <p className="text-sm text-ink-muted">
+        {measured ? (
+          formatChange(after.change, after.unit, changeTexts(t))
+        ) : (
+          <>
+            {t(`${k}.afterNote`)}{" "}
+            {next && <RecLink scope={scope} kind={next.kind} label={t(`forecasting.${recNameKey(next.kind)}`)} />}
+          </>
+        )}
       </p>
     </div>
   );
@@ -204,7 +244,7 @@ export function CompanyAladdinParts({ scope }: { scope: ForecastScope }) {
           </p>
         )}
         <div className="rounded-lg border border-line px-4 py-3">
-          <ForecastBody scope={scope} data={data} note={t(`${k}.afterNote`)} label={t(`${k}.afterTitle`)} />
+          <AfterBody scope={scope} data={data} />
         </div>
       </div>
     </>
@@ -258,6 +298,9 @@ export function StageAladdin({
   const { t } = useTranslation();
   const query = useQuery(aladdinQuery(scope));
   const items = query.data?.recommendations.filter((r) => r.stage === stage) ?? [];
+  const rail = query.data?.after.stages.find((s) => s.stage === stage);
+  const rows: AdjustedRow[] =
+    rail?.rows ?? metrics.map((metric) => ({ metric, unit: "count", value: null, change: { kind: "unknown" } }));
   return (
     <div className="flex flex-col gap-2">
       <h4 className="text-sm font-semibold">{t(`${k}.recommendationsTitle`)}</h4>
@@ -279,19 +322,21 @@ export function StageAladdin({
             <span>{t(`${k}.change`)}</span>
           </div>
           <dl className="flex flex-col gap-1 text-sm">
-            {metrics.map((metric) => (
-              <div key={metric} className="flex justify-between gap-3">
-                <dt>{t(`forecasting.funnel.metric.${metric}`)}</dt>
+            {rows.map((row) => (
+              <div key={row.metric} className="flex justify-between gap-3">
+                <dt>{t(`forecasting.funnel.metric.${row.metric}`)}</dt>
                 <dd className="flex gap-3 text-ink-muted">
-                  <span>{t(`${k}.value`)}</span>
-                  <span>{t(`${k}.noChange`)}</span>
+                  <span>{formatValue(row.value, row.unit, t(`${k}.value`))}</span>
+                  <span>{formatChange(row.change, row.unit, changeTexts(t))}</span>
                 </dd>
               </div>
             ))}
           </dl>
-          <p className="text-xs text-ink-muted">
-            {t(`${k}.afterNeed`)} {source}
-          </p>
+          {(rail?.missing ?? true) && (
+            <p className="text-xs text-ink-muted">
+              {t(`${k}.afterNeed`)} {source}
+            </p>
+          )}
         </div>
       </div>
     </div>

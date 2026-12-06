@@ -20713,6 +20713,177 @@
           "already"
         ]
       },
+      "AdjustedChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«—»: either side is not measured.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Без изменений».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "same"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The signed difference («+», percentages in «п. п.»).",
+            "required": [
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "delta"
+                ]
+              },
+              "value": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        ],
+        "description": "«Изменение» = after − before (legacy `gsfV14Delta`)."
+      },
+      "AdjustedForecast": {
+        "type": "object",
+        "description": "«После корректировок · совместная модель» and the stage rails.",
+        "required": [
+          "status",
+          "unit",
+          "change",
+          "stages"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The corrected budget of the period."
+          },
+          "change": {
+            "$ref": "#/components/schemas/AdjustedChange",
+            "description": "The note when the value is measured: after − before of the goal metric."
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustedStage"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/AdjustedStatus"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/AdjustedUnit"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The goal metric after the correction; `None` = «Недостаточно данных» (and the note «Численный эффект\nпоявится при подтверждённом изменении бюджета и измеренной эффективности.» + the next guidance link)."
+          }
+        }
+      },
+      "AdjustedRow": {
+        "type": "object",
+        "description": "A metric of a stage rail.",
+        "required": [
+          "metric",
+          "unit",
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/AdjustedChange"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/FunnelMetric"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/AdjustedUnit"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`None` = «Недостаточно данных»."
+          }
+        }
+      },
+      "AdjustedStage": {
+        "type": "object",
+        "description": "«После корректировок · Изменение» of one 5A stage.",
+        "required": [
+          "stage",
+          "rows",
+          "missing"
+        ],
+        "properties": {
+          "missing": {
+            "type": "boolean",
+            "description": "A metric is unmeasured: «Для оценки изменения нужен измеренный эффект корректировки.» + «Открыть источник»."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustedRow"
+            }
+          },
+          "stage": {
+            "$ref": "#/components/schemas/FunnelStageKey"
+          }
+        }
+      },
+      "AdjustedStatus": {
+        "type": "string",
+        "description": "The status pill of the joint model (legacy `gsfV14Command` `total(true)`).",
+        "enum": [
+          "no_data",
+          "actual",
+          "goal_not_current",
+          "reachable",
+          "below"
+        ]
+      },
+      "AdjustedUnit": {
+        "type": "string",
+        "description": "How a value reads.",
+        "enum": [
+          "count",
+          "rub",
+          "percent"
+        ]
+      },
       "AladdinConfirmInput": {
         "type": "object",
         "required": [
@@ -23478,9 +23649,14 @@
         "required": [
           "forecast",
           "recommendations",
-          "command"
+          "command",
+          "after"
         ],
         "properties": {
+          "after": {
+            "$ref": "#/components/schemas/AdjustedForecast",
+            "description": "«После корректировок · совместная модель» and the per-stage «После корректировок · Изменение»."
+          },
           "command": {
             "type": "array",
             "items": {

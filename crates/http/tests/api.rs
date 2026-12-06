@@ -10946,6 +10946,19 @@ async fn forecasting_company_aladdin(pool: PgPool) {
         r.body["forecast"],
         json!({"metric": null, "missing": {"kind": "period", "why": "days"}, "next": "set-period"})
     );
+    // «После корректировок · совместная модель»: the company has no correction, so the joint model is empty.
+    let after = &r.body["after"];
+    assert_eq!(after["status"], "no_data");
+    assert_eq!(after["value"], Value::Null);
+    assert_eq!(after["change"], json!({"kind": "unknown"}));
+    assert_eq!(after["stages"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        after["stages"][1],
+        json!({"stage": "appeal", "missing": true, "rows": [
+            {"metric": "clicks", "unit": "count", "value": null, "change": {"kind": "unknown"}},
+            {"metric": "cpc", "unit": "rub", "value": null, "change": {"kind": "unknown"}},
+            {"metric": "ctr", "unit": "percent", "value": null, "change": {"kind": "unknown"}}]})
+    );
     let first = &r.body["recommendations"][0];
     assert_eq!(first["stage"], "aware");
     assert_eq!(first["kind"], json!({"kind": "set_period", "why": "days"}));
@@ -11043,6 +11056,9 @@ async fn forecasting_company_aladdin(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["recommendations"][1]["confirmed"], true);
     assert_eq!(r.body["recommendations"][1]["can_confirm"], false);
+    // A confirmation does not recalculate the joint model.
+    assert_eq!(r.body["after"]["status"], "no_data");
+    assert_eq!(r.body["after"]["budget"], Value::Null);
     let r = call(&app, "POST", &confirm, c, Some(body), None).await;
     assert_eq!(r.status, StatusCode::OK);
     let r = call(&app, "POST", &confirm, c, Some(json!({"id": "nope"})), None).await;
@@ -12169,6 +12185,9 @@ async fn forecasting_product_scope_and_learning_loop(pool: PgPool) {
         !shown.iter().any(|i| i == "set-goal" || i == "set-budget"),
         "{shown:?}"
     );
+    // A goal budget alone is no correction: the joint model needs a measured baseline and a larger plan budget.
+    assert_eq!(r.body["after"]["status"], "no_data");
+    assert_eq!(r.body["after"]["budget"], Value::Null);
     // The product confirmations are its own.
     let r = call(
         &app,

@@ -4603,6 +4603,66 @@ export interface components {
          * @enum {string}
          */
         AddOutcome: "added" | "marked" | "already";
+        /** @description «Изменение» = after − before (legacy `gsfV14Delta`). */
+        AdjustedChange: {
+            /** @enum {string} */
+            kind: "unknown";
+        } | {
+            /** @enum {string} */
+            kind: "same";
+        } | {
+            /** @enum {string} */
+            kind: "delta";
+            /** Format: double */
+            value: number;
+        };
+        /** @description «После корректировок · совместная модель» and the stage rails. */
+        AdjustedForecast: {
+            /**
+             * Format: double
+             * @description The corrected budget of the period.
+             */
+            budget?: number | null;
+            /** @description The note when the value is measured: after − before of the goal metric. */
+            change: components["schemas"]["AdjustedChange"];
+            stages: components["schemas"]["AdjustedStage"][];
+            status: components["schemas"]["AdjustedStatus"];
+            unit: components["schemas"]["AdjustedUnit"];
+            /**
+             * Format: double
+             * @description The goal metric after the correction; `None` = «Недостаточно данных» (and the note «Численный эффект
+             *     появится при подтверждённом изменении бюджета и измеренной эффективности.» + the next guidance link).
+             */
+            value?: number | null;
+        };
+        /** @description A metric of a stage rail. */
+        AdjustedRow: {
+            change: components["schemas"]["AdjustedChange"];
+            metric: components["schemas"]["FunnelMetric"];
+            unit: components["schemas"]["AdjustedUnit"];
+            /**
+             * Format: double
+             * @description `None` = «Недостаточно данных».
+             */
+            value?: number | null;
+        };
+        /** @description «После корректировок · Изменение» of one 5A stage. */
+        AdjustedStage: {
+            /** @description A metric is unmeasured: «Для оценки изменения нужен измеренный эффект корректировки.» + «Открыть источник». */
+            missing: boolean;
+            rows: components["schemas"]["AdjustedRow"][];
+            stage: components["schemas"]["FunnelStageKey"];
+        };
+        /**
+         * @description The status pill of the joint model (legacy `gsfV14Command` `total(true)`).
+         * @enum {string}
+         */
+        AdjustedStatus: "no_data" | "actual" | "goal_not_current" | "reachable" | "below";
+        /**
+         * @description How a value reads.
+         * @enum {string}
+         */
+        AdjustedUnit: "count" | "rub" | "percent";
         AladdinConfirmInput: {
             /** @description The recommendation id as shown. */
             id: string;
@@ -5454,6 +5514,8 @@ export interface components {
             visible: boolean;
         };
         CompanyAladdin: {
+            /** @description «После корректировок · совместная модель» and the per-stage «После корректировок · Изменение». */
+            after: components["schemas"]["AdjustedForecast"];
             /** @description The ids linked on the «Рекомендации Aladdin» line of the command panel (at most four). */
             command: string[];
             forecast: components["schemas"]["AladdinForecast"];

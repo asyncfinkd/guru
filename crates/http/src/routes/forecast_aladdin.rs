@@ -14,8 +14,10 @@ use axum::{Json, Router};
 use chrono::Utc;
 use guru_db::forecast_confirmations as store;
 use guru_domain::forecasting::{self as forecast, GoalView, Settings};
+use guru_domain::forecasting_adjusted as adjusted;
 use guru_domain::forecasting_aladdin::{self as domain, ArticleRef, Missing, ProductRef};
 use guru_domain::passport_metrics::{self as periods, PeriodLength, Timing};
+use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -87,6 +89,8 @@ pub struct CompanyAladdin {
     pub recommendations: Vec<AladdinItem>,
     /// The ids linked on the «Рекомендации Aladdin» line of the command panel (at most four).
     pub command: Vec<String>,
+    /// «После корректировок · совместная модель» and the per-stage «После корректировок · Изменение».
+    pub after: adjusted::View,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -101,6 +105,7 @@ struct Model {
     goal: GoalView,
     recommendations: Vec<domain::Recommendation>,
     missing: Missing,
+    after: adjusted::View,
 }
 
 async fn model(
@@ -147,13 +152,43 @@ async fn model(
             publication_date: field(a.id, "publication_date"),
         })
         .collect();
-    let (recommendations, missing) = match product {
+    let past = timing
+        .after
+        .as_ref()
+        .filter(|_| timing.planned)
+        .and_then(|r| periods::date(&r.end))
+        .is_some_and(|end| end < today);
+    // No measurement source is ported: the current forecast has no values.
+    let before = adjusted::Values::default();
+    let (recommendations, missing, after) = match product {
         Some(p) => {
-            let budget = forecast::product_budget(&goal, product_goal.as_ref(), &timing).is_some();
+            let goal_budget = forecast::product_budget(&goal, product_goal.as_ref(), &timing);
+            let budget = goal_budget.is_some();
             let stages = product_funnel(state, user, pid, p).await?;
+            // The budget ceiling needs a computable forecast (a measured baseline) and the signed plan budget of the
+            // period, neither of which is ported yet, so the joint model stays empty.
+            let window = adjusted::Window {
+                current: !past && timing.elapsed > 0,
+                completed: timing.elapsed > 0,
+            };
+            let correction = adjusted::budget_correction(&adjusted::CorrectionInput {
+                past,
+                blocked: true,
+                goal_budget: goal_budget.and_then(|b| b.to_f64()),
+                plan_budget: None,
+                completed: window.completed,
+                actual_spend: None,
+            });
+            let joint = adjusted::joint(
+                correction.map(|b| {
+                    adjusted::project(&adjusted::Parameters::default(), Some(b), None, window)
+                }),
+                false,
+            );
             (
                 domain::product_recommendations(&timing, &goal, today, budget, &stages, &articles),
                 domain::product_missing(&timing, budget),
+                adjusted::view(joint.as_ref(), &before, &goal, past, correction),
             )
         }
         None => {
@@ -167,9 +202,11 @@ async fn model(
                     budget: b.is_some(),
                 })
                 .collect();
+            // The company has no correction of its own: the joint model is always empty.
             (
                 domain::recommendations(&timing, &goal, today, &articles),
                 domain::missing(&timing, &refs),
+                adjusted::view(None, &before, &goal, past, None),
             )
         }
     };
@@ -179,6 +216,7 @@ async fn model(
         goal,
         recommendations,
         missing,
+        after,
     })
 }
 
@@ -215,6 +253,7 @@ async fn view(
         },
         recommendations,
         command,
+        after: m.after,
     })
 }
 
