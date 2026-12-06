@@ -1704,6 +1704,130 @@
         }
       }
     },
+    "/api/projects/{id}/forecast/company": {
+      "get": {
+        "tags": [
+          "forecasting"
+        ],
+        "summary": "«Цель и период» and «Исходные показатели» of the company.",
+        "operationId": "get_company_forecast",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyForecast"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/forecast/company/period": {
+      "put": {
+        "tags": [
+          "forecasting"
+        ],
+        "summary": "Changes one control of the company forecast period: the change date, the duration or the days of «Своя».",
+        "operationId": "set_company_forecast_period",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastPeriodInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyForecast"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/goals": {
       "get": {
         "tags": [
@@ -15789,6 +15913,34 @@
           }
         }
       },
+      "CompanyForecast": {
+        "type": "object",
+        "required": [
+          "today",
+          "settings",
+          "timing",
+          "goal",
+          "inputs"
+        ],
+        "properties": {
+          "goal": {
+            "$ref": "#/components/schemas/ForecastGoal"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/ForecastInputs"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ForecastPeriodSettings"
+          },
+          "timing": {
+            "$ref": "#/components/schemas/PassportTiming"
+          },
+          "today": {
+            "type": "string",
+            "description": "The control day (Moscow time)."
+          }
+        }
+      },
       "CompanyFoundation": {
         "type": "object",
         "required": [
@@ -18109,6 +18261,182 @@
           }
         ],
         "description": "Why a footer item is not ready, and where to fix it."
+      },
+      "ForecastCalendar": {
+        "type": "object",
+        "description": "«Календарь: запланировано N, выполнено M.» for the forecast period.",
+        "required": [
+          "planned",
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ForecastGoal": {
+        "type": "object",
+        "description": "«Цель»: the primary company goal of Gate 0 as the forecast reads it.",
+        "required": [
+          "valid",
+          "current",
+          "missing"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "The deadline is the last day of the forecast period and not past."
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoalMetric",
+                "description": "The goal's metric, or the one its description names; `null` → «Не определена»."
+              }
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastGoalGap"
+            },
+            "description": "«Для проверки достижения цели укажите …»."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string."
+          },
+          "target_readout": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Целевой показатель»: shown only while the goal is current."
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "A metric and a target: «Данные GURU», else «Цель не подтверждена»."
+          }
+        }
+      },
+      "ForecastGoalGap": {
+        "type": "string",
+        "description": "What the goal still needs for the check («Для проверки достижения цели укажите …»).",
+        "enum": [
+          "metric",
+          "target",
+          "deadline"
+        ]
+      },
+      "ForecastInputs": {
+        "type": "object",
+        "description": "«Исходные показатели».",
+        "required": [
+          "campaigns"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Бюджет на период, ₽», decimal string."
+          },
+          "calendar": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ForecastCalendar",
+                "description": "Only while the period is set."
+              }
+            ]
+          },
+          "campaigns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "«Кампании в реестре оценки: N»."
+          },
+          "desired_cpl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string."
+          }
+        }
+      },
+      "ForecastPeriodInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ForecastPeriodKey"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ForecastPeriodKey": {
+        "type": "string",
+        "description": "What a period control changed.",
+        "enum": [
+          "change",
+          "duration",
+          "custom"
+        ]
+      },
+      "ForecastPeriodSettings": {
+        "type": "object",
+        "description": "The stored forecast period of a scope. Nothing is chosen until the user picks a duration.",
+        "required": [
+          "change",
+          "custom"
+        ],
+        "properties": {
+          "change": {
+            "type": "string",
+            "description": "«Дата изменений», as entered."
+          },
+          "custom": {
+            "type": "string",
+            "description": "«Дней» of «Своя», as typed."
+          },
+          "duration": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PassportPeriodLength",
+                "description": "«Длительность»; `None` until a button is pressed."
+              }
+            ]
+          }
+        }
       },
       "FoundInput": {
         "type": "object",

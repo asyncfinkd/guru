@@ -236,6 +236,12 @@ export type JournalSectionView = Schemas["JournalSectionView"];
 export type JournalStats = Schemas["JournalStats"];
 export type JournalStatus = Schemas["JournalStatus"];
 export type JournalTask = Schemas["JournalTask"];
+export type CompanyForecast = Schemas["CompanyForecast"];
+export type ForecastGoal = Schemas["ForecastGoal"];
+export type ForecastGoalGap = Schemas["ForecastGoalGap"];
+export type ForecastInputs = Schemas["ForecastInputs"];
+export type ForecastPeriodKey = Schemas["ForecastPeriodKey"];
+export type ForecastPeriodSettings = Schemas["ForecastPeriodSettings"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

@@ -4,6 +4,7 @@ pub mod brand;
 pub mod comparison;
 pub mod content_plan;
 pub mod demand;
+pub mod forecasting;
 pub mod foundation;
 pub mod gates;
 pub mod goals;

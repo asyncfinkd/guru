@@ -221,6 +221,26 @@ Three generations exist in legacy; **only 4c is active**. The README's Monte Car
 - Product: Узнал (Aware) / Понравился (Appeal) / Изучает (Ask) / Покупает (Act) / Рекомендует (Advocate) / Прогноз · Продукт/Услуга.
 - Inventory: [04-live-inventory.md](04-live-inventory.md).
 
+### Цель и период · Исходные показатели (live 2.3.526)
+Legacy `gate8-workbench.js` `gsfV14Command` / `gsfV14Period` / `g8StrictGoalV3`. The page opens with a selector «Объект анализа» (Компания / products by category); the company view is described here. Rewrite: `crates/domain/src/forecasting.rs`, `GET /api/projects/{id}/forecast/company`, `PUT …/forecast/company/period`, `apps/web/src/features/forecasting`.
+
+**Forecast period** (its own setting per scope, legacy `gate8Forecast.companyForecast.forecastPeriodV14 = {change, duration, custom}`; not the passport's period):
+- Controls: «Дата изменений» (date), «Длительность» buttons «7 дн.» / «14 дн.» / «28 дн.» / «Своя» (group «Продолжительность»), «Дней» (number 1–550, step 1; read-only unless «Своя», then shows the typed days, otherwise the chosen length). **No default**: nothing is pressed and «Дней» is empty until the user picks a duration. Each change saves only its own value; switching to «Своя» keeps the days typed earlier.
+- n = the chosen length, or the «Своя» number (a whole number 1–550). Исходный период = the n days ending the day before the change; Период прогноза = the n days starting the day after (always the automatic windows, no manual starts). Same maths and messages as the passport (01 «Project passport · Показатели проекта», `passport_metrics::plan`): no/invalid duration → «Укажите целое число дней от 1 до 550.»; no date → «Укажите фактическую дату внесения изменений.»; status «Не настроено» / «Ожидается начало оценки» / «Предварительные» / «Ожидается статистика» (no «Нет подключённых источников» here).
+- Shown: «Период» + status; «Исходный период» / «Период прогноза» as «DD.MM.YYYY – DD.MM.YYYY» or «Не определено»; when set, a bar «Прошедшие полные дни» and «X из N дней завершено», otherwise the reason.
+
+**Goal** («Цель», `g8StrictGoalV3`): the **primary active company goal** of Gate 0. Metric = the goal's «Основной показатель», else the one its description names (first match: CPL «cpl», «цена заявк/лид», «стоимост…заявк/лид»; CPA «cpa», «стоимост…продаж/клиент/заказ»; ROI «окуп», «roi»; Прибыль «прибыл»; Выручка «выруч»; Продажи «продаж/заказ/покуп»; Заявки «заяв/лид/обращен/звон»).
+- **Confirmed** (valid) = a metric and a target value → header «Данные GURU», else «Цель не подтверждена».
+- **Current** = valid, the period is set, the deadline is the last day of the forecast period and not before today.
+- «Цель»: a disabled select showing the metric (Заявки, Продажи, Выручка, Прибыль, CPL, CPA, ROI) or «Не определена». «Целевой показатель»: read-only, the target only while current, placeholder «Укажите значение и срок в бизнес-цели».
+- Line under the period: valid → «Сохранённая цель: <target with unit> · срок <DD.MM.YYYY | Не определено>.» + «Сверьте срок с выбранным периодом.» when not current; not valid → «Для проверки достижения цели укажите <показатель, целевое значение, срок до <end of forecast period> — the missing ones; the deadline only when the period is set>.» Then the link «Открыть цель» (Gate 0 «Цель проекта и ограничения»). Units: ₽ for CPL/CPA/Выручка/Прибыль, % for ROI; numbers ru-RU with up to 2 decimals.
+
+**Исходные показатели**:
+- «Бюджет на период, ₽» (read-only, placeholder «Нужен бюджет на период прогноза»): the sum of every product's approved budget for the exact forecast period (a signed campaign plan, or the product goal's budget whose start/deadline match the period); empty when the period is not set, there are no products, or any product has none.
+- «Желаемый CPL, ₽» (read-only, placeholder «Укажите допустимую стоимость заявки в цели»): the goal's «Допустимая стоимость результата» when the metric is Заявки.
+- Evidence lines: measured passport facts for exactly the baseline / forecast period (none → «Нет сопоставимых измерений за точный период.»); «Кампании в реестре оценки: N» (Evaluation's campaign registry); while the period is set «Календарь: запланировано N, выполнено M.» (calendar events of the forecast period, planned/working vs done); links «Паспорт проекта» · «Кампании» (Gate 3 campaigns) · «Календарь».
+- **Rewrite status:** Evaluation (campaign registry, product budgets), the calendar and the passport data sources are not ported, so the rewrite always shows N = 0, an empty budget, «запланировано 0, выполнено 0» and «Нет сопоставимых измерений за точный период.»; the «Объект анализа» selector and the product view are not ported (only Компания).
+
 ### Product 5A journey (what the sidebar counts for this gate)
 For the selected product, five stages; each stage is a list of cells, a cell is filled when its value is non-empty text. Stage status: all cells filled → ready; some → in_progress; none → **problem** (so an empty product shows 50%). Overall: all ready → ready; any problem → problem; else in_progress.
 - **Aware / узнал** («Клиент встречает конкретный продукт в релевантном канале.»): Сегмент; JTBD / задача; Каналы привлечения.

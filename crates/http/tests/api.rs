@@ -9852,3 +9852,124 @@ async fn implementation_content_plan(pool: PgPool) {
     let r = call(&app, "PUT", &tools, o, Some(body), None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/02-gates-3-5.md «Цель и период · Исходные показатели»: the company forecast period and the goal it checks.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn forecasting_company_goal_and_period(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/forecast/company");
+    let period = format!("{base}/period");
+    let put = |key: &str, value: &str| {
+        let (app, url, body) = (&app, period.clone(), json!({"key": key, "value": value}));
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+
+    // Nothing chosen: no duration, no goal, an empty registry, no budget.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["settings"],
+        json!({"change": "", "duration": null, "custom": ""})
+    );
+    assert_eq!(r.body["timing"]["why"], "days");
+    assert_eq!(r.body["timing"]["status"], "not_configured");
+    assert_eq!(r.body["goal"]["valid"], false);
+    assert_eq!(r.body["goal"]["metric"], Value::Null);
+    assert_eq!(r.body["goal"]["missing"], json!(["metric", "target"]));
+    assert_eq!(
+        r.body["inputs"],
+        json!({"budget": null, "desired_cpl": null, "campaigns": 0, "calendar": null})
+    );
+
+    // A week from a change date ten days ahead.
+    let today =
+        chrono::NaiveDate::parse_from_str(r.body["today"].as_str().unwrap(), "%Y-%m-%d").unwrap();
+    let day = |n: i64| {
+        (today + chrono::Duration::days(n))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    let r = put("duration", "7").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["timing"]["why"], "change");
+    let r = put("change", &day(10)).await;
+    assert_eq!(r.body["timing"]["planned"], true);
+    assert_eq!(r.body["timing"]["status"], "awaiting_start");
+    assert_eq!(r.body["timing"]["before"]["start"], day(3));
+    assert_eq!(r.body["timing"]["after"]["end"], day(17));
+    assert_eq!(
+        r.body["inputs"]["calendar"],
+        json!({"planned": 0, "done": 0})
+    );
+
+    // «Своя» keeps the typed days; switching back keeps them too.
+    let r = put("duration", "custom").await;
+    assert_eq!(r.body["timing"]["why"], "days");
+    let r = put("custom", "14").await;
+    assert_eq!(r.body["timing"]["after"]["end"], day(24));
+    let r = put("duration", "7").await;
+    assert_eq!(r.body["settings"]["custom"], "14");
+    assert_eq!(r.body["timing"]["n"], 7);
+
+    // The primary goal: a lead goal named in the description, its allowed cost is the desired CPL.
+    let goal = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/goals"),
+        c,
+        Some(
+            json!({"description": "155 заявок", "target_value": "155", "deadline": day(30),
+            "allowed_cost": "900"}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(goal.status, StatusCode::CREATED, "{:?}", goal.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["goal"]["metric"], "leads");
+    assert_eq!(r.body["goal"]["valid"], true);
+    assert_eq!(r.body["goal"]["current"], false);
+    assert_eq!(r.body["goal"]["target_readout"], Value::Null);
+    assert_eq!(r.body["goal"]["missing"], json!(["deadline"]));
+    assert_eq!(r.body["inputs"]["desired_cpl"], "900");
+    // The deadline is the last forecast day: the goal is current and its target shows.
+    let r = put("change", &day(22)).await;
+    assert_eq!(r.body["timing"]["after"]["end"], day(29));
+    let r = put("change", &day(23)).await;
+    assert_eq!(r.body["timing"]["after"]["end"], day(30));
+    assert_eq!(r.body["goal"]["current"], true);
+    assert_eq!(r.body["goal"]["target_readout"], "155");
+    assert_eq!(r.body["goal"]["missing"], json!([]));
+
+    // Invalid values are refused; other organizations see nothing.
+    assert_eq!(
+        put("duration", "9").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        put("change", "2026-02-30").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let other = register(&app, "forecast-other@example.com").await;
+    let o = Some(other.as_str());
+    assert_eq!(
+        call(&app, "GET", &base, o, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &period,
+        o,
+        Some(json!({"key": "change", "value": ""})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // The owner's period is unchanged.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["settings"]["change"], day(23));
+}

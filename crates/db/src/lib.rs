@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod comparison;
 pub mod content_plan;
 pub mod demand;
+pub mod forecast_periods;
 pub mod goals;
 pub mod implementation_blog;
 pub mod implementation_message;

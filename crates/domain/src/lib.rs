@@ -9,6 +9,7 @@ pub mod comparison;
 pub mod content_plan;
 pub mod demand;
 pub mod description;
+pub mod forecasting;
 pub mod foundation;
 pub mod gate;
 pub mod gate0;

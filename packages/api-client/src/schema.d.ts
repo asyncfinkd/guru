@@ -420,6 +420,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/forecast/company": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Цель и период» and «Исходные показатели» of the company. */
+        get: operations["get_company_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/company/period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes one control of the company forecast period: the change date, the duration or the days of «Своя». */
+        put: operations["set_company_forecast_period"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/goals": {
         parameters: {
             query?: never;
@@ -3594,6 +3628,14 @@ export interface components {
             /** @description One per metric, in table order. */
             totals: components["schemas"]["DemandTotal"][];
         };
+        CompanyForecast: {
+            goal: components["schemas"]["ForecastGoal"];
+            inputs: components["schemas"]["ForecastInputs"];
+            settings: components["schemas"]["ForecastPeriodSettings"];
+            timing: components["schemas"]["PassportTiming"];
+            /** @description The control day (Moscow time). */
+            today: string;
+        };
         CompanyFoundation: {
             brand_purpose: components["schemas"]["FoundationValue"];
             /** @description Active goals, the primary first. */
@@ -4241,6 +4283,64 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "cookie_settings";
+        };
+        /** @description «Календарь: запланировано N, выполнено M.» for the forecast period. */
+        ForecastCalendar: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            planned: number;
+        };
+        /** @description «Цель»: the primary company goal of Gate 0 as the forecast reads it. */
+        ForecastGoal: {
+            /** @description The deadline is the last day of the forecast period and not past. */
+            current: boolean;
+            /** Format: date */
+            deadline?: string | null;
+            metric?: null | components["schemas"]["GoalMetric"];
+            /** @description «Для проверки достижения цели укажите …». */
+            missing: components["schemas"]["ForecastGoalGap"][];
+            /** @description Decimal string. */
+            target?: string | null;
+            /** @description «Целевой показатель»: shown only while the goal is current. */
+            target_readout?: string | null;
+            /** @description A metric and a target: «Данные GURU», else «Цель не подтверждена». */
+            valid: boolean;
+        };
+        /**
+         * @description What the goal still needs for the check («Для проверки достижения цели укажите …»).
+         * @enum {string}
+         */
+        ForecastGoalGap: "metric" | "target" | "deadline";
+        /** @description «Исходные показатели». */
+        ForecastInputs: {
+            /** @description «Бюджет на период, ₽», decimal string. */
+            budget?: string | null;
+            calendar?: null | components["schemas"]["ForecastCalendar"];
+            /**
+             * Format: int64
+             * @description «Кампании в реестре оценки: N».
+             */
+            campaigns: number;
+            /** @description «Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string. */
+            desired_cpl?: string | null;
+        };
+        ForecastPeriodInput: {
+            key: components["schemas"]["ForecastPeriodKey"];
+            value?: string;
+        };
+        /**
+         * @description What a period control changed.
+         * @enum {string}
+         */
+        ForecastPeriodKey: "change" | "duration" | "custom";
+        /** @description The stored forecast period of a scope. Nothing is chosen until the user picks a duration. */
+        ForecastPeriodSettings: {
+            /** @description «Дата изменений», as entered. */
+            change: string;
+            /** @description «Дней» of «Своя», as typed. */
+            custom: string;
+            duration?: null | components["schemas"]["PassportPeriodLength"];
         };
         FoundInput: {
             /** Format: uuid */
@@ -8625,6 +8725,92 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_forecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyForecast"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_forecast_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForecastPeriodInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyForecast"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
