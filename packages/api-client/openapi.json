@@ -6065,6 +6065,332 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "The chosen product's Gate 2 services.",
+        "operationId": "get_product_traffic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Работает» (only once every step counts) / «Не работает» of «Проверка результата».",
+        "operationId": "set_product_outcome",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductOutcomeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/route": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Куда ведёт трафик» of «Посадочная товара».",
+        "operationId": "set_product_route",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductRouteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Ticks a step for the current context, or clears it. 422 when the step cannot be marked (no product URL).",
+        "operationId": "set_product_step",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/unit-economics": {
       "get": {
         "tags": [
@@ -14292,6 +14618,16 @@
           }
         }
       },
+      "Extra": {
+        "type": "string",
+        "description": "What the step shows beside its text.",
+        "enum": [
+          "none",
+          "route",
+          "url",
+          "crm"
+        ]
+      },
       "FeedMethod": {
         "type": "string",
         "description": "«Способ вывода».",
@@ -17397,6 +17733,14 @@
           "cta_alternative"
         ]
       },
+      "Outcome": {
+        "type": "string",
+        "description": "«Работает» / «Не работает» of «Проверка результата».",
+        "enum": [
+          "passed",
+          "failed"
+        ]
+      },
       "PageGroup": {
         "type": "string",
         "enum": [
@@ -19367,6 +19711,21 @@
           }
         }
       },
+      "ProductLink": {
+        "type": "object",
+        "required": [
+          "label",
+          "href"
+        ],
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "ProductMoveInput": {
         "type": "object",
         "required": [
@@ -19494,6 +19853,40 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ProductOutcome": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "current"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Saved for the current route, address and receiving system."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          }
+        }
+      },
+      "ProductOutcomeInput": {
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
           }
         }
       },
@@ -19822,6 +20215,35 @@
           }
         }
       },
+      "ProductRouteInput": {
+        "type": "object",
+        "required": [
+          "route"
+        ],
+        "properties": {
+          "route": {
+            "$ref": "#/components/schemas/Route"
+          }
+        }
+      },
+      "ProductSection": {
+        "type": "object",
+        "required": [
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductStep"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ProductSegments": {
         "type": "object",
         "required": [
@@ -19901,6 +20323,209 @@
           "uncategorized": {
             "type": "boolean",
             "description": "«Без категории» is chosen (then `category_id` is `null`)."
+          }
+        }
+      },
+      "ProductService": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "done",
+          "total",
+          "route",
+          "sections",
+          "has_outcome",
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "«Работает» can be chosen."
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "has_outcome": {
+            "type": "boolean",
+            "description": "«Проверка результата» is shown."
+          },
+          "id": {
+            "type": "string"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductOutcome"
+              }
+            ]
+          },
+          "route": {
+            "$ref": "#/components/schemas/Route"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductSection"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProductStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "what",
+          "where_",
+          "how",
+          "source_url",
+          "extra",
+          "ready",
+          "marked",
+          "stale",
+          "can_mark"
+        ],
+        "properties": {
+          "can_mark": {
+            "type": "boolean",
+            "description": "The checkbox can be used (technical checks need the product URL)."
+          },
+          "extra": {
+            "$ref": "#/components/schemas/Extra"
+          },
+          "how": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "marked": {
+            "type": "boolean",
+            "description": "The checkbox is ticked (the mark is for the current context)."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Marked for the current context and its inputs are valid: counts."
+          },
+          "source_url": {
+            "type": "string",
+            "description": "«Справка ↗»; empty = none."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "A mark was made for another route, address or receiving system."
+          },
+          "technical": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductTechnical"
+              }
+            ]
+          },
+          "what": {
+            "type": "string"
+          },
+          "where_": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductStepInput": {
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProductTechnical": {
+        "type": "object",
+        "description": "«Техническая проверка» guide (legacy `G2_SEO_LANDING_GUIDES`).",
+        "required": [
+          "purpose",
+          "where_text",
+          "reconciliation",
+          "reference"
+        ],
+        "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductLink"
+              }
+            ]
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "reconciliation": {
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ProductLink"
+          },
+          "where_text": {
+            "type": "string",
+            "description": "«Где нажать / Как проверить» for the product URL, or «Адрес не указан…»."
+          }
+        }
+      },
+      "ProductTrafficReadiness": {
+        "type": "object",
+        "required": [
+          "url",
+          "crm",
+          "ready",
+          "total",
+          "services"
+        ],
+        "properties": {
+          "crm": {
+            "type": "string",
+            "description": "The receiving system from Gate 0 (the «CRM» row comment); empty = «Не указан в Gate 0»."
+          },
+          "ready": {
+            "type": "integer",
+            "description": "«N из 6 готово».",
+            "minimum": 0
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductService"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "The product URL from Gate 0 «Платформа»; empty = «URL не указан»."
           }
         }
       },
@@ -20138,6 +20763,15 @@
           "none",
           "three",
           "confirm"
+        ]
+      },
+      "Route": {
+        "type": "string",
+        "description": "«Куда ведёт трафик» (legacy `g2wRoute`, default «Сайт»).",
+        "enum": [
+          "website",
+          "messenger",
+          "lead_form"
         ]
       },
       "RowSource": {

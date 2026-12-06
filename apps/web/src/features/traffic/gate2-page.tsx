@@ -18,6 +18,8 @@ import { DomainBlock } from "./domain-block";
 import { LegalBlock } from "./legal-block";
 import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
+import { ProductPicker } from "../starting-point/product-picker";
+import { ProductServices } from "./product-services";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
   currentStep,
@@ -94,6 +96,21 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
             </Card>
           </div>
         )}
+      </section>
+      <section>
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold">{t(`${k}.productScope`)}</h2>
+          <p className="mt-1 text-sm text-ink-muted">{t(`${k}.productScopeLead`)}</p>
+        </div>
+        <ProductPicker projectId={projectId} readiness={() => "not_started"} suffix={() => ""}>
+          {(selected) =>
+            selected && (
+              <div className="mt-2">
+                <ProductServices key={selected.id} projectId={projectId} productId={selected.id} name={selected.name} />
+              </div>
+            )
+          }
+        </ProductPicker>
       </section>
     </div>
   );

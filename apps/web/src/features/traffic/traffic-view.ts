@@ -1,4 +1,4 @@
-import type { TrafficService, TrafficServiceStep, TrafficStepResult } from "@guru/api-client";
+import type { TrafficService, TrafficServiceStep, TrafficStepResult, ProductTrafficService } from "@guru/api-client";
 
 /** The DOM id of a step, for «Открыть шаг …» links. */
 export const stepAnchor = (serviceId: string, stepId: string) => `g2-${serviceId}-${stepId}`;
@@ -81,4 +81,23 @@ export function vkGroup(services: TrafficService[]): {
     ready: statuses.filter((x) => x === "ready" || x === "not_needed").length,
     count: services.length,
   };
+}
+
+/** Product service steps are numbered 01, 02, … across its sections (live «Посадочная товара»). */
+export function productNumbers(service: ProductTrafficService): Record<string, string> {
+  const steps = service.sections.flatMap((s) => s.steps);
+  return Object.fromEntries(steps.map((s, i) => [s.id, String(i + 1).padStart(2, "0")]));
+}
+
+/** «Шаг 1.1 «…» · Требует проверки»: the first step of the lead test that does not count yet, numbered
+ * section.step (legacy outcome hint). */
+export function productHint(service: ProductTrafficService): { id: string; number: string; what: string } | null {
+  for (const [si, section] of service.sections.entries()) {
+    const i = section.steps.findIndex((s) => !s.ready);
+    if (i >= 0) {
+      const s = section.steps[i]!;
+      return { id: s.id, number: `${si + 1}.${i + 1}`, what: s.what };
+    }
+  }
+  return null;
 }

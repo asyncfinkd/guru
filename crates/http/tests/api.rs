@@ -7667,3 +7667,240 @@ async fn traffic_readiness_legal(pool: PgPool) {
     let r = call(&app, "POST", &check, None, None, None).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_product_services(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let category = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Маргарита", "primary_category_id": category, "additional_category_ids": []})),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    let base = format!("{p}/products/{product}/traffic-readiness");
+    let svc = |body: &Value, id: &str| {
+        body["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let mark = |s: &str, step: &str, done: bool| {
+        let (app, url) = (&app, format!("{base}/services/{s}/steps/{step}"));
+        async move { call(app, "PUT", &url, c, Some(json!({ "done": done })), None).await }
+    };
+
+    // Nothing set: «URL не указан», nine and five steps, the technical checks cannot be confirmed.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        (
+            r.body["url"].as_str(),
+            r.body["ready"].as_u64(),
+            r.body["total"].as_u64()
+        ),
+        (Some(""), Some(0), Some(6))
+    );
+    let landing = svc(&r.body, "product-landing");
+    assert_eq!(
+        (landing["total"].as_u64(), landing["status"].as_str()),
+        (Some(9), Some("not_started"))
+    );
+    assert_eq!(landing["sections"][2]["title"], "Техническая проверка");
+    assert_eq!(landing["sections"][2]["steps"][0]["can_mark"], false);
+    assert_eq!(svc(&r.body, "product-lead")["total"], 5);
+    let r = mark("product-landing", "meta", true).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    // A mark without a URL is saved but the URL step does not count.
+    let r = mark("product-landing", "url", true).await;
+    let landing = svc(&r.body, "product-landing");
+    assert_eq!(landing["status"], "in_progress");
+    assert_eq!(landing["sections"][0]["steps"][1]["marked"], true);
+    assert_eq!(landing["sections"][0]["steps"][1]["ready"], false);
+    assert_eq!(landing["done"], 0);
+
+    // Gate 0 gives the product URL and the receiving system: the earlier mark is stale.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(
+            json!({"platform": {"products": {product.clone(): " https://shop.example/margarita "}},
+            "infra": [{"key": "crm", "comment": "Битрикс24"}], "channels": []}),
+        ),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        (r.body["url"].as_str(), r.body["crm"].as_str()),
+        (Some("https://shop.example/margarita"), Some("Битрикс24"))
+    );
+    let landing = svc(&r.body, "product-landing");
+    assert_eq!(landing["sections"][0]["steps"][1]["stale"], true);
+    assert_eq!(landing["sections"][2]["steps"][0]["can_mark"], true);
+    assert_eq!(
+        landing["sections"][2]["steps"][1]["technical"]["action"]["href"],
+        "https://shop.example/margarita"
+    );
+    for step in [
+        "route", "url", "open", "mobile", "cta", "action", "meta", "images", "cwv",
+    ] {
+        mark("product-landing", step, true).await;
+    }
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(svc(&r.body, "product-landing")["status"], "ready");
+    assert_eq!(r.body["ready"], 1);
+    // Another route: the route-bound marks no longer count.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/services/product-landing/route"),
+        c,
+        Some(json!({"route": "messenger"})),
+        None,
+    )
+    .await;
+    let landing = svc(&r.body, "product-landing");
+    assert_eq!(
+        (
+            landing["route"].as_str(),
+            landing["status"].as_str(),
+            landing["done"].as_u64()
+        ),
+        (Some("messenger"), Some("in_progress"), Some(3))
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/services/product-lead/route"),
+        c,
+        Some(json!({"route": "website"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // The lead test: «Работает» needs every step; «Не работает» is a problem.
+    let outcome = |o: &str| {
+        let (app, url) = (&app, format!("{base}/services/product-lead/outcome"));
+        let o = o.to_owned();
+        async move { call(app, "PUT", &url, c, Some(json!({ "outcome": o })), None).await }
+    };
+    let r = outcome("passed").await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = outcome("failed").await;
+    let lead = svc(&r.body, "product-lead");
+    assert_eq!(
+        (
+            lead["status"].as_str(),
+            lead["outcome"]["current"].as_bool()
+        ),
+        (Some("problem"), Some(true))
+    );
+    for step in ["open", "action", "receive", "source", "compare"] {
+        mark("product-lead", step, true).await;
+    }
+    let r = outcome("passed").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(svc(&r.body, "product-lead")["status"], "ready");
+    let r = mark("product-lead", "compare", false).await;
+    let lead = svc(&r.body, "product-lead");
+    assert_eq!(
+        (
+            lead["status"].as_str(),
+            lead["done"].as_u64(),
+            lead["complete"].as_bool()
+        ),
+        (Some("in_progress"), Some(4), Some(false))
+    );
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/services/product-landing/outcome"),
+        c,
+        Some(json!({"outcome": "failed"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Gate 0 «CRM» «Не работает» makes the test a problem; «Не требуется» drops it.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(
+            json!({"platform": {"products": {product.clone(): "https://shop.example/margarita"}},
+            "infra": [{"key": "crm", "status": "broken", "comment": "Битрикс24"}], "channels": []}),
+        ),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(svc(&r.body, "product-lead")["status"], "problem");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(
+            json!({"platform": {"products": {product.clone(): "https://shop.example/margarita"}},
+            "infra": [{"key": "crm", "status": "not_needed"}], "channels": []}),
+        ),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(svc(&r.body, "product-lead")["status"], "not_needed");
+
+    // Unknown ids, other users, no session.
+    assert_eq!(
+        mark("product-landing", "nope", true).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        mark("nope", "open", true).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{p}/products/{project}/traffic-readiness"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "GET", &base, None, None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}

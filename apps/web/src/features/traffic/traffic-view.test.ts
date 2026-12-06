@@ -1,7 +1,17 @@
-import type { TrafficService, TrafficServiceStep } from "@guru/api-client";
+import type { TrafficService, TrafficServiceStep, ProductTrafficService, ProductTrafficStep } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { currentStep, groupProgress, reviewButtons, stepNumber, stepOffsets, stepTitle, vkGroup } from "./traffic-view";
+import {
+  currentStep,
+  groupProgress,
+  productHint,
+  productNumbers,
+  reviewButtons,
+  stepNumber,
+  stepOffsets,
+  stepTitle,
+  vkGroup,
+} from "./traffic-view";
 
 const step = (id: string, done: boolean, title = "", state?: TrafficServiceStep["state"]): TrafficServiceStep => ({
   id,
@@ -94,5 +104,25 @@ describe("traffic readiness view", () => {
     expect(vkGroup([of("ready", 10), of("in_progress", 3, 16)]).status).toBe("in_progress");
     expect(vkGroup([of("ready", 10), of("problem", 3, 16)]).status).toBe("problem");
     expect(vkGroup([of("ready", 10), of("not_needed", 0, 0)])).toMatchObject({ status: "ready", ready: 2 });
+  });
+});
+
+describe("product services", () => {
+  const step = (id: string, ready = false) => ({ id, what: id, ready }) as ProductTrafficStep;
+  const service = (sections: ProductTrafficStep[][]) =>
+    ({ sections: sections.map((steps, i) => ({ title: String(i), steps })) }) as ProductTrafficService;
+
+  it("numbers steps across sections like live", () => {
+    expect(productNumbers(service([[step("a"), step("b")], [step("c")]]))).toEqual({ a: "01", b: "02", c: "03" });
+  });
+
+  it("points at the first step that does not count", () => {
+    expect(productHint(service([[step("a", true), step("b")], [step("c")]]))).toEqual({
+      id: "b",
+      number: "1.2",
+      what: "b",
+    });
+    expect(productHint(service([[step("a", true)], [step("c")]]))?.number).toBe("2.1");
+    expect(productHint(service([[step("a", true)]]))).toBeNull();
   });
 });

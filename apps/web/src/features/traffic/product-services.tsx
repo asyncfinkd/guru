@@ -1,0 +1,423 @@
+import {
+  type ProductTrafficOutcome,
+  type ProductTrafficReadiness,
+  type ProductTrafficRoute,
+  type ProductTrafficService,
+  type ProductTrafficStep,
+  unwrap,
+} from "@guru/api-client";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+
+import { Alert, Card, Skeleton } from "../../components/ui";
+import { api, errorMessage } from "../../lib/api";
+import { Pill } from "./traffic-ui";
+import { productHint, productNumbers } from "./traffic-view";
+
+const k = "traffic.product";
+
+export const productTrafficQuery = (projectId: string, productId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "product", productId, "traffic-readiness"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/products/{product_id}/traffic-readiness", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
+      ),
+  });
+
+const routes: ProductTrafficRoute[] = ["website", "messenger", "lead_form"];
+
+/** Gate 2 · Продукт/Услуга for the chosen product: «Готовность выбранного продукта», «Посадочная товара» and
+ * «Сквозная проверка заявки» (legacy `gate2-product-services-step4.js`). */
+export function ProductServices({
+  projectId,
+  productId,
+  name,
+}: {
+  projectId: string;
+  productId: string;
+  name: string;
+}) {
+  const { t } = useTranslation();
+  const query = useQuery(productTrafficQuery(projectId, productId));
+  if (query.isPending) return <Skeleton className="h-32" />;
+  if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
+  const data = query.data;
+  const byId = (id: string) => data.services.find((s) => s.id === id);
+  const landing = byId("product-landing");
+  const lead = byId("product-lead");
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline gap-2 px-1">
+        <span className="text-sm font-medium">{t(`${k}.readiness`)}</span>
+        <small className="text-xs text-ink-muted">{t(`${k}.readyOf`, { done: data.ready, total: data.total })}</small>
+      </div>
+      {landing && (
+        <ProductService projectId={projectId} productId={productId} name={name} data={data} service={landing} />
+      )}
+      {lead && <ProductService projectId={projectId} productId={productId} name={name} data={data} service={lead} />}
+      <Card className="px-6 py-6">
+        <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
+      </Card>
+    </div>
+  );
+}
+
+function ProductService({
+  projectId,
+  productId,
+  name,
+  data,
+  service,
+}: {
+  projectId: string;
+  productId: string;
+  name: string;
+  data: ProductTrafficReadiness;
+  service: ProductTrafficService;
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const key = productTrafficQuery(projectId, productId).queryKey;
+  const path = { id: projectId, product_id: productId, service_id: service.id };
+  const save = (next: ProductTrafficReadiness) => qc.setQueryData(key, next);
+  const mark = useMutation({
+    mutationFn: ({ step, done }: { step: string; done: boolean }) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/steps/{step_id}", {
+          params: { path: { ...path, step_id: step } },
+          body: { done },
+        }),
+      ),
+    onSuccess: save,
+  });
+  const route = useMutation({
+    mutationFn: (r: ProductTrafficRoute) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/route", {
+          params: { path },
+          body: { route: r },
+        }),
+      ),
+    onSuccess: save,
+  });
+  const outcome = useMutation({
+    mutationFn: (o: ProductTrafficOutcome) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome", {
+          params: { path },
+          body: { outcome: o },
+        }),
+      ),
+    onSuccess: save,
+  });
+  const busy = mark.isPending || route.isPending || outcome.isPending;
+  const error = mark.error ?? route.error ?? outcome.error;
+  const notNeeded = service.status === "not_needed";
+  const hint = service.has_outcome ? productHint(service) : null;
+  const numbers = productNumbers(service);
+
+  return (
+    <details
+      id={`g2-${service.id}`}
+      className={`rounded-xl border border-line bg-surface ${notNeeded ? "opacity-70" : ""}`}
+    >
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">{t(`${k}.title`, { title: service.title })}</span>
+            <Pill status={service.status} label={notNeeded ? t(`${k}.notNeeded`) : undefined} />
+          </span>
+          <small className="text-xs text-ink-muted">
+            {t(`${k}.steps`, { done: service.done, total: service.total })}
+          </small>
+        </span>
+        {data.url ? (
+          <a
+            href={data.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs font-medium text-ink underline-offset-2 hover:underline"
+          >
+            {t(`${k}.openRoute`)}
+          </a>
+        ) : (
+          <small className="text-xs text-ink-muted">{t(`${k}.noUrl`)}</small>
+        )}
+      </summary>
+      <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
+        {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+        {service.sections.map((section) => (
+          <section key={section.title} className="flex flex-col gap-2">
+            <h4 className="text-sm font-semibold">{section.title}</h4>
+            <ol className="flex flex-col gap-2">
+              {section.steps.map((step) => (
+                <ProductStep
+                  key={step.id}
+                  projectId={projectId}
+                  serviceId={service.id}
+                  step={step}
+                  number={numbers[step.id] ?? ""}
+                  data={data}
+                  route={service.route}
+                  disabled={busy || notNeeded}
+                  onMark={(done) => mark.mutate({ step: step.id, done })}
+                  onRoute={(r) => route.mutate(r)}
+                />
+              ))}
+            </ol>
+          </section>
+        ))}
+        {service.has_outcome && (
+          <Outcome
+            service={service}
+            name={name}
+            productId={productId}
+            data={data}
+            disabled={busy || notNeeded}
+            onOutcome={(o) => outcome.mutate(o)}
+          />
+        )}
+        {hint && (
+          <p className="text-xs text-ink-muted">
+            {t(`${k}.hint`, { number: hint.number, what: hint.what })}{" "}
+            <a href={`#product-step-${service.id}-${hint.id}`} className="underline underline-offset-2">
+              {t(`${k}.openStep`, { number: hint.number })}
+            </a>
+          </p>
+        )}
+        {service.has_outcome && <p className="text-xs text-ink-muted">{t(`${k}.statusNote`)}</p>}
+      </div>
+    </details>
+  );
+}
+
+function Gate0Link({ projectId, label }: { projectId: string; label: string }) {
+  return (
+    <Link
+      to="/projects/$projectId/gates/$gateSlug"
+      params={{ projectId, gateSlug: "starting-point" }}
+      className="text-xs underline underline-offset-2"
+    >
+      {label}
+    </Link>
+  );
+}
+
+function ProductStep({
+  projectId,
+  serviceId,
+  step,
+  number,
+  data,
+  route,
+  disabled,
+  onMark,
+  onRoute,
+}: {
+  projectId: string;
+  serviceId: string;
+  step: ProductTrafficStep;
+  number: string;
+  data: ProductTrafficReadiness;
+  route: ProductTrafficRoute;
+  disabled: boolean;
+  onMark: (done: boolean) => void;
+  onRoute: (r: ProductTrafficRoute) => void;
+}) {
+  const { t } = useTranslation();
+  const tech = step.technical;
+  const label = tech
+    ? t(`${k}.manualLabel`, { n: Number(number), what: step.what })
+    : t(`${k}.stepLabel`, { n: Number(number), what: step.what });
+  return (
+    <li id={`product-step-${serviceId}-${step.id}`} className="rounded-lg border border-line px-4 py-3">
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={step.marked}
+          disabled={disabled || !step.can_mark}
+          aria-label={label}
+          onChange={(e) => onMark(e.target.checked)}
+        />
+        <span className="w-8 shrink-0 text-xs font-semibold text-ink-muted">{number}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {!tech && <p className="text-xs font-medium text-ink-muted">{t(`${k}.what`)}</p>}
+          <p className="text-sm font-medium">{step.what}</p>
+          {step.stale && <p className="text-xs text-status-work">{t(`${k}.stale`)}</p>}
+          {step.marked && !step.ready && <p className="text-xs text-status-work">{t(`${k}.invalid`)}</p>}
+          {tech && (
+            <>
+              <p className="text-xs text-ink-muted">{t(`${k}.notChecked`)}</p>
+              <p className="text-xs text-ink-muted">{t(`${k}.techData`)}</p>
+              {!data.url && <p className="text-xs text-ink-muted">{t(`${k}.noPages`)}</p>}
+            </>
+          )}
+          {step.extra === "route" && (
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="text-ink-muted">{t(`${k}.route`)}</span>
+              <select
+                className="w-56 rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+                value={route}
+                disabled={disabled}
+                onChange={(e) => onRoute(e.target.value as ProductTrafficRoute)}
+              >
+                {routes.map((r) => (
+                  <option key={r} value={r}>
+                    {t(`${k}.routes.${r}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {step.extra === "url" && (
+            <p className="text-xs text-ink-muted">
+              {t(`${k}.urlContext`)}{" "}
+              {data.url ? (
+                <a href={data.url} target="_blank" rel="noopener noreferrer" className="text-ink underline">
+                  {data.url}
+                </a>
+              ) : (
+                <>
+                  <strong className="text-ink">{t(`${k}.noUrl`)}</strong>{" "}
+                  <Gate0Link projectId={projectId} label={t(`${k}.openPlatform`)} />
+                </>
+              )}
+            </p>
+          )}
+          {step.extra === "crm" && (
+            <p className="text-xs text-ink-muted">
+              {t(`${k}.crmContext`)} <strong className="text-ink">{data.crm || t(`${k}.crmNone`)}</strong>
+            </p>
+          )}
+          <details className="text-sm">
+            <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t("traffic.how")}</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              {tech ? (
+                <>
+                  <Part title={t(`${k}.guide.what`)} text={tech.purpose} />
+                  <Part title={t(`${k}.guide.whereCheck`)} text={tech.where_text} />
+                  {tech.action && <External href={tech.action.href} label={tech.action.label} />}
+                  <Part title={t(`${k}.guide.check`)} text={step.how} />
+                  <p className="text-sm">{tech.reconciliation}</p>
+                  <External href={tech.reference.href} label={tech.reference.label} />
+                </>
+              ) : (
+                <>
+                  <Part title={t(`${k}.guide.where`)} text={step.where_} />
+                  <Part title={t(`${k}.guide.how`)} text={step.how} />
+                  {step.source_url && <External href={step.source_url} label={t(`${k}.help`)} />}
+                </>
+              )}
+            </div>
+          </details>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Part({ title, text }: { title: string; text: string }) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-ink-muted">{title}</p>
+      <p className="text-sm">{text}</p>
+    </div>
+  );
+}
+
+function External({ href, label }: { href: string; label: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-xs underline underline-offset-2">
+      {label} ↗
+    </a>
+  );
+}
+
+/** «Проверка результата» of «Сквозная проверка заявки» (legacy checklist outcome). */
+function Outcome({
+  service,
+  name,
+  productId,
+  data,
+  disabled,
+  onOutcome,
+}: {
+  service: ProductTrafficService;
+  name: string;
+  productId: string;
+  data: ProductTrafficReadiness;
+  disabled: boolean;
+  onOutcome: (o: ProductTrafficOutcome) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const saved = service.outcome;
+  const route = t(`${k}.routeLower.${service.route}`);
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3">
+      <h4 className="text-sm font-semibold">{t(`${k}.outcome.title`)}</h4>
+      <p className="text-sm">{t(`${k}.outcome.lead`)}</p>
+      <p className="text-xs text-ink-muted">
+        {t(`${k}.outcome.context`, { name, id: productId, route, url: data.url || t(`${k}.outcome.noUrl`) })}
+      </p>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-xs font-medium text-ink-muted">
+          {t(`${k}.outcome.instructions`)}
+        </summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <p className="text-sm">{t(`${k}.outcome.caution`)}</p>
+          <ul className="list-disc pl-5 text-sm">
+            <li>{t(`${k}.outcome.open`)}</li>
+            <li>{t(`${k}.outcome.send`)}</li>
+            <li>{t(`${k}.outcome.receiver`, { crm: data.crm || t(`${k}.outcome.noCrm`) })}</li>
+            <li>{t(`${k}.outcome.compare`)}</li>
+          </ul>
+          <p className="text-sm">{t(`${k}.outcome.expected`)}</p>
+          <ul className="list-disc pl-5 text-sm">
+            {(["works", "broken", "unknown", "stale"] as const).map((x) => (
+              <li key={x}>{t(`${k}.outcome.rules.${x}`)}</li>
+            ))}
+          </ul>
+          <p className="text-xs text-ink-muted">{t(`${k}.outcome.safety`)}</p>
+        </div>
+      </details>
+      <div className="flex flex-wrap gap-2">
+        {(["passed", "failed"] as const).map((o) => {
+          const pressed = saved?.outcome === o && saved.current;
+          return (
+            <button
+              key={o}
+              type="button"
+              aria-pressed={pressed}
+              disabled={disabled || (o === "passed" && !service.complete)}
+              onClick={() => onOutcome(o)}
+              className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                pressed
+                  ? o === "passed"
+                    ? "border-status-ready/40 text-status-ready"
+                    : "border-status-problem/40 text-status-problem"
+                  : "border-line"
+              }`}
+            >
+              {t(`${k}.outcome.${o}`)}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-ink-muted">
+        {!saved
+          ? t(`${k}.outcome.never`)
+          : !saved.current
+            ? t(`${k}.outcome.stale`)
+            : t(`${k}.outcome.saved`, {
+                result: t(`${k}.outcome.${saved.outcome}`),
+                at: saved.at ? new Date(saved.at).toLocaleString(i18n.language) : "",
+              })}
+      </p>
+    </section>
+  );
+}

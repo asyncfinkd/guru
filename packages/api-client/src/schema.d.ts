@@ -1223,6 +1223,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The chosen product's Gate 2 services. */
+        get: operations["get_product_traffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Работает» (only once every step counts) / «Не работает» of «Проверка результата». */
+        put: operations["set_product_outcome"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Куда ведёт трафик» of «Посадочная товара». */
+        put: operations["set_product_route"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Ticks a step for the current context, or clears it. 422 when the step cannot be marked (no product URL). */
+        put: operations["set_product_step"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/unit-economics": {
         parameters: {
             query?: never;
@@ -3284,6 +3352,11 @@ export interface components {
             message: string;
         };
         /**
+         * @description What the step shows beside its text.
+         * @enum {string}
+         */
+        Extra: "none" | "route" | "url" | "crm";
+        /**
          * @description «Способ вывода».
          * @enum {string}
          */
@@ -4132,6 +4205,11 @@ export interface components {
          * @enum {string}
          */
         OfferWording: "unified" | "cta_primary" | "cta_secondary" | "cta_alternative";
+        /**
+         * @description «Работает» / «Не работает» of «Проверка результата».
+         * @enum {string}
+         */
+        Outcome: "passed" | "failed";
         /** @enum {string} */
         PageGroup: "commercial" | "conversion";
         /** @description One page's «Интент» badge and popover. */
@@ -4723,6 +4801,10 @@ export interface components {
              */
             version: number;
         };
+        ProductLink: {
+            href: string;
+            label: string;
+        };
         ProductMoveInput: {
             direction: components["schemas"]["MoveDirection"];
         };
@@ -4759,6 +4841,16 @@ export interface components {
             rational?: string | null;
             social?: string | null;
             unified?: string | null;
+        };
+        ProductOutcome: {
+            /** Format: date-time */
+            at?: string | null;
+            /** @description Saved for the current route, address and receiving system. */
+            current: boolean;
+            outcome: components["schemas"]["Outcome"];
+        };
+        ProductOutcomeInput: {
+            outcome: components["schemas"]["Outcome"];
         };
         /** @description A product's «Карточка товара» (only products whose page was added). */
         ProductPageAudit: {
@@ -4852,6 +4944,13 @@ export interface components {
             /** Format: uuid */
             primary_category_id?: string | null;
         };
+        ProductRouteInput: {
+            route: components["schemas"]["Route"];
+        };
+        ProductSection: {
+            steps: components["schemas"]["ProductStep"][];
+            title: string;
+        };
         ProductSegments: {
             /** @description `true` = «Все сегменты». */
             all: boolean;
@@ -4879,6 +4978,60 @@ export interface components {
             product_id?: string | null;
             /** @description «Без категории» is chosen (then `category_id` is `null`). */
             uncategorized?: boolean;
+        };
+        ProductService: {
+            /** @description «Работает» can be chosen. */
+            complete: boolean;
+            done: number;
+            /** @description «Проверка результата» is shown. */
+            has_outcome: boolean;
+            id: string;
+            outcome?: null | components["schemas"]["ProductOutcome"];
+            route: components["schemas"]["Route"];
+            sections: components["schemas"]["ProductSection"][];
+            status: components["schemas"]["ServiceStatus"];
+            title: string;
+            total: number;
+        };
+        ProductStep: {
+            /** @description The checkbox can be used (technical checks need the product URL). */
+            can_mark: boolean;
+            extra: components["schemas"]["Extra"];
+            how: string;
+            id: string;
+            /** @description The checkbox is ticked (the mark is for the current context). */
+            marked: boolean;
+            /** @description Marked for the current context and its inputs are valid: counts. */
+            ready: boolean;
+            /** @description «Справка ↗»; empty = none. */
+            source_url: string;
+            /** @description A mark was made for another route, address or receiving system. */
+            stale: boolean;
+            technical?: null | components["schemas"]["ProductTechnical"];
+            what: string;
+            where_: string;
+        };
+        ProductStepInput: {
+            done: boolean;
+        };
+        /** @description «Техническая проверка» guide (legacy `G2_SEO_LANDING_GUIDES`). */
+        ProductTechnical: {
+            action?: null | components["schemas"]["ProductLink"];
+            purpose: string;
+            reconciliation: string;
+            reference: components["schemas"]["ProductLink"];
+            /** @description «Где нажать / Как проверить» for the product URL, or «Адрес не указан…». */
+            where_text: string;
+        };
+        ProductTrafficReadiness: {
+            /** @description The receiving system from Gate 0 (the «CRM» row comment); empty = «Не указан в Gate 0». */
+            crm: string;
+            /** @description «N из 6 готово». */
+            ready: number;
+            services: components["schemas"]["ProductService"][];
+            total: number;
+            /** @description The product URL from Gate 0 «Платформа»; empty = «URL не указан». */
+            url: string;
         };
         ProductUnitEconomics: {
             calc: components["schemas"]["UnitCalculation"];
@@ -4963,6 +5116,11 @@ export interface components {
          * @enum {string}
          */
         Review: "none" | "three" | "confirm";
+        /**
+         * @description «Куда ведёт трафик» (legacy `g2wRoute`, default «Сайт»).
+         * @enum {string}
+         */
+        Route: "website" | "messenger" | "lead_form";
         /** @description The block a row is managed in. */
         RowSource: {
             /** @description Company-level tool; otherwise it belongs to a product plan. */
@@ -9702,6 +9860,190 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_traffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_outcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductOutcomeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductRouteInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                service_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductStepInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -21,7 +21,7 @@ const fromServer = (s: ProductSelection): Selection => ({
 
 /** «Для какой категории / какого продукта фиксируем данные?», filters Все / Заполнены / Не заполнены and the path
  * «Проект → Категория → Продукт» (legacy `guruV194ProductSelectHtml`, one selection for every gate). `readiness`
- * is the gate's own product status; `suffix` the option label after the name. */
+ * is the gate's own product status; `suffix` the option label after the name (empty = the name alone). */
 export function ProductPicker({
   projectId,
   readiness,
@@ -131,7 +131,7 @@ export function ProductPicker({
           <option value="">{productPlaceholder}</option>
           {filtered.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} · {suffix(p)}
+              {suffix(p) ? `${p.name} · ${suffix(p)}` : p.name}
             </option>
           ))}
         </SelectField>

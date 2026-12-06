@@ -26,6 +26,7 @@ pub mod product;
 pub mod product_comparison;
 pub mod product_demand;
 pub mod product_goal;
+pub mod product_traffic;
 pub mod profile;
 pub mod project;
 pub mod segment;

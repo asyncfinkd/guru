@@ -21,6 +21,7 @@ pub mod product_goal;
 pub mod product_offers;
 pub mod product_selection;
 pub mod product_strategy;
+pub mod product_traffic;
 pub mod projects;
 pub mod segments;
 pub mod site_audit;

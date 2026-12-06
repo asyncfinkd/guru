@@ -86,6 +86,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::legal_protection::router())
                 .merge(routes::product_foundation::router())
                 .merge(routes::product_selection::router())
+                .merge(routes::product_traffic::router())
                 .fallback(|| async { ApiError::NotFound })
                 .layer(axum::middleware::from_fn(request_log::log_request)),
         )
