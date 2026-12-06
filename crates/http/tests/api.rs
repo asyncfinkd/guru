@@ -14011,7 +14011,7 @@ async fn yandex_scope_refusal_webmaster_host_and_direct(pool: PgPool) {
 
     let (url, binding) = yandex_connect(&app, &cookie, &project, "webmaster").await;
     let q = yandex_query(&url);
-    assert_eq!(q["scope"], "webmaster:hostinfo");
+    assert_eq!(q["scope"], "webmaster:hostinfo webmaster:verify");
     let query = format!("state={}&code=narrow&cid=1", q["state"]);
     let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
     assert!(

@@ -41,7 +41,7 @@ impl Source {
     /// Yandex ID OAuth: it is the Yandex Cloud Search API with a server key.
     pub fn oauth_scope(self) -> Option<&'static str> {
         match self {
-            Source::Webmaster => Some("webmaster:hostinfo"),
+            Source::Webmaster => Some("webmaster:hostinfo webmaster:verify"),
             Source::Metrika => Some("metrika:read"),
             Source::Direct => Some("direct:api"),
             Source::Wordstat => None,
@@ -277,7 +277,7 @@ mod tests {
         );
         assert_eq!(Source::parse("direct"), Some(Source::Direct));
         assert_eq!(Source::parse("vk"), None);
-        assert_eq!(Source::Webmaster.oauth_scope(), Some("webmaster:hostinfo"));
+        assert_eq!(Source::Webmaster.oauth_scope(), Some("webmaster:hostinfo webmaster:verify"));
         assert_eq!(Source::Metrika.oauth_scope(), Some("metrika:read"));
         assert_eq!(Source::Direct.oauth_scope(), Some("direct:api"));
         assert_eq!(Source::Wordstat.oauth_scope(), None);

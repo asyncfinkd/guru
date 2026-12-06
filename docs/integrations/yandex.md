@@ -16,7 +16,7 @@ The API starts without any of these variables. In that case the cards read «Н�
 
 | Variable | Meaning |
 |---|---|
-| `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET` | The Yandex OAuth application. It needs the scopes `webmaster:hostinfo`, `metrika:read` and `direct:api`. |
+| `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET` | The Yandex OAuth application. It needs the scopes `webmaster:hostinfo`, `webmaster:verify`, `metrika:read` and `direct:api`. |
 | `YANDEX_DIRECT_CLIENT_ID`, `YANDEX_DIRECT_CLIENT_SECRET` | Optional separate application for Direct (legacy used one). If unset, Direct uses the main application. |
 | `YANDEX_REDIRECT_URI` | Defaults to `https://guru-api.shamiladze.com/api/integrations/yandex/callback`. It must be registered in the application(s). |
 | `GURU_TOKEN_KEY` | Base64 of 32 random bytes (`openssl rand -base64 32`). Required to store tokens: without it «Подключить» is refused (`not_configured`). An invalid value stops the API at start. Changing it makes stored grants unreadable, so they must be re-authorized. |
@@ -133,6 +133,6 @@ Report polling is a job (TECH.md). There is no `jobs` crate yet, so the Gate 4 i
 
 - Legacy shares one Yandex account across projects. Here a grant belongs to a project and source, so a second project connects again.
 - Direct: the ad-URL proof of the advertiser (Ads service) and the agency sub-client choice are not ported. Agencies get `confirm_direct_binding`.
-- Webmaster: legacy asked for `webmaster:verify` in the central flow. Only `webmaster:hostinfo` is requested.
+- Webmaster asks for `webmaster:hostinfo webmaster:verify`, as the legacy central flow (a token with only `hostinfo` got `403 ACCESS_FORBIDDEN` in production, 2026-12-06).
 - Wordstat: the budget and consent screen and the passport check are not built (client only).
 - Same-tab redirect instead of the legacy new tab with polling.
