@@ -14,8 +14,8 @@ import { QuickTask } from "../features/reports/quick-task";
 import { errorMessage, gatesQuery, projectQuery, sidebarQuery } from "../lib/api";
 import { AppHeader } from "./app-header";
 
-// The navigator is hidden until the end of the project (product owner, 2026-12-06); its code stays.
-const SHOW_NAVIGATOR = false;
+// The navigator was hidden for a while and is shown again (product owner, 2026-12-06); the flag stays for a quick toggle.
+const SHOW_NAVIGATOR = true;
 
 export function ProjectLayout() {
   const { t } = useTranslation();
