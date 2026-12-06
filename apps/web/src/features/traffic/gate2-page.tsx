@@ -1,5 +1,6 @@
 import {
   type GateDefinition,
+  type MetrikaFields,
   type TrafficReadiness,
   type TrafficService,
   type TrafficServiceStep,
@@ -19,6 +20,7 @@ import { LegalBlock } from "./legal-block";
 import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
 import { ProductPicker } from "../starting-point/product-picker";
+import { MetrikaField } from "./metrika-field";
 import { ProductServices } from "./product-services";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
@@ -366,6 +368,7 @@ function ServiceBlock({
                       )}
                       website={data.website}
                       crm={data.crm}
+                      metrika={data.metrika}
                       projectId={projectId}
                       open={current === step.id}
                       disabled={notNeeded || mark.isPending}
@@ -395,6 +398,7 @@ function StepItem({
   number,
   website,
   crm,
+  metrika,
   projectId,
   open,
   disabled,
@@ -405,6 +409,7 @@ function StepItem({
   number: string;
   website: string;
   crm: string;
+  metrika: MetrikaFields;
   projectId: string;
   open: boolean;
   disabled: boolean;
@@ -513,6 +518,9 @@ function StepItem({
                 <strong className="text-ink">{t(`${k}.noUrl`)}</strong>
               )}
             </p>
+          )}
+          {step.field && (
+            <MetrikaField projectId={projectId} field={step.field} values={metrika} disabled={notNeeded} />
           )}
           {!plain && step.ok_label && (
             <div className="flex flex-wrap gap-2">

@@ -7468,6 +7468,24 @@ async fn traffic_readiness_metrika(pool: PgPool) {
         (Some(3), Some(1))
     );
 
+    // The values saved with the steps: a value without a confirmation needs a recheck.
+    let save = |body: Value| {
+        let (app, url) = (&app, format!("{base}/metrika"));
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let r = save(json!({"counter_id": " 12345 ", "automatic_goals": "yes"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["metrika"]["counter_id"], "12345");
+    assert_eq!(r.body["metrika"]["webvisor"], Value::Null);
+    let m = metrika(&r.body);
+    assert_eq!(m["sections"][0]["steps"][1]["field"], "counter_id");
+    assert_eq!(m["sections"][0]["steps"][1]["state"], "recheck");
+    assert_eq!(m["sections"][0]["steps"][0]["field"], Value::Null);
+    let r = save(json!({"counter_id": "1".repeat(41)})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = save(json!({"filter_mode": "nope"})).await;
+    assert!(r.status.is_client_error(), "{:?}", r.body);
+
     // All of section 1 confirmed: ready, the block in progress.
     for s in ["s11", "s12", "s13", "s14"] {
         mark(s, json!("done")).await;
@@ -7484,6 +7502,46 @@ async fn traffic_readiness_metrika(pool: PgPool) {
     );
     assert_eq!(m["sections_ready"], 1);
     assert_eq!(m["status"], "problem");
+
+    // Another counter: the confirmations that depend on it need a recheck; 2.3 confirmed without its value is
+    // «В работе».
+    let r = save(json!({"counter_id": "777", "automatic_goals": "yes"})).await;
+    let m = metrika(&r.body);
+    let states: Vec<&str> = m["sections"][0]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["ready", "recheck", "recheck", "recheck"]);
+    assert_eq!(m["sections"][0]["status"], "recheck");
+    let r = mark("s23", json!("done")).await;
+    assert_eq!(
+        metrika(&r.body)["sections"][1]["steps"][2]["state"],
+        "in_progress"
+    );
+    let r = save(json!({"counter_id": "777", "automatic_goals": "yes", "webvisor": "no"})).await;
+    // The value changed after the confirmation: confirm again.
+    assert_eq!(
+        metrika(&r.body)["sections"][1]["steps"][2]["state"],
+        "recheck"
+    );
+    let r = mark("s23", json!("done")).await;
+    assert_eq!(
+        metrika(&r.body)["sections"][1]["steps"][2]["state"],
+        "ready"
+    );
+    let other = register(&app, "other@example.com").await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/metrika"),
+        Some(other.as_str()),
+        Some(json!({})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 
     let r = call(
         &app,

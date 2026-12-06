@@ -10,6 +10,7 @@ pub mod jtbd;
 pub mod keywords;
 pub mod legal_page_checks;
 pub mod marketing;
+pub mod metrika_company;
 pub mod offers;
 pub mod positioning;
 pub mod product_comparison;

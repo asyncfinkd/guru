@@ -191,6 +191,10 @@ pub enum StepState {
     Review,
     /// «Не требуется» chosen on an optional step: counts as done.
     NotNeeded,
+    /// «Требует повторной проверки»: the result was saved for other inputs, or a value waits for its confirmation.
+    Recheck,
+    /// «В работе»: confirmed, but the value the step needs is missing.
+    InProgress,
 }
 
 pub(crate) const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step {
@@ -1667,14 +1671,20 @@ pub fn aggregate(rechecks: bool, states: &[StepState]) -> ServiceStatus {
         ServiceStatus::NotNeeded
     } else if states.contains(&StepState::Problem) {
         ServiceStatus::Problem
-    } else if rechecks && states.contains(&StepState::Review) {
+    } else if rechecks
+        && states
+            .iter()
+            .any(|s| matches!(s, StepState::Review | StepState::Recheck))
+    {
         ServiceStatus::Recheck
     } else if states.iter().all(done) {
         ServiceStatus::Ready
-    } else if states
-        .iter()
-        .any(|s| *s == StepState::Ready || *s == StepState::Review)
-    {
+    } else if states.iter().any(|s| {
+        matches!(
+            s,
+            StepState::Ready | StepState::Review | StepState::Recheck | StepState::InProgress
+        )
+    }) {
         ServiceStatus::InProgress
     } else {
         ServiceStatus::NotStarted

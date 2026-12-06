@@ -2366,6 +2366,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/metrika": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Saves the «Яндекс Метрика · Компания» values; confirmations made for other values become «Требует повторной
+         *     проверки».
+         */
+        put: operations["set_metrika_fields"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
         parameters: {
             query?: never;
@@ -4169,6 +4189,29 @@ export interface components {
          * @enum {string}
          */
         Metric: "vol" | "query_count" | "forecast_clicks" | "click_price" | "bid" | "forecast_budget";
+        /**
+         * @description Which value a step edits.
+         * @enum {string}
+         */
+        MetrikaField: "counter_id" | "automatic_goals" | "webvisor" | "filter_mode";
+        /** @description The saved values of the block. */
+        MetrikaFields: {
+            automatic_goals?: null | components["schemas"]["MetrikaYesNo"];
+            /** @description «ID счётчика» (1.2), trimmed; any text is kept, only digits count. */
+            counter_id?: string | null;
+            filter_mode?: null | components["schemas"]["MetrikaFilterMode"];
+            webvisor?: null | components["schemas"]["MetrikaYesNo"];
+        };
+        /**
+         * @description «Фактический режим в Метрике» of 2.4.
+         * @enum {string}
+         */
+        MetrikaFilterMode: "ip" | "cookie" | "off";
+        /**
+         * @description «Вкл» / «Откл» (legacy `G2_METRIKA_COMPANY_SETTING_STATE_V376`).
+         * @enum {string}
+         */
+        MetrikaYesNo: "yes" | "no";
         /** @enum {string} */
         MoveDirection: "up" | "down";
         OfferRequest: {
@@ -5254,6 +5297,7 @@ export interface components {
             /** @description «Как проверить». */
             check: string;
             fail_label: string;
+            field?: null | components["schemas"]["MetrikaField"];
             guide: components["schemas"]["ServiceGuidePart"][];
             id: string;
             /** @description «Как сделать» is Markdown, served by `GET /api/traffic-readiness/guides/{service_id}/{step_id}`. */
@@ -5494,7 +5538,7 @@ export interface components {
          * @description What a step shows (legacy `g2UnifiedStepState` / `g2SectionedStepLabel`).
          * @enum {string}
          */
-        StepState: "not_started" | "ready" | "needs_check" | "problem" | "review" | "not_needed";
+        StepState: "not_started" | "ready" | "needs_check" | "problem" | "review" | "not_needed" | "recheck" | "in_progress";
         /**
          * @description Where «Как считается статус» links to.
          * @enum {string}
@@ -5539,6 +5583,8 @@ export interface components {
             google: components["schemas"]["ServiceGroup"];
             /** @description «Юридическая защита · Компания». */
             legal: components["schemas"]["LegalService"];
+            /** @description The values of «Яндекс Метрика · Компания». */
+            metrika: components["schemas"]["MetrikaFields"];
             /** @description Company services (`guru_domain::traffic_services::COMPANY` order). */
             services: components["schemas"]["TrafficService"][];
             /** @description «Адрес сайта из Gate 0» (the passport website); empty → «URL не указан». */
@@ -13183,6 +13229,55 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LegalStepInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_metrika_fields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetrikaFields"];
             };
         };
         responses: {

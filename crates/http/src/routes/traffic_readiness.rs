@@ -10,6 +10,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::Utc;
 use guru_domain::marketing::{channel_rows, infra_rows};
+use guru_domain::metrika_company as metrika;
 use guru_domain::platform::Platform;
 use guru_domain::site_check::{self as site_check, Observation, Verdict};
 use guru_domain::traffic_services::{
@@ -35,6 +36,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}",
             put(set_service_step),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/metrika",
+            put(set_metrika_fields),
         )
         .route(
             "/projects/{id}/traffic-readiness/site-check",
@@ -118,6 +123,8 @@ pub struct ServiceStep {
     pub number: String,
     /// Offers «Не требуется».
     pub optional: bool,
+    /// The «Яндекс Метрика» value this step edits.
+    pub field: Option<metrika::Field>,
 }
 
 /// A numbered section of a service; a service without sections has one untitled.
@@ -196,6 +203,8 @@ pub struct TrafficReadiness {
     pub domain: DomainService,
     /// «Юридическая защита · Компания».
     pub legal: LegalService,
+    /// The values of «Яндекс Метрика · Компания».
+    pub metrika: metrika::Fields,
 }
 
 /// One stored check («История»).
@@ -281,6 +290,7 @@ fn step_view(s: &domain::Step, state: StepState, result: Option<StepResult>) -> 
         review: s.review,
         number: s.number.to_owned(),
         optional: s.optional,
+        field: None,
     }
 }
 
@@ -305,19 +315,35 @@ pub(crate) async fn build(
         .map(|w| w.trim().to_owned())
         .unwrap_or_default();
 
+    let metrika_fields = metrika_fields(pool, user, pid).await?;
+    let metrika_site = metrika::site(
+        platform.fixed.get("home").map_or("", String::as_str),
+        &website,
+    )
+    .to_owned();
     let services: Vec<TrafficService> = domain::COMPANY
         .iter()
         .map(|s| {
-            let result = |step: &str| {
+            let row = |step: &str| {
                 saved
                     .iter()
                     .find(|m| m.service_id == s.id && m.step_id == step)
-                    .and_then(|m| StepResult::from_key(&m.result))
             };
+            let result = |step: &str| row(step).and_then(|m| StepResult::from_key(&m.result));
+            let is_metrika = s.id == metrika::SERVICE_ID;
             let needed = domain::needed(s, &infra, &channels);
             // A service that is not needed shows its steps as not started.
             let state = |st: &domain::Step| {
-                if needed {
+                if is_metrika {
+                    metrika::step_state(
+                        st.id,
+                        st.optional,
+                        result(st.id),
+                        row(st.id).map_or("", |m| m.value.as_str()),
+                        &metrika::fingerprint(st.id, &metrika_site, &metrika_fields),
+                        &metrika_fields,
+                    )
+                } else if needed {
                     domain::step_state(st, result(st.id), &crm)
                 } else {
                     StepState::NotStarted
@@ -331,7 +357,11 @@ pub(crate) async fn build(
                     .iter()
                     .find(|x| x.id == id)
                     .expect("grouped step exists");
-                step_view(st, state(st), result(st.id))
+                let mut v = step_view(st, state(st), result(st.id));
+                if is_metrika {
+                    v.field = metrika::field(st.id);
+                }
+                v
             };
             let section = |title: &str, purpose: &str, ids: &[&str]| {
                 let steps: Vec<ServiceStep> = ids.iter().map(|id| view(id)).collect();
@@ -448,7 +478,60 @@ pub(crate) async fn build(
         },
         domain,
         legal,
+        metrika: metrika_fields,
     })
+}
+
+/// The saved «Яндекс Метрика · Компания» values (unknown stored keys read as unset).
+async fn metrika_fields(
+    pool: &sqlx::PgPool,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<metrika::Fields> {
+    let v = guru_db::metrika_company::get(pool, user.id, pid)
+        .await?
+        .unwrap_or_default();
+    Ok(metrika::Fields {
+        counter_id: v.counter_id,
+        automatic_goals: v
+            .automatic_goals
+            .as_deref()
+            .and_then(metrika::YesNo::from_key),
+        webvisor: v.webvisor.as_deref().and_then(metrika::YesNo::from_key),
+        filter_mode: v
+            .filter_mode
+            .as_deref()
+            .and_then(metrika::FilterMode::from_key),
+    })
+}
+
+/// Saves the «Яндекс Метрика · Компания» values; confirmations made for other values become «Требует повторной
+/// проверки».
+#[utoipa::path(put, path = "/api/projects/{id}/traffic-readiness/metrika", tag = "traffic-readiness",
+    request_body = guru_domain::metrika_company::Fields,
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_metrika_fields(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+    Json(input): Json<metrika::Fields>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(&state, &user, project_id).await?;
+    let f =
+        metrika::normalize(input).map_err(|e| ApiError::validation("counter_id", e.to_string()))?;
+    guru_db::metrika_company::save(
+        &state.pool,
+        project_id,
+        &guru_db::metrika_company::Values {
+            counter_id: f.counter_id,
+            automatic_goals: f.automatic_goals.map(|v| v.key().to_owned()),
+            webvisor: f.webvisor.map(|v| v.key().to_owned()),
+            filter_mode: f.filter_mode.map(|v| v.key().to_owned()),
+        },
+    )
+    .await?;
+    Ok(Json(build(&state, &user, project_id).await?))
 }
 
 async fn domain_service(
@@ -621,12 +704,36 @@ pub async fn set_service_step(
         }
         _ => {}
     }
+    // A Metrika confirmation keeps what it was made for (legacy `g2muFingerprint`).
+    let value = if service.id == metrika::SERVICE_ID {
+        let marketing = guru_db::marketing::get(&state.pool, user.id, project_id).await?;
+        let platform: Platform = marketing
+            .as_ref()
+            .and_then(|m| serde_json::from_value(m.platform.clone()).ok())
+            .unwrap_or_default();
+        let website = guru_db::profiles::get(&state.pool, user.id, project_id)
+            .await?
+            .and_then(|p| p.website)
+            .unwrap_or_default();
+        let site = metrika::site(
+            platform.fixed.get("home").map_or("", String::as_str),
+            &website,
+        )
+        .to_owned();
+        metrika::fingerprint(
+            step.id,
+            &site,
+            &metrika_fields(&state.pool, &user, project_id).await?,
+        )
+    } else {
+        String::new()
+    };
     guru_db::traffic_services::set(
         &state.pool,
         project_id,
         service.id,
         &step_id,
-        input.result.map(|r| (r.key(), "")),
+        input.result.map(|r| (r.key(), value.as_str())),
     )
     .await?;
     Ok(Json(build(&state, &user, project_id).await?))

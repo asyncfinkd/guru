@@ -11351,6 +11351,78 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/metrika": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Saves the «Яндекс Метрика · Компания» values; confirmations made for other values become «Требует повторной\nпроверки».",
+        "operationId": "set_metrika_fields",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetrikaFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
       "put": {
         "tags": [
@@ -17601,6 +17673,79 @@
           "forecast_budget"
         ]
       },
+      "MetrikaField": {
+        "type": "string",
+        "description": "Which value a step edits.",
+        "enum": [
+          "counter_id",
+          "automatic_goals",
+          "webvisor",
+          "filter_mode"
+        ]
+      },
+      "MetrikaFields": {
+        "type": "object",
+        "description": "The saved values of the block.",
+        "properties": {
+          "automatic_goals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaYesNo",
+                "description": "«Автоматические цели» (2.2)."
+              }
+            ]
+          },
+          "counter_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«ID счётчика» (1.2), trimmed; any text is kept, only digits count."
+          },
+          "filter_mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaFilterMode",
+                "description": "«Фактический режим в Метрике» (2.4)."
+              }
+            ]
+          },
+          "webvisor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaYesNo",
+                "description": "«Вебвизор» (2.3)."
+              }
+            ]
+          }
+        }
+      },
+      "MetrikaFilterMode": {
+        "type": "string",
+        "description": "«Фактический режим в Метрике» of 2.4.",
+        "enum": [
+          "ip",
+          "cookie",
+          "off"
+        ]
+      },
+      "MetrikaYesNo": {
+        "type": "string",
+        "description": "«Вкл» / «Откл» (legacy `G2_METRIKA_COMPANY_SETTING_STATE_V376`).",
+        "enum": [
+          "yes",
+          "no"
+        ]
+      },
       "MoveDirection": {
         "type": "string",
         "enum": [
@@ -21308,6 +21453,17 @@
           "fail_label": {
             "type": "string"
           },
+          "field": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaField",
+                "description": "The «Яндекс Метрика» value this step edits."
+              }
+            ]
+          },
           "guide": {
             "type": "array",
             "items": {
@@ -22162,7 +22318,9 @@
           "needs_check",
           "problem",
           "review",
-          "not_needed"
+          "not_needed",
+          "recheck",
+          "in_progress"
         ]
       },
       "Target": {
@@ -22289,7 +22447,8 @@
           "services",
           "google",
           "domain",
-          "legal"
+          "legal",
+          "metrika"
         ],
         "properties": {
           "crm": {
@@ -22306,6 +22465,10 @@
           "legal": {
             "$ref": "#/components/schemas/LegalService",
             "description": "«Юридическая защита · Компания»."
+          },
+          "metrika": {
+            "$ref": "#/components/schemas/MetrikaFields",
+            "description": "The values of «Яндекс Метрика · Компания»."
           },
           "services": {
             "type": "array",
