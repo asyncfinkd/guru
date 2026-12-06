@@ -2260,6 +2260,130 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/tools": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "Company 5A tools: the groups «… · Инструменты реализации» with their tool cards.",
+        "operationId": "get_company_tools",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/tools/service": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Сервис» of a tool whose service «требует выбора» (PR-публикации, Письма о брошенной корзине, Программа\nлояльности).",
+        "operationId": "set_company_tool_service",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolServiceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/jtbd/{jtbd_id}": {
       "delete": {
         "tags": [
@@ -14429,6 +14553,20 @@
           }
         }
       },
+      "CompanyTools": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImplementationToolGroupView"
+            }
+          }
+        }
+      },
       "CompanyUsp": {
         "type": "object",
         "description": "The current УТП (all fields empty and version 0 when there is none).",
@@ -17250,6 +17388,97 @@
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "ImplementationTool": {
+        "type": "string",
+        "description": "A company 5A tool, in live (stage) order.",
+        "enum": [
+          "pr_publications",
+          "articles_cases",
+          "yandex_organization",
+          "google_organization",
+          "online_chat",
+          "online_payment",
+          "abandoned_cart",
+          "email_crm",
+          "review_collection",
+          "referral",
+          "loyalty"
+        ]
+      },
+      "ImplementationToolGroup": {
+        "type": "string",
+        "description": "«… · Инструменты реализации»: the group a tool is shown in.",
+        "enum": [
+          "pr",
+          "article",
+          "cards",
+          "site",
+          "cart",
+          "email",
+          "reviews",
+          "loyalty"
+        ]
+      },
+      "ImplementationToolGroupView": {
+        "type": "object",
+        "required": [
+          "group",
+          "tools"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/ImplementationToolGroup"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImplementationToolView"
+            },
+            "description": "The tools Gate 0 did not switch off, in 5A order. A group without tools is not listed."
+          }
+        }
+      },
+      "ImplementationToolStatus": {
+        "type": "string",
+        "description": "The card's status pill.",
+        "enum": [
+          "no_implementation",
+          "not_started",
+          "ready",
+          "not_needed"
+        ]
+      },
+      "ImplementationToolView": {
+        "type": "object",
+        "required": [
+          "tool",
+          "stage",
+          "status",
+          "choose_service"
+        ],
+        "properties": {
+          "choose_service": {
+            "type": "boolean",
+            "description": "«Сервис требует выбора»: the card has a «Сервис» field."
+          },
+          "service": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chosen service; `null` shows the default one."
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ToolStage"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImplementationToolStatus"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/ImplementationTool"
           }
         }
       },
@@ -24390,6 +24619,35 @@
             "description": "The rows of «Блоки Tilda» in order, as typed."
           }
         }
+      },
+      "ToolServiceInput": {
+        "type": "object",
+        "required": [
+          "tool"
+        ],
+        "properties": {
+          "service": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trimmed, up to 200 characters; empty or `null` clears the choice."
+          },
+          "tool": {
+            "$ref": "#/components/schemas/ImplementationTool"
+          }
+        }
+      },
+      "ToolStage": {
+        "type": "string",
+        "description": "Kotler's 5A stage of a tool.",
+        "enum": [
+          "aware",
+          "appeal",
+          "ask",
+          "act",
+          "advocate"
+        ]
       },
       "ToolStatus": {
         "type": "string",

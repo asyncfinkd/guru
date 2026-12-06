@@ -94,18 +94,18 @@ Header «Техническая основа компании · N из 14 бл�
 | Scope | Live block | Rewrite | Doc |
 |---|---|---|---|
 | Company | **Что мы доносим до клиента · Компания** — status «Черновик», «Выбрано N из 3»; three stages Знакомство («Первое касание · кто мы и какую ценность создаём») / Выбор («Помочь оценить предложение и перейти к действию») / Удержание («Повторный контакт · напомнить о ценности»), each a carousel of 3 variants (01 Суть бренда или продукта / 02 Через эмоцию / 03 Через аудиторию; 01 От потребности / 02 Через аргумент / 03 Через действие; 01 Новый повод / 02 Через ценность / 03 Мягкое приглашение) with Выбрать / Редактировать; «Логика формирования + Проверка и источники», «Итоговое сообщение», «Источники сообщения»; needs a current offer («Gate 0 · Оффер компании ↗») | ✅ stages, variants, «Редактировать» / «Выбрать», status and count, «Источники сообщения», «Методологическая основа»; the rest of «Логика формирования» (strategy, sources, 10 questions, draft / approval), the «Источник» select and staleness ⬜ | 02 «Что мы доносим до клиента · Компания» |
-| Company | PR-публикации · Сервис требует выбора | ⬜ | 02 company 5A tools |
-| Company | Статьи / кейсы · Tilda Потоки | ⬜ | 02 |
+| Company | PR-публикации · Сервис требует выбора | ✅ card, «Сервис» field (the title follows it), status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Статьи / кейсы · Tilda Потоки | ✅ card, «Не начато», «Открыть исполнитель» → Gate 0; progress from the Gate 0 «Портфолио / кейсы» page ⬜ (not ported); shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
 | Company | Блог · Компания | ⬜ | 02 «Blog as a system» |
-| Company | Письма о брошенной корзине · Внешний сервис - требует выбора | ⬜ | 02 |
-| Company | Email-рассылки · Unisender | ⬜ | 02 |
-| Company | Реферальная программа · Промокоды Tilda | ⬜ | 02 |
-| Company | Программа лояльности · Внешний сервис - требует выбора | ⬜ | 02 |
-| Company | Карточка организации · Яндекс Бизнес / Яндекс Карты | ⬜ | 02 |
-| Company | Карточка организации · Google Business Profile | ⬜ | 02 |
-| Company | Онлайн-чат · JivoChat (виджет Tilda) | ⬜ | 02 |
-| Company | Онлайн-оплата · ЮKassa / CloudPayments / Т-Банк / Робокасса | ⬜ | 02 |
-| Company | Сбор отзывов · Яндекс Отзывы и Яндекс Карты | ⬜ | 02 |
+| Company | Письма о брошенной корзине · Внешний сервис - требует выбора | ✅ card, «Сервис» field (the title follows it), status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Email-рассылки · Unisender | ✅ card, status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Реферальная программа · Промокоды Tilda | ✅ card, status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Программа лояльности · Внешний сервис - требует выбора | ✅ card, «Сервис» field (the title follows it), status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Карточка организации · Яндекс Бизнес / Яндекс Карты | ✅ card, status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Карточка организации · Google Business Profile | ✅ card, status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Онлайн-чат · JivoChat (виджет Tilda) | ✅ card, status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Онлайн-оплата · ЮKassa / CloudPayments / Т-Банк / Робокасса | ✅ card, status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
+| Company | Сбор отзывов · Яндекс Отзывы и Яндекс Карты | ✅ card, status, Gate 0 visibility and «Не требуется»; shown in «Рекомендации по работе с инструментами» until the content plan is ported (live docks the plan-linked groups into plan rows) | 02 «Company 5A tools» |
 | Company | Контент-план · Компания «Единый план продвижения» | ⬜ | 02 SMM / content system — verify live |
 | Company | Визуализация идей контент-плана · Компания | ⬜ | gap |
 | Company | Маркетинговый календарь событий (embedded) | ⬜ | 03 |

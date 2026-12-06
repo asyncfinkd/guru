@@ -9097,3 +9097,116 @@ async fn traffic_readiness_webmaster(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_company_tools(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/implementation/tools");
+
+    // Nothing in Gate 0: every group and tool, «Нет реализации» except «Статьи / кейсы» («Не начато»).
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let groups: Vec<&str> = r.body["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["group"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            "pr", "article", "cards", "site", "cart", "email", "reviews", "loyalty"
+        ]
+    );
+    let pr = &r.body["groups"][0]["tools"][0];
+    assert_eq!(pr["tool"], "pr_publications");
+    assert_eq!(pr["stage"], "aware");
+    assert_eq!(pr["status"], "no_implementation");
+    assert_eq!(pr["choose_service"], true);
+    assert_eq!(pr["service"], Value::Null);
+    assert_eq!(r.body["groups"][1]["tools"][0]["status"], "not_started");
+    assert_eq!(
+        r.body["groups"][7]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["tool"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["referral", "loyalty"]
+    );
+
+    // «Сервис»: trimmed and saved; empty clears it; fixed services, unknown tools and long names are refused.
+    let uri = format!("{base}/service");
+    let set = |tool: &str, service: Value| {
+        call(
+            &app,
+            "PUT",
+            &uri,
+            c,
+            Some(json!({"tool": tool, "service": service})),
+            None,
+        )
+    };
+    let r = set("pr_publications", json!("  Pressfeed ")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["groups"][0]["tools"][0]["service"], "Pressfeed");
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["groups"][0]["tools"][0]["service"], "Pressfeed");
+    let r = set("pr_publications", json!("  ")).await;
+    assert_eq!(r.body["groups"][0]["tools"][0]["service"], Value::Null);
+    assert_eq!(
+        set("email_crm", json!("Mailchimp")).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        set("loyalty", json!("я".repeat(201))).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        set("blog", json!("x")).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Gate 0: «Яндекс Карты» «Не требуется» hides the Yandex card and makes «Сбор отзывов» «Не требуется».
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": {}, "infra": [],
+            "channels": [{"key": "yandex-maps", "status": "not_needed"}]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let cards = &r.body["groups"][2]["tools"];
+    assert_eq!(cards.as_array().unwrap().len(), 1);
+    assert_eq!(cards[0]["tool"], "google_organization");
+    let reviews = r.body["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["group"] == "reviews")
+        .unwrap();
+    assert_eq!(reviews["tools"][0]["status"], "not_needed");
+
+    // Other organizations see nothing.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        Some(other.as_str()),
+        Some(json!({"tool": "loyalty", "service": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

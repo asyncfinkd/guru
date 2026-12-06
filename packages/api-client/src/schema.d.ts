@@ -556,6 +556,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Company 5A tools: the groups «… · Инструменты реализации» with their tool cards. */
+        get: operations["get_company_tools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/tools/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * «Сервис» of a tool whose service «требует выбора» (PR-публикации, Письма о брошенной корзине, Программа
+         *     лояльности).
+         */
+        put: operations["set_company_tool_service"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/jtbd/{jtbd_id}": {
         parameters: {
             query?: never;
@@ -3243,6 +3280,9 @@ export interface components {
             /** @description Archived segments by creation. */
             archived: components["schemas"]["CompanySegment"][];
         };
+        CompanyTools: {
+            groups: components["schemas"]["ImplementationToolGroupView"][];
+        };
         /** @description The current УТП (all fields empty and version 0 when there is none). */
         CompanyUsp: {
             /** @description «Что меняется для клиента». */
@@ -4053,6 +4093,35 @@ export interface components {
             /** @description «Знакомство», «Выбор», «Удержание». */
             stages: components["schemas"]["MessageStageView"][];
             status: components["schemas"]["BlockStatus"];
+        };
+        /**
+         * @description A company 5A tool, in live (stage) order.
+         * @enum {string}
+         */
+        ImplementationTool: "pr_publications" | "articles_cases" | "yandex_organization" | "google_organization" | "online_chat" | "online_payment" | "abandoned_cart" | "email_crm" | "review_collection" | "referral" | "loyalty";
+        /**
+         * @description «… · Инструменты реализации»: the group a tool is shown in.
+         * @enum {string}
+         */
+        ImplementationToolGroup: "pr" | "article" | "cards" | "site" | "cart" | "email" | "reviews" | "loyalty";
+        ImplementationToolGroupView: {
+            group: components["schemas"]["ImplementationToolGroup"];
+            /** @description The tools Gate 0 did not switch off, in 5A order. A group without tools is not listed. */
+            tools: components["schemas"]["ImplementationToolView"][];
+        };
+        /**
+         * @description The card's status pill.
+         * @enum {string}
+         */
+        ImplementationToolStatus: "no_implementation" | "not_started" | "ready" | "not_needed";
+        ImplementationToolView: {
+            /** @description «Сервис требует выбора»: the card has a «Сервис» field. */
+            choose_service: boolean;
+            /** @description The chosen service; `null` shows the default one. */
+            service?: string | null;
+            stage: components["schemas"]["ToolStage"];
+            status: components["schemas"]["ImplementationToolStatus"];
+            tool: components["schemas"]["ImplementationTool"];
         };
         /** @enum {string} */
         ImportMode: "add" | "replace";
@@ -6122,6 +6191,16 @@ export interface components {
             /** @description The rows of «Блоки Tilda» in order, as typed. */
             rows: string[];
         };
+        ToolServiceInput: {
+            /** @description Trimmed, up to 200 characters; empty or `null` clears the choice. */
+            service?: string | null;
+            tool: components["schemas"]["ImplementationTool"];
+        };
+        /**
+         * @description Kotler's 5A stage of a tool.
+         * @enum {string}
+         */
+        ToolStage: "aware" | "appeal" | "ask" | "act" | "advocate";
         /**
          * @description Row status (`GURU_STATUS_OPTIONS`). Empty means «Выбрать».
          * @enum {string}
@@ -8133,6 +8212,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImplementationMessage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_tool_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolServiceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyTools"];
                 };
             };
             401: {
