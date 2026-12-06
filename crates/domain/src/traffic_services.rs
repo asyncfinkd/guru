@@ -20,6 +20,10 @@ pub enum Target {
     Passport,
     /// Gate 0 «Текущее состояние маркетинговой системы» (the «CRM» row).
     Gate0Marketing,
+    /// Gate 0 «Платформа» («Юридически обязательные страницы»).
+    Gate0Platform,
+    /// «Проверить сайт» of the «Домен и HTTPS» block.
+    SiteCheck,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,7 +193,7 @@ pub enum StepState {
     NotNeeded,
 }
 
-const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step {
+pub(crate) const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step {
     Step {
         id,
         title,

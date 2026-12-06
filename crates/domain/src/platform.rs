@@ -94,13 +94,13 @@ pub enum SaleType {
 }
 
 impl SaleType {
-    fn services(self) -> bool {
+    pub(crate) fn services(self) -> bool {
         matches!(
             self,
             SaleType::Services | SaleType::ShippedGoodsServices | SaleType::GoodsServices
         )
     }
-    fn goods(self) -> bool {
+    pub(crate) fn goods(self) -> bool {
         self != SaleType::Services
     }
     fn shipped(self) -> bool {
@@ -301,7 +301,7 @@ fn b2c(a: &LegalAnswers) -> Option<bool> {
         .map(|x| matches!(x, Audience::B2c | Audience::Mixed))
 }
 
-fn distance_retail(a: &LegalAnswers) -> bool {
+pub(crate) fn distance_retail(a: &LegalAnswers) -> bool {
     b2c(a) == Some(true)
         && a.distance_goods == Some(true)
         && a.sale_type.is_some_and(|s| s != SaleType::Services)

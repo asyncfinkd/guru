@@ -14,6 +14,7 @@ pub mod gate0;
 pub mod goal;
 pub mod intent;
 pub mod keyword;
+pub mod legal_protection;
 pub mod marketing;
 pub mod marketing_view;
 pub mod money;

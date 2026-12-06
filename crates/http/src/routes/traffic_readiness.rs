@@ -10,6 +10,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::Utc;
 use guru_domain::marketing::{channel_rows, infra_rows};
+use guru_domain::platform::Platform;
 use guru_domain::site_check::{self as site_check, Observation, Verdict};
 use guru_domain::traffic_services::{
     self as domain, Review, ServiceStatus, StepResult, StepState, Target,
@@ -21,6 +22,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::legal_protection::{self, Inputs, LegalService, legal_service};
 use crate::routes::marketing::entries;
 use crate::routes::starting_point::require_project;
 
@@ -72,6 +74,10 @@ pub struct ServiceLink {
     pub passport: bool,
     /// Gate 0 «Текущее состояние маркетинговой системы» (the «CRM» row).
     pub gate0_marketing: bool,
+    /// Gate 0 «Платформа» («Юридически обязательные страницы»).
+    pub gate0_platform: bool,
+    /// «Проверить сайт» of «Домен и HTTPS».
+    pub site_check: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -188,6 +194,8 @@ pub struct TrafficReadiness {
     pub google: ServiceGroup,
     /// «Домен и HTTPS · Компания».
     pub domain: DomainService,
+    /// «Юридическая защита · Компания».
+    pub legal: LegalService,
 }
 
 /// One stored check («История»).
@@ -223,12 +231,15 @@ pub struct ServiceStepInput {
     pub result: Option<StepResult>,
 }
 
-fn link(l: &domain::Link) -> ServiceLink {
+pub(crate) fn link(l: &domain::Link) -> ServiceLink {
     let (href, service, step) = match l.target {
         Target::Href(u) => (Some(u.to_owned()), None, None),
         Target::Step(s) => (None, None, Some(s.to_owned())),
+        Target::ServiceStep(sv, "") => (None, Some(sv.to_owned()), None),
         Target::ServiceStep(sv, s) => (None, Some(sv.to_owned()), Some(s.to_owned())),
-        Target::Passport | Target::Gate0Marketing => (None, None, None),
+        Target::Passport | Target::Gate0Marketing | Target::Gate0Platform | Target::SiteCheck => {
+            (None, None, None)
+        }
     };
     ServiceLink {
         label: l.label.to_owned(),
@@ -237,6 +248,8 @@ fn link(l: &domain::Link) -> ServiceLink {
         step,
         passport: l.target == Target::Passport,
         gate0_marketing: l.target == Target::Gate0Marketing,
+        gate0_platform: l.target == Target::Gate0Platform,
+        site_check: l.target == Target::SiteCheck,
     }
 }
 
@@ -271,10 +284,18 @@ fn step_view(s: &domain::Step, state: StepState, result: Option<StepResult>) -> 
     }
 }
 
-async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<TrafficReadiness> {
+pub(crate) async fn build(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<TrafficReadiness> {
     let pool = &state.pool;
     let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
     let (infra, channels, _) = entries(marketing.as_ref());
+    let platform: Platform = marketing
+        .as_ref()
+        .and_then(|m| serde_json::from_value(m.platform.clone()).ok())
+        .unwrap_or_default();
     let (infra, channels) = (infra_rows(&infra), channel_rows(&channels));
     let saved = guru_db::traffic_services::list(pool, user.id, pid).await?;
     let crm = domain::crm_name(&infra);
@@ -389,6 +410,23 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
         .collect();
     let g = domain::group(&google);
     let domain = domain_service(state, user, pid, &website).await?;
+    let https_done = domain.current
+        && domain
+            .latest
+            .as_ref()
+            .is_some_and(|o| o.https == Verdict::Passed);
+    let legal = legal_service(&Inputs {
+        platform: &platform,
+        website: &website,
+        https_done,
+        saved: saved
+            .iter()
+            .filter(|m| m.service_id == legal_protection::SERVICE_ID)
+            .filter_map(|m| {
+                StepResult::from_key(&m.result).map(|r| (m.step_id.clone(), r, m.value.clone()))
+            })
+            .collect(),
+    });
     Ok(TrafficReadiness {
         website,
         crm,
@@ -400,6 +438,7 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
             total: g.total,
         },
         domain,
+        legal,
     })
 }
 
@@ -578,7 +617,7 @@ pub async fn set_service_step(
         project_id,
         service.id,
         &step_id,
-        input.result.map(StepResult::key),
+        input.result.map(|r| (r.key(), "")),
     )
     .await?;
     Ok(Json(build(&state, &user, project_id).await?))

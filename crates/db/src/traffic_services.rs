@@ -10,8 +10,10 @@ use crate::project_access;
 pub struct SavedStep {
     pub service_id: String,
     pub step_id: String,
-    /// `done` or `failed`.
+    /// `done`, `failed`, `review` or `not_needed`.
     pub result: String,
+    /// What the result was saved for (`guru_domain::legal_protection`); usually empty.
+    pub value: String,
 }
 
 /// Every saved step of the project's company services.
@@ -21,7 +23,7 @@ pub async fn list(
     project_id: Uuid,
 ) -> Result<Vec<SavedStep>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select s.service_id, s.step_id, s.result from company_service_steps s where s.project_id = $1 and {}
+        "select s.service_id, s.step_id, s.result, s.value from company_service_steps s where s.project_id = $1 and {}
           order by s.service_id, s.step_id",
         project_access("s.project_id", "$2")
     ))
@@ -31,23 +33,25 @@ pub async fn list(
     .await
 }
 
-/// Saves a step's result (`done` / `failed`) or clears it (`None`).
+/// Saves a step's result with what it applies to (`value`, usually empty), or clears it (`None`).
 pub async fn set(
     pool: &PgPool,
     project_id: Uuid,
     service_id: &str,
     step_id: &str,
-    result: Option<&str>,
+    result: Option<(&str, &str)>,
 ) -> Result<(), sqlx::Error> {
     let query = match result {
-        Some(r) => sqlx::query(
-            "insert into company_service_steps (project_id, service_id, step_id, result) values ($1, $2, $3, $4)
-             on conflict (project_id, service_id, step_id) do update set result = excluded.result",
+        Some((r, value)) => sqlx::query(
+            "insert into company_service_steps (project_id, service_id, step_id, result, value)
+             values ($1, $2, $3, $4, $5)
+             on conflict (project_id, service_id, step_id) do update set result = excluded.result, value = excluded.value",
         )
         .bind(project_id)
         .bind(service_id)
         .bind(step_id)
-        .bind(r),
+        .bind(r)
+        .bind(value),
         None => sqlx::query(
             "delete from company_service_steps where project_id = $1 and service_id = $2 and step_id = $3",
         )

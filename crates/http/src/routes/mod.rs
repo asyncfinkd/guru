@@ -9,6 +9,7 @@ pub mod goals;
 pub mod health;
 pub mod jtbd;
 pub mod keywords;
+pub mod legal_protection;
 pub mod marketing;
 pub mod offers;
 pub mod positioning;

@@ -10801,6 +10801,158 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/legal/scope": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Подтвердить» / a changed chip: saves the applicable jurisdictions; answers the whole Gate 2 company state.",
+        "operationId": "set_legal_scope",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegalScopeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/traffic-readiness/legal/steps/{step_id}": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Marks a step of the checklist. A document's confirmation is saved for its current URL (or the contract), so it\nlapses when the URL changes.",
+        "operationId": "set_legal_step",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegalStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
       "put": {
         "tags": [
@@ -15774,6 +15926,16 @@
           }
         }
       },
+      "Jurisdiction": {
+        "type": "string",
+        "description": "«Применимое законодательство».",
+        "enum": [
+          "ru",
+          "eu",
+          "ge",
+          "other"
+        ]
+      },
       "Keyword": {
         "type": "object",
         "required": [
@@ -16227,6 +16389,45 @@
           "payment"
         ]
       },
+      "LegalPageView": {
+        "type": "object",
+        "description": "A document item: its Gate 0 URL and verdict.",
+        "required": [
+          "page",
+          "name",
+          "url",
+          "state",
+          "manual",
+          "service_contract",
+          "can_confirm"
+        ],
+        "properties": {
+          "can_confirm": {
+            "type": "boolean",
+            "description": "«Сведения есть, подтвердить вручную» is offered."
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Confirmed by hand for the current URL / contract."
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "$ref": "#/components/schemas/LegalPage"
+          },
+          "service_contract": {
+            "type": "boolean",
+            "description": "Returns for services only: «Право на отказ указано в договоре»."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PageState"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "LegalQuestion": {
         "type": "object",
         "required": [
@@ -16244,6 +16445,34 @@
           },
           "question": {
             "$ref": "#/components/schemas/Question"
+          }
+        }
+      },
+      "LegalRequirement": {
+        "type": "object",
+        "required": [
+          "jurisdiction",
+          "law",
+          "source",
+          "markers"
+        ],
+        "properties": {
+          "jurisdiction": {
+            "$ref": "#/components/schemas/Jurisdiction"
+          },
+          "law": {
+            "type": "string"
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Marker"
+            },
+            "description": "What the page must contain («Проверка страницы»)."
+          },
+          "source": {
+            "type": "string",
+            "description": "«Источник ↗»; may be empty."
           }
         }
       },
@@ -16294,6 +16523,254 @@
             "type": "boolean"
           }
         }
+      },
+      "LegalScopeInput": {
+        "type": "object",
+        "required": [
+          "jurisdictions"
+        ],
+        "properties": {
+          "jurisdictions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Jurisdiction"
+            },
+            "description": "At least one."
+          }
+        }
+      },
+      "LegalSection": {
+        "type": "object",
+        "required": [
+          "title",
+          "done",
+          "total",
+          "status",
+          "verified",
+          "steps"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalStep"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "«Проверено N из M шагов» (the section relies on the policy URL)."
+          }
+        }
+      },
+      "LegalService": {
+        "type": "object",
+        "description": "«Юридическая защита · Компания».",
+        "required": [
+          "status",
+          "done",
+          "total",
+          "privacy_url",
+          "policy_missing",
+          "jurisdictions",
+          "explicit",
+          "hidden",
+          "sections"
+        ],
+        "properties": {
+          "agreement_label": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LegalLabel",
+                "description": "«Пользовательское соглашение · <label>» when Russia applies."
+              }
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "explicit": {
+            "type": "boolean",
+            "description": "The choice was confirmed («Подтвердить» is gone)."
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Не требуется по ответам в Платформе Gate 0: …» (document names)."
+          },
+          "jurisdictions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Jurisdiction"
+            },
+            "description": "The jurisdictions in force (Russia until a choice is confirmed)."
+          },
+          "pending_question": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Question",
+                "description": "«Уточните условия проекта. <question>»."
+              }
+            ]
+          },
+          "policy_missing": {
+            "type": "boolean",
+            "description": "The policy is needed but has no URL («Открыть поле URL политики в Gate 0»)."
+          },
+          "privacy_url": {
+            "type": "string",
+            "description": "«Открыть политику ↗»; empty → «URL политики не указан»."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalSection"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "LegalStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "what",
+          "state",
+          "guide",
+          "source_url",
+          "requirements",
+          "check",
+          "site_context"
+        ],
+        "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServiceLink"
+              }
+            ]
+          },
+          "check": {
+            "type": "string",
+            "description": "«Что проверить» of a manual duty."
+          },
+          "guide": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceGuidePart"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LegalStepKind"
+          },
+          "page": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LegalPageView"
+              }
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalRequirement"
+            }
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepResult"
+              }
+            ]
+          },
+          "site_context": {
+            "type": "boolean",
+            "description": "Shows «Адрес сайта из Gate 0»."
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StepState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "LegalStepInput": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepResult",
+                "description": "`done` («Готово», «Работает», a manual confirmation), `failed` («Не работает») or null to clear."
+              }
+            ]
+          }
+        }
+      },
+      "LegalStepKind": {
+        "type": "string",
+        "enum": [
+          "scope",
+          "https",
+          "policy",
+          "check",
+          "result",
+          "page",
+          "cookie",
+          "manual"
+        ]
       },
       "Level": {
         "type": "string",
@@ -16375,6 +16852,44 @@
             }
           }
         }
+      },
+      "Marker": {
+        "type": "string",
+        "description": "What the page check looks for in a document (legacy `G2L_MARKERS`).",
+        "enum": [
+          "pd",
+          "operator",
+          "company",
+          "inn",
+          "ogrn",
+          "regno",
+          "email",
+          "phone",
+          "address",
+          "purposes",
+          "rights",
+          "retention",
+          "cookies",
+          "law152",
+          "consent",
+          "withdraw",
+          "legal_basis",
+          "recipients",
+          "complaint",
+          "offer",
+          "price",
+          "payment",
+          "delivery",
+          "returns",
+          "period",
+          "site_rules",
+          "user_duties",
+          "moderation_rules",
+          "user_appeals",
+          "days14",
+          "withdrawal_right",
+          "refund"
+        ]
       },
       "MarketingSystem": {
         "type": "object",
@@ -16827,6 +17342,19 @@
             "description": "`<card>` for a one-page card, `categories:<page id>`, `landing:<page id>`, `product:<product id>`."
           }
         }
+      },
+      "PageState": {
+        "type": "string",
+        "description": "The state of a document item (legacy `g2LegalVerdict` before the page check).",
+        "enum": [
+          "ready",
+          "service_contract",
+          "no_rules_place",
+          "no_url",
+          "not_https",
+          "other_host",
+          "unchecked"
+        ]
       },
       "PageType": {
         "type": "string",
@@ -19794,12 +20322,18 @@
         "required": [
           "label",
           "passport",
-          "gate0_marketing"
+          "gate0_marketing",
+          "gate0_platform",
+          "site_check"
         ],
         "properties": {
           "gate0_marketing": {
             "type": "boolean",
             "description": "Gate 0 «Текущее состояние маркетинговой системы» (the «CRM» row)."
+          },
+          "gate0_platform": {
+            "type": "boolean",
+            "description": "Gate 0 «Платформа» («Юридически обязательные страницы»)."
           },
           "href": {
             "type": [
@@ -19819,6 +20353,10 @@
               "string",
               "null"
             ]
+          },
+          "site_check": {
+            "type": "boolean",
+            "description": "«Проверить сайт» of «Домен и HTTPS»."
           },
           "step": {
             "type": [
@@ -20951,7 +21489,8 @@
           "crm",
           "services",
           "google",
-          "domain"
+          "domain",
+          "legal"
         ],
         "properties": {
           "crm": {
@@ -20964,6 +21503,10 @@
           },
           "google": {
             "$ref": "#/components/schemas/ServiceGroup"
+          },
+          "legal": {
+            "$ref": "#/components/schemas/LegalService",
+            "description": "«Юридическая защита · Компания»."
           },
           "services": {
             "type": "array",

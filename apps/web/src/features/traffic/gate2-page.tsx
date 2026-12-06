@@ -2,15 +2,12 @@ import {
   type GateDefinition,
   type TrafficReadiness,
   type TrafficService,
-  type TrafficServiceLink,
-  type TrafficServiceStatus,
   type TrafficServiceStep,
   type TrafficStepResult,
   type TrafficStepState,
   unwrap,
 } from "@guru/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -18,8 +15,10 @@ import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { DomainBlock } from "./domain-block";
+import { LegalBlock } from "./legal-block";
 import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
+import { GuideLink, Pill } from "./traffic-ui";
 import {
   currentStep,
   groupProgress,
@@ -31,24 +30,6 @@ import {
 } from "./traffic-view";
 
 const k = "traffic";
-
-const pillStyles: Record<TrafficServiceStatus, string> = {
-  not_started: "border-line text-ink-muted",
-  in_progress: "border-status-work/40 text-status-work",
-  ready: "border-status-ready/40 text-status-ready",
-  problem: "border-status-problem/40 text-status-problem",
-  not_needed: "border-line text-ink-faint",
-  recheck: "border-status-work/40 text-status-work",
-};
-
-function Pill({ status, label }: { status: TrafficServiceStatus; label?: string }) {
-  const { t } = useTranslation();
-  return (
-    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${pillStyles[status]}`}>
-      {label ?? t(`${k}.status.${status}`)}
-    </span>
-  );
-}
 
 /** A step badge: «Требует проверки» when it waits for Gate 0. */
 function StepPill({ state }: { state: TrafficStepState | "not_needed" }) {
@@ -104,6 +85,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
             {byId("company-leads") && (
               <ServiceBlock projectId={projectId} data={data} service={byId("company-leads") as TrafficService} />
             )}
+            <LegalBlock projectId={projectId} data={data} />
             <Card className="px-6 py-6">
               <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
             </Card>
@@ -446,7 +428,13 @@ function StepItem({
             <p className="text-xs text-status-work">
               {t(`${k}.crmHint`)}{" "}
               <GuideLink
-                link={{ label: t(`${k}.crmLink`), passport: false, gate0_marketing: true }}
+                link={{
+                  label: t(`${k}.crmLink`),
+                  passport: false,
+                  gate0_marketing: true,
+                  gate0_platform: false,
+                  site_check: false,
+                }}
                 serviceId={service.id}
                 projectId={projectId}
               />
@@ -525,49 +513,5 @@ function StepItem({
         </div>
       </div>
     </li>
-  );
-}
-
-function GuideLink({ link, serviceId, projectId }: { link: TrafficServiceLink; serviceId: string; projectId: string }) {
-  const cls = "text-xs font-medium underline underline-offset-2";
-  if (link.href)
-    return (
-      <a href={link.href} target="_blank" rel="noopener noreferrer" className={cls}>
-        {link.label} ↗
-      </a>
-    );
-  if (link.gate0_marketing)
-    return (
-      <Link
-        to="/projects/$projectId/gates/$gateSlug"
-        params={{ projectId, gateSlug: "starting-point" }}
-        className={cls}
-      >
-        {link.label}
-      </Link>
-    );
-  if (link.passport)
-    return (
-      <Link to="/projects/$projectId/passport" params={{ projectId }} className={cls}>
-        {link.label}
-      </Link>
-    );
-  const target = link.step ? stepAnchor(link.service ?? serviceId, link.step) : "";
-  return (
-    <button
-      type="button"
-      className={cls}
-      onClick={() => {
-        const el = document.getElementById(target);
-        if (!el) return;
-        // Open the service, the Google group and the step's guide before scrolling to it.
-        for (let p = el.parentElement; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
-        const guide = el.querySelector("details");
-        if (guide) guide.open = true;
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }}
-    >
-      {link.label}
-    </button>
   );
 }

@@ -7431,3 +7431,117 @@ async fn traffic_readiness_metrika(pool: PgPool) {
             .starts_with("# 3.1.1. Оформленный заказ")
     );
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_legal(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let step = |body: &Value, id: &str| {
+        body["legal"]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["steps"].as_array().unwrap().clone())
+            .find(|s| s["id"] == id)
+    };
+    let mark = |id: &str, result: Value| {
+        let (app, url) = (&app, format!("{base}/legal/steps/{id}"));
+        async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
+    };
+
+    // Russia until confirmed; Gate 0 «Условия проекта» still open.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let l = &r.body["legal"];
+    assert_eq!(l["jurisdictions"], json!(["ru"]));
+    assert_eq!(l["explicit"], false);
+    assert_eq!(l["pending_question"], "processes_personal_data");
+    assert_eq!(l["policy_missing"], true);
+    let titles: Vec<&str> = l["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Применимое законодательство",
+            "Защита сайта",
+            "Документы и сведения",
+            "Обязанности по закону",
+            "Проверка формы"
+        ]
+    );
+    assert_eq!(step(&r.body, "policy").unwrap()["state"], "needs_check");
+    assert!(step(&r.body, "legal_eu_processors").is_none());
+    let privacy = step(&r.body, "legal_privacy").unwrap();
+    assert_eq!(privacy["page"]["state"], "no_url");
+    assert_eq!(privacy["requirements"][0]["jurisdiction"], "ru");
+
+    // The choice adds the EU duties.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/legal/scope"),
+        c,
+        Some(json!({"jurisdictions": ["eu", "ru"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["legal"]["jurisdictions"], json!(["ru", "eu"]));
+    assert_eq!(r.body["legal"]["explicit"], true);
+    assert!(step(&r.body, "legal_eu_processors").is_some());
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/legal/scope"),
+        c,
+        Some(json!({"jurisdictions": []})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // A document without a URL cannot be confirmed; a duty can.
+    let r = mark("legal_privacy", json!("done")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = mark("legal_rkn", json!("done")).await;
+    assert_eq!(step(&r.body, "legal_rkn").unwrap()["state"], "ready");
+    let r = mark("https", json!("done")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = mark("nope", json!("done")).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // With the Gate 0 URL on another domain the policy is confirmed by hand for that URL.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/marketing-system"),
+        c,
+        Some(json!({"platform": {"fixed": {"privacy": "https://docs.example/privacy"}}, "infra": [], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        step(&r.body, "legal_privacy").unwrap()["page"]["state"],
+        "other_host"
+    );
+    assert_eq!(step(&r.body, "policy").unwrap()["state"], "not_started");
+    let r = mark("legal_privacy", json!("done")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let p = step(&r.body, "legal_privacy").unwrap();
+    assert_eq!(
+        (p["state"].as_str(), p["page"]["manual"].as_bool()),
+        (Some("ready"), Some(true))
+    );
+
+    // «Не работает» is a problem of the block.
+    let r = mark("test", json!("failed")).await;
+    assert_eq!(r.body["legal"]["status"], "problem");
+}
