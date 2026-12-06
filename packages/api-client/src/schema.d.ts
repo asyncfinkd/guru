@@ -454,6 +454,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/forecast/company/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Маркетинговая воронка 5A» of the company: per stage the «Текущий прогноз» checklist of upstream sources and
+         *     the «Показатели» rail.
+         */
+        get: operations["get_company_funnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/forecast/company/period": {
         parameters: {
             query?: never;
@@ -3704,6 +3724,10 @@ export interface components {
             /** @description `not_required` → «Необязательно». */
             usp: components["schemas"]["FoundationValue"];
         };
+        /** @description «Маркетинговая воронка 5A» of the company: the five stages A1–A5. */
+        CompanyFunnel: {
+            stages: components["schemas"]["FunnelStage"][];
+        };
         CompanyGoal: {
             /** @description Rubles per result, decimal string. */
             allowed_cost?: string | null;
@@ -4530,6 +4554,48 @@ export interface components {
             status: components["schemas"]["BlockStatus"];
             value: string;
         };
+        /**
+         * @description How sure a fact is («Гипотеза» / «Противоречие» / «Подтверждённый источник»).
+         * @enum {string}
+         */
+        FunnelCertainty: "hypothesis" | "conflict" | "confirmed";
+        /** @description One checklist line. */
+        FunnelEntry: {
+            fact?: null | components["schemas"]["FunnelFact"];
+            /** @description «Готовность подтверждена», else «Требует проверки». */
+            ready: boolean;
+            source: components["schemas"]["FunnelSource"];
+        };
+        /** @description A value read from the source, shown instead of the gap: «<certainty> · <items joined by « · »>». */
+        FunnelFact: {
+            certainty: components["schemas"]["FunnelCertainty"];
+            /** @description At most [`FACT_ITEMS`] values. */
+            items: string[];
+        };
+        /**
+         * @description A metric of the «Показатели» rail.
+         * @enum {string}
+         */
+        FunnelMetric: "impressions" | "spend" | "clicks" | "cpc" | "ctr" | "leads" | "click_to_lead" | "cpl" | "sales" | "cpa" | "revenue" | "profit" | "referrals" | "repeat_sales";
+        /**
+         * @description An upstream source of the checklist (legacy `gate3-readonly-5a.js` `companyStages`).
+         * @enum {string}
+         */
+        FunnelSource: "brand_purpose" | "segmentation" | "smm_strategy" | "channels" | "positioning" | "offer" | "site_pages" | "project_comparison" | "trust_block" | "keyword_foundation" | "metrika" | "legal_pages";
+        /** @description One stage A1–A5. */
+        FunnelStage: {
+            /** @description Items and all ready: «Готовность подтверждена», else «Требует проверки». */
+            complete: boolean;
+            /** @description Not ready first, then ready (each in source order). Empty → «Нет подтверждённых инструментов.» */
+            entries: components["schemas"]["FunnelEntry"][];
+            metrics: components["schemas"]["FunnelMetric"][];
+            stage: components["schemas"]["FunnelStageKey"];
+        };
+        /**
+         * @description A 5A stage, in order (A1–A5).
+         * @enum {string}
+         */
+        FunnelStageKey: "aware" | "appeal" | "ask" | "act" | "advocate";
         GateBlock: {
             /** @description Counts towards the gate progress (the USP block does not). */
             counted: boolean;
@@ -9037,6 +9103,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyForecast"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_funnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyFunnel"];
                 };
             };
             401: {

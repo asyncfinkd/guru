@@ -240,7 +240,7 @@ Three generations exist in legacy; **only 4c is active**. The README's Monte Car
 - **Цель и период**: «Цель не подтверждена»; Цель / Целевой показатель / Период; Дата изменений; Длительность 7 / 14 / 28 дн. / Своя («Укажите целое число дней от 1 до 550.»); Исходный период / Период прогноза; «Для проверки достижения цели укажите показатель, целевое значение. Открыть цель».
 - **Исходные показатели**: Бюджет на период, ₽; Желаемый CPL, ₽; «Нет сопоставимых измерений за точный период.»; «Кампании в реестре оценки: N»; links Паспорт проекта · Кампании · Календарь.
 - **Прогноз Aladdin**: Целевой показатель, «Вероятность достижения цели» («Нет достаточной выборки сопоставимых периодов для этой цели.»). **Рекомендации Aladdin**: a list (e.g. «Задать период прогноза», «Уточнить бизнес-цель»), each with Проверить / Открыть источник / Подтвердить, an instruction and «После сохранения Gate 5 повторно проверит расчёт.»; «Сброс подтверждений»; «Подтверждение рекомендации не означает её выполнение.» **После корректировок · совместная модель** (Изменение per metric; «Численный эффект появится при подтверждённом изменении бюджета и измеренной эффективности.»).
-- **Маркетинговая воронка 5A**, per stage: status; «Текущий прогноз» — checklist of upstream sources with status and «Источник» link: A1 Aware: Цель бренда, ЦА компании, SMM-стратегия компании, Каналы · A2 Appeal: Позиционирование бренда, Оффер и CTA, Обязательные страницы сайта · A3 Ask: Сравнение проектов · Компания, Блок доверия на сайте, Фундамент ключевых слов · A4 Act: Яндекс Метрика · Компания, Юридические страницы · A5 Advocate: confirmed tools («Нет подтверждённых инструментов.»). «Показатели»: A1 Показы, Расходы · A2 Клики, CPC, CTR · A3 Заявки, Клик → заявка, CPL · A4 Продажи, CPA, Выручка, Прибыль · A5 Реферальные продажи, Повторные покупки — each with its «what data is needed» text (e.g. «Для CPC и CTR нужны расходы, показы и клики из одного рекламного отчёта. Знаменатель должен быть больше нуля.»). Then «Рекомендации Aladdin» and «После корректировок» per stage.
+- **Маркетинговая воронка 5A**, per stage: status; «Текущий прогноз» — checklist of upstream sources with status and «Источник» link: A1 Aware: Цель бренда, ЦА компании, SMM-стратегия компании, Каналы · A2 Appeal: Позиционирование бренда, Оффер и CTA, Обязательные страницы сайта · A3 Ask: Сравнение проектов · Компания, Блок доверия на сайте, Фундамент ключевых слов · A4 Act: Яндекс Метрика · Компания, Юридические страницы · A5 Advocate: confirmed tools («Нет подтверждённых инструментов.»). «Показатели»: A1 Показы, Расходы · A2 Клики, CPC, CTR · A3 Заявки, Клик → заявка, CPL · A4 Продажи, CPA, Выручка, Прибыль · A5 Реферальные продажи, Повторные покупки — each with its «what data is needed» text (e.g. «Для CPC и CTR нужны расходы, показы и клики из одного рекламного отчёта. Знаменатель должен быть больше нуля.»). Then «Рекомендации Aladdin» and «После корректировок» per stage. Company checklist and rail in detail: «Маркетинговая воронка 5A · Компания» below.
 - **Цикл обучения** («Выберите продукт: цикл обучения ведётся по продукту.»), **Прогноз и факт** («Нет сохранённых прогнозов.»), **Источники** («BlackRock · Aladdin Risk · Яндекс · Прогноз бюджета»).
 - Product: Узнал (Aware) / Понравился (Appeal) / Изучает (Ask) / Покупает (Act) / Рекомендует (Advocate) / Прогноз · Продукт/Услуга.
 - Inventory: [04-live-inventory.md](04-live-inventory.md).
@@ -264,6 +264,51 @@ Legacy `gate8-workbench.js` `gsfV14Command` / `gsfV14Period` / `g8StrictGoalV3`.
 - «Желаемый CPL, ₽» (read-only, placeholder «Укажите допустимую стоимость заявки в цели»): the goal's «Допустимая стоимость результата» when the metric is Заявки.
 - Evidence lines: measured passport facts for exactly the baseline / forecast period (none → «Нет сопоставимых измерений за точный период.»); «Кампании в реестре оценки: N» (Evaluation's campaign registry); while the period is set «Календарь: запланировано N, выполнено M.» (calendar events of the forecast period, planned/working vs done); links «Паспорт проекта» · «Кампании» (Gate 3 campaigns) · «Календарь».
 - **Rewrite status:** Evaluation (campaign registry, product budgets), the calendar and the passport data sources are not ported, so the rewrite always shows N = 0, an empty budget, «запланировано 0, выполнено 0» and «Нет сопоставимых измерений за точный период.»; the «Объект анализа» selector and the product view are not ported (only Компания).
+
+### Маркетинговая воронка 5A · Компания (live 2.3.526)
+Legacy `gate3-readonly-5a.js` (`companyStages`, `stageModels`, exposed as `guruStrategyScopeAssessment`) read by `gate8-workbench.js` (`gsfV14Evidence`, `gsfV14Stages`). Rewrite: `crates/domain/src/forecasting_funnel.rs`, `GET /api/projects/{id}/forecast/company/funnel`, `apps/web/src/features/forecasting/company-funnel.tsx` (after «Цель и период» / «Исходные показатели»).
+
+Heading «Маркетинговая воронка 5A», note «Подтверждение рекомендации не означает её выполнение.» Five stages: «A1 Aware · Осведомлённость», «A2 Appeal · Привлекательность», «A3 Ask · Изучение», «A4 Act · Действие», «A5 Advocate · Рекомендации»; each a status pill «Готовность подтверждена» (complete) / «Требует проверки».
+
+**«Текущий прогноз»** — the checklist; per item its label, «Готовность подтверждена» / «Требует проверки», a detail and the link «Источник». An item is ready only when its source is «Готово» (`ready`); the status comes from the source block's own rule, never a copy:
+
+| Stage | Item | Source and rule | Gap text | Link |
+|---|---|---|---|---|
+| A1 | Цель бренда | Gate 0 «Цель бренда» block status | Не задана цель бренда | Gate 0 block |
+| A1 | ЦА компании | Gate 0 «Сегментация» block status | Не завершена сегментация компании | Gate 0 block |
+| A1 | SMM-стратегия компании | Gate 3; legacy hard-codes «not ready» | У блока нет статуса «Готово» | Gate 3 |
+| A1 | Каналы | Gate 3 company channels; legacy hard-codes «not ready» | У блока нет общего статуса «Готово» | Gate 3 5A tools |
+| A2 | Позиционирование бренда | Gate 0 «Позиционирование» block status | Не завершено позиционирование бренда | Gate 0 block |
+| A2 | Оффер и CTA | Gate 0 «Оффер» block status | Не завершены оффер и CTA | Gate 0 block |
+| A2 | Обязательные страницы сайта | «Платформа» rows Главная / Страница продукта / Контакты all «Работает» | Не все обязательные страницы готовы | Gate 0 «Текущее состояние маркетинговой системы» |
+| A3 | Фундамент ключевых слов | Gate 0 block status | Не подтверждены ключевые слова | Gate 0 block |
+| A3 | Сравнение проектов · Компания | Gate 1 «Сравнение проектов · Компания» status | Сравнение проектов не готово | Gate 1 block |
+| A3 | Блок доверия на сайте | «Платформа» row «Блоки доверия (отзывы, гарантии, сертификаты)» «Работает» | Блок доверия не готов | Gate 0 marketing system |
+| A4 | Яндекс Метрика · Компания | Gate 2 service (legacy: its 4 cards counter / goals / internal filter / robots all ready) | Не все проверки Метрики готовы | Gate 2 service |
+| A4 | Юридические страницы | Gate 0 legal rules ready (`platform::legal_ready`, legacy `deriveLegalPages().ready`): every required URL filled, no blocking «Нужно уточнить», every blocking question answered | Не все обязательные юридические страницы готовы | Gate 0 marketing system |
+| A5 | — (confirmed tools) | none in the company scope | «Нет подтверждённых инструментов.» | — |
+
+- Order inside a stage: open items first, then ready ones (each in the table order) — so a ready «Фундамент ключевых слов» moves below «Сравнение проектов» and «Блок доверия», as on live.
+- Stage complete = at least one item and all ready (A5 never is).
+- Detail: the item's fact if it has one, else the gap text while open, else its origin («Gate 0 · Цель бренда», «Gate 0 · ЦА компании», «Gate 3 · SMM-стратегия компании», «Gate 3 · Каналы компании», «Gate 0 · Позиционирование бренда», «Gate 0 · Оффер и CTA», «Gate 0 · Платформа», «Gate 1 · Сравнение проектов», «Gate 0 · Фундамент ключевых слов», «Gate 2 · Яндекс Метрика · Компания»).
+- Facts (legacy `g4MessageCompanyFacts`, shown «<certainty> · <values joined by « · »>», certainty «Гипотеза» / «Противоречие» / «Подтверждённый источник»): Цель бренда = the brand text (Гипотеза); ЦА компании = the segment of the first offer, else the first active segment (primary first) — «Противоречие» when that offer names a segment that is no longer active, else Гипотеза; Оффер и CTA = the first offer's text, same certainty; Фундамент ключевых слов = the first 4 confirmed phrases (trimmed, case-insensitive repeats dropped), «Подтверждённый источник» (live: «Подтверждённый источник · купить пиццу · доставка пиццы»). Legacy also «confirms» a segment with `confirmation_status` and an offer whose last saved version equals its text; the rewrite has neither, so they stay Гипотеза.
+- The sidebar's Gate 5 company steps are these stages: complete → «Готово», else «В работе» (legacy `now-guide.js`), then «Прогноз».
+
+**«Показатели»** per stage (the rail beside the checklist): A1 Показы, Расходы · A2 Клики, CPC, CTR · A3 Заявки, Клик → заявка, CPL · A4 Продажи, CPA, Выручка, Прибыль · A5 Реферальные продажи, Повторные покупки; each «Недостаточно данных» until measured, then the need text and «Открыть источник»:
+- A1 «Нужны показы и расходы за весь период для этого объекта.» → Паспорт проекта;
+- A2 «Для CPC и CTR нужны расходы, показы и клики из одного рекламного отчёта. Знаменатель должен быть больше нуля.» → Паспорт проекта;
+- A3 «Для CPL и конверсии нужны расход, клики и подтверждённые заявки из одной кампании за совпадающие даты.» → Gate 4 import;
+- A4 «Для расчёта продаж и выручки свяжите оплаченные заказы и выручку с кампанией за тот же период. Для прибыли нужна маржа.» → Gate 4 import;
+- A5 «Выделите в учёте повторные заказы и продажи по рекомендации, укажите продукт и даты.» → Gate 3 company 5A stage.
+
+**Rewrite status / gaps:**
+- The «Платформа» pages have no row status in the rewrite (live 2.3.526 only edits URLs there), so «Обязательные страницы сайта» and «Блок доверия на сайте» always read «Требует проверки» — as on the live test project.
+- «SMM-стратегия компании» (Gate 3) is not ported; the item is always open, as live hard-codes it.
+- «Яндекс Метрика · Компания» reads the one Gate 2 service status (the rewrite has one unit, legacy 4 cards); ready only when «Готово».
+- «Сравнение проектов · Компания» is always listed (legacy lists it while `projectComparison` exists, which it does once Gate 1 was opened).
+- A5 legacy also lists saved answers of its old Gate 3 5A archive (`gate3_5a`: «Прежний ответ», fields, tool statuses) as «Сохранённая запись»; that legacy data is not migrated, so A5 is empty.
+- Metrics: no measurement source (Evaluation snapshots, passport API rows) is ported, so every metric is «Недостаточно данных».
+- Not ported: the stage's «Рекомендации Aladdin» and «После корректировок · Изменение» parts, «Прогноз Aladdin», the command-level «Рекомендации Aladdin» / «После корректировок · совместная модель», «Цикл обучения», «Прогноз и факт», «Источники» and the product scope («Объект анализа»).
 
 ### Product 5A journey (what the sidebar counts for this gate)
 For the selected product, five stages; each stage is a list of cells, a cell is filled when its value is non-empty text. Stage status: all cells filled → ready; some → in_progress; none → **problem** (so an empty product shows 50%). Overall: all ready → ready; any problem → problem; else in_progress.

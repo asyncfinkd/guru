@@ -257,6 +257,14 @@ export type ForecastGoalGap = Schemas["ForecastGoalGap"];
 export type ForecastInputs = Schemas["ForecastInputs"];
 export type ForecastPeriodKey = Schemas["ForecastPeriodKey"];
 export type ForecastPeriodSettings = Schemas["ForecastPeriodSettings"];
+export type CompanyFunnel = Schemas["CompanyFunnel"];
+export type FunnelStage = Schemas["FunnelStage"];
+export type FunnelStageKey = Schemas["FunnelStageKey"];
+export type FunnelEntry = Schemas["FunnelEntry"];
+export type FunnelSource = Schemas["FunnelSource"];
+export type FunnelFact = Schemas["FunnelFact"];
+export type FunnelCertainty = Schemas["FunnelCertainty"];
+export type FunnelMetric = Schemas["FunnelMetric"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

@@ -3,13 +3,19 @@
 //! active company goal of Gate 0; the forecast period is stored per scope. Evaluation (campaign registry, approved
 //! budgets), the calendar and the passport data sources are not ported, so the registry is empty, there is no budget
 //! and no comparable measurement.
+//!
+//! «Маркетинговая воронка 5A» (02 «Маркетинговая воронка 5A · Компания»): the company stages read the real
+//! statuses of their source blocks through the blocks' own builders.
 
 use axum::extract::{Path, State};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{NaiveDate, Utc};
 use guru_domain::forecasting::{self as domain, GoalGap, Key, Settings};
+use guru_domain::forecasting_funnel as funnel;
 use guru_domain::passport_metrics::{self as periods, PeriodLength, Timing};
+use guru_domain::traffic_services::ServiceStatus;
+use guru_domain::{gate0, metrika_company};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -18,8 +24,10 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::gates::domain_status;
 use crate::routes::goals::{GoalMetric, fields_of};
-use crate::routes::starting_point::require_project;
+use crate::routes::starting_point::{StartingPointStatus, require_project};
+use crate::routes::traffic_readiness::TrafficReadiness;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -27,6 +35,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/forecast/company/period",
             put(set_company_forecast_period),
+        )
+        .route(
+            "/projects/{id}/forecast/company/funnel",
+            get(get_company_funnel),
         )
 }
 
@@ -199,4 +211,107 @@ pub async fn set_company_forecast_period(
         .await?;
     }
     Ok(Json(view(&state, &user, id, next).await?))
+}
+
+/// «Маркетинговая воронка 5A» of the company: the five stages A1–A5.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CompanyFunnel {
+    pub stages: Vec<funnel::StageView>,
+}
+
+/// The company 5A stages from the source blocks' own statuses (also read by the sidebar for the Gate 5 steps).
+/// The caller passes what it has already computed: the Gate 0 statuses, the Gate 1 comparison status and the Gate 2
+/// services.
+pub(crate) async fn company_funnel(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    gate0: &StartingPointStatus,
+    comparison: gate0::BlockStatus,
+    traffic: &TrafficReadiness,
+) -> ApiResult<Vec<funnel::StageView>> {
+    let pool = &state.pool;
+    let block = |b: gate0::Block| {
+        gate0
+            .blocks
+            .iter()
+            .find(|x| x.key == b.key())
+            .map_or(gate0::BlockStatus::NotStarted, |x| domain_status(x.status))
+    };
+    let brand =
+        crate::routes::brand::domain_of(guru_db::brand::get(pool, user.id, pid).await?.as_ref());
+    let segment_rows: Vec<_> = guru_db::segments::list(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .filter(|s| s.archived_at.is_none())
+        .collect();
+    let segments: Vec<funnel::SegmentRef<'_>> = segment_rows
+        .iter()
+        .map(|s| funnel::SegmentRef {
+            id: s.id,
+            unified: s.unified.as_deref(),
+            is_primary: s.is_primary,
+        })
+        .collect();
+    let offer_rows = guru_db::offers::list(pool, user.id, pid).await?;
+    let offers: Vec<funnel::OfferRef<'_>> = offer_rows
+        .iter()
+        .map(|o| funnel::OfferRef {
+            segment_id: o.segment_id,
+            unified: o.unified.as_deref(),
+        })
+        .collect();
+    let phrases = crate::routes::keywords::phrases_of(
+        &guru_db::keywords::list(pool, user.id, pid, None).await?,
+    );
+    let (_, _, platform) = crate::routes::marketing::entries(
+        guru_db::marketing::get(pool, user.id, pid).await?.as_ref(),
+    );
+    let sources = funnel::CompanySources {
+        brand_purpose: block(gate0::Block::BrandPurpose),
+        segmentation: block(gate0::Block::Segmentation),
+        positioning: block(gate0::Block::Positioning),
+        offer: block(gate0::Block::Offer),
+        keyword_foundation: block(gate0::Block::KeywordFoundation),
+        comparison,
+        metrika_ready: traffic
+            .services
+            .iter()
+            .any(|s| s.id == metrika_company::SERVICE_ID && s.status == ServiceStatus::Ready),
+        legal_ready: guru_domain::platform::legal_ready(
+            &guru_domain::platform::legal_rows(&platform.legal, &platform.fixed),
+            &guru_domain::platform::questions(&platform.legal),
+        ),
+        brand_value: brand.unified.as_deref(),
+        segments: &segments,
+        offers: &offers,
+        phrases: &phrases,
+    };
+    Ok(funnel::company_stages(&sources))
+}
+
+/// «Маркетинговая воронка 5A» of the company: per stage the «Текущий прогноз» checklist of upstream sources and
+/// the «Показатели» rail.
+#[utoipa::path(get, path = "/api/projects/{id}/forecast/company/funnel", tag = "forecasting",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = CompanyFunnel), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_company_funnel(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<CompanyFunnel>> {
+    require_project(&state, &user, id).await?;
+    let gate0 = crate::routes::starting_point::status(&state, &user, id).await?;
+    let comparison = crate::routes::comparison::build(&state, &user, id).await?;
+    let traffic = crate::routes::traffic_readiness::build(&state, &user, id).await?;
+    let stages = company_funnel(
+        &state,
+        &user,
+        id,
+        &gate0,
+        domain_status(comparison.status),
+        &traffic,
+    )
+    .await?;
+    Ok(Json(CompanyFunnel { stages }))
 }

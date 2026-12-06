@@ -295,9 +295,10 @@ pub fn evaluation() -> GateList {
 pub const STAGES: [&str; 5] = ["aware", "appeal", "ask", "act", "advocate"];
 
 /// Gate 5 «Стратегия и прогнозирование»: the 5 stages of the selected product's journey are counted (no cell is
-/// stored yet → «Проблема» each, so 50%); no product → 0 units. The company list is the 5 company stages (not
-/// complete → «В работе») and «Прогноз» («Не начато»).
-pub fn forecasting(product_selected: bool) -> GateList {
+/// stored yet → «Проблема» each, so 50%); no product → 0 units. The company list is the 5 company stages of
+/// «Маркетинговая воронка 5A» (complete → «Готово», else «В работе»; `crate::forecasting_funnel`) and «Прогноз»
+/// («Не начато»).
+pub fn forecasting(product_selected: bool, company_complete: [bool; 5]) -> GateList {
     let units: Vec<Unit> = if product_selected {
         STAGES
             .into_iter()
@@ -308,9 +309,14 @@ pub fn forecasting(product_selected: bool) -> GateList {
     };
     let mut steps: Vec<Step> = STAGES
         .into_iter()
-        .map(|k| Step {
+        .zip(company_complete)
+        .map(|(k, complete)| Step {
             key: k.to_owned(),
-            status: BlockStatus::InProgress,
+            status: if complete {
+                BlockStatus::Ready
+            } else {
+                BlockStatus::InProgress
+            },
         })
         .collect();
     steps.push(Step {
@@ -500,7 +506,7 @@ mod tests {
             })
         );
         assert_eq!(e.steps.len(), 6);
-        let f = forecasting(true);
+        let f = forecasting(true, [false; 5]);
         assert_eq!(
             f.summary,
             Some(Summary {
@@ -512,7 +518,11 @@ mod tests {
             keys(&f.steps),
             ["aware", "appeal", "ask", "act", "advocate", "forecast"]
         );
-        assert_eq!(forecasting(false).summary.unwrap().blocks, 0);
+        assert_eq!(f.steps[0].status, BlockStatus::InProgress);
+        // A complete company 5A stage is «Готово».
+        let f = forecasting(false, [false, false, false, true, false]);
+        assert_eq!(f.summary.unwrap().blocks, 0);
+        assert_eq!(f.steps[3].status, BlockStatus::Ready);
         let r = reports(&[]);
         assert_eq!(r.summary.unwrap().blocks, 0);
         assert!(r.steps.is_empty());

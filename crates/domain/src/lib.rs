@@ -12,6 +12,7 @@ pub mod demand;
 pub mod description;
 pub mod evaluation_tools;
 pub mod forecasting;
+pub mod forecasting_funnel;
 pub mod foundation;
 pub mod gate;
 pub mod gate0;

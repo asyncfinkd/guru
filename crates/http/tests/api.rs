@@ -10368,3 +10368,127 @@ async fn traffic_readiness_metrika_sidebar_units(pool: PgPool) {
     }
     assert_eq!(units().await, pair("in_progress", "ready"));
 }
+
+/// docs/domain/02-gates-3-5.md «Маркетинговая воронка 5A · Компания»: the stage checklists read the real statuses of
+/// their source blocks; the sidebar's Gate 5 company steps follow the stages.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn forecasting_company_marketing_funnel_5a(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/forecast/company/funnel");
+    let sources = |stage: &Value| -> Vec<String> {
+        stage["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["source"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // A new project: every item needs checking, A5 has none.
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let stages = r.body["stages"].as_array().unwrap();
+    let keys: Vec<&str> = stages
+        .iter()
+        .map(|s| s["stage"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["aware", "appeal", "ask", "act", "advocate"]);
+    assert_eq!(
+        sources(&stages[0]),
+        ["brand_purpose", "segmentation", "smm_strategy", "channels"]
+    );
+    assert_eq!(sources(&stages[1]), ["positioning", "offer", "site_pages"]);
+    assert_eq!(
+        sources(&stages[2]),
+        ["keyword_foundation", "project_comparison", "trust_block"]
+    );
+    assert_eq!(sources(&stages[3]), ["metrika", "legal_pages"]);
+    assert_eq!(stages[4]["entries"], json!([]));
+    assert!(stages.iter().all(|s| s["complete"] == false));
+    assert_eq!(
+        stages[0]["entries"][0],
+        json!({"source": "brand_purpose", "ready": false, "fact": null})
+    );
+    assert_eq!(stages[1]["metrics"], json!(["clicks", "cpc", "ctr"]));
+    assert_eq!(stages[4]["metrics"], json!(["referrals", "repeat_sales"]));
+
+    // The brand text is a hypothesis; a confirmed company phrase makes «Фундамент ключевых слов» ready.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/brand-purpose"),
+        c,
+        Some(json!({"unified": "Тёплый ужин без хлопот"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let keywords = format!("/api/projects/{project}/keywords");
+    let row = call(&app, "POST", &keywords, c, None, None).await;
+    assert_eq!(row.status, StatusCode::CREATED, "{:?}", row.body);
+    let kw = row.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{keywords}/{kw}"),
+        c,
+        Some(json!({"value": " доставка пиццы "})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{keywords}/{kw}/confirm"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    let stages = r.body["stages"].as_array().unwrap();
+    assert_eq!(
+        stages[0]["entries"][0]["fact"],
+        json!({"certainty": "hypothesis", "items": ["Тёплый ужин без хлопот"]})
+    );
+    // The ready item moves after the open ones.
+    assert_eq!(
+        sources(&stages[2]),
+        ["project_comparison", "trust_block", "keyword_foundation"]
+    );
+    assert_eq!(
+        stages[2]["entries"][2],
+        json!({"source": "keyword_foundation", "ready": true,
+            "fact": {"certainty": "confirmed", "items": ["доставка пиццы"]}})
+    );
+    assert_eq!(stages[2]["complete"], false);
+
+    // The sidebar lists the five company stages «В работе» until complete, then «Прогноз».
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/sidebar"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let steps = r.body[5]["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 6);
+    assert!(steps[..5].iter().all(|s| s["status"] == "in_progress"));
+
+    // Other organizations see nothing.
+    let other = register(&app, "funnel-other@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &uri, Some(other.as_str()), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}

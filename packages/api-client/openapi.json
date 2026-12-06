@@ -1808,6 +1808,58 @@
         }
       }
     },
+    "/api/projects/{id}/forecast/company/funnel": {
+      "get": {
+        "tags": [
+          "forecasting"
+        ],
+        "summary": "«Маркетинговая воронка 5A» of the company: per stage the «Текущий прогноз» checklist of upstream sources and\nthe «Показатели» rail.",
+        "operationId": "get_company_funnel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyFunnel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/forecast/company/period": {
       "put": {
         "tags": [
@@ -16199,6 +16251,21 @@
           }
         }
       },
+      "CompanyFunnel": {
+        "type": "object",
+        "description": "«Маркетинговая воронка 5A» of the company: the five stages A1–A5.",
+        "required": [
+          "stages"
+        ],
+        "properties": {
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelStage"
+            }
+          }
+        }
+      },
       "CompanyGoal": {
         "type": "object",
         "required": [
@@ -19114,6 +19181,143 @@
             "type": "string"
           }
         }
+      },
+      "FunnelCertainty": {
+        "type": "string",
+        "description": "How sure a fact is («Гипотеза» / «Противоречие» / «Подтверждённый источник»).",
+        "enum": [
+          "hypothesis",
+          "conflict",
+          "confirmed"
+        ]
+      },
+      "FunnelEntry": {
+        "type": "object",
+        "description": "One checklist line.",
+        "required": [
+          "source",
+          "ready"
+        ],
+        "properties": {
+          "fact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FunnelFact"
+              }
+            ]
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "«Готовность подтверждена», else «Требует проверки»."
+          },
+          "source": {
+            "$ref": "#/components/schemas/FunnelSource"
+          }
+        }
+      },
+      "FunnelFact": {
+        "type": "object",
+        "description": "A value read from the source, shown instead of the gap: «<certainty> · <items joined by « · »>».",
+        "required": [
+          "certainty",
+          "items"
+        ],
+        "properties": {
+          "certainty": {
+            "$ref": "#/components/schemas/FunnelCertainty"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most [`FACT_ITEMS`] values."
+          }
+        }
+      },
+      "FunnelMetric": {
+        "type": "string",
+        "description": "A metric of the «Показатели» rail.",
+        "enum": [
+          "impressions",
+          "spend",
+          "clicks",
+          "cpc",
+          "ctr",
+          "leads",
+          "click_to_lead",
+          "cpl",
+          "sales",
+          "cpa",
+          "revenue",
+          "profit",
+          "referrals",
+          "repeat_sales"
+        ]
+      },
+      "FunnelSource": {
+        "type": "string",
+        "description": "An upstream source of the checklist (legacy `gate3-readonly-5a.js` `companyStages`).",
+        "enum": [
+          "brand_purpose",
+          "segmentation",
+          "smm_strategy",
+          "channels",
+          "positioning",
+          "offer",
+          "site_pages",
+          "project_comparison",
+          "trust_block",
+          "keyword_foundation",
+          "metrika",
+          "legal_pages"
+        ]
+      },
+      "FunnelStage": {
+        "type": "object",
+        "description": "One stage A1–A5.",
+        "required": [
+          "stage",
+          "complete",
+          "entries",
+          "metrics"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "Items and all ready: «Готовность подтверждена», else «Требует проверки»."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelEntry"
+            },
+            "description": "Not ready first, then ready (each in source order). Empty → «Нет подтверждённых инструментов.»"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelMetric"
+            }
+          },
+          "stage": {
+            "$ref": "#/components/schemas/FunnelStageKey"
+          }
+        }
+      },
+      "FunnelStageKey": {
+        "type": "string",
+        "description": "A 5A stage, in order (A1–A5).",
+        "enum": [
+          "aware",
+          "appeal",
+          "ask",
+          "act",
+          "advocate"
+        ]
       },
       "GateBlock": {
         "type": "object",

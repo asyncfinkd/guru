@@ -645,6 +645,15 @@ pub fn legal_summary(rows: &[LegalRow], questions: &[QuestionState]) -> LegalSum
     }
 }
 
+/// The legal pages are ready (legacy `deriveLegalPages().ready`, read by the 5A funnel «Юридические страницы»):
+/// every required URL is filled, no blocking row is «Нужно уточнить» and every blocking question is answered.
+pub fn legal_ready(rows: &[LegalRow], questions: &[QuestionState]) -> bool {
+    let s = legal_summary(rows, questions);
+    s.urls_done == s.urls_total
+        && s.unknown == 0
+        && questions.iter().filter(|q| q.blocking).all(|q| q.filled)
+}
+
 fn filled(v: &str) -> bool {
     !v.trim().is_empty()
 }
@@ -821,6 +830,32 @@ mod tests {
         );
         let s = legal_summary(&rows, &questions(&rules));
         assert_eq!((s.required, s.urls_done, s.urls_total), (1, 1, 1));
+    }
+
+    /// «Юридически обязательные страницы» ready, as the 5A funnel «Юридические страницы» reads it
+    /// (02 «Маркетинговая воронка 5A · Компания»).
+    #[test]
+    fn platform_legal_ready_for_marketing_funnel_5a() {
+        let ready = |a: &LegalAnswers, f: &BTreeMap<String, String>| {
+            legal_ready(&legal_rows(a, f), &questions(a))
+        };
+        // Nothing answered: blocking questions are open.
+        assert!(!ready(&LegalAnswers::default(), &BTreeMap::new()));
+        // No personal data, no sales: nothing is required.
+        let none = LegalAnswers {
+            processes_personal_data: Some(false),
+            audience: Some(Audience::None),
+            ..Default::default()
+        };
+        assert!(ready(&none, &BTreeMap::new()));
+        // A required policy without its URL is not ready; with it, it is.
+        let policy = LegalAnswers {
+            processes_personal_data: Some(true),
+            data_basis: Some(DataBasis::Contract),
+            ..none
+        };
+        assert!(!ready(&policy, &BTreeMap::new()));
+        assert!(ready(&policy, &fixed(&[("privacy", "https://a.ru/p")])));
     }
 
     /// «Платформа»: readiness items.

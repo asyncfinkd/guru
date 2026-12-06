@@ -70,7 +70,7 @@ impl From<GateList> for SidebarGate {
     }
 }
 
-fn domain_status(s: BlockStatus) -> gate0::BlockStatus {
+pub(crate) fn domain_status(s: BlockStatus) -> gate0::BlockStatus {
     match s {
         BlockStatus::NotStarted => gate0::BlockStatus::NotStarted,
         BlockStatus::InProgress => gate0::BlockStatus::InProgress,
@@ -251,6 +251,21 @@ pub async fn get_sidebar(
     };
     let gate2_units = sidebar::traffic(&company, &product_services);
 
+    // Gate 5: the company steps are the «Маркетинговая воронка 5A» stages.
+    let funnel = crate::routes::forecasting::company_funnel(
+        &state,
+        &user,
+        project_id,
+        &sp,
+        domain_status(comparison.status),
+        &traffic,
+    )
+    .await?;
+    let mut company_complete = [false; 5];
+    for (slot, stage) in company_complete.iter_mut().zip(&funnel) {
+        *slot = stage.complete;
+    }
+
     // Reports: one unit per journal task.
     let tasks = crate::routes::journal::load(&state, &user, project_id).await?;
 
@@ -260,7 +275,7 @@ pub async fn get_sidebar(
         sidebar::from_units(GateSlug::TrafficReadiness, &gate2_units),
         sidebar::implementation(),
         sidebar::evaluation(),
-        sidebar::forecasting(selected.is_some()),
+        sidebar::forecasting(selected.is_some(), company_complete),
         sidebar::reports(&journal::sidebar_units(&tasks)),
     ];
     let mut gates: Vec<SidebarGate> = lists.into_iter().map(SidebarGate::from).collect();
