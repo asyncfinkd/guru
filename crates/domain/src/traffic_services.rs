@@ -59,6 +59,11 @@ pub struct Step {
     pub result: Option<(&'static str, &'static str)>,
     /// Needs the receiving system from Gate 0 (the «CRM» infrastructure row): «Требует проверки» without it.
     pub needs_crm: bool,
+    /// «Как сделать» as Markdown (headings, lists, tables, links); a line «[[project]] note» is the
+    /// «Данные выбранного проекта» box. Replaces the structured guide when not empty.
+    pub markdown: &'static str,
+    /// A review step: «Готово», «Требует проверки» or «Проблема» (legacy `g2directStepHtml`).
+    pub review: bool,
 }
 
 /// When Gate 0 makes a service «Не требуется».
@@ -109,8 +114,10 @@ pub enum ServiceStatus {
 pub enum StepResult {
     /// «Готово», or the positive result («Заявка получена»).
     Done,
-    /// The negative result («Не получена»).
+    /// The negative result («Не получена»), or «Проблема» of a review step.
     Failed,
+    /// «Требует проверки» of a review step.
+    Review,
 }
 
 impl StepResult {
@@ -118,6 +125,7 @@ impl StepResult {
         match self {
             StepResult::Done => "done",
             StepResult::Failed => "failed",
+            StepResult::Review => "review",
         }
     }
 
@@ -125,6 +133,7 @@ impl StepResult {
         match key {
             "done" => Some(StepResult::Done),
             "failed" => Some(StepResult::Failed),
+            "review" => Some(StepResult::Review),
             _ => None,
         }
     }
@@ -139,6 +148,8 @@ pub enum StepState {
     /// «Требует проверки»: the Gate 0 input it relies on is missing (a saved mark is kept).
     NeedsCheck,
     Problem,
+    /// «Требует проверки» chosen on a review step: the service is in progress.
+    Review,
 }
 
 const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step {
@@ -155,6 +166,8 @@ const fn step(id: &'static str, title: &'static str, what: &'static str) -> Step
         site_context: false,
         result: None,
         needs_crm: false,
+        markdown: "",
+        review: false,
     }
 }
 
@@ -196,6 +209,42 @@ const GA4_TILDA_DOC: &str = "https://help-ru.tilda.cc/statistics/google-analytic
 const GSC_DOC: &str = "https://support.google.com/webmasters/answer/9008080";
 const ADS_DOC: &str = "https://support.google.com/google-ads/answer/1722022";
 const CHANNELS_NOT_NEEDED: &str = "Не требуется: все каналы отмечены «Не требуется» в Gate 0";
+
+/// «Яндекс Директ · кабинет» (legacy `gate2-direct-unified.js`): one section, two review steps whose «Как сделать»
+/// is the live Markdown guide.
+pub const YANDEX_DIRECT: Service = Service {
+    id: "company-yandex-direct",
+    title: "Яндекс Директ · кабинет",
+    service_url: "https://direct.yandex.ru/",
+    notice: "",
+    rule: Rule::Infra {
+        name: "Яндекс Директ",
+        platform: Some("Яндекс Директ"),
+    },
+    not_needed_reason: "Не требуется",
+    groups: &[("Создание и настройка кабинета", &["s11", "s12"])],
+    sectioned: true,
+    steps: &[
+        Step {
+            markdown: include_str!("../content/direct-account.md"),
+            review: true,
+            ..step(
+                "s11",
+                "Основной рекламный кабинет",
+                "Проверить существующий кабинет, рабочий Яндекс ID и доступ к разделам «Кампании» и «Обзор». Создать кабинет только при его отсутствии.",
+            )
+        },
+        Step {
+            markdown: include_str!("../content/direct-representatives.md"),
+            review: true,
+            ..step(
+                "s12",
+                "Доступы и представители",
+                "Проверить главного представителя, его полномочия и дополнительные доступы к рекламному кабинету.",
+            )
+        },
+    ],
+};
 
 pub const TELEGRAM_ADS: Service = Service {
     id: "company-telegram-ads",
@@ -910,8 +959,8 @@ pub const LEADS: Service = Service {
     ],
 };
 
-/// The ported company services in live order.
-pub const COMPANY: [&Service; 7] = [
+/// The ported company services (in port order; the page places each one where live shows it).
+pub const COMPANY: [&Service; 8] = [
     &YANDEX_BUSINESS,
     &TELEGRAM_ADS,
     &META_ADS,
@@ -919,9 +968,10 @@ pub const COMPANY: [&Service; 7] = [
     &SEARCH_CONSOLE,
     &GOOGLE_ADS,
     &LEADS,
+    &YANDEX_DIRECT,
 ];
-/// The ported services of the «Яндекс» group (Метрика, Вебмастер and Директ are not ported yet).
-pub const YANDEX_GROUP: [&str; 1] = ["company-yandex-business"];
+/// The ported services of the «Яндекс» group (Метрика and Вебмастер are not ported yet).
+pub const YANDEX_GROUP: [&str; 2] = ["company-yandex-business", "company-yandex-direct"];
 /// The services of the «Google» group.
 pub const GOOGLE_GROUP: [&str; 3] = ["company-ga4", "company-gsc", "company-google-ads"];
 
@@ -979,6 +1029,7 @@ pub fn step_state(step: &Step, result: Option<StepResult>, crm: &str) -> StepSta
         Some(StepResult::Failed) => StepState::Problem,
         _ if step.needs_crm && crm.is_empty() => StepState::NeedsCheck,
         Some(StepResult::Done) => StepState::Ready,
+        Some(StepResult::Review) => StepState::Review,
         None => StepState::NotStarted,
     }
 }
@@ -992,7 +1043,7 @@ pub fn status(needed: bool, states: &[StepState]) -> ServiceStatus {
         ServiceStatus::Problem
     } else if ready == states.len() {
         ServiceStatus::Ready
-    } else if ready > 0 {
+    } else if ready > 0 || states.contains(&StepState::Review) {
         ServiceStatus::InProgress
     } else {
         ServiceStatus::NotStarted
@@ -1140,6 +1191,32 @@ mod tests {
         );
         assert_eq!(status(true, &[Ready, Ready]), ServiceStatus::Ready);
         assert_eq!(status(true, &[Ready, Problem]), ServiceStatus::Problem);
+    }
+
+    /// «Яндекс Директ · кабинет»: «Требует проверки» keeps the service in progress; «Проблема» wins.
+    #[test]
+    fn direct_review_steps() {
+        let s11 = &YANDEX_DIRECT.steps[0];
+        assert!(s11.review && s11.markdown.contains("[[project]]"));
+        assert!(!s11.markdown.contains("Коричн"));
+        let review = step_state(s11, Some(StepResult::Review), "");
+        assert_eq!(review, StepState::Review);
+        assert_eq!(
+            status(true, &[review, StepState::NotStarted]),
+            ServiceStatus::InProgress
+        );
+        let failed = step_state(s11, Some(StepResult::Failed), "");
+        assert_eq!(
+            status(true, &[failed, StepState::Ready]),
+            ServiceStatus::Problem
+        );
+        assert_eq!(
+            status(true, &[StepState::Ready, StepState::Ready]),
+            ServiceStatus::Ready
+        );
+        let rows = channel_rows(&[]);
+        let infra = infra_rows(&[]);
+        assert!(needed(&YANDEX_DIRECT, &infra, &rows));
     }
 
     /// «Приём заявок»: «Требует проверки» without the CRM; «Не получена» is a problem.

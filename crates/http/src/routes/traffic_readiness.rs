@@ -82,6 +82,10 @@ pub struct ServiceStep {
     pub fail_label: String,
     /// Relies on the receiving system named in Gate 0 («CRM из Gate 0»).
     pub needs_crm: bool,
+    /// «Как сделать» as Markdown; a line «[[project]] note» is the «Данные выбранного проекта» box.
+    pub markdown: String,
+    /// «Готово» / «Требует проверки» / «Проблема» buttons.
+    pub review: bool,
 }
 
 /// A numbered section of a service; a service without sections has one untitled.
@@ -124,7 +128,7 @@ pub struct TrafficReadiness {
     pub website: String,
     /// «CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»).
     pub crm: String,
-    /// Company services in live order.
+    /// Company services (`guru_domain::traffic_services::COMPANY` order).
     pub services: Vec<TrafficService>,
     pub google: ServiceGroup,
     /// «Домен и HTTPS · Компания».
@@ -159,7 +163,8 @@ pub const HISTORY: usize = 50;
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ServiceStepInput {
-    /// `done` («Готово», «Заявка получена»), `failed` («Не получена», result steps only) or null to clear.
+    /// `done` («Готово», «Заявка получена»), `failed` («Не получена» of a result step, «Проблема» of a review step),
+    /// `review` («Требует проверки», review steps only) or null to clear.
     pub result: Option<StepResult>,
 }
 
@@ -204,6 +209,8 @@ fn step_view(s: &domain::Step, state: StepState, result: Option<StepResult>) -> 
         ok_label: s.result.map(|r| r.0).unwrap_or_default().to_owned(),
         fail_label: s.result.map(|r| r.1).unwrap_or_default().to_owned(),
         needs_crm: s.needs_crm,
+        markdown: s.markdown.to_owned(),
+        review: s.review,
     }
 }
 
@@ -447,11 +454,20 @@ pub async fn set_service_step(
         .iter()
         .find(|s| s.id == step_id)
         .ok_or(ApiError::NotFound)?;
-    if input.result == Some(StepResult::Failed) && step.result.is_none() {
-        return Err(ApiError::validation(
-            "result",
-            "only a result step can fail",
-        ));
+    match input.result {
+        Some(StepResult::Failed) if step.result.is_none() && !step.review => {
+            return Err(ApiError::validation(
+                "result",
+                "only a result or review step can fail",
+            ));
+        }
+        Some(StepResult::Review) if !step.review => {
+            return Err(ApiError::validation(
+                "result",
+                "only a review step can need a check",
+            ));
+        }
+        _ => {}
     }
     guru_db::traffic_services::set(
         &state.pool,

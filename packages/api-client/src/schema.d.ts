@@ -4892,12 +4892,16 @@ export interface components {
             fail_label: string;
             guide: components["schemas"]["ServiceGuidePart"][];
             id: string;
+            /** @description «Как сделать» as Markdown; a line «[[project]] note» is the «Данные выбранного проекта» box. */
+            markdown: string;
             /** @description Relies on the receiving system named in Gate 0 («CRM из Gate 0»). */
             needs_crm: boolean;
             /** @description A result step: «Заявка получена» / «Не получена» instead of «Готово» (both empty otherwise). */
             ok_label: string;
             reconciliation: string;
             result?: null | components["schemas"]["StepResult"];
+            /** @description «Готово» / «Требует проверки» / «Проблема» buttons. */
+            review: boolean;
             /** @description Shows «Адрес сайта из Gate 0». */
             site_context: boolean;
             source_url: string;
@@ -5110,12 +5114,12 @@ export interface components {
          * @description The saved result of a step.
          * @enum {string}
          */
-        StepResult: "done" | "failed";
+        StepResult: "done" | "failed" | "review";
         /**
          * @description What a step shows (legacy `g2UnifiedStepState` / `g2SectionedStepLabel`).
          * @enum {string}
          */
-        StepState: "not_started" | "ready" | "needs_check" | "problem";
+        StepState: "not_started" | "ready" | "needs_check" | "problem" | "review";
         /**
          * @description Where «Как считается статус» links to.
          * @enum {string}
@@ -5158,7 +5162,7 @@ export interface components {
             /** @description «Домен и HTTPS · Компания». */
             domain: components["schemas"]["DomainService"];
             google: components["schemas"]["ServiceGroup"];
-            /** @description Company services in live order. */
+            /** @description Company services (`guru_domain::traffic_services::COMPANY` order). */
             services: components["schemas"]["TrafficService"][];
             /** @description «Адрес сайта из Gate 0» (the passport website); empty → «URL не указан». */
             website: string;

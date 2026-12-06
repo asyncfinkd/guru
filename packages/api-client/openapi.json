@@ -19860,7 +19860,9 @@
           "state",
           "ok_label",
           "fail_label",
-          "needs_crm"
+          "needs_crm",
+          "markdown",
+          "review"
         ],
         "properties": {
           "check": {
@@ -19878,6 +19880,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "«Как сделать» as Markdown; a line «[[project]] note» is the «Данные выбранного проекта» box."
           },
           "needs_crm": {
             "type": "boolean",
@@ -19899,6 +19905,10 @@
                 "$ref": "#/components/schemas/StepResult"
               }
             ]
+          },
+          "review": {
+            "type": "boolean",
+            "description": "«Готово» / «Требует проверки» / «Проблема» buttons."
           },
           "site_context": {
             "type": "boolean",
@@ -19937,7 +19947,7 @@
               },
               {
                 "$ref": "#/components/schemas/StepResult",
-                "description": "`done` («Готово», «Заявка получена»), `failed` («Не получена», result steps only) or null to clear."
+                "description": "`done` («Готово», «Заявка получена»), `failed` («Не получена» of a result step, «Проблема» of a review step),\n`review` («Требует проверки», review steps only) or null to clear."
               }
             ]
           }
@@ -20668,7 +20678,8 @@
         "description": "The saved result of a step.",
         "enum": [
           "done",
-          "failed"
+          "failed",
+          "review"
         ]
       },
       "StepState": {
@@ -20678,7 +20689,8 @@
           "not_started",
           "ready",
           "needs_check",
-          "problem"
+          "problem",
+          "review"
         ]
       },
       "Target": {
@@ -20823,7 +20835,7 @@
             "items": {
               "$ref": "#/components/schemas/TrafficService"
             },
-            "description": "Company services in live order."
+            "description": "Company services (`guru_domain::traffic_services::COMPANY` order)."
           },
           "website": {
             "type": "string",

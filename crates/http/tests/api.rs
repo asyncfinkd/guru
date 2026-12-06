@@ -6903,7 +6903,8 @@ async fn traffic_readiness_company_services(pool: PgPool) {
             "company-ga4",
             "company-gsc",
             "company-google-ads",
-            "company-leads"
+            "company-leads",
+            "company-yandex-direct"
         ]
     );
     assert_eq!(r.body["website"], "");
@@ -7209,4 +7210,79 @@ async fn traffic_readiness_domain_check(pool: PgPool) {
     let other = register(&app, "other@example.com").await;
     let r = call(&app, "POST", &check, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_direct_review(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let step = |s: &str| format!("{base}/services/company-yandex-direct/steps/{s}");
+    let direct = |body: &Value| {
+        body["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "company-yandex-direct")
+            .unwrap()
+            .clone()
+    };
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let d = direct(&r.body);
+    assert_eq!(d["title"], "Яндекс Директ · кабинет");
+    assert_eq!(d["status"], "not_started");
+    assert_eq!(d["sections"][0]["title"], "Создание и настройка кабинета");
+    let s11 = &d["sections"][0]["steps"][0];
+    assert_eq!(s11["review"], true);
+    assert!(s11["markdown"].as_str().unwrap().contains("[[project]]"));
+
+    // «Требует проверки» keeps it in progress; «Проблема» wins; both «Готово» → ready.
+    let mark = |s: &str, result: Value| {
+        let (app, url) = (&app, step(s));
+        async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
+    };
+    let r = mark("s11", json!("review")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let d = direct(&r.body);
+    assert_eq!(d["sections"][0]["steps"][0]["state"], "review");
+    assert_eq!(d["status"], "in_progress");
+    let d = direct(&mark("s12", json!("failed")).await.body);
+    assert_eq!(d["status"], "problem");
+    mark("s11", json!("done")).await;
+    let d = direct(&mark("s12", json!("done")).await.body);
+    assert_eq!(
+        (d["status"].as_str(), d["done"].as_u64()),
+        (Some("ready"), Some(2))
+    );
+
+    // «Требует проверки» exists only on review steps.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/services/company-ga4/steps/account"),
+        c,
+        Some(json!({"result": "review"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // Gate 0 «Яндекс Директ» not needed.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/marketing-system"),
+        c,
+        Some(json!({"platform": {}, "infra": [{"key": "yandex-direct", "status": "not_needed"}], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let d = direct(&r.body);
+    assert_eq!(d["status"], "not_needed");
+    assert_eq!(d["not_needed_reason"], "Не требуется");
 }

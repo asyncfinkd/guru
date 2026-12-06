@@ -28,7 +28,7 @@ export function sectionProgress(
       ? "problem"
       : done === steps.length
         ? "ready"
-        : done || steps.some((s) => s.state === "needs_check")
+        : done || steps.some((s) => s.state === "needs_check" || s.state === "review")
           ? "in_progress"
           : "not_started";
   return { done, total: steps.length, status };

@@ -19,6 +19,8 @@ const step = (id: string, done: boolean, title = "", state?: TrafficServiceStep[
   ok_label: "",
   fail_label: "",
   needs_crm: false,
+  markdown: "",
+  review: false,
 });
 
 describe("traffic readiness view", () => {

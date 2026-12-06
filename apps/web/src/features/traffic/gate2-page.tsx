@@ -17,6 +17,7 @@ import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { DomainBlock } from "./domain-block";
+import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
 import { currentStep, stepOffsets, sectionProgress, stepAnchor, stepNumber, stepTitle } from "./traffic-view";
 
@@ -42,7 +43,7 @@ function Pill({ status, label }: { status: TrafficServiceStatus; label?: string 
 /** A step badge: «Требует проверки» when it waits for Gate 0. */
 function StepPill({ state }: { state: TrafficStepState | "not_needed" }) {
   const { t } = useTranslation();
-  if (state === "needs_check")
+  if (state === "needs_check" || state === "review")
     return (
       <span className="shrink-0 rounded-full border border-status-work/40 px-2 py-0.5 text-xs font-medium text-status-work">
         {t(`${k}.needsCheck`)}
@@ -58,7 +59,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
   const data = query.data;
   const byId = (id: string) => data?.services.find((s) => s.id === id);
   const google = ["company-ga4", "company-gsc", "company-google-ads"].map(byId).filter((s): s is TrafficService => !!s);
-  const yandex = ["company-yandex-business"].map(byId).filter((s): s is TrafficService => !!s);
+  const yandex = ["company-yandex-business", "company-yandex-direct"].map(byId).filter((s): s is TrafficService => !!s);
 
   return (
     <div className="flex flex-col gap-10">
@@ -101,7 +102,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
   );
 }
 
-/** «Яндекс · Аналитика, поиск, карты и реклама»: only «Яндекс Бизнес» is ported, so no «N из 4 разделов» yet. */
+/** «Яндекс · Аналитика, поиск, карты и реклама»: only «Яндекс Бизнес» and «Директ · кабинет» are ported, so no «N из 4 разделов» yet. */
 function YandexGroup({
   projectId,
   data,
@@ -342,21 +343,25 @@ function StepItem({
           <details open={open} className="text-sm">
             <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${k}.how`)}</summary>
             <div className="mt-2 flex flex-col gap-2">
-              {step.guide.length > 0
-                ? step.guide.map((part, i) => (
-                    <p key={i} className="text-sm">
-                      {part.text}{" "}
-                      {part.links.map((l) => (
-                        <GuideLink key={l.label} link={l} serviceId={service.id} projectId={projectId} />
-                      ))}
-                    </p>
-                  ))
-                : fallback.map(([key, text]) => (
-                    <div key={key}>
-                      <p className="text-xs font-medium text-ink-muted">{t(`${k}.guide.${key}`)}</p>
-                      <p className="text-sm">{text}</p>
-                    </div>
-                  ))}
+              {step.markdown ? (
+                <MarkdownGuide source={step.markdown} projectId={projectId} website={website} />
+              ) : step.guide.length > 0 ? (
+                step.guide.map((part, i) => (
+                  <p key={i} className="text-sm">
+                    {part.text}{" "}
+                    {part.links.map((l) => (
+                      <GuideLink key={l.label} link={l} serviceId={service.id} projectId={projectId} />
+                    ))}
+                  </p>
+                ))
+              ) : (
+                fallback.map(([key, text]) => (
+                  <div key={key}>
+                    <p className="text-xs font-medium text-ink-muted">{t(`${k}.guide.${key}`)}</p>
+                    <p className="text-sm">{text}</p>
+                  </div>
+                ))
+              )}
               {step.source_url && (
                 <a
                   href={step.source_url}
@@ -418,7 +423,34 @@ function StepItem({
               ))}
             </div>
           )}
-          {!plain && !step.ok_label && (
+          {!plain && step.review && (
+            <div className="flex flex-wrap gap-2">
+              {(["done", "review", "failed"] as const).map((r) => {
+                const pressed = !notNeeded && step.result === r;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={pressed}
+                    disabled={disabled}
+                    onClick={() => onMark(pressed ? null : r)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                      pressed
+                        ? r === "done"
+                          ? "border-status-ready/40 text-status-ready"
+                          : r === "review"
+                            ? "border-status-work/40 text-status-work"
+                            : "border-status-problem/40 text-status-problem"
+                        : "border-line"
+                    }`}
+                  >
+                    {t(`${k}.review.${r}`)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!plain && !step.ok_label && !step.review && (
             <div>
               <button
                 type="button"
