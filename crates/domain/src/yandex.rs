@@ -277,7 +277,10 @@ mod tests {
         );
         assert_eq!(Source::parse("direct"), Some(Source::Direct));
         assert_eq!(Source::parse("vk"), None);
-        assert_eq!(Source::Webmaster.oauth_scope(), Some("webmaster:hostinfo webmaster:verify"));
+        assert_eq!(
+            Source::Webmaster.oauth_scope(),
+            Some("webmaster:hostinfo webmaster:verify")
+        );
         assert_eq!(Source::Metrika.oauth_scope(), Some("metrika:read"));
         assert_eq!(Source::Direct.oauth_scope(), Some("direct:api"));
         assert_eq!(Source::Wordstat.oauth_scope(), None);
