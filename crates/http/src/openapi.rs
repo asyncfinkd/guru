@@ -3,17 +3,15 @@ use utoipa::OpenApi;
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::yandex;
 use crate::routes::{
-    evaluation_import,
-    evaluation_data,
     audience, auth, brand, calendar, comparison, content_plan, content_plan_calendar, demand,
-    evaluation, forecast_aladdin, forecast_learning, forecasting, foundation, gates, goals, health,
-    implementation, implementation_blog, implementation_logic, implementation_tools, journal, jtbd,
-    keywords, legal_protection, marketing, navigator, offers, passport_metrics, positioning,
-    product_comparison, product_demand, product_demand_import, product_description,
-    product_foundation, product_goal, product_offers, product_rsya, product_search,
-    product_selection, product_strategy, product_traffic, projects, report_baseline, segments,
-    site_audit, site_images, spreadsheet, starting_point as sp, traffic_readiness, unit_economics,
-    usp,
+    evaluation, evaluation_data, evaluation_import, forecast_aladdin, forecast_learning,
+    forecasting, foundation, gates, goals, health, implementation, implementation_blog,
+    implementation_logic, implementation_tools, journal, jtbd, keywords, legal_protection,
+    marketing, navigator, offers, passport_metrics, positioning, product_comparison,
+    product_demand, product_demand_import, product_description, product_foundation, product_goal,
+    product_offers, product_rsya, product_search, product_selection, product_strategy,
+    product_traffic, projects, report_baseline, segments, site_audit, site_images, spreadsheet,
+    starting_point as sp, traffic_readiness, unit_economics, usp,
 };
 
 #[derive(OpenApi)]
