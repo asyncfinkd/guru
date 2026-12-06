@@ -2064,6 +2064,202 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/message": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Что мы доносим до клиента · Компания»: the stages, their variants and choices, the status and the count.",
+        "operationId": "get_company_message",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/message/choice": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Выбрать» / «Снять выбор»: chooses a slot with text for the stage, or clears the choice.",
+        "operationId": "set_company_message_choice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageChoiceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/message/variant": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Применить вариант»: saves the text of one slot (trimmed, 1–240 characters); the stage's choice is kept.",
+        "operationId": "set_company_message_variant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageVariantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/jtbd/{jtbd_id}": {
       "delete": {
         "tags": [
@@ -13697,6 +13893,41 @@
           }
         }
       },
+      "CompanyMessage": {
+        "type": "object",
+        "required": [
+          "status",
+          "label",
+          "chosen",
+          "offer_ready",
+          "stages"
+        ],
+        "properties": {
+          "chosen": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Выбрано N из 3».",
+            "minimum": 0
+          },
+          "label": {
+            "$ref": "#/components/schemas/MessageLabel"
+          },
+          "offer_ready": {
+            "type": "boolean",
+            "description": "A current company offer exists; otherwise «Источники сообщения» asks for one."
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageStageView"
+            },
+            "description": "«Знакомство», «Выбор», «Удержание»."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
       "CompanyOffer": {
         "type": "object",
         "required": [
@@ -18180,6 +18411,110 @@
           }
         ],
         "description": "The sentence of «Как считается статус»."
+      },
+      "MessageChoiceInput": {
+        "type": "object",
+        "required": [
+          "stage"
+        ],
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/MessageStage"
+          },
+          "variant": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The slot to choose; `null` clears the choice («Снять выбор»).",
+            "minimum": 0
+          }
+        }
+      },
+      "MessageLabel": {
+        "type": "string",
+        "description": "The pill text: «Черновик» before any choice, «Выбрано» after.",
+        "enum": [
+          "draft",
+          "chosen"
+        ]
+      },
+      "MessageStage": {
+        "type": "string",
+        "description": "A stage of the message, in display order.",
+        "enum": [
+          "discover",
+          "consider",
+          "return"
+        ]
+      },
+      "MessageStageView": {
+        "type": "object",
+        "required": [
+          "stage",
+          "variants"
+        ],
+        "properties": {
+          "selected": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The chosen slot (0–2).",
+            "minimum": 0
+          },
+          "stage": {
+            "$ref": "#/components/schemas/MessageStage"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageVariant"
+            },
+            "description": "Always three, in slot order."
+          }
+        }
+      },
+      "MessageVariant": {
+        "type": "object",
+        "required": [
+          "text",
+          "excerpt"
+        ],
+        "properties": {
+          "excerpt": {
+            "type": "string",
+            "description": "The text as the card shows it (110 characters, cut at a word)."
+          },
+          "text": {
+            "type": "string",
+            "description": "The saved text; empty = «Формулировка пока не задана»."
+          }
+        }
+      },
+      "MessageVariantInput": {
+        "type": "object",
+        "required": [
+          "stage",
+          "variant",
+          "text"
+        ],
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/MessageStage"
+          },
+          "text": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Slot 0–2.",
+            "minimum": 0
+          }
+        }
       },
       "Metric": {
         "type": "string",
@@ -25130,6 +25465,9 @@
     },
     {
       "name": "traffic-readiness"
+    },
+    {
+      "name": "implementation"
     },
     {
       "name": "files"

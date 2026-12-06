@@ -505,6 +505,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Что мы доносим до клиента · Компания»: the stages, their variants and choices, the status and the count. */
+        get: operations["get_company_message"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/message/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Выбрать» / «Снять выбор»: chooses a slot with text for the stage, or clears the choice. */
+        put: operations["set_company_message_choice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/message/variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Применить вариант»: saves the text of one slot (trimmed, 1–240 characters); the stage's choice is kept. */
+        put: operations["set_company_message_variant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/jtbd/{jtbd_id}": {
         parameters: {
             query?: never;
@@ -3043,6 +3094,19 @@ export interface components {
             /** @description Archived goals by creation. */
             archived: components["schemas"]["CompanyGoal"][];
         };
+        CompanyMessage: {
+            /**
+             * Format: int32
+             * @description «Выбрано N из 3».
+             */
+            chosen: number;
+            label: components["schemas"]["MessageLabel"];
+            /** @description A current company offer exists; otherwise «Источники сообщения» asks for one. */
+            offer_ready: boolean;
+            /** @description «Знакомство», «Выбор», «Удержание». */
+            stages: components["schemas"]["MessageStageView"][];
+            status: components["schemas"]["BlockStatus"];
+        };
         CompanyOffer: {
             /** @description «Альтернативный CTA». */
             cta_alternative?: string | null;
@@ -4305,6 +4369,49 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "ready";
+        };
+        MessageChoiceInput: {
+            stage: components["schemas"]["MessageStage"];
+            /**
+             * Format: int32
+             * @description The slot to choose; `null` clears the choice («Снять выбор»).
+             */
+            variant?: number | null;
+        };
+        /**
+         * @description The pill text: «Черновик» before any choice, «Выбрано» after.
+         * @enum {string}
+         */
+        MessageLabel: "draft" | "chosen";
+        /**
+         * @description A stage of the message, in display order.
+         * @enum {string}
+         */
+        MessageStage: "discover" | "consider" | "return";
+        MessageStageView: {
+            /**
+             * Format: int32
+             * @description The chosen slot (0–2).
+             */
+            selected?: number | null;
+            stage: components["schemas"]["MessageStage"];
+            /** @description Always three, in slot order. */
+            variants: components["schemas"]["MessageVariant"][];
+        };
+        MessageVariant: {
+            /** @description The text as the card shows it (110 characters, cut at a word). */
+            excerpt: string;
+            /** @description The saved text; empty = «Формулировка пока не задана». */
+            text: string;
+        };
+        MessageVariantInput: {
+            stage: components["schemas"]["MessageStage"];
+            text: string;
+            /**
+             * Format: int32
+             * @description Slot 0–2.
+             */
+            variant: number;
         };
         /**
          * @description The six metrics, in table order.
@@ -7776,6 +7883,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyGoal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyMessage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_message_choice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageChoiceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyMessage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_message_variant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageVariantInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyMessage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

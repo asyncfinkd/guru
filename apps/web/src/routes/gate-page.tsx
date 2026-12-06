@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Card } from "../components/ui";
 import { Gate1Page } from "../features/analytics/gate1-page";
 import { GATE_PHASE } from "../features/gates/phases";
+import { Gate3Page } from "../features/implementation/gate3-page";
 import { Gate0Page } from "../features/starting-point/gate0-page";
 import { Gate2Page } from "../features/traffic/gate2-page";
 import { gatesQuery } from "../lib/api";
@@ -25,6 +26,7 @@ export function GatePage() {
   if (gate.slug === "starting-point") return <Gate0Page gate={gate} projectId={projectId} />;
   if (gate.slug === "analytics") return <Gate1Page gate={gate} projectId={projectId} />;
   if (gate.slug === "traffic-readiness") return <Gate2Page gate={gate} projectId={projectId} />;
+  if (gate.slug === "implementation") return <Gate3Page gate={gate} projectId={projectId} />;
 
   return (
     <div className="max-w-3xl">

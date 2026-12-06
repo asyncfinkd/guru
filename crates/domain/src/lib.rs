@@ -12,6 +12,7 @@ pub mod foundation;
 pub mod gate;
 pub mod gate0;
 pub mod goal;
+pub mod implementation_message;
 pub mod intent;
 pub mod keyword;
 pub mod legal_check;

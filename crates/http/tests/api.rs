@@ -8646,3 +8646,154 @@ async fn passport_metrics_periods(pool: PgPool) {
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_company_message(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/implementation/message");
+
+    // Nothing saved: three empty stages, «Черновик», «Выбрано 0 из 3», no current offer.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["label"], "draft");
+    assert_eq!(r.body["chosen"], 0);
+    assert_eq!(r.body["offer_ready"], false);
+    let stages: Vec<&str> = r.body["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["stage"].as_str().unwrap())
+        .collect();
+    assert_eq!(stages, ["discover", "consider", "return"]);
+    assert_eq!(
+        r.body["stages"][0]["variants"][1],
+        json!({"text": "", "excerpt": ""})
+    );
+    assert_eq!(r.body["stages"][0]["selected"], Value::Null);
+
+    let variant = |stage: &str, variant: u8, text: &str| {
+        let (app, url) = (&app, format!("{base}/variant"));
+        let body = json!({"stage": stage, "variant": variant, "text": text});
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let choice = |stage: &str, variant: Value| {
+        let (app, url) = (&app, format!("{base}/choice"));
+        let body = json!({"stage": stage, "variant": variant});
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+
+    // A written variant is saved trimmed; the card shows a cut text.
+    let long = format!("{} {}", "Горячая пицца".repeat(8), "к двери ".repeat(10));
+    let r = variant("discover", 1, &format!("  {long} ")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["stages"][0]["variants"][1]["text"], long.trim());
+    let excerpt = r.body["stages"][0]["variants"][1]["excerpt"]
+        .as_str()
+        .unwrap();
+    assert!(excerpt.ends_with('…'));
+    assert_eq!(r.body["label"], "draft");
+
+    // An empty slot cannot be chosen; a written one can; the edit keeps the choice.
+    assert_eq!(
+        choice("discover", json!(0)).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let r = choice("discover", json!(1)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["stages"][0]["selected"], 1);
+    assert_eq!(r.body["status"], "in_progress");
+    assert_eq!(r.body["label"], "chosen");
+    assert_eq!(r.body["chosen"], 1);
+    let r = variant("discover", 1, "Пицца за 30 минут").await;
+    assert_eq!(r.body["stages"][0]["selected"], 1);
+
+    // All three stages chosen: ready.
+    variant("consider", 0, "Сравните состав").await;
+    variant("return", 2, "Закажите снова").await;
+    choice("consider", json!(0)).await;
+    let r = choice("return", json!(2)).await;
+    assert_eq!(r.body["status"], "ready");
+    assert_eq!(r.body["chosen"], 3);
+
+    // «Снять выбор».
+    let r = choice("return", Value::Null).await;
+    assert_eq!(r.body["stages"][2]["selected"], Value::Null);
+    assert_eq!(r.body["stages"][2]["variants"][2]["text"], "Закажите снова");
+    assert_eq!(r.body["chosen"], 2);
+
+    // Invalid input.
+    assert_eq!(
+        variant("discover", 0, "   ").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        variant("discover", 0, &"я".repeat(241)).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        variant("discover", 3, "x").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        variant("later", 0, "x").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // A company offer with text makes the offer current; one tied to an undescribed segment does not.
+    let seg = call(
+        &app,
+        "POST",
+        &format!("{p}/segments"),
+        c,
+        Some(json!({})),
+        None,
+    )
+    .await;
+    let seg_id = seg.body["id"].as_str().unwrap().to_owned();
+    let offer = call(&app, "POST", &format!("{p}/offers"), c, None, None).await;
+    let offer_id = offer.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/offers/{offer_id}"),
+        c,
+        Some(json!({"segment_id": seg_id, "unified": "Пицца за 30 минут"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["offer_ready"], false);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/offers/{offer_id}"),
+        c,
+        Some(json!({"segment_id": null, "unified": "Пицца за 30 минут"})),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["offer_ready"], true);
+
+    // Other organizations see nothing.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/variant"),
+        Some(other.as_str()),
+        Some(json!({"stage": "discover", "variant": 0, "text": "x"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

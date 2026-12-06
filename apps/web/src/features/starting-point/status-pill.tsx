@@ -9,11 +9,11 @@ const pillStyles: Record<BlockStatus, string> = {
   not_required: "border-line text-ink-faint",
 };
 
-export function StatusPill({ status }: { status: BlockStatus }) {
+export function StatusPill({ status, label }: { status: BlockStatus; label?: string }) {
   const { t } = useTranslation();
   return (
     <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${pillStyles[status]}`}>
-      {t(`startingPoint.status.${status}`)}
+      {label ?? t(`startingPoint.status.${status}`)}
     </span>
   );
 }
