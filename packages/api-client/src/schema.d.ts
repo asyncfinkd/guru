@@ -4426,6 +4426,7 @@ export interface components {
             company: components["schemas"]["PassportScope"];
             /** @description Category pages and products. */
             scopes: components["schemas"]["PassportScope"][];
+            sources: components["schemas"]["PassportSources"];
             /** @description The control day (Moscow time). */
             today: string;
         };
@@ -4487,6 +4488,20 @@ export interface components {
             /** @description The status after the data sources are taken into account. */
             status: components["schemas"]["PassportPeriodStatus"];
             timing: components["schemas"]["PassportTiming"];
+        };
+        /**
+         * @description The status line of «Как предоставить доступ» while no Yandex account is connected (legacy
+         *     `guruPassportDelegationStatusHtml`; the OAuth connection is not ported, so a check never runs).
+         * @enum {string}
+         */
+        PassportSourceNote: "no_site" | "needs_account";
+        /** @description «Подключение источников данных»: what the guides compare against. No source can be connected yet. */
+        PassportSources: {
+            /** @description «ID счётчика» from Gate 2 «Яндекс Метрика · Компания» («Счётчик проекта»). */
+            counter: string;
+            note: components["schemas"]["PassportSourceNote"];
+            /** @description The project site («Сайт проекта»); empty when not set. */
+            site: string;
         };
         PassportTiming: {
             after?: null | components["schemas"]["PassportRange"];

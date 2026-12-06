@@ -9,7 +9,7 @@ use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{NaiveDate, Utc};
 use guru_domain::passport_metrics::{
-    self as domain, Key, Landing, PeriodLength, Row, Settings, Status, Timing,
+    self as domain, Key, Landing, PeriodLength, Row, Settings, SourceNote, Status, Timing,
 };
 use guru_domain::platform::Platform;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::starting_point::require_project;
-use crate::routes::traffic_readiness::company_site;
+use crate::routes::traffic_readiness::{company_site, metrika_fields};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -55,8 +55,19 @@ pub struct PassportScope {
     pub rows: Vec<Row>,
 }
 
+/// «Подключение источников данных»: what the guides compare against. No source can be connected yet.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PassportSources {
+    /// The project site («Сайт проекта»); empty when not set.
+    pub site: String,
+    /// «ID счётчика» from Gate 2 «Яндекс Метрика · Компания» («Счётчик проекта»).
+    pub counter: String,
+    pub note: SourceNote,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PassportMetrics {
+    pub sources: PassportSources,
     /// The control day (Moscow time).
     pub today: String,
     pub company: PassportScope,
@@ -99,6 +110,8 @@ fn settings(row: &guru_db::passport_periods::Row) -> Settings {
 }
 
 struct Loaded {
+    site: String,
+    counter: String,
     saved: HashMap<String, Settings>,
     categories: Vec<Uuid>,
     products: Vec<Uuid>,
@@ -140,7 +153,13 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Load
         .iter()
         .map(|r| (r.scope.clone(), settings(r)))
         .collect();
+    let counter = metrika_fields(pool, user, pid)
+        .await?
+        .counter_id
+        .unwrap_or_default();
     Ok(Loaded {
+        site,
+        counter,
         saved,
         categories,
         products,
@@ -181,6 +200,11 @@ fn scope(l: &Loaded, id: &str, today: NaiveDate) -> PassportScope {
 
 fn view(l: &Loaded, today: NaiveDate) -> PassportMetrics {
     PassportMetrics {
+        sources: PassportSources {
+            site: l.site.clone(),
+            counter: l.counter.clone(),
+            note: domain::source_note(&l.site),
+        },
         today: today.format("%Y-%m-%d").to_string(),
         company: scope(l, "", today),
         scopes: l

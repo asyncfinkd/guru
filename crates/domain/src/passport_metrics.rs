@@ -540,6 +540,26 @@ pub fn landing_url(raw: &str, site: &str) -> Option<String> {
     })
 }
 
+/// The status line of «Как предоставить доступ» while no Yandex account is connected (legacy
+/// `guruPassportDelegationStatusHtml`; the OAuth connection is not ported, so a check never runs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = PassportSourceNote)]
+pub enum SourceNote {
+    /// «Укажите адрес сайта проекта.»
+    NoSite,
+    /// «Для проверки нужен авторизованный аккаунт в «Подключении источников данных».»
+    NeedsAccount,
+}
+
+pub fn source_note(site: &str) -> SourceNote {
+    if site.trim().is_empty() {
+        SourceNote::NoSite
+    } else {
+        SourceNote::NeedsAccount
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -650,6 +670,12 @@ mod tests {
             false,
         );
         assert_eq!(pick(&shared, M::OrganicCtr).phase, Some(Reason::SharedUrl));
+    }
+
+    #[test]
+    fn data_sources_note() {
+        assert_eq!(source_note(" "), SourceNote::NoSite);
+        assert_eq!(source_note("https://shop.ru"), SourceNote::NeedsAccount);
     }
 
     #[test]

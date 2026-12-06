@@ -15,7 +15,10 @@ Opened from the sidebar («Паспорт проекта»); ends with «Отк�
 1. **Компания** (fields save automatically): «Название проекта» (= project name), «Сфера деятельности» (niche), «Сайт», «География», «Краткое описание деятельности» (optional).
 2. **Ассортимент**: «Добавить категорию» («Название категории»), «Добавить продукт/услугу» («Название продукта или услуги», «Тип продукта или услуги», «Категория»). Shown grouped by category (collapsible), «Без категории» last when non-empty; a product appears in full under its primary category and as a link «Name ↗» under additional ones. «Редактировать», «Удалить» per entry.
    - Product type (continuum): «Не указан», «Чистый товар», «Товар с сопровождающей услугой», «Гибрид», «Услуга с сопровождающим товаром», «Чистая услуга».
-3. Data sources (Вебмастер, Метрика, Вордстат, Директ) — Phase 3. «Показатели проекта» below.
+3. **Подключение источников данных** (ported 2026-12-06 without the connection itself): «Укажите адрес сайта проекта.» when the project has no site; four sources Яндекс Вебмастер / Метрика / Вордстат / Директ, each «Не подключён» with «Подключить» (unavailable: the Yandex OAuth connection, token storage and API checks are not ported) and two toggles, one open at a time per source:
+   - «Как предоставить доступ»: except Вордстат, «Сайт проекта · <site>» / «Счётчик проекта · <«ID счётчика» of Gate 2> · из настроек проекта» / «Рекламный кабинет · Не подтверждён» (the account comes from the Gate 4 campaign registry, not ported), «Логин получателя · Не подтверждён» and the status «Укажите адрес сайта проекта.» or «Для проверки нужен авторизованный аккаунт в «Подключении источников данных».»; then «Что сделать», «Где нажать / Как проверить» (first «Открыть …» with the service link), «Сверка» and the help links, texts as legacy `GURU_PASSPORT_DELEGATION`.
+   - «Подробности»: Аккаунт «Не авторизован», Ресурс проекта «Не привязан», Доступ через API «Не подтверждён», Последняя проверка «Не зафиксирована», Последнее обновление «Не выполнялось».
+   «Показатели проекта» below.
 4. Metrics: «Текущие результаты», «Диагностика точки отсчёта» (company, product), «Контрольная дата фиксации» — later slice.
 
 #### Project passport · Показатели проекта (ported 2026-12-06)

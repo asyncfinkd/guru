@@ -8472,6 +8472,10 @@ async fn passport_metrics_periods(pool: PgPool) {
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["company"]["timing"]["why"], "change");
+    assert_eq!(
+        r.body["sources"],
+        json!({"site": "", "counter": "", "note": "no_site"})
+    );
     assert_eq!(r.body["company"]["settings"]["duration"], "28");
     assert_eq!(r.body["company"]["rows"].as_array().unwrap().len(), 25);
     assert_eq!(r.body["company"]["rows"][0]["phase"], "not_connected");
@@ -8508,6 +8512,8 @@ async fn passport_metrics_periods(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["sources"]["site"], "https://shop.ru");
+    assert_eq!(r.body["sources"]["note"], "needs_account");
     let scopes = r.body["scopes"].as_array().unwrap();
     assert_eq!(scopes[0]["landing"]["shared"], true);
     assert_eq!(scopes[0]["rows"][0]["phase"], "shared_url");

@@ -10,6 +10,7 @@ import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject,
 import { fieldError } from "../starting-point/field-error";
 import { type CatalogGroup, catalogGroups, memberships, toggleMembership } from "./catalog-groups";
 import { PassportMetricsSection } from "./passport-metrics";
+import { PassportSourcesSection } from "./passport-sources";
 
 const CONTINUUMS: Continuum[] = [
   "pure_product",
@@ -29,6 +30,7 @@ export function PassportPage() {
       <h1 className="text-2xl font-semibold">{t("startingPoint.passport.title")}</h1>
       <CompanySection projectId={projectId} />
       <AssortmentSection projectId={projectId} />
+      <PassportSourcesSection projectId={projectId} />
       <PassportMetricsSection projectId={projectId} />
       <div>
         <Link

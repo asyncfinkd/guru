@@ -26,7 +26,7 @@ Legend for **Rewrite**: ✅ done · 🟡 in progress · ⬜ not started.
 | Live element | Rewrite | Doc |
 |---|---|---|
 | Компания facts, Ассортимент (categories, products with type, category) | ✅ | 01 «Project passport» |
-| **Подключение источников данных**: Яндекс Вебмастер / Метрика / Вордстат / Директ — «Подключить», «Как предоставить доступ», «Подробности»; «Укажите адрес сайта проекта.» | ⬜ | 03 «Project passport / data sources» — gap: UI and guides |
+| **Подключение источников данных**: Яндекс Вебмастер / Метрика / Вордстат / Директ — «Подключить», «Как предоставить доступ», «Подробности»; «Укажите адрес сайта проекта.» | 🟡 cards, guides with the project site / counter, «Подробности»; connecting (OAuth, tokens, API checks) ⬜ | 01 «Project passport» item 3 |
 | **Показатели проекта**: «Период оценки» (Дата изменений; Продолжительность 7/14/28/Своя with purposes «Оперативный контроль», «Промежуточная оценка», «Основной период оценки», «При недостаточной статистике или длительном цикле продаж»; «Уточнить периоды и методология» with manual dates and «Восстановить автоматические даты»); «Исходный период / Период оценки»; per metric: Исходные / Текущие / Динамика with «Ожидаемый источник» (Трафик · визиты, Посетители — Метрика; Показы / Клики · органический поиск — Вебмастер; …) | 🟡 periods per scope (company, category page, product), metric rows with expected sources and why values are missing; figures wait for the data sources | 01 «Project passport · Показатели проекта», 00 «Before / after periods» |
 | Per category: «Показатели страницы категории»; «Открыть стратегию в Gate 0 →» | ✅ category scopes (the Gate 0 link ends the page) | 01 «Project passport · Показатели проекта» |
 

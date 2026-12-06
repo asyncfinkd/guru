@@ -121,6 +121,7 @@ export type ProductYandexStep = Schemas["ProductYandexStep"];
 export type ProductYandexStatus = Schemas["ProductYandexStatus"];
 export type ProductYandexIndexed = Schemas["ProductIndexed"];
 export type PassportMetrics = Schemas["PassportMetrics"];
+export type PassportSources = Schemas["PassportSources"];
 export type PassportScope = Schemas["PassportScope"];
 export type PassportPeriodKey = Schemas["PassportPeriodKey"];
 export type PassportPeriodLength = Schemas["PassportPeriodLength"];

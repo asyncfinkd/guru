@@ -18611,6 +18611,7 @@
       "PassportMetrics": {
         "type": "object",
         "required": [
+          "sources",
           "today",
           "company",
           "scopes"
@@ -18625,6 +18626,9 @@
               "$ref": "#/components/schemas/PassportScope"
             },
             "description": "Category pages and products."
+          },
+          "sources": {
+            "$ref": "#/components/schemas/PassportSources"
           },
           "today": {
             "type": "string",
@@ -18798,6 +18802,36 @@
           },
           "timing": {
             "$ref": "#/components/schemas/PassportTiming"
+          }
+        }
+      },
+      "PassportSourceNote": {
+        "type": "string",
+        "description": "The status line of «Как предоставить доступ» while no Yandex account is connected (legacy\n`guruPassportDelegationStatusHtml`; the OAuth connection is not ported, so a check never runs).",
+        "enum": [
+          "no_site",
+          "needs_account"
+        ]
+      },
+      "PassportSources": {
+        "type": "object",
+        "description": "«Подключение источников данных»: what the guides compare against. No source can be connected yet.",
+        "required": [
+          "site",
+          "counter",
+          "note"
+        ],
+        "properties": {
+          "counter": {
+            "type": "string",
+            "description": "«ID счётчика» from Gate 2 «Яндекс Метрика · Компания» («Счётчик проекта»)."
+          },
+          "note": {
+            "$ref": "#/components/schemas/PassportSourceNote"
+          },
+          "site": {
+            "type": "string",
+            "description": "The project site («Сайт проекта»); empty when not set."
           }
         }
       },
