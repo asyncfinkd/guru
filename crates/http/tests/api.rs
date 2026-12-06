@@ -9233,6 +9233,40 @@ async fn implementation_company_tools(pool: PgPool) {
         .unwrap();
     assert_eq!(reviews["tools"][0]["status"], "not_needed");
 
+    // «Статьи / кейсы» follows the Gate 0 «Портфолио / кейсы» page: named but without a URL → «Не начато»,
+    // with a URL → «Готово».
+    let articles = |body: &Value| body["groups"][1]["tools"][0]["status"].clone();
+    let page = |url: &str| {
+        json!({"platform": {"pages": [{"id": "6b3f1d2e-0000-4000-8000-000000000001",
+            "name": " Портфолио / кейсы ", "group": "conversion", "url": url}]},
+            "infra": [], "channels": [{"key": "yandex-maps", "status": "not_needed"}]})
+    };
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(page("")),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(articles(&r.body), "not_started");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(page("https://a.ru/cases")),
+        Some("2"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["groups"][1]["tools"][0]["tool"], "articles_cases");
+    assert_eq!(articles(&r.body), "ready");
+
     // Other organizations see nothing.
     let other = register(&app, "other@example.com").await;
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;

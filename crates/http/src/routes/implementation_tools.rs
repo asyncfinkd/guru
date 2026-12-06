@@ -65,9 +65,10 @@ pub struct ToolServiceInput {
 async fn view(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<CompanyTools> {
     let pool = &state.pool;
     let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
-    let (infra, channels, _) = entries(marketing.as_ref());
+    let (infra, channels, platform) = entries(marketing.as_ref());
     let (infra, channels) = (infra_rows(&infra), channel_rows(&channels));
     let disabled = disabled_tools(&infra, &channels);
+    let portfolio = domain::portfolio_progress(&platform);
     let stored = guru_db::implementation_tools::list(pool, user.id, pid, COMPANY).await?;
     let groups = domain::GROUPS
         .into_iter()
@@ -79,8 +80,8 @@ async fn view(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Comp
                 .map(|d| ImplementationToolView {
                     tool: d.tool,
                     stage: d.stage,
-                    // The Gate 0 «Портфолио / кейсы» page is not ported: «Статьи / кейсы» has no progress yet.
-                    status: domain::status(d.tool, &channels, false),
+                    // «Статьи / кейсы» follows the Gate 0 «Портфолио / кейсы» page.
+                    status: domain::status(d.tool, &channels, portfolio),
                     choose_service: d.choose_service,
                     service: stored
                         .iter()

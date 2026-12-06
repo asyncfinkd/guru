@@ -11,6 +11,7 @@ use thiserror::Error;
 
 use crate::marketing::{ChannelRow, ToolStatus};
 use crate::marketing_view::tool_key;
+use crate::platform::Platform;
 use crate::text::{self, TextError};
 
 /// The longest chosen service name.
@@ -282,6 +283,19 @@ pub fn status(tool: Tool, channels: &[ChannelRow], portfolio_progress: bool) -> 
     Status::NoImplementation
 }
 
+/// Name of the Gate 0 «Платформа» page that executes «Статьи / кейсы».
+pub const PORTFOLIO_PAGE_NAME: &str = "Портфолио / кейсы";
+
+/// Progress of the executor of «Статьи / кейсы»: the first page added by hand to Gate 0 «Платформа» (either group)
+/// whose trimmed name is exactly «Портфолио / кейсы» has a URL. No such page → no progress.
+pub fn portfolio_progress(platform: &Platform) -> bool {
+    platform
+        .pages
+        .iter()
+        .find(|page| page.name.trim() == PORTFOLIO_PAGE_NAME)
+        .is_some_and(|page| !page.url.trim().is_empty())
+}
+
 #[derive(Debug, PartialEq, Eq, Error)]
 pub enum ToolError {
     #[error("this tool has a fixed service")]
@@ -380,6 +394,59 @@ mod tests {
             Status::NotStarted
         );
         assert_eq!(status(Tool::ArticlesCases, &rows, true), Status::Ready);
+    }
+
+    /// «Company 5A tools» → «Status»: «Статьи / кейсы» follows the Gate 0 «Портфолио / кейсы» page.
+    #[test]
+    fn company_5a_tools_status_articles_cases_executor() {
+        use crate::platform::{CustomPage, PageGroup, PageType};
+        let page = |name: &str, group: PageGroup, url: &str| CustomPage {
+            id: uuid::Uuid::nil(),
+            name: name.into(),
+            group,
+            page_type: PageType::Landing,
+            category_id: None,
+            url: url.into(),
+        };
+        let with = |pages: Vec<CustomPage>| Platform {
+            pages,
+            ..Default::default()
+        };
+        assert!(!portfolio_progress(&Platform::default()));
+        // A page of that name without a URL: no progress.
+        assert!(!portfolio_progress(&with(vec![page(
+            "Портфолио / кейсы",
+            PageGroup::Conversion,
+            " "
+        )])));
+        // Name trimmed; either group counts.
+        assert!(portfolio_progress(&with(vec![page(
+            "  Портфолио / кейсы ",
+            PageGroup::Conversion,
+            "https://a.ru/cases"
+        )])));
+        assert!(portfolio_progress(&with(vec![page(
+            "Портфолио / кейсы",
+            PageGroup::Commercial,
+            "/cases"
+        )])));
+        // Other names do not count (exact match, case included).
+        assert!(!portfolio_progress(&with(vec![
+            page("Портфолио", PageGroup::Conversion, "/p"),
+            page("портфолио / кейсы", PageGroup::Conversion, "/p"),
+        ])));
+        // Only the first page of that name is read.
+        assert!(!portfolio_progress(&with(vec![
+            page("Портфолио / кейсы", PageGroup::Conversion, ""),
+            page("Портфолио / кейсы", PageGroup::Conversion, "/cases"),
+        ])));
+        let rows = channels(&[]);
+        let progress = portfolio_progress(&with(vec![page(
+            "Портфолио / кейсы",
+            PageGroup::Conversion,
+            "/cases",
+        )]));
+        assert_eq!(status(Tool::ArticlesCases, &rows, progress), Status::Ready);
     }
 
     #[test]
