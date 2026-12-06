@@ -505,6 +505,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/blog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Блог · Компания»: the articles, their readiness, the products they can link to and the block status. */
+        get: operations["get_company_blog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/blog/articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Добавить статью»: appends an empty article. */
+        post: operations["add_blog_article"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/blog/articles/{article}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** One edit of an article: a text field, a table-of-contents or FAQ entry, a visual block, a product link. */
+        patch: operations["edit_blog_article"];
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/message": {
         parameters: {
             query?: never;
@@ -2933,6 +2984,42 @@ export interface components {
         };
         /** @enum {string} */
         BlockStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_required";
+        BlogArticle: {
+            /** @description Visual blocks in order. */
+            blocks: components["schemas"]["BlogBlock"][];
+            /** @description The saved main text, rendered. */
+            body: components["schemas"]["BlogNode"][];
+            /** @description «Перейти →» when the CTA link is safe. */
+            cta_href?: string | null;
+            /** @description FAQ: never empty. */
+            faq: components["schemas"]["BlogFaqItem"][];
+            /** @description Text fields by key (`title`, `summary`, …); an empty field is absent. */
+            fields: {
+                [key: string]: string;
+            };
+            /** Format: uuid */
+            id: string;
+            /** @description Linked catalog products. */
+            products: string[];
+            /**
+             * Format: date
+             * @description The publication date when it names a real day (`YYYY-MM-DD`).
+             */
+            publication_day?: string | null;
+            /** @description The cover ratio the page uses (16/9 unless a known one is saved). */
+            ratio: string;
+            /** @description Counts toward «Готово» (docs «Блог · Компания · Status»). */
+            ready: boolean;
+            /** @description «Страница автора ↗» when the author link is safe. */
+            social_href?: string | null;
+            /** @description «Оглавление»: never empty. */
+            toc: string[];
+        };
+        /**
+         * @description A text field of an article (legacy `guruBlogPathsV1`, kind `planned`).
+         * @enum {string}
+         */
+        BlogArticleField: "title" | "summary" | "introduction" | "body" | "cover_url" | "cover_alt" | "cover_caption" | "cover_ratio" | "author_name" | "author_role" | "author_credentials" | "author_social_url" | "publication_date" | "updated_date" | "reading_minutes" | "breadcrumbs" | "cta_text" | "cta_url" | "seo_title" | "seo_description" | "public_url";
         BlogAudit: {
             /** @description Texts and settings by key (docs «Страница блога · Компания»). */
             fields: {
@@ -2945,6 +3032,108 @@ export interface components {
             /** @description The blog URL from «Платформа». */
             url: string;
         };
+        BlogBlock: {
+            alt: string;
+            caption: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["BlogBlockKind"];
+            src: string;
+            text: string;
+        };
+        /**
+         * @description A text of a visual block: `text` for paragraphs and headings, `src` / `alt` / `caption` for photos.
+         * @enum {string}
+         */
+        BlogBlockField: "text" | "src" | "alt" | "caption";
+        /**
+         * @description A visual block added under the saved text («+ Абзац», «+ H2», «+ H3», «+ Фотография»).
+         * @enum {string}
+         */
+        BlogBlockKind: "paragraph" | "h2" | "h3" | "image";
+        /** @description One change of an article. */
+        BlogEdit: {
+            field: components["schemas"]["BlogArticleField"];
+            /** @enum {string} */
+            op: "field";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "add_toc";
+        } | {
+            index: number;
+            /** @enum {string} */
+            op: "toc";
+            value: string;
+        } | {
+            index: number;
+            /** @enum {string} */
+            op: "remove_toc";
+        } | {
+            /** @enum {string} */
+            op: "add_faq";
+        } | {
+            index: number;
+            /** @enum {string} */
+            op: "faq";
+            part: components["schemas"]["BlogFaqPart"];
+            value: string;
+        } | {
+            index: number;
+            /** @enum {string} */
+            op: "remove_faq";
+        } | {
+            kind: components["schemas"]["BlogBlockKind"];
+            /** @enum {string} */
+            op: "add_block";
+        } | {
+            /** Format: uuid */
+            block: string;
+            field: components["schemas"]["BlogBlockField"];
+            /** @enum {string} */
+            op: "block";
+            value: string;
+        } | {
+            /** Format: uuid */
+            block: string;
+            direction: components["schemas"]["BlogMoveDirection"];
+            /** @enum {string} */
+            op: "move_block";
+        } | {
+            /** Format: uuid */
+            block: string;
+            /** @enum {string} */
+            op: "remove_block";
+        } | {
+            linked: boolean;
+            /** @enum {string} */
+            op: "product";
+            /** Format: uuid */
+            product: string;
+        };
+        BlogFaqItem: {
+            answer: string;
+            question: string;
+        };
+        /**
+         * @description Part of a FAQ entry.
+         * @enum {string}
+         */
+        BlogFaqPart: "question" | "answer";
+        /** @enum {string} */
+        BlogMoveDirection: "up" | "down";
+        /** @description One rendered piece of the saved main text. */
+        BlogNode: {
+            alt: string;
+            caption: string;
+            kind: components["schemas"]["BlogNodeKind"];
+            /** @description Paragraphs and headings. */
+            spans: components["schemas"]["BlogSpan"][];
+            /** @description Figures: image link, ALT, caption. */
+            src: string;
+        };
+        /** @enum {string} */
+        BlogNodeKind: "paragraph" | "h2" | "h3" | "figure";
         /** @description The page settings as legacy reads them. */
         BlogOptions: {
             /** @description «Хлебные крошки»; until chosen, on when the path is filled. */
@@ -2964,6 +3153,11 @@ export interface components {
             page_size: number;
             rubrics: boolean;
         };
+        BlogProduct: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         /**
          * @description Sections of the blog page, then the two settings sections.
          * @enum {string}
@@ -2974,6 +3168,12 @@ export interface components {
             off: boolean;
             section: components["schemas"]["BlogSection"];
             status: components["schemas"]["BlockStatus"];
+        };
+        /** @description A run of text, optionally a link. */
+        BlogSpan: {
+            /** @description A safe link (`[label](url)` with an allowed URL); an unsafe link keeps only its label. */
+            href?: string | null;
+            text: string;
         };
         BrandPurpose: {
             /** @description «Функциональная цель». */
@@ -3129,6 +3329,17 @@ export interface components {
             status?: null | components["schemas"]["ToolStatus"];
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
+        };
+        CompanyBlog: {
+            articles: components["schemas"]["BlogArticle"][];
+            /**
+             * Format: int32
+             * @description «N статей · архитектура хаба и шаблон».
+             */
+            count: number;
+            /** @description The catalog products an article can be linked to («Связанные товары и услуги»). */
+            products: components["schemas"]["BlogProduct"][];
+            status: components["schemas"]["BlockStatus"];
         };
         CompanyComparison: {
             /** @description Shown competitors, oldest first («N колонок»). */
@@ -8085,6 +8296,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyGoal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_blog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyBlog"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_blog_article: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyBlog"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_blog_article: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                article: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyBlog"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { Card } from "../../components/ui";
 import { ProductPicker } from "../starting-point/product-picker";
+import { CompanyBlogBlock } from "./company-blog";
 import { CompanyToolsBlock } from "./company-tools";
 import { MessageBlock } from "./message-block";
 
@@ -26,6 +27,7 @@ export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId
         <div className="flex flex-col gap-2">
           <MessageBlock projectId={projectId} />
           <CompanyToolsBlock projectId={projectId} />
+          <CompanyBlogBlock projectId={projectId} />
           <Card className="px-6 py-6">
             <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
           </Card>

@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod comparison;
 pub mod demand;
 pub mod goals;
+pub mod implementation_blog;
 pub mod implementation_message;
 pub mod implementation_tools;
 pub mod jtbd;

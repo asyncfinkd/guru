@@ -2064,6 +2064,191 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/blog": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Блог · Компания»: the articles, their readiness, the products they can link to and the block status.",
+        "operationId": "get_company_blog",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyBlog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/blog/articles": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«+ Добавить статью»: appends an empty article.",
+        "operationId": "add_blog_article",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyBlog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/blog/articles/{article}": {
+      "patch": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "One edit of an article: a text field, a table-of-contents or FAQ entry, a visual block, a product link.",
+        "operationId": "edit_blog_article",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "article",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyBlog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/message": {
       "get": {
         "tags": [
@@ -13422,6 +13607,129 @@
           "not_required"
         ]
       },
+      "BlogArticle": {
+        "type": "object",
+        "required": [
+          "id",
+          "fields",
+          "toc",
+          "faq",
+          "blocks",
+          "products",
+          "ready",
+          "body",
+          "ratio"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogBlock"
+            },
+            "description": "Visual blocks in order."
+          },
+          "body": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogNode"
+            },
+            "description": "The saved main text, rendered."
+          },
+          "cta_href": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Перейти →» when the CTA link is safe."
+          },
+          "faq": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogFaqItem"
+            },
+            "description": "FAQ: never empty."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Text fields by key (`title`, `summary`, …); an empty field is absent.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Linked catalog products."
+          },
+          "publication_day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The publication date when it names a real day (`YYYY-MM-DD`)."
+          },
+          "ratio": {
+            "type": "string",
+            "description": "The cover ratio the page uses (16/9 unless a known one is saved)."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Counts toward «Готово» (docs «Блог · Компания · Status»)."
+          },
+          "social_href": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Страница автора ↗» when the author link is safe."
+          },
+          "toc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Оглавление»: never empty."
+          }
+        }
+      },
+      "BlogArticleField": {
+        "type": "string",
+        "description": "A text field of an article (legacy `guruBlogPathsV1`, kind `planned`).",
+        "enum": [
+          "title",
+          "summary",
+          "introduction",
+          "body",
+          "cover_url",
+          "cover_alt",
+          "cover_caption",
+          "cover_ratio",
+          "author_name",
+          "author_role",
+          "author_credentials",
+          "author_social_url",
+          "publication_date",
+          "updated_date",
+          "reading_minutes",
+          "breadcrumbs",
+          "cta_text",
+          "cta_url",
+          "seo_title",
+          "seo_description",
+          "public_url"
+        ]
+      },
       "BlogAudit": {
         "type": "object",
         "required": [
@@ -13463,6 +13771,395 @@
             "description": "The blog URL from «Платформа»."
           }
         }
+      },
+      "BlogBlock": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "src",
+          "alt",
+          "caption"
+        ],
+        "properties": {
+          "alt": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BlogBlockKind"
+          },
+          "src": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "BlogBlockField": {
+        "type": "string",
+        "description": "A text of a visual block: `text` for paragraphs and headings, `src` / `alt` / `caption` for photos.",
+        "enum": [
+          "text",
+          "src",
+          "alt",
+          "caption"
+        ]
+      },
+      "BlogBlockKind": {
+        "type": "string",
+        "description": "A visual block added under the saved text («+ Абзац», «+ H2», «+ H3», «+ Фотография»).",
+        "enum": [
+          "paragraph",
+          "h2",
+          "h3",
+          "image"
+        ]
+      },
+      "BlogEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A text field; stored as typed.",
+            "required": [
+              "field",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "#/components/schemas/BlogArticleField"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Раздел оглавления».",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add_toc"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Раздел статьи».",
+            "required": [
+              "index",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "toc"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Удалить раздел» (not the last one).",
+            "required": [
+              "index",
+              "op"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "remove_toc"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Вопрос FAQ».",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add_faq"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Вопрос» / «Ответ».",
+            "required": [
+              "index",
+              "part",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "faq"
+                ]
+              },
+              "part": {
+                "$ref": "#/components/schemas/BlogFaqPart"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Удалить вопрос» (not the last one).",
+            "required": [
+              "index",
+              "op"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "remove_faq"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Абзац» / «+ H2» / «+ H3» / «+ Фотография»: appended at the end.",
+            "required": [
+              "kind",
+              "op"
+            ],
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/BlogBlockKind"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add_block"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A text of a visual block.",
+            "required": [
+              "block",
+              "field",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "field": {
+                "$ref": "#/components/schemas/BlogBlockField"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "block"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«↑» / «↓».",
+            "required": [
+              "block",
+              "direction",
+              "op"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "direction": {
+                "$ref": "#/components/schemas/BlogMoveDirection"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "move_block"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Удалить блок».",
+            "required": [
+              "block",
+              "op"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "remove_block"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Связанные товары и услуги»: tick or untick a catalog product.",
+            "required": [
+              "product",
+              "linked",
+              "op"
+            ],
+            "properties": {
+              "linked": {
+                "type": "boolean"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "product"
+                ]
+              },
+              "product": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "One change of an article."
+      },
+      "BlogFaqItem": {
+        "type": "object",
+        "required": [
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        }
+      },
+      "BlogFaqPart": {
+        "type": "string",
+        "description": "Part of a FAQ entry.",
+        "enum": [
+          "question",
+          "answer"
+        ]
+      },
+      "BlogMoveDirection": {
+        "type": "string",
+        "enum": [
+          "up",
+          "down"
+        ]
+      },
+      "BlogNode": {
+        "type": "object",
+        "description": "One rendered piece of the saved main text.",
+        "required": [
+          "kind",
+          "spans",
+          "src",
+          "alt",
+          "caption"
+        ],
+        "properties": {
+          "alt": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BlogNodeKind"
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogSpan"
+            },
+            "description": "Paragraphs and headings."
+          },
+          "src": {
+            "type": "string",
+            "description": "Figures: image link, ALT, caption."
+          }
+        }
+      },
+      "BlogNodeKind": {
+        "type": "string",
+        "enum": [
+          "paragraph",
+          "h2",
+          "h3",
+          "figure"
+        ]
       },
       "BlogOptions": {
         "type": "object",
@@ -13511,6 +14208,22 @@
           }
         }
       },
+      "BlogProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "BlogSection": {
         "type": "string",
         "description": "Sections of the blog page, then the two settings sections.",
@@ -13540,6 +14253,25 @@
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "BlogSpan": {
+        "type": "object",
+        "description": "A run of text, optionally a link.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A safe link (`[label](url)` with an allowed URL); an unsafe link keeps only its label."
+          },
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -14057,6 +14789,39 @@
           "visible": {
             "type": "boolean",
             "description": "`false` → listed under «Неиспользуемые инструменты»."
+          }
+        }
+      },
+      "CompanyBlog": {
+        "type": "object",
+        "required": [
+          "status",
+          "count",
+          "articles",
+          "products"
+        ],
+        "properties": {
+          "articles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogArticle"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«N статей · архитектура хаба и шаблон».",
+            "minimum": 0
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogProduct"
+            },
+            "description": "The catalog products an article can be linked to («Связанные товары и услуги»)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
           }
         }
       },

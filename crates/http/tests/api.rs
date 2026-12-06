@@ -9210,3 +9210,151 @@ async fn implementation_company_tools(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_company_blog(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/implementation/blog");
+    let nil = "00000000-0000-0000-0000-000000000000";
+
+    // No articles: «Не начато», «0 статей».
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "not_started");
+    assert_eq!(r.body["count"], 0);
+    assert_eq!(r.body["articles"], json!([]));
+
+    // «+ Добавить статью»: one empty TOC and FAQ entry; the block is in progress.
+    let r = call(&app, "POST", &format!("{base}/articles"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "in_progress");
+    assert_eq!(r.body["count"], 1);
+    let a = &r.body["articles"][0];
+    assert_eq!(a["toc"], json!([""]));
+    assert_eq!(a["faq"], json!([{"question": "", "answer": ""}]));
+    assert_eq!(a["ready"], false);
+    let article = a["id"].as_str().unwrap().to_owned();
+    let uri = format!("{base}/articles/{article}");
+    let edit = async |body: Value| call(&app, "PATCH", &uri, c, Some(body), None).await;
+
+    for (field, value) in [
+        ("title", "Как выбрать кофе"),
+        ("summary", "Коротко о выборе"),
+        ("publication_date", "2026-12-06"),
+        ("reading_minutes", "5"),
+        ("author_name", "Анна"),
+        ("author_role", "Редактор"),
+        ("cta_url", "https://example.com/shop"),
+        ("author_social_url", "javascript:alert(1)"),
+        ("body", "## Раздел\nТекст"),
+    ] {
+        let r = edit(json!({"op": "field", "field": field, "value": value})).await;
+        assert_eq!(r.status, StatusCode::OK, "{field}: {:?}", r.body);
+    }
+    let r = edit(json!({"op": "toc", "index": 0, "value": "Введение"})).await;
+    assert_eq!(r.body["articles"][0]["ready"], false);
+    let r = edit(json!({"op": "faq", "index": 0, "part": "question", "value": "Почему?"})).await;
+    assert_eq!(r.body["status"], "in_progress");
+    let r = edit(json!({"op": "faq", "index": 0, "part": "answer", "value": "Потому что"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "ready");
+    let a = &r.body["articles"][0];
+    assert_eq!(a["ready"], true);
+    assert_eq!(a["fields"]["title"], "Как выбрать кофе");
+    assert_eq!(a["publication_day"], "2026-12-06");
+    assert_eq!(a["cta_href"], "https://example.com/shop");
+    assert_eq!(a["social_href"], Value::Null);
+    assert_eq!(a["ratio"], "16/9");
+    assert_eq!(a["body"][0]["kind"], "h2");
+    assert_eq!(a["body"][1]["spans"][0]["text"], "Текст");
+
+    // Lists: the last entry cannot go; a cleared field disappears.
+    let r = edit(json!({"op": "remove_toc", "index": 0})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = edit(json!({"op": "add_faq"})).await;
+    assert_eq!(r.body["articles"][0]["faq"].as_array().unwrap().len(), 2);
+    let r = edit(json!({"op": "remove_faq", "index": 1})).await;
+    assert_eq!(r.body["articles"][0]["faq"].as_array().unwrap().len(), 1);
+    let r = edit(json!({"op": "field", "field": "title", "value": ""})).await;
+    assert_eq!(r.body["articles"][0]["fields"]["title"], Value::Null);
+    assert_eq!(r.body["status"], "in_progress");
+    let r = edit(json!({"op": "field", "field": "nope", "value": "x"})).await;
+    assert!(r.status.is_client_error());
+
+    // Visual blocks: add, edit, move, remove.
+    edit(json!({"op": "add_block", "kind": "paragraph"})).await;
+    let r = edit(json!({"op": "add_block", "kind": "image"})).await;
+    let blocks = r.body["articles"][0]["blocks"].as_array().unwrap().clone();
+    let para = blocks[0]["id"].as_str().unwrap().to_owned();
+    let image = blocks[1]["id"].as_str().unwrap().to_owned();
+    let r = edit(json!({"op": "block", "block": image, "field": "src", "value": "https://img.example/a.png"})).await;
+    assert_eq!(
+        r.body["articles"][0]["blocks"][1]["src"],
+        "https://img.example/a.png"
+    );
+    let r = edit(json!({"op": "block", "block": image, "field": "text", "value": "x"})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = edit(json!({"op": "move_block", "block": para, "direction": "down"})).await;
+    assert_eq!(r.body["articles"][0]["blocks"][0]["id"], image.as_str());
+    let r = edit(json!({"op": "move_block", "block": para, "direction": "down"})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = edit(json!({"op": "remove_block", "block": image})).await;
+    assert_eq!(r.body["articles"][0]["blocks"].as_array().unwrap().len(), 1);
+
+    // Product links: only catalog products; deleting the product drops the link.
+    let product = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Эфиопия"})),
+        None,
+    )
+    .await;
+    let product_id = product.body["id"].as_str().unwrap().to_owned();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["products"][0]["name"], "Эфиопия");
+    let r = edit(json!({"op": "product", "product": nil, "linked": true})).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = edit(json!({"op": "product", "product": product_id, "linked": true})).await;
+    assert_eq!(r.body["articles"][0]["products"], json!([product_id]));
+    let r = edit(json!({"op": "product", "product": product_id, "linked": false})).await;
+    assert_eq!(r.body["articles"][0]["products"], json!([]));
+    edit(json!({"op": "product", "product": product_id, "linked": true})).await;
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{p}/products/{product_id}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["articles"][0]["products"], json!([]));
+
+    // Unknown article → 404; other organizations see nothing.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/articles/{nil}"),
+        c,
+        Some(json!({"op": "add_toc"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let other = register(&app, "other@example.com").await;
+    let o = Some(other.as_str());
+    let r = call(&app, "GET", &base, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "PATCH", &uri, o, Some(json!({"op": "add_toc"})), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "POST", &format!("{base}/articles"), o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
