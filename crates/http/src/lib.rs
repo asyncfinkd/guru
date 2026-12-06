@@ -87,6 +87,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::product_foundation::router())
                 .merge(routes::product_selection::router())
                 .merge(routes::product_traffic::router())
+                .merge(routes::passport_metrics::router())
                 .fallback(|| async { ApiError::NotFound })
                 .layer(axum::middleware::from_fn(request_log::log_request)),
         )

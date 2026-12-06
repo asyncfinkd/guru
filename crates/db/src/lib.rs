@@ -12,6 +12,7 @@ pub mod legal_page_checks;
 pub mod marketing;
 pub mod metrika_company;
 pub mod offers;
+pub mod passport_periods;
 pub mod positioning;
 pub mod product_comparison;
 pub mod product_demand;

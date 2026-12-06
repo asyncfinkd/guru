@@ -21,6 +21,7 @@ pub mod marketing_view;
 pub mod metrika_company;
 pub mod money;
 pub mod offer;
+pub mod passport_metrics;
 pub mod platform;
 pub mod positioning;
 pub mod product;

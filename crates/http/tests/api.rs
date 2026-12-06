@@ -8436,3 +8436,130 @@ async fn traffic_readiness_product_vk(pool: PgPool) {
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(vk(&r.body)["status"], "not_needed");
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_metrics_periods(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let post = |path: &str, body: Value| {
+        let (app, url) = (&app, format!("{p}/{path}"));
+        async move { call(app, "POST", &url, c, Some(body), None).await }
+    };
+    let category = post("categories", json!({"name": "Пицца"})).await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let product = |name: &str| {
+        post(
+            "products",
+            json!({"name": name, "primary_category_id": category, "additional_category_ids": []}),
+        )
+    };
+    let first = product("Маргарита").await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let second = product("Пепперони").await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let base = format!("{p}/passport-metrics");
+
+    // Nothing set: the company asks for the change date, no source is connected, no page URL is confirmed.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["company"]["timing"]["why"], "change");
+    assert_eq!(r.body["company"]["settings"]["duration"], "28");
+    assert_eq!(r.body["company"]["rows"].as_array().unwrap().len(), 25);
+    assert_eq!(r.body["company"]["rows"][0]["phase"], "not_connected");
+    assert_eq!(r.body["company"]["rows"][16]["phase"], "no_goal");
+    let scopes = r.body["scopes"].as_array().unwrap();
+    assert_eq!(scopes.len(), 3);
+    assert_eq!(scopes[0]["scope"], format!("category:{category}"));
+    assert_eq!(scopes[1]["rows"][0]["phase"], "no_url");
+    assert_eq!(scopes[1]["rows"].as_array().unwrap().len(), 30);
+
+    // «Платформа» URLs on the site: a unique one is confirmed, a shared one is not.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/profile"),
+        c,
+        Some(json!({"website": "https://shop.ru"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let platform = json!({
+        "categories": {category.clone(): "https://shop.ru/pizza"},
+        "products": {first.clone(): "https://shop.ru/margherita?utm_source=x", second.clone(): "https://shop.ru/pizza"},
+    });
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": platform, "infra": [], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let scopes = r.body["scopes"].as_array().unwrap();
+    assert_eq!(scopes[0]["landing"]["shared"], true);
+    assert_eq!(scopes[0]["rows"][0]["phase"], "shared_url");
+    assert_eq!(
+        scopes[1]["landing"],
+        json!({"canonical": "https://shop.ru/margherita", "shared": false, "confirmed": true})
+    );
+    assert_eq!(scopes[1]["rows"][0]["phase"], "not_connected");
+    assert_eq!(scopes[1]["rows"][14]["phase"], "product_leads");
+
+    // A change date sets both starts; a moved start is kept until «Восстановить автоматические даты».
+    let set = |scope: &str, key: &str, value: &str| {
+        let (app, url) = (&app, format!("{base}/period"));
+        let body = json!({"scope": scope, "key": key, "value": value});
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let r = set("", "change", "2026-03-10").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let company = &r.body["company"];
+    assert_eq!(company["settings"]["from"], "2026-02-10");
+    assert_eq!(company["settings"]["after"], "2026-03-11");
+    assert_eq!(company["timing"]["before"]["end"], "2026-03-09");
+    assert_eq!(company["timing"]["planned"], true);
+    assert_eq!(company["shifted"], false);
+    let r = set("", "after", "2026-03-15").await;
+    assert_eq!(r.body["company"]["shifted"], true);
+    let r = set("", "auto", "").await;
+    assert_eq!(r.body["company"]["settings"]["after"], "2026-03-11");
+    let r = set("", "duration", "custom").await;
+    assert_eq!(r.body["company"]["settings"]["from"], "2026-01-27");
+    let r = set("", "custom", "600").await;
+    assert_eq!(r.body["company"]["timing"]["why"], "days");
+    assert_eq!(r.body["company"]["settings"]["from"], "");
+
+    // Scopes are separate; unknown scopes and values are refused.
+    let r = set(&first, "duration", "7").await;
+    assert_eq!(r.body["scopes"][1]["settings"]["duration"], "7");
+    assert_eq!(r.body["company"]["settings"]["duration"], "custom");
+    assert_eq!(
+        set(&format!("category:{first}"), "change", "").await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        set("", "duration", "30").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        set("", "change", "10.03.2026").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

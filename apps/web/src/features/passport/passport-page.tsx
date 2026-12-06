@@ -9,9 +9,15 @@ import { api, catalogQuery, errorMessage, profileQuery, projectQuery } from "../
 import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "../starting-point/field-error";
 import { type CatalogGroup, catalogGroups, memberships, toggleMembership } from "./catalog-groups";
+import { PassportMetricsSection } from "./passport-metrics";
 
-const CONTINUUMS: Continuum[] = ["pure_product", "product_with_service", "hybrid", "service_with_product", "pure_service"];
-
+const CONTINUUMS: Continuum[] = [
+  "pure_product",
+  "product_with_service",
+  "hybrid",
+  "service_with_product",
+  "pure_service",
+];
 
 export function PassportPage() {
   const { t } = useTranslation();
@@ -23,6 +29,7 @@ export function PassportPage() {
       <h1 className="text-2xl font-semibold">{t("startingPoint.passport.title")}</h1>
       <CompanySection projectId={projectId} />
       <AssortmentSection projectId={projectId} />
+      <PassportMetricsSection projectId={projectId} />
       <div>
         <Link
           to="/projects/$projectId/gates/$gateSlug"
@@ -175,11 +182,7 @@ function CompanyForm({
       <TextField label={t("startingPoint.passport.niche")} {...field("niche")} />
       <TextField label={t("startingPoint.passport.website")} inputMode="url" autoComplete="url" {...field("website")} />
       <TextField label={t("startingPoint.passport.geography")} {...field("geography")} />
-      <TextAreaField
-        rows={2}
-        label={t("startingPoint.passport.description")}
-        {...field("description")}
-      />
+      <TextAreaField rows={2} label={t("startingPoint.passport.description")} {...field("description")} />
       <p role="status" className="text-sm text-ink-muted">
         {state.kind === "saving"
           ? t("startingPoint.passport.saving")
@@ -195,7 +198,6 @@ function CompanyForm({
     </div>
   );
 }
-
 
 // ---------- Ассортимент ----------
 
@@ -309,7 +311,15 @@ function ContinuumSelect({ value, onChange }: { value: Continuum | null; onChang
   );
 }
 
-function CreateProductForm({ projectId, categories, onDone }: { projectId: string; categories: Category[]; onDone: () => void }) {
+function CreateProductForm({
+  projectId,
+  categories,
+  onDone,
+}: {
+  projectId: string;
+  categories: Category[];
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
   const invalidate = useInvalidateProject(projectId);
   const [name, setName] = useState("");
@@ -351,7 +361,11 @@ function CreateProductForm({ projectId, categories, onDone }: { projectId: strin
         onChange={(e) => setName(e.target.value)}
       />
       <ContinuumSelect value={continuum} onChange={setContinuum} />
-      <SelectField label={t("startingPoint.catalog.category")} value={category} onChange={(e) => setCategory(e.target.value)}>
+      <SelectField
+        label={t("startingPoint.catalog.category")}
+        value={category}
+        onChange={(e) => setCategory(e.target.value)}
+      >
         <option value="">{t("startingPoint.catalog.noCategory")}</option>
         {categories.map((c) => (
           <option key={c.id} value={c.id}>
@@ -386,14 +400,24 @@ function openProduct(id: string) {
   el.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-function CategoryGroup({ projectId, group, categories }: { projectId: string; group: CatalogGroup; categories: Category[] }) {
+function CategoryGroup({
+  projectId,
+  group,
+  categories,
+}: {
+  projectId: string;
+  group: CatalogGroup;
+  categories: Category[];
+}) {
   const { t } = useTranslation();
   const name = group.category?.name ?? t("startingPoint.catalog.noCategory");
   return (
     <details className="group rounded-lg border border-line">
       <summary className="flex cursor-pointer items-baseline gap-3 px-4 py-3">
         <strong className="text-sm">{name}</strong>
-        <span className="text-xs text-ink-muted">{t("startingPoint.catalog.positions", { count: group.rows.length })}</span>
+        <span className="text-xs text-ink-muted">
+          {t("startingPoint.catalog.positions", { count: group.rows.length })}
+        </span>
       </summary>
       <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
         {group.category && <CategoryActions projectId={projectId} category={group.category} />}
@@ -453,7 +477,9 @@ function SaveStatus({ state, onClose }: { state: SaveState; onClose: () => void 
   return (
     <>
       {!!error && !isFieldError(error) && (
-        <Alert>{isConflict(error) ? t("startingPoint.catalog.conflict") : errorMessage(error, t("errors.generic"))}</Alert>
+        <Alert>
+          {isConflict(error) ? t("startingPoint.catalog.conflict") : errorMessage(error, t("errors.generic"))}
+        </Alert>
       )}
       <div className="flex items-center gap-3">
         <small role="status" className="text-ink-muted">
@@ -524,7 +550,15 @@ function CategoryActions({ projectId, category }: { projectId: string; category:
   );
 }
 
-function ProductEntry({ projectId, product, categories }: { projectId: string; product: Product; categories: Category[] }) {
+function ProductEntry({
+  projectId,
+  product,
+  categories,
+}: {
+  projectId: string;
+  product: Product;
+  categories: Category[];
+}) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const invalidate = useInvalidateProject(projectId);
@@ -541,7 +575,12 @@ function ProductEntry({ projectId, product, categories }: { projectId: string; p
       <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
         <EntryActions editing={editing} onEdit={() => setEditing(!editing)} onDelete={() => void remove()} />
         {editing && (
-          <ProductEditor projectId={projectId} product={product} categories={categories} onClose={() => setEditing(false)} />
+          <ProductEditor
+            projectId={projectId}
+            product={product}
+            categories={categories}
+            onClose={() => setEditing(false)}
+          />
         )}
       </div>
     </details>
@@ -611,7 +650,8 @@ function ProductEditor({
         error={fieldError(error, "description")}
         onChange={(e) => setDescription(e.target.value)}
         onBlur={() =>
-          (orNull(description) ?? null) !== (latest.current.description ?? null) && save({ description: orNull(description) })
+          (orNull(description) ?? null) !== (latest.current.description ?? null) &&
+          save({ description: orNull(description) })
         }
       />
       {categories.length > 0 && (

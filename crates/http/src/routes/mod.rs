@@ -12,6 +12,7 @@ pub mod keywords;
 pub mod legal_protection;
 pub mod marketing;
 pub mod offers;
+pub mod passport_metrics;
 pub mod positioning;
 pub mod product_comparison;
 pub mod product_demand;

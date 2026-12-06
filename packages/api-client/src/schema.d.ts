@@ -660,6 +660,40 @@ export interface paths {
         patch: operations["update_offer"];
         trace?: never;
     };
+    "/api/projects/{id}/passport-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Показатели проекта»: the periods and metric rows of the company, every category page and every product. */
+        get: operations["get_passport_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/passport-metrics/period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes one period control of a scope: a new change date or duration (or `auto`) recomputes both starts. */
+        put: operations["set_passport_period"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/positioning": {
         parameters: {
             query?: never;
@@ -4366,6 +4400,111 @@ export interface components {
         PageState: "ready" | "service_contract" | "no_rules_place" | "no_url" | "not_https" | "other_host" | "unchecked" | "no_answer" | "unavailable" | "incomplete" | "manual_review";
         /** @enum {string} */
         PageType: "category" | "product" | "landing" | "other";
+        /** @description The landing page of a category or product scope. */
+        PassportLanding: {
+            /** @description The canonical URL from «Платформа» (Gate 0); empty when there is none on the site. */
+            canonical: string;
+            confirmed: boolean;
+            /** @description Several catalog pages share the URL: its data is not split between them. */
+            shared: boolean;
+        };
+        /** @enum {string} */
+        PassportMetric: "traffic" | "visitors" | "pageviews" | "page_users" | "bounce_rate" | "visit_depth" | "visit_duration" | "organic_impressions" | "organic_clicks" | "organic_ctr" | "organic_position" | "impressions" | "clicks" | "ctr" | "leads" | "calls" | "leads_total" | "conversion" | "cost" | "cpl" | "cpa" | "target_visits" | "goal_reaches" | "metrika_conversion" | "orders" | "revenue" | "profit" | "average_check" | "romi" | "drr";
+        /**
+         * @description Why a value is missing (shown in the value cells) or why the change is not evaluated.
+         * @enum {string}
+         */
+        PassportMetricReason: "not_connected" | "no_url" | "shared_url" | "no_goal" | "product_leads" | "product_calls" | "no_ads_data" | "no_sales" | "goal_not_confirmed" | "missing_inputs";
+        PassportMetricRow: {
+            metric: components["schemas"]["PassportMetric"];
+            phase?: null | components["schemas"]["PassportMetricReason"];
+            provider: components["schemas"]["PassportProvider"];
+            /** @description The «Динамика» explanation under «Не оценено». */
+            why: components["schemas"]["PassportMetricReason"];
+        };
+        PassportMetrics: {
+            company: components["schemas"]["PassportScope"];
+            /** @description Category pages and products. */
+            scopes: components["schemas"]["PassportScope"][];
+            /** @description The control day (Moscow time). */
+            today: string;
+        };
+        PassportPeriodInput: {
+            key: components["schemas"]["PassportPeriodKey"];
+            /** @description `""` for the company, `category:<id>` or the product id. */
+            scope: string;
+            value?: string;
+        };
+        /**
+         * @description What a period control changed.
+         * @enum {string}
+         */
+        PassportPeriodKey: "change" | "duration" | "custom" | "from" | "after" | "auto";
+        /**
+         * @description «Продолжительность»: 7/14/28 days or «Своя».
+         * @enum {string}
+         */
+        PassportPeriodLength: "7" | "14" | "28" | "custom";
+        /** @description The stored settings of one scope; the defaults are legacy's (28 days, custom 42). */
+        PassportPeriodSettings: {
+            /** @description «Начало оценки». */
+            after: string;
+            /** @description «Дата изменений». */
+            change: string;
+            /** @description «Количество дней» of «Своя», as typed. */
+            custom: string;
+            duration: components["schemas"]["PassportPeriodLength"];
+            /** @description «Начало исходного периода». */
+            from: string;
+        };
+        /**
+         * @description The period status (the metric scope may replace it, see [`scope_status`]).
+         * @enum {string}
+         */
+        PassportPeriodStatus: "not_configured" | "awaiting_start" | "preliminary" | "awaiting_statistics" | "no_sources";
+        /**
+         * @description Why no period plan exists.
+         * @enum {string}
+         */
+        PassportPeriodWhy: "days" | "change" | "starts" | "bounds" | "before_change" | "after_change";
+        /**
+         * @description Where a metric's figures come from.
+         * @enum {string}
+         */
+        PassportProvider: "metrika" | "webmaster" | "direct" | "business" | "calculated";
+        PassportRange: {
+            end: string;
+            start: string;
+        };
+        PassportScope: {
+            landing?: null | components["schemas"]["PassportLanding"];
+            rows: components["schemas"]["PassportMetricRow"][];
+            /** @description `""` for the company, `category:<id>` or the product id. */
+            scope: string;
+            settings: components["schemas"]["PassportPeriodSettings"];
+            /** @description The starts were moved by hand: «Уточнить периоды и методология» opens by itself. */
+            shifted: boolean;
+            /** @description The status after the data sources are taken into account. */
+            status: components["schemas"]["PassportPeriodStatus"];
+            timing: components["schemas"]["PassportTiming"];
+        };
+        PassportTiming: {
+            after?: null | components["schemas"]["PassportRange"];
+            before?: null | components["schemas"]["PassportRange"];
+            /** Format: int64 */
+            elapsed: number;
+            /**
+             * Format: int64
+             * @description Days in each period (0 when the duration is invalid).
+             */
+            n: number;
+            /** @description Set when the periods are confirmed. */
+            planned: boolean;
+            /** Format: int64 */
+            remaining: number;
+            status: components["schemas"]["PassportPeriodStatus"];
+            why?: null | components["schemas"]["PassportPeriodWhy"];
+        };
         PhraseInput: {
             key: string;
             /** @description Set the relevance; `""` = «Не оценено». Omit to keep. */
@@ -8175,6 +8314,92 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_passport_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassportMetrics"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_passport_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassportPeriodInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassportMetrics"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
