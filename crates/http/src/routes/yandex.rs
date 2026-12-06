@@ -425,6 +425,12 @@ async fn find_resources(
                 }
             })
             .await?;
+            // Diagnostics: role and campaign count only (no logins, ids or tokens).
+            tracing::info!(
+                role = %me.role,
+                campaigns = campaigns.as_ref().map(Vec::len),
+                "yandex direct discover"
+            );
             if me.client_id != acc.account_id {
                 return Err(code_error(StatusCode::CONFLICT, "account_mismatch"));
             }

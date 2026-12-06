@@ -40,6 +40,8 @@ pub fn map_error(raw: &Raw) -> YandexError {
         .as_str()
         .unwrap_or_default()
         .to_owned();
+    // Diagnostics: the provider's status and error code only (never tokens or bodies).
+    tracing::warn!(provider = "webmaster", status = raw.status, error_code = %code, "yandex api error");
     match (raw.status, code.as_str()) {
         (_, "HOST_NOT_INDEXED" | "HOST_NOT_LOADED") => YandexError::NoStatistics,
         (_, "HOST_NOT_VERIFIED") => YandexError::HostNotVerified,

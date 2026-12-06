@@ -85,6 +85,9 @@ fn resource(row: CounterRow, target: &str) -> Option<MetrikaCounter> {
 
 /// Non-200 Metrika answers.
 pub fn map_error(raw: &Raw) -> YandexError {
+    // Diagnostics: the provider's status and error type only (never tokens or bodies).
+    let kind = raw.value()["errors"][0]["error_type"].as_str().unwrap_or_default().to_owned();
+    tracing::warn!(provider = "metrika", status = raw.status, error_type = %kind, "yandex api error");
     match raw.status {
         401 => YandexError::AuthorizationRevoked,
         403 => YandexError::PermissionMissing,
