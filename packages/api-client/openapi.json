@@ -9263,6 +9263,110 @@
         }
       }
     },
+    "/api/projects/{id}/report/baseline": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "«Точка отсчёта» of the company: the checkpoints and «Текущая цель».",
+        "operationId": "get_report_baseline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportBaseline"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/report/baseline/checkpoints": {
+      "post": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "«Зафиксировать точку отсчёта» / «Зафиксировать новую версию»: saves what the report knows now, unless the last\ncheckpoint holds the same data («Предыдущая версия содержит те же данные.»).",
+        "operationId": "capture_report_baseline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportCapture"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/segments": {
       "get": {
         "tags": [
@@ -26776,6 +26880,176 @@
           "high",
           "medium",
           "low"
+        ]
+      },
+      "ReportBaseline": {
+        "type": "object",
+        "description": "The «Точка отсчёта» section of the company report.",
+        "required": [
+          "checkpoints",
+          "goal"
+        ],
+        "properties": {
+          "checkpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCheckpoint"
+            },
+            "description": "Oldest first: the first is the baseline, the others «Последующие версии»."
+          },
+          "goal": {
+            "$ref": "#/components/schemas/ReportGoal",
+            "description": "«Текущая цель»."
+          }
+        }
+      },
+      "ReportCapture": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "baseline"
+        ],
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/ReportBaseline"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ReportCaptureOutcome"
+          }
+        }
+      },
+      "ReportCaptureOutcome": {
+        "type": "string",
+        "enum": [
+          "recorded",
+          "unchanged"
+        ]
+      },
+      "ReportCheckpoint": {
+        "type": "object",
+        "description": "«Исторический снимок».",
+        "required": [
+          "id",
+          "taken_at",
+          "name",
+          "goal",
+          "readiness"
+        ],
+        "properties": {
+          "goal": {
+            "$ref": "#/components/schemas/ReportGoal"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "The project name at that moment (empty → «Проект»)."
+          },
+          "readiness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportReadiness"
+            }
+          },
+          "taken_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportGoal": {
+        "type": "object",
+        "description": "A goal as the report shows it: «Текущая цель» or the «Цель» of a checkpoint.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Бюджет цели», decimal string."
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty → «Нет данных»."
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoalMetric",
+                "description": "The goal's metric or the one its description names; `null` → «Результат»."
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReportSource"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string."
+          }
+        }
+      },
+      "ReportReadiness": {
+        "type": "object",
+        "description": "One Gate 2 company block in a checkpoint.",
+        "required": [
+          "key",
+          "status"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The sidebar step key of «Готовность к трафику» (`company-domain`, …)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "ReportSource": {
+        "type": "object",
+        "required": [
+          "state",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "The goal's current description (its id when empty), or the id of an unavailable goal; empty when unset."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReportSourceState"
+          }
+        }
+      },
+      "ReportSourceState": {
+        "type": "string",
+        "description": "Where a goal reference leads now.",
+        "enum": [
+          "goal",
+          "unavailable",
+          "unset"
         ]
       },
       "Review": {

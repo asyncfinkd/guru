@@ -32,6 +32,7 @@ pub mod product_selection;
 pub mod product_strategy;
 pub mod product_traffic;
 pub mod projects;
+pub mod report_baseline;
 pub mod segments;
 pub mod site_audit;
 pub mod site_images;

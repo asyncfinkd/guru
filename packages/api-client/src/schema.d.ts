@@ -1955,6 +1955,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/report/baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Точка отсчёта» of the company: the checkpoints and «Текущая цель». */
+        get: operations["get_report_baseline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/report/baseline/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Зафиксировать точку отсчёта» / «Зафиксировать новую версию»: saves what the report knows now, unless the last
+         *     checkpoint holds the same data («Предыдущая версия содержит те же данные.»).
+         */
+        post: operations["capture_report_baseline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/segments": {
         parameters: {
             query?: never;
@@ -6920,6 +6957,59 @@ export interface components {
          * @enum {string}
          */
         Relevance: "high" | "medium" | "low";
+        /** @description The «Точка отсчёта» section of the company report. */
+        ReportBaseline: {
+            /** @description Oldest first: the first is the baseline, the others «Последующие версии». */
+            checkpoints: components["schemas"]["ReportCheckpoint"][];
+            /** @description «Текущая цель». */
+            goal: components["schemas"]["ReportGoal"];
+        };
+        ReportCapture: {
+            baseline: components["schemas"]["ReportBaseline"];
+            outcome: components["schemas"]["ReportCaptureOutcome"];
+        };
+        /** @enum {string} */
+        ReportCaptureOutcome: "recorded" | "unchanged";
+        /** @description «Исторический снимок». */
+        ReportCheckpoint: {
+            goal: components["schemas"]["ReportGoal"];
+            /** Format: uuid */
+            id: string;
+            /** @description The project name at that moment (empty → «Проект»). */
+            name: string;
+            readiness: components["schemas"]["ReportReadiness"][];
+            /** Format: date-time */
+            taken_at: string;
+        };
+        /** @description A goal as the report shows it: «Текущая цель» or the «Цель» of a checkpoint. */
+        ReportGoal: {
+            /** @description «Бюджет цели», decimal string. */
+            budget?: string | null;
+            /** Format: date */
+            deadline?: string | null;
+            /** @description Empty → «Нет данных». */
+            description?: string | null;
+            metric?: null | components["schemas"]["GoalMetric"];
+            source: components["schemas"]["ReportSource"];
+            /** @description Decimal string. */
+            target?: string | null;
+        };
+        /** @description One Gate 2 company block in a checkpoint. */
+        ReportReadiness: {
+            /** @description The sidebar step key of «Готовность к трафику» (`company-domain`, …). */
+            key: string;
+            status: components["schemas"]["BlockStatus"];
+        };
+        ReportSource: {
+            /** @description The goal's current description (its id when empty), or the id of an unavailable goal; empty when unset. */
+            label: string;
+            state: components["schemas"]["ReportSourceState"];
+        };
+        /**
+         * @description Where a goal reference leads now.
+         * @enum {string}
+         */
+        ReportSourceState: "goal" | "unavailable" | "unset";
         /**
          * @description How a step is marked.
          * @enum {string}
@@ -13832,6 +13922,80 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_report_baseline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportBaseline"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    capture_report_baseline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCapture"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

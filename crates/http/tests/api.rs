@@ -10492,3 +10492,120 @@ async fn forecasting_company_marketing_funnel_5a(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+/// docs/domain/03-calendar-reports-tools.md «Точка отсчёта (live 2.3.526)»: «Текущая цель», the first checkpoint,
+/// the same data refused, a new version after a change, sources of an archived goal, members only.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn report_baseline_checkpoints(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "baseline@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/report/baseline");
+    let capture = format!("{base}/checkpoints");
+
+    // A new project: no checkpoint, no goal («Нет данных», «Источник не установлен»).
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["checkpoints"], json!([]));
+    assert_eq!(r.body["goal"]["description"], Value::Null);
+    assert_eq!(r.body["goal"]["metric"], Value::Null);
+    assert_eq!(
+        r.body["goal"]["source"],
+        json!({"state": "unset", "label": ""})
+    );
+
+    // The primary goal; its metric comes from the description when none is chosen.
+    let goals = format!("/api/projects/{project}/goals");
+    let g = call(
+        &app,
+        "POST",
+        &goals,
+        c,
+        Some(json!({"description": "155 заявок", "target_value": "155", "budget": "300000"})),
+        None,
+    )
+    .await;
+    assert_eq!(g.status, StatusCode::CREATED, "{:?}", g.body);
+    let goal_id = g.body["id"].as_str().unwrap().to_owned();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["goal"]["description"], "155 заявок");
+    assert_eq!(r.body["goal"]["metric"], "leads");
+    assert_eq!(r.body["goal"]["target"], "155");
+    assert_eq!(r.body["goal"]["budget"], "300000");
+    assert_eq!(
+        r.body["goal"]["source"],
+        json!({"state": "goal", "label": "155 заявок"})
+    );
+
+    // «Зафиксировать точку отсчёта»: the project name, the goal and the 14 Gate 2 company blocks.
+    let r = call(&app, "POST", &capture, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["outcome"], "recorded");
+    let first = &r.body["baseline"]["checkpoints"][0];
+    assert_eq!(first["name"], "Кофейня");
+    assert_eq!(first["goal"]["description"], "155 заявок");
+    assert_eq!(first["goal"]["target"], "155");
+    let readiness = first["readiness"].as_array().unwrap();
+    assert_eq!(readiness.len(), 14, "{readiness:?}");
+    assert_eq!(
+        readiness[0],
+        json!({"key": "company-domain", "status": "not_started"})
+    );
+
+    // Same data again: nothing saved.
+    let r = call(&app, "POST", &capture, c, None, None).await;
+    assert_eq!(r.body["outcome"], "unchanged");
+    assert_eq!(
+        r.body["baseline"]["checkpoints"].as_array().unwrap().len(),
+        1
+    );
+
+    // A goal change → a new version; the first keeps its values.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{goals}/{goal_id}"),
+        c,
+        Some(json!({"description": "200 заявок", "target_value": "200", "budget": "300000"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "POST", &capture, c, None, None).await;
+    assert_eq!(r.body["outcome"], "recorded");
+    let list = r.body["baseline"]["checkpoints"].as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0]["goal"]["description"], "155 заявок");
+    assert_eq!(list[0]["goal"]["target"], "155");
+    assert_eq!(list[1]["goal"]["target"], "200");
+    // The source reads the goal as it is now.
+    assert_eq!(list[0]["goal"]["source"]["label"], "200 заявок");
+
+    // The goal archived: the checkpoints' source is unavailable, the current goal unset.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{goals}/{goal_id}/archive"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        r.body["checkpoints"][0]["goal"]["source"],
+        json!({"state": "unavailable", "label": goal_id})
+    );
+    assert_eq!(r.body["goal"]["source"]["state"], "unset");
+
+    // Other users see nothing.
+    let other = register(&app, "baseline-other@example.com").await;
+    let r = call(&app, "GET", &base, Some(&other), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "POST", &capture, Some(&other), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "GET", &base, None, None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}

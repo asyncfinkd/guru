@@ -41,12 +41,12 @@ Empty section: «В разделе «<Название>» задач пока н
 
 **Export.** Columns «Название, Срок, Статус, Результат», every task (recurring ones included). CSV: comma-separated, a cell with `"` `,` `;` or a line break quoted, UTF-8 with BOM; PDF: a print window «<N. Gate> · Задачи и результаты» with the same table (blocked pop-up: «Браузер заблокировал окно печати. Разрешите всплывающие окна и повторите экспорт.»).
 
-**Rewrite** (`crates/domain/src/journal.rs`, `journal_tasks`, `/api/projects/{id}/journal…`, `apps/web/src/features/reports/`): as above, with these choices — «today» is the Moscow control day (legacy: the browser's date); the CSV is made by the server (`GET …/journal/export.csv`, file `guru-tasks.csv`, legacy `guru-gate7-tasks.csv`) and also gets the formula-injection guard below; tasks export oldest first (legacy: array order); the open sections are remembered per browser. Not ported yet: «Источник измеренного результата» under «Результат» (links a task to an Evaluation report snapshot; needs Evaluation), tasks created by Forecasting / Evaluation / Calendar, the journal events in «История развития», and the six report sections around the journal.
+**Rewrite** (`crates/domain/src/journal.rs`, `journal_tasks`, `/api/projects/{id}/journal…`, `apps/web/src/features/reports/`): as above, with these choices — «today» is the Moscow control day (legacy: the browser's date); the CSV is made by the server (`GET …/journal/export.csv`, file `guru-tasks.csv`, legacy `guru-gate7-tasks.csv`) and also gets the formula-injection guard below; tasks export oldest first (legacy: array order); the open sections are remembered per browser. Not ported yet: «Источник измеренного результата» under «Результат» (links a task to an Evaluation report snapshot; needs Evaluation), tasks created by Forecasting / Evaluation / Calendar, the journal events in «История развития», and the report sections around the journal other than «Точка отсчёта».
 
 **Sidebar count:** the gate's «N блоков» is the number of journal tasks (not the six report sections). Tasks in «Готово» count as ready, others by status (`regular` counts as not started). A new project has no tasks → «0 блоков, прогресс 0%». Formula: 00 «Gate progress in the sidebar».
 
 ### Report panel (company and product scope), six sections
-1. **Точка отсчёта** — versioned checkpoint snapshot («fix baseline» button; also from Passport).
+1. **Точка отсчёта** — versioned checkpoint snapshot («fix baseline» button; also from Passport). Company scope ported: «Точка отсчёта (live 2.3.526)» below.
 2. **История развития** — dated events from Evaluation, Calendar, Journal with jump links.
 3. **Динамика результатов** — metrics over comparable periods with trend: impressions, clicks, visits, conversions, spend, orders, revenue, profit («Результат после маркетинга»), averageCheck, CPL, CPA, conversionRate, ROMI.
 4. **План, прогноз и факт** — goal vs saved forecast vs actual with deviations.
@@ -54,6 +54,34 @@ Empty section: «В разделе «<Название>» задач пока н
 6. **Журнал и выводы** — embedded task journal.
 
 Export CSV/PDF. CSV cells starting with `= + - @` are prefixed with `'` (formula-injection guard) — keep.
+
+### Точка отсчёта (live 2.3.526)
+Legacy `g7ReportBaselineHtml` / `g7ReportCapture` / `g7ReportSources` (`app.js`), checked on the live test project 2026-12-06 (read-only).
+
+**Section.** A disclosure, open by default: «Точка отсчёта», status «Нет снимка» (no checkpoint) / «Зафиксировано», lead «Первый подтверждённый снимок и его версии.».
+
+**Body, top to bottom.**
+- No checkpoint: «**Исходное состояние не зафиксировано.** Можно зафиксировать первую доступную точку отсчёта сегодня.» Otherwise the first checkpoint (the baseline), shown as below.
+- «Текущая цель: <описание | Нет данных>[ · <цель> <показатель>]» — the primary active Gate 0 goal (legacy `g8StrictGoalV3`): the metric is the chosen one or the one the description names (02 «Цель и период · Исходные показатели», «Goal»); the target part only with a target value; ru-RU number, ≤ 2 decimals; metric label as Gate 0 «Основной показатель» («Результат» without a metric).
+- Under it the source line «Текущий источник · Gate 0 · Цель · <описание цели, else its id>» with «Открыть источник →» (opens Gate 0 «Цель проекта и ограничения»). No active primary goal → «Текущий источник · Источник не установлен», no link. (Live test project: «Текущая цель: Нет данных», «Gate 0 · Цель · company-goal-…»: legacy creates an empty goal with every project; ours has none until one is added.)
+- «Показатели в Паспорте проекта →» (opens the passport «Показатели проекта»).
+- With more than one checkpoint: «Последующие версии · N», the later ones newest first.
+- «Текущий срез: …» — only with a confirmed fact slice (Evaluation; never shown yet).
+- The button «Зафиксировать точку отсчёта» (no checkpoint) / «Зафиксировать новую версию»; after a failed save «Повторить сохранение снимка» and «Сохранение точки отсчёта не подтверждено. Повторите попытку.» Under it a status line.
+
+**A checkpoint (legacy `g7ReportSources`).** A frozen copy taken when the button is pressed: identity (project name), the goal as «Текущая цель» reads it (id, description, metric, target, deadline, budget, allowed cost, update time), the fact period and metrics of the current slice, the fact snapshot ids, current campaign plans, the five newest saved forecasts, confirmed project-scope strategy decisions, Gate 2 company readiness (id + status), unit economics (product scope only). If the content equals the last checkpoint's: nothing is saved, «Предыдущая версия содержит те же данные.». Checkpoints are never edited or deleted; any time, any number.
+
+Shown as: «**Исторический снимок** · YYYY-MM-DD HH:MM:SS UTC · <имя | Проект>»; «**Цель** <описание | Нет данных>[ · <цель> <показатель>][ · до YYYY-MM-DD]»; with a budget «Бюджет цели: <сумма> · валюта в цели не указана»; «<период | Период пока не определён> · N источников факта · N планов · N прогнозов»; a table «Показатель · На момент фиксации» when there are facts; a disclosure «Состав и источники снимка»: «Сохранённые значения на дату снимка. Переход открывает источник; его текущее содержимое могло измениться.», the sources (one → a single line, several → «Источники · N») each «Источник исторического снимка · <источник>» with «Открыть источник →», then one line per strategy decision, per readiness block («<блок> · <статус>»), per plan, per forecast, unit economics, and «Источники факта: <ids | Нет данных>». A source is resolved **now**: a goal that no longer exists (archived, deleted) reads «Источник недоступен · <id>»; the label uses the goal's current description.
+
+**Rewrite** (`crates/domain/src/report_baseline.rs`, `report_checkpoints`, `GET /api/projects/{id}/report/baseline`, `POST …/report/baseline/checkpoints` → `recorded | unchanged`, `apps/web/src/features/reports/report-baseline.tsx`). Company scope only. A checkpoint stores the project name, the goal and the **Gate 2 company units of the sidebar** (key + status; legacy stores its internal Gate 2 card ids) and shows each readiness line as «<название блока> · <статус>» with a link to the block (legacy shows the card id). Because Evaluation facts, campaign plans, saved forecasts, strategy confirmation and the product scope are not ported, a checkpoint has no period, facts, plans, forecasts or strategy lines: always «Период пока не определён · 0 источников факта · 0 планов · 0 прогнозов» and «Источники факта: Нет данных». A capture locks the project row, so two presses never store the same content twice. Not ported: the passport baseline capture («Исторический снимок отчёта →», product scope with facts), the product report.
+
+### Other sections (live 2.3.526, empty project) — not ported
+Each is a disclosure «<Название>» with a status and a lead, closed by default («Журнал и выводы» open):
+- **История развития** — «N событий», «Датированные события и переходы к источникам.»; empty: «Для этого уровня пока нет подтверждённых датированных событий.». Events (newest first, 10 shown, then «Более ранние события · N»): «Создание проекта» (source «Паспорт · Паспорт проекта»), «Зафиксирована точка отсчёта», goal field edits (before → after, logged on change), «Создана задача» / «Завершена задача» / «Выполнена регулярная задача», imports, calendar history, «Зафиксирован прогноз», «Подтверждено стратегическое решение», Evaluation decisions. Needs a dated event log.
+- **Динамика результатов** — «Нет сопоставимого среза», «Фактические показатели за сопоставимые периоды.»; empty: «Сопоставимых подтверждённых отчётов пока нет.» + «Открыть источники факта →» (Gate 4).
+- **План, прогноз и факт** — «Без снимков прогноза», «Цель, сохранённый прогноз и отклонения.»; empty: «Период пока не определён. Для отклонения используется первый доступный ориентир: исторический план или сохранённый прогноз. Цель приведена справочно, пока не подтверждены её период и охват.», «Нет данных для сопоставления в выбранном срезе.», «Исторический прогноз для этого уровня отсутствует.», «Прогноз сопоставляется только при совпадении кампании, периода, валюты, часового пояса и определения показателя.», «Источники · 0» / «Источник сопоставления · Источник не установлен».
+- **Эффективность и факторы** — «Нет подтверждённых данных», «Затраты, финансовый результат и основания для выводов.»; paragraphs «Факт.», «Совпадение во времени.», «Гипотезы.», «Причинная связь.», «Следующее действие.» and the profit/ROMI caveat; «Источники · 0».
+- **Журнал и выводы** — «N задач», «Выполнение задач, результаты и отчёт за период.»; «Завершено X из N задач. Результат связан с отчётом у M завершённых задач.», «Отчёт PDF», «Отчёт CSV», then «Все задачи проекта» (the journal above).
 
 ---
 

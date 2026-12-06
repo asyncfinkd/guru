@@ -110,6 +110,51 @@ fn card_level(decision: Option<Decision>) -> gate0::BlockStatus {
     }
 }
 
+/// (service id, status) of every ported Gate 2 company service, the input of `sidebar::traffic`; also read by the
+/// report «Точка отсчёта».
+pub(crate) async fn traffic_company(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<Vec<(String, ServiceStatus)>> {
+    let traffic = crate::routes::traffic_readiness::build(state, user, project_id).await?;
+    Ok(traffic_units(&traffic))
+}
+
+/// The Gate 2 company units of a built «Готовность к трафику» page.
+pub(crate) fn traffic_units(
+    traffic: &crate::routes::traffic_readiness::TrafficReadiness,
+) -> Vec<(String, ServiceStatus)> {
+    let mut company: Vec<(String, ServiceStatus)> = traffic
+        .services
+        .iter()
+        .map(|s| (s.id.clone(), s.status))
+        .collect();
+    // «Яндекс Метрика · Компания» counts as the live units «счётчик» and «конверсионная цель».
+    if let Some(m) = traffic
+        .services
+        .iter()
+        .find(|s| s.id == guru_domain::metrika_company::SERVICE_ID)
+    {
+        let state = |id: &str| {
+            m.sections
+                .iter()
+                .flat_map(|x| &x.steps)
+                .find(|x| x.id == id)
+                .map_or(guru_domain::traffic_services::StepState::NotStarted, |x| {
+                    x.state
+                })
+        };
+        let (counter, goal) = guru_domain::metrika_company::unit_statuses(state);
+        company.push((guru_domain::metrika_company::COUNTER_UNIT.into(), counter));
+        company.push((guru_domain::metrika_company::GOAL_UNIT.into(), goal));
+    }
+    company.push(("company-domain".into(), traffic.domain.status));
+    company.push(("company-safety".into(), traffic.legal.status));
+    company.push(("company-webmaster".into(), traffic.webmaster.status));
+    company
+}
+
 /// The sidebar gate list: per visible gate, K and X% over its counted units and the company-scope block list
 /// (docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists»).
 #[utoipa::path(get, path = "/api/projects/{id}/sidebar", tag = "gates", params(("id" = Uuid, Path)),
@@ -204,33 +249,9 @@ pub async fn get_sidebar(
 
     // Gate 2.
     let traffic = crate::routes::traffic_readiness::build(&state, &user, project_id).await?;
-    let mut company: Vec<(&str, ServiceStatus)> = traffic
-        .services
-        .iter()
-        .map(|s| (s.id.as_str(), s.status))
-        .collect();
-    // «Яндекс Метрика · Компания» counts as the live units «счётчик» and «конверсионная цель».
-    if let Some(m) = traffic
-        .services
-        .iter()
-        .find(|s| s.id == guru_domain::metrika_company::SERVICE_ID)
-    {
-        let state = |id: &str| {
-            m.sections
-                .iter()
-                .flat_map(|x| &x.steps)
-                .find(|x| x.id == id)
-                .map_or(guru_domain::traffic_services::StepState::NotStarted, |x| {
-                    x.state
-                })
-        };
-        let (counter, goal) = guru_domain::metrika_company::unit_statuses(state);
-        company.push((guru_domain::metrika_company::COUNTER_UNIT, counter));
-        company.push((guru_domain::metrika_company::GOAL_UNIT, goal));
-    }
-    company.push(("company-domain", traffic.domain.status));
-    company.push(("company-safety", traffic.legal.status));
-    company.push(("company-webmaster", traffic.webmaster.status));
+    let company = traffic_units(&traffic);
+    let company: Vec<(&str, ServiceStatus)> =
+        company.iter().map(|(k, s)| (k.as_str(), *s)).collect();
     let product_services: Vec<(String, ServiceStatus)> = match selected {
         Some(pid) => {
             let p = crate::routes::product_traffic::respond(&state, &user, project_id, pid)

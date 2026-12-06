@@ -145,8 +145,8 @@ Header «Техническая основа компании · N из 14 бл�
 
 | Scope | Live block | Rewrite | Doc |
 |---|---|---|---|
-| Company | Точка отсчёта (снимок, «Зафиксировать точку отсчёта», «Текущая цель», «Показатели в Паспорте проекта →») | ⬜ | 03 |
-| Company | История развития · Динамика результатов · План, прогноз и факт · Эффективность и факторы · Журнал и выводы (Отчёт PDF / CSV) | ⬜ | 03 |
+| Company | Точка отсчёта (снимок, «Зафиксировать точку отсчёта», «Текущая цель», «Показатели в Паспорте проекта →») | 🟡 checkpoints (name, goal, Gate 2 company readiness), «Нет снимка» / «Зафиксировано», «Текущая цель» and its source, versions, «Предыдущая версия содержит те же данные.», links ✅; fact / plan / forecast / strategy / economics parts of a snapshot wait for their sources ⬜ | 03 «Точка отсчёта (live 2.3.526)» |
+| Company | История развития · Динамика результатов · План, прогноз и факт · Эффективность и факторы · Журнал и выводы (Отчёт PDF / CSV) | ⬜ not thin: История needs a dated event log (goal edits, task created/completed, checkpoints, imports, calendar, forecasts); the others read Evaluation facts and saved forecasts. Empty-state texts recorded in 03 | 03 «Report panel» |
 | Company | Все задачи проекта: «+ Добавить задачу», «N задач · готово X%», PDF/CSV; Новые / Регулярные задачи / В работе / Готово · Компания (each «N · Открыть ↓») | 🟡 list, add (also recurring), title / date / result, statuses, recurring completion, drag order, delete, counts, PDF/CSV, sidebar units ✅; «Источник измеренного результата» (needs Evaluation) ⬜ | 03 «Task journal» |
 | Product | Same report for the selected product («Выберите продукт или услугу из Паспорта проекта.») | ⬜ | 03 |
 

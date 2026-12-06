@@ -93,6 +93,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::evaluation::router())
                 .merge(routes::implementation_blog::router())
                 .merge(routes::journal::router())
+                .merge(routes::report_baseline::router())
                 .merge(routes::content_plan::router())
                 .merge(routes::forecasting::router())
                 .merge(routes::content_plan_calendar::router())

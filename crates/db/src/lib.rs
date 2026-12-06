@@ -31,6 +31,7 @@ pub mod product_strategy;
 pub mod product_yandex;
 pub mod profiles;
 pub mod projects;
+pub mod report_checkpoints;
 pub mod segments;
 pub mod sessions;
 pub mod site_audit;
