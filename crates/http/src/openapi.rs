@@ -14,7 +14,7 @@ use crate::routes::{
     info(title = "GURU API", version = "0.1.0", description = "GURU marketing operating system API. Session cookie auth."),
     paths(
         health::healthz, health::readyz,
-        gates::list_gates,
+        gates::list_gates, gates::get_sidebar,
         auth::register, auth::login, auth::logout, auth::me,
         projects::list_projects, projects::create_project, projects::get_project, projects::update_project,
         sp::get_profile, sp::save_profile, sp::get_catalog, sp::get_status,
@@ -61,7 +61,7 @@ use crate::routes::{
     ),
     components(schemas(
         ErrorBody, ErrorDetail,
-        guru_domain::GateDefinition, guru_domain::GateSlug,
+        guru_domain::GateDefinition, guru_domain::GateSlug, gates::SidebarGate, gates::SidebarStep,
         auth::RegisterRequest, auth::LoginRequest, auth::Me,
         projects::Project, projects::ProjectLifecycle, projects::CreateProjectRequest, projects::UpdateProjectRequest,
         sp::ProjectProfile, sp::SaveProfileRequest, sp::Catalog, sp::Category, sp::Product,

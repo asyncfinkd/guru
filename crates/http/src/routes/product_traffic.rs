@@ -642,7 +642,7 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
     }
 }
 
-async fn respond(
+pub(crate) async fn respond(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

@@ -57,6 +57,18 @@ export const catalogQuery = (projectId: string) =>
       ),
   });
 
+/** The sidebar gate list (docs/domain/00 «Gate progress in the sidebar»); refreshed after every saved change. */
+export const sidebarQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "sidebar"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/sidebar", {
+          params: { path: { id: projectId } },
+        }),
+      ),
+  });
+
 export const startingPointStatusQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "starting-point-status"],
@@ -127,7 +139,9 @@ export const jtbdQuery = (projectId: string, productId: string) =>
     queryKey: ["project", projectId, "jtbd", productId],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/products/{product_id}/jtbd", { params: { path: { id: projectId, product_id: productId } } }),
+        api.GET("/api/projects/{id}/products/{product_id}/jtbd", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
       ),
   });
 
@@ -197,7 +211,9 @@ export const productUspQuery = (projectId: string, productId: string) =>
     queryKey: ["project", projectId, "product-usp", productId],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/products/{product_id}/usp", { params: { path: { id: projectId, product_id: productId } } }),
+        api.GET("/api/projects/{id}/products/{product_id}/usp", {
+          params: { path: { id: projectId, product_id: productId } },
+        }),
       ),
   });
 

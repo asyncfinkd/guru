@@ -114,6 +114,7 @@ function DemandBlock({ projectId }: { projectId: string }) {
   const demand = useQuery(companyDemandQuery(projectId));
   return (
     <LazyDetails
+      id="analytics-company-demand"
       storageKey={`${projectId}:analytics:company-demand`}
       className="rounded-xl border border-line bg-surface"
       bodyClassName="border-t border-line px-5 py-4"
@@ -139,6 +140,7 @@ function ComparisonBlock({ projectId }: { projectId: string }) {
   const k = "analytics.comparison";
   return (
     <LazyDetails
+      id="analytics-company-comparison"
       storageKey={`${projectId}:analytics:company-comparison`}
       className="rounded-xl border border-line bg-surface"
       bodyClassName="border-t border-line px-5 py-4"
@@ -203,6 +205,7 @@ function AuditBlock({ projectId }: { projectId: string }) {
   const k = "analytics.siteAudit";
   return (
     <LazyDetails
+      id="site-audit"
       storageKey={`${projectId}:analytics:site-audit`}
       anchor="site-audit"
       className="rounded-xl border border-line bg-surface"

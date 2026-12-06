@@ -143,6 +143,7 @@ function YandexGroup({
   const progress = groupProgress(services);
   return (
     <LazyDetails
+      id="g2-group-yandex"
       storageKey={`${projectId}:traffic:yandex`}
       className="rounded-xl border border-line bg-surface"
       bodyClassName="flex flex-col gap-4 border-t border-line px-3 py-3"
@@ -190,6 +191,7 @@ function VkGroup({
   const g = vkGroup(services);
   return (
     <LazyDetails
+      id="g2-group-vk"
       storageKey={`${projectId}:traffic:vk`}
       className="rounded-xl border border-line bg-surface"
       bodyClassName="flex flex-col gap-4 border-t border-line px-3 py-3"
@@ -240,6 +242,7 @@ function GoogleGroup({
     .join(" · ");
   return (
     <LazyDetails
+      id="g2-group-google"
       storageKey={`${projectId}:traffic:google`}
       className="rounded-xl border border-line bg-surface"
       bodyClassName="flex flex-col gap-2 border-t border-line px-3 py-3"

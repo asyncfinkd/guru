@@ -128,7 +128,11 @@ pub(crate) async fn lines_with_values(
         .collect())
 }
 
-async fn build(state: &AppState, user: &CurrentUser, project_id: Uuid) -> ApiResult<CompanyDemand> {
+pub(crate) async fn build(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<CompanyDemand> {
     let (lines, duplicates, _) = company_lines(state, user, project_id).await?;
     let stored: HashMap<String, [String; 6]> =
         guru_db::demand::list(&state.pool, user.id, project_id)

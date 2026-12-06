@@ -1,15 +1,239 @@
+use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
-use guru_domain::{GateDefinition, gate::all_gates};
+use guru_domain::gate0;
+use guru_domain::sidebar::{self, AnalyticsProduct, GateList, ProductPage};
+use guru_domain::site_audit::Decision;
+use guru_domain::traffic_services::ServiceStatus;
+use guru_domain::{GateDefinition, GateSlug, gate::all_gates};
+use serde::Serialize;
+use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::AppState;
+use crate::error::{ApiResult, ErrorBody};
+use crate::extract::CurrentUser;
+use crate::routes::starting_point::{BlockStatus, require_project};
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/gates", get(list_gates))
+    Router::new()
+        .route("/gates", get(list_gates))
+        .route("/projects/{id}/sidebar", get(get_sidebar))
 }
 
 /// Static gate definitions in navigation order.
 #[utoipa::path(get, path = "/api/gates", tag = "gates", responses((status = 200, body = [GateDefinition])))]
 pub async fn list_gates() -> Json<Vec<GateDefinition>> {
     Json(all_gates())
+}
+
+/// A step under a gate's disclosure in the sidebar (the navigator's Компания path).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SidebarStep {
+    /// Block key within the gate (e.g. `basic-info`, `site-audit:home`, `company-domain`, `aware`).
+    pub key: String,
+    pub status: BlockStatus,
+}
+
+/// One gate of the sidebar list: «N. Название · K блоков, прогресс X%» and its block list.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SidebarGate {
+    pub slug: GateSlug,
+    /// K: counted units of both scopes (the selected product's included). `None`: the gate is not ported yet.
+    pub blocks: Option<u32>,
+    /// X, 0–100. `None` with `blocks`.
+    pub progress: Option<u8>,
+    /// The company-scope steps in order; empty → no disclosure.
+    pub steps: Vec<SidebarStep>,
+}
+
+impl From<GateList> for SidebarGate {
+    fn from(g: GateList) -> Self {
+        SidebarGate {
+            slug: g.slug,
+            blocks: g.summary.map(|s| s.blocks as u32),
+            progress: g.summary.map(|s| s.progress),
+            steps: g
+                .steps
+                .into_iter()
+                .map(|s| SidebarStep {
+                    key: s.key,
+                    status: s.status.into(),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn domain_status(s: BlockStatus) -> gate0::BlockStatus {
+    match s {
+        BlockStatus::NotStarted => gate0::BlockStatus::NotStarted,
+        BlockStatus::InProgress => gate0::BlockStatus::InProgress,
+        BlockStatus::Ready => gate0::BlockStatus::Ready,
+        BlockStatus::Problem => gate0::BlockStatus::Problem,
+        BlockStatus::NotRequired => gate0::BlockStatus::NotRequired,
+    }
+}
+
+fn unit_status(s: guru_domain::unit_economics::Status) -> gate0::BlockStatus {
+    use guru_domain::unit_economics::Status;
+    match s {
+        Status::NotStarted => gate0::BlockStatus::NotStarted,
+        Status::InProgress => gate0::BlockStatus::InProgress,
+        Status::Ready => gate0::BlockStatus::Ready,
+    }
+}
+
+fn yandex_status(s: guru_domain::product_yandex::Status) -> ServiceStatus {
+    use guru_domain::product_yandex::Status;
+    match s {
+        Status::NotStarted => ServiceStatus::NotStarted,
+        Status::InProgress => ServiceStatus::InProgress,
+        Status::Ready => ServiceStatus::Ready,
+        Status::Problem => ServiceStatus::Problem,
+        Status::NotNeeded => ServiceStatus::NotNeeded,
+        Status::Recheck => ServiceStatus::Recheck,
+    }
+}
+
+/// A card without a page for this product: «Не учитывать» on the card → not required, else not started.
+fn card_level(decision: Option<Decision>) -> gate0::BlockStatus {
+    if decision == Some(Decision::Excluded) {
+        gate0::BlockStatus::NotRequired
+    } else {
+        gate0::BlockStatus::NotStarted
+    }
+}
+
+/// The sidebar gate list: per visible gate, K and X% over its counted units and the company-scope block list
+/// (docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists»).
+#[utoipa::path(get, path = "/api/projects/{id}/sidebar", tag = "gates", params(("id" = Uuid, Path)),
+    responses((status = 200, body = [SidebarGate]), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_sidebar(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<SidebarGate>>> {
+    require_project(&state, &user, project_id).await?;
+    // «Product» units are always the product chosen in the shared selector.
+    let products = guru_db::catalog::list_products(&state.pool, user.id, project_id).await?;
+    let selected = guru_db::product_selection::get(&state.pool, user.id, project_id)
+        .await?
+        .and_then(|r| r.product_id)
+        .filter(|id| products.iter().any(|p| p.id == *id));
+
+    // Gate 0.
+    let sp = crate::routes::starting_point::status(&state, &user, project_id).await?;
+    let gate0_statuses: Vec<(gate0::Block, gate0::BlockStatus)> = gate0::Block::ALL
+        .into_iter()
+        .map(|b| {
+            let status = if b == gate0::Block::Product {
+                selected
+                    .and_then(|id| sp.products.iter().find(|p| p.product_id == id))
+                    .map_or(gate0::BlockStatus::NotStarted, |p| domain_status(p.status))
+            } else {
+                sp.blocks
+                    .iter()
+                    .find(|x| x.key == b.key())
+                    .map_or(gate0::BlockStatus::NotStarted, |x| domain_status(x.status))
+            };
+            (b, status)
+        })
+        .collect();
+    let gate0_units = sidebar::starting_point(&gate0_statuses);
+
+    // Gate 1.
+    let demand = crate::routes::demand::build(&state, &user, project_id).await?;
+    let comparison = crate::routes::comparison::build(&state, &user, project_id).await?;
+    let audience = crate::routes::audience::build(&state, &user, project_id).await?;
+    let audit = crate::routes::site_audit::build(&state, &user, project_id).await?;
+    let product = match selected {
+        Some(pid) => {
+            let page = if audit.product_card_products.contains(&pid) {
+                match audit.products.iter().find(|p| p.product_id == pid) {
+                    Some(p) => ProductPage::CardSections(
+                        p.sections
+                            .iter()
+                            .filter(|s| s.decision != Some(Decision::Excluded))
+                            .map(|s| (s.section.key(), domain_status(s.status)))
+                            .collect(),
+                    ),
+                    None => ProductPage::Card(card_level(audit.product_card_decision)),
+                }
+            } else {
+                ProductPage::ServicePage(
+                    audit
+                        .services
+                        .iter()
+                        .find(|s| s.product_id == pid)
+                        .map_or(card_level(audit.service_page_decision), |s| {
+                            domain_status(s.status)
+                        }),
+                )
+            };
+            let pd = crate::routes::product_demand::build(&state, &user, project_id, pid).await?;
+            let pc = crate::routes::product_comparison::build(&state, &user, project_id, pid)
+                .await?
+                .0;
+            let ue = crate::routes::unit_economics::view(&state, &user, project_id, pid).await?;
+            Some(AnalyticsProduct {
+                page,
+                demand: domain_status(pd.status),
+                comparison: domain_status(pc.status),
+                unit_economics: unit_status(ue.status),
+            })
+        }
+        None => None,
+    };
+    let gate1_units = sidebar::analytics(&sidebar::Analytics {
+        demand: domain_status(demand.status),
+        comparison: (comparison.total > 0).then(|| domain_status(comparison.status)),
+        audience: domain_status(audience.status),
+        audit: audit
+            .cards
+            .iter()
+            .map(|c| (c.card, domain_status(c.status)))
+            .collect(),
+        product,
+    });
+
+    // Gate 2.
+    let traffic = crate::routes::traffic_readiness::build(&state, &user, project_id).await?;
+    let mut company: Vec<(&str, ServiceStatus)> = traffic
+        .services
+        .iter()
+        .map(|s| (s.id.as_str(), s.status))
+        .collect();
+    company.push(("company-domain", traffic.domain.status));
+    company.push(("company-safety", traffic.legal.status));
+    let product_services: Vec<(String, ServiceStatus)> = match selected {
+        Some(pid) => {
+            let p = crate::routes::product_traffic::respond(&state, &user, project_id, pid)
+                .await?
+                .0;
+            p.services
+                .iter()
+                .map(|s| (s.id.clone(), s.status))
+                .chain(
+                    p.yandex
+                        .services
+                        .iter()
+                        .map(|s| (s.id.clone(), yandex_status(s.status))),
+                )
+                .collect()
+        }
+        None => Vec::new(),
+    };
+    let gate2_units = sidebar::traffic(&company, &product_services);
+
+    let lists = [
+        sidebar::from_units(GateSlug::StartingPoint, &gate0_units),
+        sidebar::from_units(GateSlug::Analytics, &gate1_units),
+        sidebar::from_units(GateSlug::TrafficReadiness, &gate2_units),
+        sidebar::implementation(),
+        sidebar::evaluation(),
+        sidebar::forecasting(selected.is_some()),
+        sidebar::reports(),
+    ];
+    Ok(Json(lists.into_iter().map(SidebarGate::from).collect()))
 }

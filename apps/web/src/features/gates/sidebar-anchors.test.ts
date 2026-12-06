@@ -1,0 +1,25 @@
+import ru from "@guru/content/locales/ru.json";
+import { describe, expect, it } from "vitest";
+
+import { stepAnchor, stepTitleKey } from "./sidebar-anchors";
+
+const lookup = (path: string): unknown =>
+  path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], ru);
+
+describe("sidebar block lists (docs/domain/00 «Sidebar block lists»)", () => {
+  it("links each step to its block on the gate page", () => {
+    expect(stepAnchor("starting-point", "basic-info")).toEqual({ id: "gate0-block-basic-info" });
+    expect(stepAnchor("analytics", "site-audit:home")).toEqual({ id: "site-audit-home", parent: "site-audit" });
+    expect(stepAnchor("analytics", "company-demand")).toEqual({ id: "analytics-company-demand" });
+    expect(stepAnchor("traffic-readiness", "company-ga4")).toEqual({ id: "g2-company-ga4", parent: "g2-group-google" });
+    expect(stepAnchor("traffic-readiness", "company-vk")).toEqual({ id: "g2-group-vk" });
+    expect(stepAnchor("traffic-readiness", "company-domain")).toEqual({ id: "g2-company-domain" });
+    expect(stepAnchor("evaluation", "setup")).toBeNull();
+  });
+
+  it("has a live title for every company step", () => {
+    expect(lookup(stepTitleKey("analytics", "site-audit:thank-you"))).toBe("Thank you page · Компания");
+    expect(lookup(stepTitleKey("starting-point", "keyword-foundation"))).toBe("Фундамент ключевых слов · Компания");
+    expect(lookup(stepTitleKey("forecasting", "forecast"))).toBe("Прогноз · Компания");
+  });
+});

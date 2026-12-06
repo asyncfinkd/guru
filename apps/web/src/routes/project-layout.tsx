@@ -1,10 +1,12 @@
-import { type GateDefinition } from "@guru/api-client";
+import { type GateDefinition, type SidebarGate } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useParams } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "../components/ui";
-import { errorMessage, gatesQuery, projectQuery, startingPointStatusQuery } from "../lib/api";
+import { reveal, stepAnchor, stepTitleKey } from "../features/gates/sidebar-anchors";
+import { errorMessage, gatesQuery, projectQuery, sidebarQuery } from "../lib/api";
 import { AppHeader } from "./app-header";
 
 export function ProjectLayout() {
@@ -13,6 +15,15 @@ export function ProjectLayout() {
   const project = useQuery(projectQuery(projectId));
   const gates = useQuery(gatesQuery);
   const navGates = gates.data?.filter((g) => g.in_navigation) ?? [];
+  const sidebar = useQuery(sidebarQuery(projectId));
+  // Which gates show their block list; collapsed by default, not remembered (as on live).
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (slug: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(slug)) next.add(slug);
+      return next;
+    });
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -35,11 +46,20 @@ export function ProjectLayout() {
             >
               {t("startingPoint.passport.nav")}
             </Link>
-            <p className="mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase">{t("gates.navTitle")}</p>
+            <p className="mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase">
+              {t("gates.navTitle")}
+            </p>
             <nav aria-label={t("gates.navTitle")}>
               <ul className="flex flex-col gap-0.5">
                 {navGates.map((g) => (
-                  <GateLink key={g.slug} gate={g} projectId={projectId} />
+                  <GateLink
+                    key={g.slug}
+                    gate={g}
+                    projectId={projectId}
+                    list={sidebar.data?.find((x) => x.slug === g.slug)}
+                    expanded={expanded.has(g.slug)}
+                    onToggle={() => toggle(g.slug)}
+                  />
                 ))}
               </ul>
             </nav>
@@ -53,40 +73,112 @@ export function ProjectLayout() {
   );
 }
 
-function GateLink({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
+/** «N. Название · K блоков, прогресс X%» with a disclosure listing the gate's company blocks (docs/domain/00). */
+function GateLink({
+  gate,
+  projectId,
+  list,
+  expanded,
+  onToggle,
+}: {
+  gate: GateDefinition;
+  projectId: string;
+  list: SidebarGate | undefined;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const { t } = useTranslation();
-  // Only Gate 0 has blocks so far; other gates get theirs with their slices.
-  const status = useQuery({
-    ...startingPointStatusQuery(projectId),
-    enabled: gate.slug === "starting-point",
-  });
-  const counted = status.data?.blocks.filter((b) => b.counted).length;
+  const name = `${gate.display_number}. ${gate.title}`;
+  const steps = list?.steps ?? [];
+  const listId = `sidebar-blocks-${gate.slug}`;
+  const toggleLabel = t(expanded ? "gates.sidebar.hide" : "gates.sidebar.show", { gate: name });
   return (
     <li>
-      <Link
-        to="/projects/$projectId/gates/$gateSlug"
-        params={{ projectId, gateSlug: gate.slug }}
-        className="flex items-center gap-3 rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
-        activeProps={{
-          className: "bg-brand-soft !text-brand font-medium",
-          "aria-current": "page",
-        }}
-      >
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-xs font-semibold tabular-nums">
-          {gate.display_number}
-        </span>
-        <span className="flex flex-col leading-snug">
-          <span>{gate.title}</span>
-          {gate.slug === "starting-point" && status.data && (
-            <span className="text-xs font-normal text-ink-faint">
-              {t("startingPoint.gate.progress", {
-                blocks: counted,
-                progress: status.data.progress,
-              })}
-            </span>
-          )}
-        </span>
-      </Link>
+      <div className="relative">
+        <Link
+          to="/projects/$projectId/gates/$gateSlug"
+          params={{ projectId, gateSlug: gate.slug }}
+          className="flex items-center gap-3 rounded-lg py-2 pr-10 pl-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink"
+          activeProps={{
+            className: "bg-brand-soft !text-brand font-medium",
+            "aria-current": "page",
+          }}
+        >
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-xs font-semibold tabular-nums">
+            {gate.display_number}
+          </span>
+          <span className="flex flex-col leading-snug">
+            <span>{gate.title}</span>
+            {list?.blocks != null && (
+              <span className="text-xs font-normal text-ink-faint">
+                {t("startingPoint.gate.progress", { blocks: list.blocks, progress: list.progress ?? 0 })}
+              </span>
+            )}
+          </span>
+        </Link>
+        {steps.length > 0 && (
+          <button
+            type="button"
+            className="absolute inset-y-0 right-1 my-auto flex h-8 w-8 items-center justify-center rounded-md text-ink-faint hover:bg-canvas hover:text-ink"
+            aria-expanded={expanded}
+            aria-controls={listId}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            onClick={onToggle}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={`transition-transform motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+            >
+              <path d="m9 5 7 7-7 7" />
+            </svg>
+          </button>
+        )}
+      </div>
+      {steps.length > 0 && (
+        <ul
+          id={listId}
+          hidden={!expanded}
+          aria-label={t("gates.sidebar.blocks", { gate: name })}
+          className="mt-0.5 mb-1 ml-4 flex flex-col gap-0.5 border-l border-line pl-2"
+        >
+          {steps.map((step) => {
+            const anchor = stepAnchor(gate.slug, step.key);
+            const done = step.status === "ready" || step.status === "not_required";
+            const title = t(stepTitleKey(gate.slug, step.key));
+            return (
+              <li key={step.key}>
+                <Link
+                  to="/projects/$projectId/gates/$gateSlug"
+                  params={{ projectId, gateSlug: gate.slug }}
+                  onClick={() => anchor && reveal(anchor)}
+                  title={title}
+                  className="flex items-start gap-2 rounded-md px-1.5 py-1.5 text-xs leading-snug text-ink-muted hover:bg-canvas hover:text-ink"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`mt-0.5 h-2 w-2 shrink-0 rounded-full border ${
+                      done ? "border-status-ready bg-status-ready" : "border-ink-faint"
+                    }`}
+                  />
+                  <span>
+                    {title}
+                    <span className="sr-only"> · {t(`startingPoint.status.${step.status}`)}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </li>
   );
 }

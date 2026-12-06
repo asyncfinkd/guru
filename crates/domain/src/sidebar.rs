@@ -1,0 +1,515 @@
+//! The sidebar gate list: «N. Название · K блоков, прогресс X%» and the block list behind each gate's disclosure
+//! (docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists»).
+//!
+//! Two different things per gate, as on the live site (legacy `now-guide.js`):
+//! - the **counted units** (both scopes, the selected product's units included): K and X% come from them;
+//! - the **steps** listed under the disclosure: the navigator's path for the Компания scope, i.e. the counted units
+//!   owned by the company (units of mixed ownership, «Вне расчёта», are counted but never listed), plus the
+//!   company-only steps some gates add (Forecasting).
+
+use crate::gate::GateSlug;
+use crate::gate0::{self, BlockStatus};
+use crate::site_audit::AuditCard;
+use crate::traffic_services::ServiceStatus;
+
+/// Who a unit belongs to in the navigator (legacy `nowGuideItemOwner`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    Company,
+    Product,
+    /// Mixed or ambiguous ownership («Вне расчёта»): counted in the gate, listed in no scope.
+    Mixed,
+}
+
+/// One counted unit of a gate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unit {
+    pub key: String,
+    pub owner: Owner,
+    pub status: BlockStatus,
+}
+
+impl Unit {
+    pub fn new(key: impl Into<String>, owner: Owner, status: BlockStatus) -> Self {
+        Unit {
+            key: key.into(),
+            owner,
+            status,
+        }
+    }
+}
+
+/// One step under a gate's disclosure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    pub key: String,
+    pub status: BlockStatus,
+}
+
+/// «K блоков, прогресс X%».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Summary {
+    pub blocks: usize,
+    pub progress: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateList {
+    pub slug: GateSlug,
+    /// `None`: the gate's blocks are not ported yet, so no «K блоков» line.
+    pub summary: Option<Summary>,
+    /// Empty → no disclosure.
+    pub steps: Vec<Step>,
+}
+
+/// K and X% over the counted units (the shared formula, `gate0::percent`).
+pub fn summary(units: &[Unit]) -> Summary {
+    let statuses: Vec<BlockStatus> = units.iter().map(|u| u.status).collect();
+    Summary {
+        blocks: units.len(),
+        progress: gate0::percent(&statuses),
+    }
+}
+
+/// The company-owned units, in order.
+pub fn company_steps(units: &[Unit]) -> Vec<Step> {
+    units
+        .iter()
+        .filter(|u| u.owner == Owner::Company)
+        .map(|u| Step {
+            key: u.key.clone(),
+            status: u.status,
+        })
+        .collect()
+}
+
+/// A gate whose list is exactly its company-owned counted units.
+pub fn from_units(slug: GateSlug, units: &[Unit]) -> GateList {
+    GateList {
+        slug,
+        summary: Some(summary(units)),
+        steps: company_steps(units),
+    }
+}
+
+/// Status normalisation of a Gate 2 service (00 «Gate progress in the sidebar»: `not_needed` → not_required;
+/// `needs_attention` / «Требует повторной проверки» → in_progress, legacy `g2s4ReadinessStatus`).
+pub fn service_status(s: ServiceStatus) -> BlockStatus {
+    match s {
+        ServiceStatus::NotStarted => BlockStatus::NotStarted,
+        ServiceStatus::InProgress | ServiceStatus::Recheck => BlockStatus::InProgress,
+        ServiceStatus::Ready => BlockStatus::Ready,
+        ServiceStatus::Problem => BlockStatus::Problem,
+        ServiceStatus::NotNeeded => BlockStatus::NotRequired,
+    }
+}
+
+// ---------- Gate 0 ----------
+
+/// Gate 0: the 9 counted blocks. «Текущее состояние маркетинговой системы» (legacy `card-7`) has mixed ownership;
+/// the product block belongs to the selected product. The USP block is not counted.
+pub fn starting_point(statuses: &[(gate0::Block, BlockStatus)]) -> Vec<Unit> {
+    statuses
+        .iter()
+        .filter(|(b, _)| b.counted())
+        .map(|(b, s)| {
+            let owner = match b {
+                gate0::Block::MarketingSystem => Owner::Mixed,
+                gate0::Block::Product => Owner::Product,
+                _ => Owner::Company,
+            };
+            Unit::new(b.key(), owner, *s)
+        })
+        .collect()
+}
+
+// ---------- Gate 1 ----------
+
+/// «Категории», «Страница блога» and the three legal cards with their own rules have mixed ownership.
+pub fn audit_owner(card: AuditCard) -> Owner {
+    match card {
+        AuditCard::Categories
+        | AuditCard::Blog
+        | AuditCard::LegalOffer
+        | AuditCard::LegalUserAgreement
+        | AuditCard::LegalReturns => Owner::Mixed,
+        _ => Owner::Company,
+    }
+}
+
+/// The selected product's page in Gate 1.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProductPage {
+    /// «Карточка товара» with its page added: one unit per counted section not marked «Не учитывать».
+    CardSections(Vec<(&'static str, BlockStatus)>),
+    /// «Карточка товара» without a page for this product.
+    Card(BlockStatus),
+    /// «Страница услуги» (a service that gets no product card).
+    ServicePage(BlockStatus),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalyticsProduct {
+    pub page: ProductPage,
+    pub demand: BlockStatus,
+    pub comparison: BlockStatus,
+    pub unit_economics: BlockStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Analytics {
+    pub demand: BlockStatus,
+    /// «Сравнение проектов · Компания»: `None` while it has no answers to give (not counted).
+    pub comparison: Option<BlockStatus>,
+    pub audience: BlockStatus,
+    /// Site-audit cards in live order (an excluded card is already «Не требуется»).
+    pub audit: Vec<(AuditCard, BlockStatus)>,
+    pub product: Option<AnalyticsProduct>,
+}
+
+/// Gate 1 units in the live registry order (legacy `nowGuideGate1Items`).
+pub fn analytics(a: &Analytics) -> Vec<Unit> {
+    let mut units = vec![Unit::new("company-demand", Owner::Company, a.demand)];
+    if let Some(s) = a.comparison {
+        units.push(Unit::new("company-comparison", Owner::Company, s));
+    }
+    units.push(Unit::new("target-audience", Owner::Company, a.audience));
+    units.extend(
+        a.audit.iter().map(|(card, s)| {
+            Unit::new(format!("site-audit:{}", card.key()), audit_owner(*card), *s)
+        }),
+    );
+    if let Some(p) = &a.product {
+        match &p.page {
+            ProductPage::CardSections(sections) => units.extend(
+                sections
+                    .iter()
+                    .map(|(k, s)| Unit::new(format!("product-card:{k}"), Owner::Product, *s)),
+            ),
+            ProductPage::Card(s) => units.push(Unit::new("product-card", Owner::Product, *s)),
+            ProductPage::ServicePage(s) => {
+                units.push(Unit::new("service-page", Owner::Product, *s))
+            }
+        }
+        units.push(Unit::new("product-demand", Owner::Product, p.demand));
+        units.push(Unit::new(
+            "product-comparison",
+            Owner::Product,
+            p.comparison,
+        ));
+        units.push(Unit::new(
+            "unit-economics",
+            Owner::Product,
+            p.unit_economics,
+        ));
+    }
+    units
+}
+
+// ---------- Gate 2 ----------
+
+/// Company units in live order (legacy `g2s4Units`), keyed by the rewrite's service ids. «Яндекс Вебмастер» is not
+/// ported and is left out; «Яндекс Метрика · Компания» is one unit (live counts the wizard's «счётчик» and
+/// «конверсионная цель»); the two «VK» services are the one live unit «VK».
+pub const TRAFFIC_COMPANY_ORDER: [&str; 12] = [
+    "company-domain",
+    "company-yandex-metrika",
+    "company-yandex-business",
+    "company-yandex-direct",
+    "company-vk",
+    "company-telegram-ads",
+    "company-meta-ads",
+    "company-ga4",
+    "company-gsc",
+    "company-google-ads",
+    "company-leads",
+    "company-safety",
+];
+
+/// The «VK» group status over its services (all «Не требуется» → not required; a problem wins; all done → ready;
+/// anything started → in progress).
+pub fn vk_status(statuses: &[ServiceStatus]) -> ServiceStatus {
+    let done = |s: &ServiceStatus| matches!(s, ServiceStatus::Ready | ServiceStatus::NotNeeded);
+    if !statuses.is_empty() && statuses.iter().all(|s| *s == ServiceStatus::NotNeeded) {
+        ServiceStatus::NotNeeded
+    } else if statuses.contains(&ServiceStatus::Problem) {
+        ServiceStatus::Problem
+    } else if statuses.iter().all(done) {
+        ServiceStatus::Ready
+    } else if statuses
+        .iter()
+        .any(|s| !matches!(s, ServiceStatus::NotStarted | ServiceStatus::NotNeeded))
+    {
+        ServiceStatus::InProgress
+    } else {
+        ServiceStatus::NotStarted
+    }
+}
+
+/// Gate 2 units: `company` holds (service id, status) for every ported company service (any order; the VK
+/// services are `company-vk` and `company-vk-ads`); `product` the selected product's services in live order.
+pub fn traffic(
+    company: &[(&str, ServiceStatus)],
+    product: &[(String, ServiceStatus)],
+) -> Vec<Unit> {
+    let find = |id: &str| company.iter().find(|(k, _)| *k == id).map(|(_, s)| *s);
+    let mut units = Vec::new();
+    for id in TRAFFIC_COMPANY_ORDER {
+        let status = if id == "company-vk" {
+            let vk: Vec<ServiceStatus> = ["company-vk", "company-vk-ads"]
+                .into_iter()
+                .filter_map(find)
+                .collect();
+            (!vk.is_empty()).then(|| vk_status(&vk))
+        } else {
+            find(id)
+        };
+        if let Some(s) = status {
+            units.push(Unit::new(id, Owner::Company, service_status(s)));
+        }
+    }
+    units.extend(
+        product
+            .iter()
+            .map(|(id, s)| Unit::new(id.clone(), Owner::Product, service_status(*s))),
+    );
+    units
+}
+
+// ---------- Gates without ported blocks ----------
+
+/// Gate 4 «Оценка и оптимизация»: exactly 6 units; nothing of Evaluation is stored yet, so all «Не начато».
+pub const EVALUATION_BLOCKS: [&str; 6] = ["setup", "input", "ad", "bridge", "finance", "journal"];
+
+pub fn evaluation() -> GateList {
+    let units: Vec<Unit> = EVALUATION_BLOCKS
+        .into_iter()
+        .map(|k| Unit::new(k, Owner::Company, BlockStatus::NotStarted))
+        .collect();
+    from_units(GateSlug::Evaluation, &units)
+}
+
+/// The 5A stages in order.
+pub const STAGES: [&str; 5] = ["aware", "appeal", "ask", "act", "advocate"];
+
+/// Gate 5 «Стратегия и прогнозирование»: the 5 stages of the selected product's journey are counted (no cell is
+/// stored yet → «Проблема» each, so 50%); no product → 0 units. The company list is the 5 company stages (not
+/// complete → «В работе») and «Прогноз» («Не начато»).
+pub fn forecasting(product_selected: bool) -> GateList {
+    let units: Vec<Unit> = if product_selected {
+        STAGES
+            .into_iter()
+            .map(|k| Unit::new(k, Owner::Product, BlockStatus::Problem))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut steps: Vec<Step> = STAGES
+        .into_iter()
+        .map(|k| Step {
+            key: k.to_owned(),
+            status: BlockStatus::InProgress,
+        })
+        .collect();
+    steps.push(Step {
+        key: "forecast".to_owned(),
+        status: BlockStatus::NotStarted,
+    });
+    GateList {
+        slug: GateSlug::Forecasting,
+        summary: Some(summary(&units)),
+        steps,
+    }
+}
+
+/// Gate 6 «Отчёты и журнал выполнения»: one unit per journal task; the journal is not ported, so no tasks.
+pub fn reports() -> GateList {
+    from_units(GateSlug::Reports, &[])
+}
+
+/// Gate 3 «Реализация»: not ported (its units depend on the launch campaigns and 5A tools).
+pub fn implementation() -> GateList {
+    GateList {
+        slug: GateSlug::Implementation,
+        summary: None,
+        steps: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use BlockStatus::*;
+
+    fn keys(steps: &[Step]) -> Vec<&str> {
+        steps.iter().map(|s| s.key.as_str()).collect()
+    }
+
+    /// 00 «Gate progress in the sidebar»: the shared formula, `problem` counts as half done.
+    #[test]
+    fn gate_progress_in_the_sidebar_formula() {
+        let units = vec![
+            Unit::new("a", Owner::Company, Ready),
+            Unit::new("b", Owner::Company, NotRequired),
+            Unit::new("c", Owner::Company, Problem),
+            Unit::new("d", Owner::Mixed, NotStarted),
+        ];
+        assert_eq!(
+            summary(&units),
+            Summary {
+                blocks: 4,
+                progress: 63
+            }
+        );
+        assert_eq!(
+            summary(&[]),
+            Summary {
+                blocks: 0,
+                progress: 0
+            }
+        );
+    }
+
+    /// 00 «Sidebar block lists»: Gate 0 counts 9 blocks and lists the 7 company blocks (no USP, no «card-7»).
+    #[test]
+    fn sidebar_block_lists_gate0() {
+        let statuses = gate0::block_statuses(
+            gate0::BasicFacts {
+                name: true,
+                ..Default::default()
+            },
+            gate0::Computed {
+                keyword_foundation: Ready,
+                ..Default::default()
+            },
+        );
+        let units = starting_point(&statuses);
+        let list = from_units(GateSlug::StartingPoint, &units);
+        // live: «9 блоков, прогресс 17%» with basic info in progress and keywords ready.
+        assert_eq!(
+            list.summary,
+            Some(Summary {
+                blocks: 9,
+                progress: 17
+            })
+        );
+        assert_eq!(
+            keys(&list.steps),
+            [
+                "basic-info",
+                "project-goal",
+                "brand-purpose",
+                "segmentation",
+                "positioning",
+                "offer",
+                "keyword-foundation"
+            ]
+        );
+    }
+
+    /// 00 «Sidebar block lists»: Gate 1 counts 24 units on the live test project and lists 15 company steps.
+    #[test]
+    fn sidebar_block_lists_gate1() {
+        let a = Analytics {
+            demand: InProgress,
+            comparison: None,
+            audience: NotStarted,
+            audit: AuditCard::ALL
+                .into_iter()
+                .map(|c| (c, NotStarted))
+                .collect(),
+            product: Some(AnalyticsProduct {
+                page: ProductPage::Card(NotStarted),
+                demand: NotStarted,
+                comparison: NotStarted,
+                unit_economics: NotStarted,
+            }),
+        };
+        let units = analytics(&a);
+        assert_eq!(units.len(), 24);
+        let list = from_units(GateSlug::Analytics, &units);
+        assert_eq!(list.steps.len(), 15);
+        assert_eq!(list.steps[0].key, "company-demand");
+        assert_eq!(list.steps[1].key, "target-audience");
+        assert_eq!(list.steps[2].key, "site-audit:home");
+        assert_eq!(list.steps[14].key, "site-audit:landing");
+        assert!(!keys(&list.steps).contains(&"site-audit:categories"));
+        // The company comparison is counted and listed only once it has answers to give.
+        let with = Analytics {
+            comparison: Some(Ready),
+            ..a
+        };
+        let units = analytics(&with);
+        assert_eq!(units.len(), 25);
+        assert_eq!(units[1].key, "company-comparison");
+    }
+
+    /// 00 «Sidebar block lists»: Gate 2 orders the company units as on live and merges the two VK services.
+    #[test]
+    fn sidebar_block_lists_gate2() {
+        let company = [
+            ("company-safety", ServiceStatus::NotStarted),
+            ("company-vk-ads", ServiceStatus::Ready),
+            ("company-vk", ServiceStatus::NotNeeded),
+            ("company-domain", ServiceStatus::Recheck),
+            ("company-yandex-metrika", ServiceStatus::NotNeeded),
+        ];
+        let product = vec![("product-landing".to_owned(), ServiceStatus::Problem)];
+        let units = traffic(&company, &product);
+        let got: Vec<(&str, BlockStatus)> =
+            units.iter().map(|u| (u.key.as_str(), u.status)).collect();
+        assert_eq!(
+            got,
+            [
+                ("company-domain", InProgress),
+                ("company-yandex-metrika", NotRequired),
+                ("company-vk", Ready),
+                ("company-safety", NotStarted),
+                ("product-landing", Problem),
+            ]
+        );
+        assert_eq!(company_steps(&units).len(), 4);
+    }
+
+    /// 00 «Sidebar block lists»: the VK group rule.
+    #[test]
+    fn sidebar_block_lists_vk_group() {
+        use ServiceStatus as S;
+        assert_eq!(vk_status(&[S::NotNeeded, S::NotNeeded]), S::NotNeeded);
+        assert_eq!(vk_status(&[S::Ready, S::Problem]), S::Problem);
+        assert_eq!(vk_status(&[S::Ready, S::NotNeeded]), S::Ready);
+        assert_eq!(vk_status(&[S::Recheck, S::NotStarted]), S::InProgress);
+        assert_eq!(vk_status(&[S::NotStarted, S::NotNeeded]), S::NotStarted);
+    }
+
+    /// 00 «Gate progress in the sidebar»: Evaluation 6 / 0%, Forecasting 5 / 50% with a product, Reports 0 / 0%.
+    #[test]
+    fn gate_progress_in_the_sidebar_unported_gates() {
+        let e = evaluation();
+        assert_eq!(
+            e.summary,
+            Some(Summary {
+                blocks: 6,
+                progress: 0
+            })
+        );
+        assert_eq!(e.steps.len(), 6);
+        let f = forecasting(true);
+        assert_eq!(
+            f.summary,
+            Some(Summary {
+                blocks: 5,
+                progress: 50
+            })
+        );
+        assert_eq!(
+            keys(&f.steps),
+            ["aware", "appeal", "ask", "act", "advocate", "forecast"]
+        );
+        assert_eq!(forecasting(false).summary.unwrap().blocks, 0);
+        let r = reports();
+        assert_eq!(r.summary.unwrap().blocks, 0);
+        assert!(r.steps.is_empty());
+        assert_eq!(implementation().summary, None);
+    }
+}

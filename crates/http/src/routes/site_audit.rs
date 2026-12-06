@@ -1540,7 +1540,7 @@ fn category_cards(categories: &[HomeCategory]) -> Vec<CategoryCard<'_>> {
         .collect()
 }
 
-async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<SiteAudit> {
+pub(crate) async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<SiteAudit> {
     Ok(Loaded::load(state, user, pid).await?.view())
 }
 

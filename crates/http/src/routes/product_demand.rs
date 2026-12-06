@@ -570,7 +570,7 @@ impl Loaded {
     }
 }
 
-async fn build(
+pub(crate) async fn build(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

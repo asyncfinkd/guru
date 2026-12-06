@@ -593,6 +593,15 @@ pub async fn get_status(
     user: CurrentUser,
     Path(project_id): Path<Uuid>,
 ) -> ApiResult<Json<StartingPointStatus>> {
+    Ok(Json(status(&state, &user, project_id).await?))
+}
+
+/// Gate 0 statuses (also read by the sidebar gate list).
+pub(crate) async fn status(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<StartingPointStatus> {
     let project = guru_db::projects::get_for_user(&state.pool, user.id, project_id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -676,13 +685,13 @@ pub async fn get_status(
     let company_positioning = crate::routes::positioning::domain_of(positioning.as_ref());
     let active_ids: Vec<Uuid> = active_segments.iter().map(|s| s.id).collect();
     let (product_keyword_rows, keyword_owners) =
-        crate::routes::keywords::product_keywords(&state, user.id, project_id).await?;
+        crate::routes::keywords::product_keywords(state, user.id, project_id).await?;
     let product_usps = guru_db::product_strategy::usps(&state.pool, user.id, project_id).await?;
     let product_offers =
         guru_db::product_offers::list_for_project(&state.pool, user.id, project_id).await?;
     let descriptions =
         guru_db::product_description::list_for_project(&state.pool, user.id, project_id).await?;
-    Ok(Json(StartingPointStatus {
+    Ok(StartingPointStatus {
         progress: gate0::progress(&statuses),
         blocks: statuses
             .iter()
@@ -767,5 +776,5 @@ pub async fn get_status(
                 }
             })
             .collect(),
-    }))
+    })
 }

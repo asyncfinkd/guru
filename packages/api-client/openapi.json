@@ -7651,6 +7651,61 @@
         }
       }
     },
+    "/api/projects/{id}/sidebar": {
+      "get": {
+        "tags": [
+          "gates"
+        ],
+        "summary": "The sidebar gate list: per visible gate, K and X% over its counted units and the company-scope block list\n(docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists»).",
+        "operationId": "get_sidebar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SidebarGate"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/site-audit": {
       "get": {
         "tags": [
@@ -22779,6 +22834,61 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "SidebarGate": {
+        "type": "object",
+        "description": "One gate of the sidebar list: «N. Название · K блоков, прогресс X%» and its block list.",
+        "required": [
+          "slug",
+          "steps"
+        ],
+        "properties": {
+          "blocks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "K: counted units of both scopes (the selected product's included). `None`: the gate is not ported yet.",
+            "minimum": 0
+          },
+          "progress": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "X, 0–100. `None` with `blocks`.",
+            "minimum": 0
+          },
+          "slug": {
+            "$ref": "#/components/schemas/GateSlug"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SidebarStep"
+            },
+            "description": "The company-scope steps in order; empty → no disclosure."
+          }
+        }
+      },
+      "SidebarStep": {
+        "type": "object",
+        "description": "A step under a gate's disclosure in the sidebar (the navigator's Компания path).",
+        "required": [
+          "key",
+          "status"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Block key within the gate (e.g. `basic-info`, `site-audit:home`, `company-domain`, `aware`)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
           }
         }
       },

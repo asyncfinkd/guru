@@ -190,7 +190,7 @@ pub async fn get_unit_economics(
     }))
 }
 
-async fn view(
+pub(crate) async fn view(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

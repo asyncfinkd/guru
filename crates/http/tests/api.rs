@@ -801,6 +801,83 @@ async fn starting_point_status_follows_basic_facts(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
+/// docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn sidebar_gate_lists(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/sidebar");
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let gates = r.body.as_array().unwrap();
+    let slugs: Vec<&str> = gates.iter().map(|g| g["slug"].as_str().unwrap()).collect();
+    assert_eq!(
+        slugs,
+        [
+            "starting-point",
+            "analytics",
+            "traffic-readiness",
+            "implementation",
+            "evaluation",
+            "forecasting",
+            "reports"
+        ]
+    );
+    // Gate 0: 9 counted blocks, the project name fills «Базовые сведения»; 7 company steps listed.
+    assert_eq!(gates[0]["blocks"], 9);
+    assert_eq!(gates[0]["progress"], 6);
+    assert_eq!(gates[0]["steps"].as_array().unwrap().len(), 7);
+    assert_eq!(gates[0]["steps"][0]["key"], "basic-info");
+    assert_eq!(gates[0]["steps"][0]["status"], "in_progress");
+    // Gate 1 without a product: demand, audience and the 18 site-audit cards; 15 listed.
+    assert_eq!(gates[1]["blocks"], 20);
+    assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
+    assert_eq!(gates[2]["blocks"], 12);
+    assert_eq!(gates[2]["steps"][0]["key"], "company-domain");
+    assert_eq!(gates[3]["blocks"], Value::Null);
+    assert!(gates[3]["steps"].as_array().unwrap().is_empty());
+    assert_eq!(gates[4]["blocks"], 6);
+    assert_eq!(gates[5]["blocks"], 0);
+    assert_eq!(gates[5]["steps"].as_array().unwrap().len(), 6);
+    assert_eq!(gates[6]["blocks"], 0);
+
+    // With a selected product its units are counted (Gate 1 +4, Gate 2 +6, the 5A stages at 50%).
+    let product = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Эфиопия"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/product-selection"),
+        c,
+        Some(json!({"category_id": null, "uncategorized": true, "product_id": product.body["id"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    let gates = r.body.as_array().unwrap();
+    assert_eq!(gates[0]["blocks"], 9);
+    assert_eq!(gates[1]["blocks"], 24);
+    assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
+    assert_eq!(gates[2]["blocks"], 18);
+    assert_eq!(gates[5]["blocks"], 5);
+    assert_eq!(gates[5]["progress"], 50);
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let r = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
 /// docs/domain/01-gates-0-2.md «Цель проекта и ограничения».
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn project_goals_lifecycle(pool: PgPool) {

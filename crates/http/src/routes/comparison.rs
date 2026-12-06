@@ -115,7 +115,11 @@ pub struct CompanyComparison {
     pub own: ComparisonOwn,
 }
 
-async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<CompanyComparison> {
+pub(crate) async fn build(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<CompanyComparison> {
     let pool = &state.pool;
     let project = guru_db::projects::get_for_user(pool, user.id, pid)
         .await?

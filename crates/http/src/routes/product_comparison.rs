@@ -650,7 +650,7 @@ async fn guard(state: &AppState, user: &CurrentUser, pid: Uuid, product: Uuid) -
     require_product(state, user, pid, product).await
 }
 
-async fn build(
+pub(crate) async fn build(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

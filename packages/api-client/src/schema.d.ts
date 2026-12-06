@@ -1517,6 +1517,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/sidebar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sidebar gate list: per visible gate, K and X% over its counted units and the company-scope block list
+         *     (docs/domain/00-gates-overview.md «Gate progress in the sidebar», «Sidebar block lists»).
+         */
+        get: operations["get_sidebar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/site-audit": {
         parameters: {
             query?: never;
@@ -5657,6 +5677,28 @@ export interface components {
         ServiceSubsection: {
             first_step: string;
             title: string;
+        };
+        /** @description One gate of the sidebar list: «N. Название · K блоков, прогресс X%» and its block list. */
+        SidebarGate: {
+            /**
+             * Format: int32
+             * @description K: counted units of both scopes (the selected product's included). `None`: the gate is not ported yet.
+             */
+            blocks?: number | null;
+            /**
+             * Format: int32
+             * @description X, 0–100. `None` with `blocks`.
+             */
+            progress?: number | null;
+            slug: components["schemas"]["GateSlug"];
+            /** @description The company-scope steps in order; empty → no disclosure. */
+            steps: components["schemas"]["SidebarStep"][];
+        };
+        /** @description A step under a gate's disclosure in the sidebar (the navigator's Компания path). */
+        SidebarStep: {
+            /** @description Block key within the gate (e.g. `basic-info`, `site-audit:home`, `company-domain`, `aware`). */
+            key: string;
+            status: components["schemas"]["BlockStatus"];
         };
         SiteAudit: {
             blog: components["schemas"]["BlogAudit"];
@@ -11243,6 +11285,43 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_sidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SidebarGate"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -290,6 +290,7 @@ function HomeCard({
 
   return (
     <LazyDetails
+      id="site-audit-home"
       storageKey={`${projectId}:analytics:site-audit:home`}
       className="rounded-lg border border-line"
       bodyClassName="flex flex-col gap-4 border-t border-line p-4"

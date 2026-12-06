@@ -86,7 +86,7 @@ In progress (2026-12-05): Gate 1 page with «Стратегическая осн
 - Reports: six sections; CSV (with formula-injection guard) and PDF (server-side, `typst` or headless Chromium in a job).
 - Web: Forecasting workbench (5A funnel, scenarios, learning loop, audit), Reports.
 - Forecasting as live shows it: Цель и период, Исходные показатели, «Прогноз Aladdin» with probability, «Рекомендации Aladdin» (Проверить / Открыть источник / Подтвердить, «Сброс подтверждений»), «После корректировок · совместная модель», 5A stages with per-stage upstream source checklists and metrics, Цикл обучения, Прогноз и факт, Источники ([domain/02-gates-3-5.md](domain/02-gates-3-5.md)).
-- Navigator («Навигатор»): scope Компания / Продукт, route «Запуск поисковой кампании в Яндекс Директе» (61 steps), «Что мешает готовности», «Следующее действие», ◀ / ▶ / К текущему, «Вне расчёта»; sidebar block list per gate with progress. Gate header exports «Экспорт структуры и контента», «Экспорт всего проекта».
+- Navigator («Навигатор»): scope Компания / Продукт, route «Запуск поисковой кампании в Яндекс Директе» (61 steps), «Что мешает готовности», «Следующее действие», ◀ / ▶ / К текущему, «Вне расчёта»; sidebar block list per gate with progress (Компания-scope lists and counts done, `GET /api/projects/{id}/sidebar`; the Продукт scope follows the navigator). Gate header exports «Экспорт структуры и контента», «Экспорт всего проекта».
 
 ## Phase 6 — Launch & legacy shutdown (weeks 18–19)
 

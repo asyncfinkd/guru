@@ -304,7 +304,11 @@ impl Loaded {
     }
 }
 
-async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<TargetAudience> {
+pub(crate) async fn build(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<TargetAudience> {
     Ok(Loaded::load(state, user, pid).await?.view())
 }
 
