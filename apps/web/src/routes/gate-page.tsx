@@ -6,6 +6,7 @@ import { Card } from "../components/ui";
 import { Gate1Page } from "../features/analytics/gate1-page";
 import { Gate5Page } from "../features/forecasting/gate5-page";
 import { GATE_PHASE } from "../features/gates/phases";
+import { Gate4Page } from "../features/evaluation/gate4-page";
 import { Gate3Page } from "../features/implementation/gate3-page";
 import { Gate6Page } from "../features/reports/gate6-page";
 import { Gate0Page } from "../features/starting-point/gate0-page";
@@ -30,6 +31,7 @@ export function GatePage() {
   if (gate.slug === "traffic-readiness") return <Gate2Page gate={gate} projectId={projectId} />;
   if (gate.slug === "implementation") return <Gate3Page gate={gate} projectId={projectId} />;
   if (gate.slug === "forecasting") return <Gate5Page gate={gate} projectId={projectId} />;
+  if (gate.slug === "evaluation") return <Gate4Page gate={gate} projectId={projectId} />;
   if (gate.slug === "reports") return <Gate6Page gate={gate} projectId={projectId} />;
 
   return (

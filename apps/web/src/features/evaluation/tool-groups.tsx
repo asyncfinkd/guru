@@ -1,0 +1,175 @@
+import {
+  type BlockStatus,
+  type EvaluationCatalog,
+  type EvaluationImportStatus,
+  type EvaluationPlatformView,
+  type EvaluationToolView,
+  unwrap,
+} from "@guru/api-client";
+import { queryOptions } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+
+import { api } from "../../lib/api";
+import { StatusPill } from "../starting-point/status-pill";
+import { type GuidePlace, type GuideScope, toolPurpose } from "./export-guide";
+import { GuidePanel } from "./guide-panel";
+
+const k = "evaluation";
+const btn = "self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
+
+/** Pill colours only; the label is the import state. */
+const PILL: Record<EvaluationImportStatus, BlockStatus> = { not_loaded: "not_started", loaded: "ready" };
+
+export const evaluationToolsQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "evaluation", "tools"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/evaluation/tools", { params: { path: { id: projectId } } })),
+  });
+
+type Ctx = { projectId: string; scope: GuideScope };
+
+/** The tool groups of one scope (docs/domain/02-gates-3-5.md «Tool catalogue»), then the Yandex tools on their own. */
+export function ToolGroups({ ctx, catalog }: { ctx: Ctx; catalog: EvaluationCatalog }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {catalog.groups.map((group) => (
+        <PlatformGroup key={group.platform} ctx={ctx} group={group} />
+      ))}
+      {catalog.separate.map((tool) => (
+        <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={{ platform: "yandex", category: null }} />
+      ))}
+    </div>
+  );
+}
+
+/** «Google · Компания», …; «Яндекс» keeps its plain name in both scopes, as on live. */
+function PlatformGroup({ ctx, group }: { ctx: Ctx; group: EvaluationPlatformView }) {
+  const { t } = useTranslation();
+  const platform = t(`${k}.platforms.${group.platform}`);
+  return (
+    <details className="rounded-xl border border-line bg-surface" data-evaluation-platform={group.platform}>
+      <summary className="cursor-pointer px-5 py-4 text-sm font-medium">
+        {group.platform === "yandex" ? platform : t(`${k}.groupTitle.${ctx.scope.kind}`, { platform })}
+      </summary>
+      <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
+        {group.categories.map((c) => {
+          const place = { platform: group.platform, category: c.category };
+          return (
+            <section key={c.category} aria-label={t(`${k}.categories.${c.category}`)} className="flex flex-col gap-2">
+              <h3 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                {t(`${k}.categories.${c.category}`)}
+              </h3>
+              {c.direct.length > 0 && (
+                <details className="rounded-lg border border-line" data-evaluation-family="yandex_direct">
+                  <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{t(`${k}.directFamily`)}</summary>
+                  <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
+                    {c.direct.map((tool) => (
+                      <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={place} />
+                    ))}
+                  </div>
+                </details>
+              )}
+              {c.tools.map((tool) => (
+                <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={place} />
+              ))}
+            </section>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
+/** A tool: name, import state, purpose; the export guide and «Импортировать отчёт» (import not ported). «Поиск»
+ * has no body until its workspace is ported (live shows it only when it is the active tool). */
+function ToolCard({ ctx, tool, place }: { ctx: Ctx; tool: EvaluationToolView; place: GuidePlace }) {
+  const { t } = useTranslation();
+  const purpose = toolPurpose(t, tool.tool);
+  const summary = (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex flex-wrap items-center gap-2">
+        <strong className="text-sm font-medium">{t(`${k}.tools.${tool.tool}.label`)}</strong>
+        {tool.status && <StatusPill status={PILL[tool.status]} label={t(`${k}.status.${tool.status}`)} />}
+      </span>
+      {purpose && <span className="text-xs text-ink-muted">{purpose}</span>}
+    </span>
+  );
+  if (tool.tool === "yandex_search")
+    return (
+      <div className="rounded-lg border border-line px-4 py-3" data-evaluation-tool={tool.tool}>
+        {summary}
+      </div>
+    );
+  return (
+    <details className="rounded-lg border border-line" data-evaluation-tool={tool.tool}>
+      <summary className="cursor-pointer px-4 py-3">{summary}</summary>
+      <div className="flex flex-col gap-3 border-t border-line px-4 py-3">
+        {tool.tool === "yandex_organic" && ctx.scope.kind === "company" && (
+          <WebmasterMonitoring projectId={ctx.projectId} />
+        )}
+        <GuidePanel tool={tool.tool} place={place} scope={ctx.scope} />
+        <button type="button" disabled title={t(`${k}.importUnavailable`)} className={btn}>
+          {t(`${k}.import`)}
+        </button>
+      </div>
+    </details>
+  );
+}
+
+const MONITORING = ["s31", "s32", "s33"] as const;
+
+/** «Контроль индексации и позиций» (Gate 2 Вебмастер steps 3.1–3.3, which live moved here). The checks need the
+ * Вебмастер API, which is not ported: «Проверить» stays disabled and every step «Требует наблюдения». */
+function WebmasterMonitoring({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const w = `${k}.webmaster`;
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-line px-4 py-3" aria-labelledby="g4-wm-title">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h4 id="g4-wm-title" className="text-sm font-semibold">
+          {t(`${w}.title`)}
+        </h4>
+        <Link
+          to="/projects/$projectId/gates/$gateSlug"
+          params={{ projectId, gateSlug: "traffic-readiness" }}
+          hash="g2-company-webmaster"
+          className="text-xs font-medium underline underline-offset-2"
+        >
+          {t(`${w}.openGate2`)}
+        </Link>
+      </header>
+      <ol className="flex flex-col gap-3">
+        {MONITORING.map((s) => (
+          <li key={s} className="flex flex-col gap-1 rounded-md border border-line px-3 py-2 text-sm">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-ink-muted">3.{s.slice(2)}</span>
+              <strong className="font-medium">{t(`${w}.steps.${s}.title`)}</strong>
+              <StatusPill status="in_progress" label={t(`${w}.attention`)} />
+            </span>
+            <p className="text-xs text-ink-muted">{t(`${w}.steps.${s}.lead`)}</p>
+            <details>
+              <summary className="cursor-pointer text-xs font-medium">{t(`${w}.how`)}</summary>
+              <p className="mt-1 text-xs">{t(`${w}.steps.${s}.how`)}</p>
+            </details>
+            <p className="text-xs">{t(`${w}.press`)}</p>
+            <p className="text-xs text-ink-muted">{t(`${w}.notChecked`)}</p>
+            <span className="flex flex-wrap items-center gap-3">
+              <button type="button" disabled title={t(`${w}.checkUnavailable`)} className={btn}>
+                {t(`${w}.check`)}
+              </button>
+              <a
+                href="https://webmaster.yandex.ru/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-medium underline underline-offset-2"
+              >
+                {t(`${w}.open`)}
+              </a>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

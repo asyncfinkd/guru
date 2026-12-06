@@ -6,6 +6,7 @@ pub mod content_plan;
 pub mod content_plan_calendar;
 pub mod demand;
 pub mod forecasting;
+pub mod evaluation;
 pub mod foundation;
 pub mod gates;
 pub mod goals;

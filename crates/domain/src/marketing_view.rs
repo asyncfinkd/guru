@@ -280,6 +280,16 @@ pub fn tool_key(raw: &str) -> String {
         .map_or(name, |(key, _)| (*key).to_owned())
 }
 
+/// The key of a tool given by its id: an id that is itself an alias key stays as it is (`google_search` is not
+/// «google search» → `google_organic`), any other id goes through [`tool_key`].
+pub fn id_key(id: &str) -> String {
+    if ALIASES.iter().any(|(key, _)| *key == id) {
+        id.to_owned()
+    } else {
+        tool_key(id)
+    }
+}
+
 /// A channel row's tool key from its platform and type.
 pub fn channel_key(row: &ChannelRow) -> String {
     let platform = tool_key(&row.platform);

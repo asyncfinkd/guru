@@ -420,6 +420,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/evaluation/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gate 4 tool groups of the company and of a product. */
+        get: operations["get_evaluation_tools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/forecast/company": {
         parameters: {
             query?: never;
@@ -4182,6 +4199,51 @@ export interface components {
             details?: Record<string, never> | null;
             /** @description Human-readable message in Russian, safe to show to users. */
             message: string;
+        };
+        EvaluationCatalog: {
+            /** @description Platform groups in live order; a platform without visible tools is not listed. */
+            groups: components["schemas"]["EvaluationPlatformView"][];
+            /** @description Yandex tools shown on their own after the groups (Метрика; company: Яндекс Бизнес, Сбор отзывов). */
+            separate: components["schemas"]["EvaluationToolView"][];
+        };
+        /**
+         * @description A category inside a platform group.
+         * @enum {string}
+         */
+        EvaluationCategory: "analytics" | "ads" | "organic_search" | "content" | "services" | "publications";
+        EvaluationCategoryView: {
+            category: components["schemas"]["EvaluationCategory"];
+            /** @description The «Яндекс Директ» placements (Поиск, РСЯ), shown first inside one «Яндекс Директ» disclosure. */
+            direct: components["schemas"]["EvaluationToolView"][];
+            tools: components["schemas"]["EvaluationToolView"][];
+        };
+        /**
+         * @description The import state shown next to a tool's name.
+         * @enum {string}
+         */
+        EvaluationImportStatus: "not_loaded" | "loaded";
+        /**
+         * @description The platform group a tool belongs to («Google · Компания», «Яндекс», …).
+         * @enum {string}
+         */
+        EvaluationPlatform: "google" | "yandex" | "meta" | "vk" | "telegram" | "email" | "site" | "pr" | "retention";
+        EvaluationPlatformView: {
+            categories: components["schemas"]["EvaluationCategoryView"][];
+            platform: components["schemas"]["EvaluationPlatform"];
+        };
+        /**
+         * @description An evaluation tool (legacy `G5_EVAL_TOOLS` id in snake case), in catalogue order.
+         * @enum {string}
+         */
+        EvaluationTool: "yandex_metrika" | "google_analytics" | "yandex_search" | "yandex_rsya" | "yandex_organic" | "google_search" | "google_display" | "google_organic" | "youtube_content" | "youtube_video" | "meta_ads" | "instagram_content" | "facebook_content" | "vk_ads" | "vk_content" | "telegram_ads" | "telegram_seeding" | "telegram_content" | "email" | "site" | "pr" | "articles_cases" | "yandex_business" | "google_business" | "online_chat" | "online_payment" | "abandoned_cart" | "review_collection" | "referral" | "loyalty";
+        EvaluationToolView: {
+            status?: null | components["schemas"]["EvaluationImportStatus"];
+            tool: components["schemas"]["EvaluationTool"];
+        };
+        EvaluationTools: {
+            company: components["schemas"]["EvaluationCatalog"];
+            /** @description The same for the selected product (no company 5A tools). */
+            product: components["schemas"]["EvaluationCatalog"];
         };
         /**
          * @description What the step shows beside its text.
@@ -8912,6 +8974,43 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_evaluation_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

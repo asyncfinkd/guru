@@ -10171,3 +10171,100 @@ async fn implementation_content_plan_visualization(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_tool_groups(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/evaluation/tools");
+    let platforms = |scope: &Value| -> Vec<String> {
+        scope["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["platform"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Nothing in Gate 0: every group, «Не загружено» everywhere except «Поиск».
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        platforms(&r.body["company"]),
+        [
+            "google",
+            "yandex",
+            "meta",
+            "vk",
+            "telegram",
+            "email",
+            "site",
+            "pr",
+            "retention"
+        ]
+    );
+    assert_eq!(
+        platforms(&r.body["product"]),
+        [
+            "google", "yandex", "meta", "vk", "telegram", "email", "site", "pr"
+        ]
+    );
+    let yandex = &r.body["company"]["groups"][1];
+    assert_eq!(yandex["categories"][0]["category"], "ads");
+    assert_eq!(
+        yandex["categories"][0]["direct"],
+        json!([{"tool": "yandex_search", "status": null},
+            {"tool": "yandex_rsya", "status": "not_loaded"}])
+    );
+    assert_eq!(
+        yandex["categories"][1]["tools"],
+        json!([{"tool": "yandex_organic", "status": "not_loaded"}])
+    );
+    let separate: Vec<&str> = r.body["company"]["separate"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["tool"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        separate,
+        ["yandex_metrika", "yandex_business", "review_collection"]
+    );
+    assert_eq!(
+        r.body["product"]["separate"],
+        json!([{"tool": "yandex_metrika", "status": "not_loaded"}])
+    );
+
+    // Gate 0: Meta Ads and Яндекс Директ «Не требуется» → no Meta group, no «Яндекс Директ» placements.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": {}, "channels": [],
+            "infra": [{"key": "meta-ads", "status": "not_needed"},
+                {"key": "yandex-direct", "status": "not_needed"}]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    for scope in ["company", "product"] {
+        assert!(!platforms(&r.body[scope]).contains(&"meta".to_owned()));
+        let yandex = &r.body[scope]["groups"][1];
+        assert_eq!(yandex["platform"], "yandex");
+        assert_eq!(
+            yandex["categories"],
+            json!([{"category": "organic_search", "direct": [],
+                "tools": [{"tool": "yandex_organic", "status": "not_loaded"}]}])
+        );
+    }
+
+    // Other organizations see nothing.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

@@ -1704,6 +1704,58 @@
         }
       }
     },
+    "/api/projects/{id}/evaluation/tools": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Gate 4 tool groups of the company and of a product.",
+        "operationId": "get_evaluation_tools",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/forecast/company": {
       "get": {
         "tags": [
@@ -17820,6 +17872,182 @@
           "message": {
             "type": "string",
             "description": "Human-readable message in Russian, safe to show to users."
+          }
+        }
+      },
+      "EvaluationCatalog": {
+        "type": "object",
+        "required": [
+          "groups",
+          "separate"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationPlatformView"
+            },
+            "description": "Platform groups in live order; a platform without visible tools is not listed."
+          },
+          "separate": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationToolView"
+            },
+            "description": "Yandex tools shown on their own after the groups (Метрика; company: Яндекс Бизнес, Сбор отзывов)."
+          }
+        }
+      },
+      "EvaluationCategory": {
+        "type": "string",
+        "description": "A category inside a platform group.",
+        "enum": [
+          "analytics",
+          "ads",
+          "organic_search",
+          "content",
+          "services",
+          "publications"
+        ]
+      },
+      "EvaluationCategoryView": {
+        "type": "object",
+        "required": [
+          "category",
+          "direct",
+          "tools"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/EvaluationCategory"
+          },
+          "direct": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationToolView"
+            },
+            "description": "The «Яндекс Директ» placements (Поиск, РСЯ), shown first inside one «Яндекс Директ» disclosure."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationToolView"
+            }
+          }
+        }
+      },
+      "EvaluationImportStatus": {
+        "type": "string",
+        "description": "The import state shown next to a tool's name.",
+        "enum": [
+          "not_loaded",
+          "loaded"
+        ]
+      },
+      "EvaluationPlatform": {
+        "type": "string",
+        "description": "The platform group a tool belongs to («Google · Компания», «Яндекс», …).",
+        "enum": [
+          "google",
+          "yandex",
+          "meta",
+          "vk",
+          "telegram",
+          "email",
+          "site",
+          "pr",
+          "retention"
+        ]
+      },
+      "EvaluationPlatformView": {
+        "type": "object",
+        "required": [
+          "platform",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationCategoryView"
+            }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/EvaluationPlatform"
+          }
+        }
+      },
+      "EvaluationTool": {
+        "type": "string",
+        "description": "An evaluation tool (legacy `G5_EVAL_TOOLS` id in snake case), in catalogue order.",
+        "enum": [
+          "yandex_metrika",
+          "google_analytics",
+          "yandex_search",
+          "yandex_rsya",
+          "yandex_organic",
+          "google_search",
+          "google_display",
+          "google_organic",
+          "youtube_content",
+          "youtube_video",
+          "meta_ads",
+          "instagram_content",
+          "facebook_content",
+          "vk_ads",
+          "vk_content",
+          "telegram_ads",
+          "telegram_seeding",
+          "telegram_content",
+          "email",
+          "site",
+          "pr",
+          "articles_cases",
+          "yandex_business",
+          "google_business",
+          "online_chat",
+          "online_payment",
+          "abandoned_cart",
+          "review_collection",
+          "referral",
+          "loyalty"
+        ]
+      },
+      "EvaluationToolView": {
+        "type": "object",
+        "required": [
+          "tool"
+        ],
+        "properties": {
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluationImportStatus",
+                "description": "«Не загружено» / «Загружено»; `null` for «Поиск»."
+              }
+            ]
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "EvaluationTools": {
+        "type": "object",
+        "required": [
+          "company",
+          "product"
+        ],
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/EvaluationCatalog"
+          },
+          "product": {
+            "$ref": "#/components/schemas/EvaluationCatalog",
+            "description": "The same for the selected product (no company 5A tools)."
           }
         }
       },

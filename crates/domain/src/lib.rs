@@ -11,6 +11,7 @@ pub mod content_plan_calendar;
 pub mod demand;
 pub mod description;
 pub mod forecasting;
+pub mod evaluation_tools;
 pub mod foundation;
 pub mod gate;
 pub mod gate0;
