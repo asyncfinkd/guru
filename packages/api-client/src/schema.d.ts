@@ -2047,6 +2047,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/master/field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A value of the Мастер кампаний card (selects, texts, the JTBD, the targeting fields). */
+        put: operations["set_master_field"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/master/segment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Сегмент аудитории»: a Gate 1 portrait or none; the JTBD choice is cleared. */
+        put: operations["set_master_segment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/implementation/message": {
         parameters: {
             query?: never;
@@ -2236,6 +2270,147 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Цель в Директе зелёная, не серая» / «На балансе аккаунта хватает на недельный бюджет». */
+        put: operations["set_rsya_check"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A campaign value of «Запуск» (name, geography, dates, UTM, promotion, own estimate, volume check). */
+        put: operations["set_rsya_field"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Добавить группу»: an editing group for a JTBD without one, with one empty ad. */
+        post: operations["add_rsya_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * One edit of a group: name, keywords, interests, ads and their headings, texts, images, button, callouts,
+         *     sitelinks.
+         */
+        put: operations["edit_rsya_group"];
+        post?: never;
+        /** «×» of a group: an editing group that is not the only one. */
+        delete: operations["delete_rsya_group"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Дублировать»: an editing copy for the first JTBD without a group (name and keywords start empty). */
+        post: operations["duplicate_rsya_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}/fixed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Зафиксировать группу» (conditions of the audience and a complete ad) / «Вернуть в редактирование». */
+        put: operations["set_rsya_group_fixed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/placements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Добавить площадку» (up to 1000). */
+        post: operations["add_rsya_placement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/placements/{placement}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Площадка / домен» or «Причина исключения». */
+        put: operations["edit_rsya_placement"];
+        post?: never;
+        /** «×» of a placement. */
+        delete: operations["delete_rsya_placement"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7002,6 +7177,68 @@ export interface components {
             infra: components["schemas"]["InfraInput"][];
             platform: components["schemas"]["PlatformInput"];
         };
+        /** @description «Яндекс Директ / Мастер кампаний · Продукт/Услуга». */
+        MasterCampaignCard: {
+            budget: string;
+            campaign_name: string;
+            decision?: null | components["schemas"]["MasterCampaignDecision"];
+            /** @description Placeholders. */
+            default_name: string;
+            default_objective?: string | null;
+            jtbd_key: string;
+            jtbd_options: components["schemas"]["RsyaJtbdOption"][];
+            label: components["schemas"]["MasterCampaignLabel"];
+            /** @description «Посадочная · из Платформы»; empty = «URL не указан». */
+            landing_url: string;
+            launch_status?: null | components["schemas"]["MasterCampaignLaunchStatus"];
+            objective: string;
+            /** Format: uuid */
+            segment_id?: string | null;
+            segments: components["schemas"]["SearchSegmentOption"][];
+            status: components["schemas"]["BlockStatus"];
+            summary?: null | components["schemas"]["MasterCampaignSummary"];
+            targeting: components["schemas"]["MasterCampaignTargeting"][];
+            utm: string;
+        };
+        /**
+         * @description «Решение».
+         * @enum {string}
+         */
+        MasterCampaignDecision: "prepare" | "hold" | "launched";
+        /**
+         * @description A value of the card.
+         * @enum {string}
+         */
+        MasterCampaignField: "decision" | "launch_status" | "campaign_name" | "objective" | "budget" | "utm" | "jtbd" | "geography" | "age" | "gender" | "search_queries" | "interests" | "communities" | "customer_bases" | "site_visitors" | "lookalikes";
+        MasterCampaignFieldInput: {
+            field: components["schemas"]["MasterCampaignField"];
+            value: string;
+        };
+        /**
+         * @description The pill text (`g4CampaignStatusLabel`).
+         * @enum {string}
+         */
+        MasterCampaignLabel: "not_launching" | "launched" | "status";
+        /**
+         * @description «Статус запуска».
+         * @enum {string}
+         */
+        MasterCampaignLaunchStatus: "draft" | "ready" | "launched" | "paused";
+        MasterCampaignSegmentInput: {
+            /** Format: uuid */
+            segment_id?: string | null;
+        };
+        /** @description «Аудитория и настройки канала» summary of the chosen segment. */
+        MasterCampaignSummary: {
+            jtbd: string;
+            need: string;
+            value: string;
+            who: string;
+        };
+        MasterCampaignTargeting: {
+            field: components["schemas"]["MasterCampaignField"];
+            value: string;
+        };
         Me: {
             email: string;
             /** Format: uuid */
@@ -8611,7 +8848,11 @@ export interface components {
         /** @description «Платные инструменты продукта · Поиск, РСЯ, ретаргетинг». */
         ProductPaidTools: {
             channels: components["schemas"]["PaidChannel"][];
+            /** @description «Яндекс Директ / Мастер кампаний · Продукт/Услуга». */
+            master: components["schemas"]["MasterCampaignCard"];
             product_name: string;
+            /** @description «Яндекс Директ / РСЯ · Продукт/Услуга». */
+            rsya: components["schemas"]["RsyaBuild"];
             search: components["schemas"]["SearchBuild"];
         };
         ProductPhotoInput: {
@@ -8958,6 +9199,658 @@ export interface components {
             gate: components["schemas"]["GateSlug"];
             label: string;
         };
+        /** @description One combinatorial ad. */
+        RsyaAd: {
+            callouts?: string[];
+            cta?: components["schemas"]["RsyaCta"];
+            headings: string[];
+            id: string;
+            images: components["schemas"]["RsyaImage"][];
+            /** @description The image shown in «В предпросмотре». */
+            preview_image?: string;
+            sitelinks?: components["schemas"]["RsyaSitelink"][];
+            texts: string[];
+        };
+        /** @description One problem of an ad (`g4RsyaAdIssuesV289`): the field it belongs to (1-based index) and the issue. */
+        RsyaAdIssue: {
+            /** @enum {string} */
+            at: "no_heading";
+        } | {
+            /** @enum {string} */
+            at: "no_text";
+        } | {
+            /** @enum {string} */
+            at: "heading";
+            /** Format: int32 */
+            index: number;
+            issue: components["schemas"]["RsyaTextIssue"];
+        } | {
+            /** @enum {string} */
+            at: "text";
+            /** Format: int32 */
+            index: number;
+            issue: components["schemas"]["RsyaTextIssue"];
+        } | {
+            /** @enum {string} */
+            at: "landing";
+            issue: components["schemas"]["RsyaTextIssue"];
+        } | {
+            /** @enum {string} */
+            at: "no_image";
+        } | {
+            /** @enum {string} */
+            at: "image";
+            /** Format: int32 */
+            index: number;
+            issue: components["schemas"]["RsyaImageIssue"];
+        } | {
+            /** @enum {string} */
+            at: "too_many";
+            what: components["schemas"]["RsyaAdList"];
+        } | {
+            /** @enum {string} */
+            at: "callout";
+            /** Format: int32 */
+            index: number;
+            issue: components["schemas"]["RsyaTextIssue"];
+        } | {
+            /** @enum {string} */
+            at: "callouts_desktop";
+        } | {
+            /** @enum {string} */
+            at: "callouts_mobile";
+        } | {
+            /** @enum {string} */
+            at: "sitelink";
+            /** Format: int32 */
+            index: number;
+            issue: components["schemas"]["RsyaTextIssue"];
+        };
+        /**
+         * @description A list inside an ad.
+         * @enum {string}
+         */
+        RsyaAdList: "headings" | "texts" | "images" | "callouts" | "sitelinks";
+        RsyaAdView: {
+            ad: components["schemas"]["RsyaAd"];
+            /** Format: int32 */
+            callout_length: number;
+            callout_warning?: null | components["schemas"]["RsyaCalloutWarning"];
+            /** @description One per image of `ad.images`. */
+            images: components["schemas"]["RsyaImageView"][];
+            issues: components["schemas"]["RsyaAdIssue"][];
+            /** @description «Готово к переносу» / «В работе». */
+            ready: boolean;
+            /** @description «Совпадает со ссылкой N…» per sitelink. */
+            sitelink_duplicates: (number | null)[];
+        };
+        /**
+         * @description The budget pill of the strategy panel.
+         * @enum {string}
+         */
+        RsyaBudgetStatus: "missing" | "below_minimum" | "enough";
+        /** @description «Яндекс Директ / РСЯ · Продукт/Услуга». */
+        RsyaBuild: {
+            /**
+             * Format: int32
+             * @description «N групп · M объявлений».
+             */
+            ad_count: number;
+            /** @description JTBD without a group. */
+            available_jtbd: components["schemas"]["RsyaJtbdOption"][];
+            /** @description «Рекомендация: …» of the button. */
+            cta_category: components["schemas"]["RsyaCtaCategory"];
+            groups: components["schemas"]["RsyaGroupView"][];
+            launch: components["schemas"]["RsyaLaunch"];
+            offer: string;
+            /** @description «Фундамент группы»: the product's Gate 1 segment and offer. */
+            segment: string;
+            status: components["schemas"]["BlockStatus"];
+            /** @description The target action the recommendation reads (the offer's CTA). */
+            target_action: string;
+        };
+        /**
+         * @description The callout summary: «N из 50 максимум», «L символов суммарно · лимит 132 десктоп / 76 мобильные».
+         * @enum {string}
+         */
+        RsyaCalloutWarning: "desktop" | "mobile";
+        /** @description One problem of the campaign level (`g4RsyaCampaignIssuesV289`). */
+        RsyaCampaignIssue: {
+            /** @enum {string} */
+            kind: "geography";
+        } | {
+            /** @enum {string} */
+            kind: "volume";
+        } | {
+            /** @enum {string} */
+            kind: "search";
+        } | {
+            /** @enum {string} */
+            kind: "budget";
+        } | {
+            /** @enum {string} */
+            kind: "counter";
+        } | {
+            /** @enum {string} */
+            kind: "goal";
+        } | {
+            /** @enum {string} */
+            kind: "price";
+        } | {
+            /** Format: int32 */
+            index: number;
+            /** @enum {string} */
+            kind: "placement";
+        };
+        RsyaCheckInput: {
+            checked: boolean;
+            /** @description `goal_green` or `balance_ready`. */
+            key: string;
+        };
+        /**
+         * @description «Кнопка действия».
+         * @enum {string}
+         */
+        RsyaCta: "none" | "auto" | "learn_more" | "go_to_site";
+        /**
+         * @description «Рекомендация» of the button: the category closest to the target action (`g4RsyaCtaRecommendationV479`).
+         * @enum {string}
+         */
+        RsyaCtaCategory: "more" | "buy" | "order" | "request" | "download" | "subscribe" | "sign_up";
+        /** @description «Что вставить в Директ» / «Как посчитано» (`g4RsyaDirectPanelModelV533`). */
+        RsyaDirectPanel: {
+            /**
+             * Format: double
+             * @description «Бюджет в неделю» = price × 10.
+             */
+            budget?: number | null;
+            budget_status: components["schemas"]["RsyaBudgetStatus"];
+            /**
+             * Format: double
+             * @description «Ожидаемая цена заявки» = budget ÷ leads (or the own estimate).
+             */
+            expected?: number | null;
+            /**
+             * Format: double
+             * @description «Минимум для 10 конверсий при ожидаемой цене» = expected × 10.
+             */
+            expected_ten?: number | null;
+            /** @description Search group budgets (30 days), group order. */
+            group_budgets: (number | null)[];
+            /** @description Every Search group has full forecasts. */
+            has_search: boolean;
+            missing: components["schemas"]["RsyaSearchMissing"][];
+            /**
+             * Format: double
+             * @description Σ base-scenario leads over the same 30 days.
+             */
+            monthly_base_leads?: number | null;
+            /**
+             * Format: double
+             * @description «Цена конверсии» = expected × 2.
+             */
+            price?: number | null;
+            /**
+             * Format: double
+             * @description Σ Search budgets.
+             */
+            search_budget?: number | null;
+            strategy: components["schemas"]["RsyaStrategy"];
+            /**
+             * Format: double
+             * @description Base weekly leads of the Search summary.
+             */
+            weekly_base_leads?: number | null;
+        };
+        /**
+         * @description A campaign-level value of the РСЯ card.
+         * @enum {string}
+         */
+        RsyaField: "campaign_name" | "geography" | "launch_date" | "utm_template" | "promotion_type" | "promotion_description" | "promotion_discount" | "promotion_code" | "promotion_from" | "promotion_to" | "promotion_url" | "expected_cpa" | "volume_from" | "volume_to" | "volume_count" | "volume_evidence";
+        RsyaFieldInput: {
+            field: components["schemas"]["RsyaField"];
+            value: string;
+        };
+        RsyaGroupAddInput: {
+            /** @description `primary` or an additional JTBD id without a group. */
+            jtbd: string;
+        };
+        /** @description One edit of a group. */
+        RsyaGroupEdit: {
+            /** @enum {string} */
+            op: "name";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "keywords";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "interests";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "ad_add";
+        } | {
+            ad: string;
+            /** @enum {string} */
+            op: "ad_duplicate";
+        } | {
+            ad: string;
+            /** @enum {string} */
+            op: "ad_remove";
+        } | {
+            ad: string;
+            /** Format: int32 */
+            index: number;
+            list: components["schemas"]["RsyaAdList"];
+            /** @enum {string} */
+            op: "item";
+            value: string;
+        } | {
+            ad: string;
+            list: components["schemas"]["RsyaAdList"];
+            /** @enum {string} */
+            op: "item_add";
+        } | {
+            ad: string;
+            /** Format: int32 */
+            index: number;
+            list: components["schemas"]["RsyaAdList"];
+            /** @enum {string} */
+            op: "item_remove";
+        } | {
+            ad: string;
+            field: components["schemas"]["RsyaSitelinkField"];
+            /** Format: int32 */
+            index: number;
+            /** @enum {string} */
+            op: "sitelink";
+            value: string;
+        } | {
+            ad: string;
+            /** @enum {string} */
+            op: "cta";
+            value: components["schemas"]["RsyaCta"];
+        } | {
+            ad: string;
+            image: components["schemas"]["RsyaImage"];
+            /** @enum {string} */
+            op: "image_add";
+        } | {
+            ad: string;
+            image: components["schemas"]["RsyaImage"];
+            /** Format: int32 */
+            index: number;
+            /** @enum {string} */
+            op: "image_set";
+        } | {
+            ad: string;
+            image: string;
+            /** @enum {string} */
+            op: "preview";
+        };
+        RsyaGroupFixedInput: {
+            fixed: boolean;
+        };
+        /**
+         * @description One problem of a group (`g4RsyaGroupIssuesV289`).
+         * @enum {string}
+         */
+        RsyaGroupIssue: "name" | "segment" | "jtbd" | "offer" | "audience" | "no_ad" | "too_many_ads";
+        /** @description «Для фиксации: …» (`g4RsyaGroupCardReadinessV458`). */
+        RsyaGroupReadiness: {
+            /** @description Keywords or interests are filled. */
+            audience_ready: boolean;
+            /**
+             * Format: int32
+             * @description Ads with a heading, a text and an image.
+             */
+            complete_ads: number;
+            ready: boolean;
+        };
+        RsyaGroupView: {
+            ads: components["schemas"]["RsyaAdView"][];
+            /** @description «×» is enabled: an editing group and not the only one. */
+            can_delete: boolean;
+            /** @description «← Gate 1 · N · Норма»: the JTBD's Search phrases with the status «Норма». */
+            default_keywords: string[];
+            fixed: boolean;
+            /** Format: uuid */
+            id: string;
+            interests: string;
+            issues: components["schemas"]["RsyaGroupIssue"][];
+            /** @description «JTBD … зафиксирован». */
+            jtbd: string;
+            jtbd_key: string;
+            /** @description The manual keywords; empty = `default_keywords`. */
+            keywords: string;
+            /** @description The launch status (`g4RsyaGroupStatusV289`). */
+            launch_status: components["schemas"]["BlockStatus"];
+            /** @description The manual name; empty = the JTBD («← равно JTBD»). */
+            name: string;
+            /**
+             * Format: int32
+             * @description «Группа N».
+             */
+            number: number;
+            /**
+             * Format: int32
+             * @description «N фраз».
+             */
+            phrase_count: number;
+            readiness: components["schemas"]["RsyaGroupReadiness"];
+            /** @description The group pill (`g4RsyaGroupCardReadinessV458`). */
+            status: components["schemas"]["BlockStatus"];
+        };
+        /** @description An image of an ad: an uploaded file or a direct link, with what the page measured. */
+        RsyaImage: {
+            /** Format: int32 */
+            height?: number;
+            id: string;
+            /** @description Added by «Добавить ссылку» (the link stays editable). */
+            link?: boolean;
+            /** @description `image/jpeg`, `image/png`, `image/gif`; empty when unknown (a link). */
+            mime?: string;
+            /** @description «Название файла». */
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes; 0 = unknown.
+             */
+            size?: number;
+            /** @description The uploaded file (`/api/projects/<id>/site-images/<image>#<name>`) or the direct link. */
+            url: string;
+            /**
+             * Format: int32
+             * @description Pixels; 0 = unknown.
+             */
+            width?: number;
+        };
+        /**
+         * @description The proportion family of an image (`g4RsyaImageFamilyV465`).
+         * @enum {string}
+         */
+        RsyaImageFamily: "wide" | "standard" | "unsupported" | "unknown";
+        /**
+         * @description One problem of an image (`g4RsyaImageIssuesV289`).
+         * @enum {string}
+         */
+        RsyaImageIssue: "format" | "too_heavy" | "wide_too_small" | "wide_too_large" | "too_small" | "too_large" | "ratio" | "unknown_size" | "no_file" | "page_link";
+        RsyaImageView: {
+            family: components["schemas"]["RsyaImageFamily"];
+            issues: components["schemas"]["RsyaImageIssue"][];
+        };
+        /** @description A free JTBD for «— выберите JTBD для новой группы —». */
+        RsyaJtbdOption: {
+            key: string;
+            text: string;
+        };
+        /** @description «2 Запуск». */
+        RsyaLaunch: {
+            campaign_issues: components["schemas"]["RsyaCampaignIssue"][];
+            /** @description The saved name; empty = `suggested_name`. */
+            campaign_name: string;
+            /** @description «Проверки перед запуском»: `goal_green`, `balance_ready`. */
+            checks: string[];
+            /** @description «6. Интересы и привычки»: competitor site domains (Gate 1 «Сравнение проектов»). */
+            competitor_domains: string[];
+            /** @description «Готово N из M». */
+            count: components["schemas"]["RsyaLaunchCount"];
+            /** @description «Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry). */
+            counter: string;
+            /** @description «5. Кнопка · Рекомендация для целевого действия». */
+            cta_category: components["schemas"]["RsyaCtaCategory"];
+            /** @description The landing's host for «<домен> · <счётчик>». */
+            domain: string;
+            exclusions_copy: string;
+            /** @description «Своя оценка цены заявки, ₽». */
+            expected_cpa: string;
+            /** @description «Итоговая ссылка с UTM» with the saved or recommended template. */
+            final_url: string;
+            geography: string;
+            goal: string;
+            groups: components["schemas"]["RsyaLaunchGroup"][];
+            has_competitors: boolean;
+            /** @description «1. Страница сайта»: the product URL from the Gate 0 platform. */
+            landing_url: string;
+            /** @description The saved start date; empty = `suggested_start` («ближайший понедельник»). */
+            launch_date: string;
+            /** @description «Запуск в понедельник». */
+            monday: boolean;
+            panel: components["schemas"]["RsyaDirectPanel"];
+            placements: components["schemas"]["RsyaPlacementView"][];
+            promotion: components["schemas"]["RsyaPromotion"];
+            recommended_utm: string;
+            starter_placements: string[];
+            suggested_name: string;
+            suggested_start: string;
+            utm_template: string;
+            volume: components["schemas"]["RsyaVolume"];
+            volume_check: components["schemas"]["RsyaVolumeCheck"];
+        };
+        RsyaLaunchAd: {
+            cta: components["schemas"]["RsyaCta"];
+            headings: string[];
+            /** @description File names (or links) of the images with a file. */
+            images: string[];
+            /** Format: int32 */
+            number: number;
+            texts: string[];
+        };
+        /** @description «Запуск · Готово N из M» (`g4RsyaLaunchModelV528`): the campaign level plus each ready group. */
+        RsyaLaunchCount: {
+            /** Format: int32 */
+            fixed: number;
+            /** Format: int32 */
+            groups_ready: number;
+            /** Format: int32 */
+            ready: number;
+            /** Format: int32 */
+            total: number;
+        };
+        RsyaLaunchGroup: {
+            ads: components["schemas"]["RsyaLaunchAd"][];
+            callouts: string[];
+            fixed: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description «4. Ключевые фразы». */
+            keywords: string;
+            /** @description The effective name («JTBD: …»). */
+            name: string;
+            /** Format: int32 */
+            number: number;
+            sitelinks: string[];
+            status: components["schemas"]["BlockStatus"];
+        };
+        /** @description One excluded placement of the project. */
+        RsyaPlacement: {
+            id: string;
+            /** @description «Площадка / домен». */
+            placement: string;
+            /** @description «Причина исключения». */
+            reason: string;
+        };
+        /**
+         * @description Why a placement repeats (`g4RsyaPlacementDuplicateV536`).
+         * @enum {string}
+         */
+        RsyaPlacementDuplicate: "starter" | "own";
+        /** @enum {string} */
+        RsyaPlacementField: "placement" | "reason";
+        RsyaPlacementInput: {
+            field: components["schemas"]["RsyaPlacementField"];
+            value: string;
+        };
+        RsyaPlacementView: {
+            duplicate?: null | components["schemas"]["RsyaPlacementDuplicate"];
+            placement: components["schemas"]["RsyaPlacement"];
+        };
+        RsyaPromotion: {
+            code: string;
+            description: string;
+            discount: string;
+            from: string;
+            kind: string;
+            to: string;
+            url: string;
+        };
+        /** @description What the strategy panel misses from the Search forecast. */
+        RsyaSearchMissing: {
+            /** @enum {string} */
+            kind: "no_groups";
+        } | {
+            /** Format: int32 */
+            group: number;
+            /** @enum {string} */
+            kind: "no_phrases";
+        } | {
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            group: number;
+            /** @enum {string} */
+            kind: "budget";
+            /** Format: int32 */
+            known: number;
+        } | {
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            group: number;
+            /** @enum {string} */
+            kind: "clicks";
+            /** Format: int32 */
+            known: number;
+        } | {
+            /** @enum {string} */
+            kind: "zero_budget";
+        } | {
+            /** @enum {string} */
+            kind: "zero_leads";
+        };
+        RsyaSitelink: {
+            description: string;
+            title: string;
+            url: string;
+        };
+        /** @enum {string} */
+        RsyaSitelinkField: "title" | "description" | "url";
+        /**
+         * @description «Стратегия» to choose in Direct.
+         * @enum {string}
+         */
+        RsyaStrategy: "max_conversions" | "click_optimization";
+        /** @description One problem of a field (`g4RsyaTextIssuesV289`); the page words it. */
+        RsyaTextIssue: {
+            /** @enum {string} */
+            kind: "required";
+        } | {
+            /** @enum {string} */
+            kind: "shorten";
+            /** Format: int32 */
+            over: number;
+        } | {
+            /** @enum {string} */
+            kind: "shorten_regular";
+            /** Format: int32 */
+            over: number;
+        } | {
+            /** @enum {string} */
+            kind: "narrow";
+            /** Format: int32 */
+            over: number;
+        } | {
+            /** @enum {string} */
+            kind: "long_word";
+            /** Format: int32 */
+            max: number;
+            word: string;
+        } | {
+            /** @enum {string} */
+            kind: "shorten_url";
+            /** Format: int32 */
+            over: number;
+        } | {
+            /** @enum {string} */
+            kind: "url_invalid";
+        } | {
+            /** @enum {string} */
+            kind: "shorten_callout";
+            /** Format: int32 */
+            over: number;
+        } | {
+            /** @enum {string} */
+            kind: "sitelink_chars";
+        } | {
+            /** @enum {string} */
+            kind: "shorten_description";
+            /** Format: int32 */
+            over: number;
+        };
+        /**
+         * @description What a text field is checked as.
+         * @enum {string}
+         */
+        RsyaTextKind: "heading" | "text" | "url" | "callout" | "sitelink_title" | "sitelink_description";
+        RsyaVolume: {
+            complete: boolean;
+            /** Format: int64 */
+            count?: number | null;
+            message: components["schemas"]["RsyaVolumeMessage"];
+            /** @description At least 10 a week. */
+            passed: boolean;
+            tone: components["schemas"]["RsyaVolumeTone"];
+        };
+        /** @description «Проверка объёма конверсий» as entered. */
+        RsyaVolumeCheck: {
+            /**
+             * Format: date-time
+             * @description When a value was last entered.
+             */
+            checked_at?: string | null;
+            count: string;
+            counter_id: string;
+            evidence_url: string;
+            /** @description `YYYY-MM-DD`. */
+            from: string;
+            /** @description The goal and counter the count was entered for. */
+            goal_id: string;
+            to: string;
+        };
+        /** @description The verdict line of the volume check (`g4RsyaVolumeAssessmentV363`). */
+        RsyaVolumeMessage: {
+            /** @enum {string} */
+            kind: "unchecked";
+        } | {
+            /** @enum {string} */
+            kind: "not_seven";
+        } | {
+            /** @enum {string} */
+            kind: "stale";
+        } | {
+            /** @enum {string} */
+            kind: "goal_changed";
+        } | {
+            /** @enum {string} */
+            kind: "evidence";
+        } | {
+            /** Format: int64 */
+            count: number;
+            /** @enum {string} */
+            kind: "insufficient";
+        } | {
+            /** Format: int64 */
+            count: number;
+            /** @enum {string} */
+            kind: "confirmed";
+        };
+        /**
+         * @description The pill of the volume check.
+         * @enum {string}
+         */
+        RsyaVolumeTone: "unconfirmed" | "low" | "medium" | "high";
         /** @enum {string} */
         RulesPlacement: "offer" | "page";
         /** @enum {string} */
@@ -16278,6 +17171,106 @@ export interface operations {
             };
         };
     };
+    set_master_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterCampaignFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_master_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterCampaignSegmentInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_product_message: {
         parameters: {
             query?: never;
@@ -16772,6 +17765,488 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanVisualization"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_rsya_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsyaCheckInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_rsya_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsyaFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_rsya_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsyaGroupAddInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_rsya_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsyaGroupEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_rsya_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    duplicate_rsya_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_rsya_group_fixed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsyaGroupFixedInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_rsya_placement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_rsya_placement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                placement: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsyaPlacementInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_rsya_placement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                placement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
                 };
             };
             401: {

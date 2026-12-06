@@ -93,6 +93,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::implementation::router())
                 .merge(routes::product_search::router())
                 .merge(routes::implementation_logic::router())
+                .merge(routes::product_rsya::router())
                 .merge(routes::implementation_tools::router())
                 .merge(routes::evaluation::router())
                 .merge(routes::implementation_blog::router())

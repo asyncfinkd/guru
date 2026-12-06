@@ -8733,6 +8733,168 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/implementation/master/field": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "A value of the Мастер кампаний card (selects, texts, the JTBD, the targeting fields).",
+        "operationId": "set_master_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterCampaignFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/master/segment": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Сегмент аудитории»: a Gate 1 portrait or none; the JTBD choice is cleared.",
+        "operationId": "set_master_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterCampaignSegmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/implementation/message": {
       "get": {
         "tags": [
@@ -9571,6 +9733,814 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlanVisualization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/checks": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Цель в Директе зелёная, не серая» / «На балансе аккаунта хватает на недельный бюджет».",
+        "operationId": "set_rsya_check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsyaCheckInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/field": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "A campaign value of «Запуск» (name, geography, dates, UTM, promotion, own estimate, volume check).",
+        "operationId": "set_rsya_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsyaFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«+ Добавить группу»: an editing group for a JTBD without one, with one empty ad.",
+        "operationId": "add_rsya_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsyaGroupAddInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "One edit of a group: name, keywords, interests, ads and their headings, texts, images, button, callouts,\nsitelinks.",
+        "operationId": "edit_rsya_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsyaGroupEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«×» of a group: an editing group that is not the only one.",
+        "operationId": "delete_rsya_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}/duplicate": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Дублировать»: an editing copy for the first JTBD without a group (name and keywords start empty).",
+        "operationId": "duplicate_rsya_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}/fixed": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Зафиксировать группу» (conditions of the audience and a complete ad) / «Вернуть в редактирование».",
+        "operationId": "set_rsya_group_fixed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsyaGroupFixedInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/placements": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«+ Добавить площадку» (up to 1000).",
+        "operationId": "add_rsya_placement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/placements/{placement}": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Площадка / домен» or «Причина исключения».",
+        "operationId": "edit_rsya_placement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsyaPlacementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«×» of a placement.",
+        "operationId": "delete_rsya_placement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
                 }
               }
             }
@@ -27939,6 +28909,232 @@
           }
         }
       },
+      "MasterCampaignCard": {
+        "type": "object",
+        "description": "«Яндекс Директ / Мастер кампаний · Продукт/Услуга».",
+        "required": [
+          "status",
+          "label",
+          "campaign_name",
+          "objective",
+          "budget",
+          "utm",
+          "default_name",
+          "landing_url",
+          "segments",
+          "jtbd_key",
+          "jtbd_options",
+          "targeting"
+        ],
+        "properties": {
+          "budget": {
+            "type": "string"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MasterCampaignDecision"
+              }
+            ]
+          },
+          "default_name": {
+            "type": "string",
+            "description": "Placeholders."
+          },
+          "default_objective": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jtbd_key": {
+            "type": "string"
+          },
+          "jtbd_options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaJtbdOption"
+            }
+          },
+          "label": {
+            "$ref": "#/components/schemas/MasterCampaignLabel"
+          },
+          "landing_url": {
+            "type": "string",
+            "description": "«Посадочная · из Платформы»; empty = «URL не указан»."
+          },
+          "launch_status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MasterCampaignLaunchStatus"
+              }
+            ]
+          },
+          "objective": {
+            "type": "string"
+          },
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchSegmentOption"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MasterCampaignSummary"
+              }
+            ]
+          },
+          "targeting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterCampaignTargeting"
+            }
+          },
+          "utm": {
+            "type": "string"
+          }
+        }
+      },
+      "MasterCampaignDecision": {
+        "type": "string",
+        "description": "«Решение».",
+        "enum": [
+          "prepare",
+          "hold",
+          "launched"
+        ]
+      },
+      "MasterCampaignField": {
+        "type": "string",
+        "description": "A value of the card.",
+        "enum": [
+          "decision",
+          "launch_status",
+          "campaign_name",
+          "objective",
+          "budget",
+          "utm",
+          "jtbd",
+          "geography",
+          "age",
+          "gender",
+          "search_queries",
+          "interests",
+          "communities",
+          "customer_bases",
+          "site_visitors",
+          "lookalikes"
+        ]
+      },
+      "MasterCampaignFieldInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/MasterCampaignField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "MasterCampaignLabel": {
+        "type": "string",
+        "description": "The pill text (`g4CampaignStatusLabel`).",
+        "enum": [
+          "not_launching",
+          "launched",
+          "status"
+        ]
+      },
+      "MasterCampaignLaunchStatus": {
+        "type": "string",
+        "description": "«Статус запуска».",
+        "enum": [
+          "draft",
+          "ready",
+          "launched",
+          "paused"
+        ]
+      },
+      "MasterCampaignSegmentInput": {
+        "type": "object",
+        "properties": {
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "MasterCampaignSummary": {
+        "type": "object",
+        "description": "«Аудитория и настройки канала» summary of the chosen segment.",
+        "required": [
+          "who",
+          "need",
+          "jtbd",
+          "value"
+        ],
+        "properties": {
+          "jtbd": {
+            "type": "string"
+          },
+          "need": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        }
+      },
+      "MasterCampaignTargeting": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/MasterCampaignField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "Me": {
         "type": "object",
         "required": [
@@ -32928,7 +34124,9 @@
         "required": [
           "product_name",
           "channels",
-          "search"
+          "search",
+          "rsya",
+          "master"
         ],
         "properties": {
           "channels": {
@@ -32937,8 +34135,16 @@
               "$ref": "#/components/schemas/PaidChannel"
             }
           },
+          "master": {
+            "$ref": "#/components/schemas/MasterCampaignCard",
+            "description": "«Яндекс Директ / Мастер кампаний · Продукт/Услуга»."
+          },
           "product_name": {
             "type": "string"
+          },
+          "rsya": {
+            "$ref": "#/components/schemas/RsyaBuild",
+            "description": "«Яндекс Директ / РСЯ · Продукт/Услуга»."
           },
           "search": {
             "$ref": "#/components/schemas/SearchBuild"
@@ -34089,6 +35295,2310 @@
             "type": "string"
           }
         }
+      },
+      "RsyaAd": {
+        "type": "object",
+        "description": "One combinatorial ad.",
+        "required": [
+          "id",
+          "headings",
+          "texts",
+          "images"
+        ],
+        "properties": {
+          "callouts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cta": {
+            "$ref": "#/components/schemas/RsyaCta"
+          },
+          "headings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaImage"
+            }
+          },
+          "preview_image": {
+            "type": "string",
+            "description": "The image shown in «В предпросмотре»."
+          },
+          "sitelinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaSitelink"
+            }
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RsyaAdIssue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Добавьте хотя бы один заголовок».",
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "no_heading"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Добавьте хотя бы один текст».",
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "no_text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "index",
+              "issue",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "heading"
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "issue": {
+                "$ref": "#/components/schemas/RsyaTextIssue"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "index",
+              "issue",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "issue": {
+                "$ref": "#/components/schemas/RsyaTextIssue"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Основная ссылка: …» (the product URL from the Gate 0 platform).",
+            "required": [
+              "issue",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "landing"
+                ]
+              },
+              "issue": {
+                "$ref": "#/components/schemas/RsyaTextIssue"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Добавьте хотя бы одно готовое изображение».",
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "no_image"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "index",
+              "issue",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "image"
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "issue": {
+                "$ref": "#/components/schemas/RsyaImageIssue"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не более 7 заголовков» / «Не более 3 текстов» / «Не более 5 изображений».",
+            "required": [
+              "what",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "too_many"
+                ]
+              },
+              "what": {
+                "$ref": "#/components/schemas/RsyaAdList"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "index",
+              "issue",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "callout"
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "issue": {
+                "$ref": "#/components/schemas/RsyaTextIssue"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Общая длина уточнений больше 132 симв.».",
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "callouts_desktop"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для мобильного показа сократите общую длину уточнений до 76 симв.».",
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "callouts_mobile"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "index",
+              "issue",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "sitelink"
+                ]
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "issue": {
+                "$ref": "#/components/schemas/RsyaTextIssue"
+              }
+            }
+          }
+        ],
+        "description": "One problem of an ad (`g4RsyaAdIssuesV289`): the field it belongs to (1-based index) and the issue."
+      },
+      "RsyaAdList": {
+        "type": "string",
+        "description": "A list inside an ad.",
+        "enum": [
+          "headings",
+          "texts",
+          "images",
+          "callouts",
+          "sitelinks"
+        ]
+      },
+      "RsyaAdView": {
+        "type": "object",
+        "required": [
+          "ad",
+          "ready",
+          "issues",
+          "images",
+          "callout_length",
+          "sitelink_duplicates"
+        ],
+        "properties": {
+          "ad": {
+            "$ref": "#/components/schemas/RsyaAd"
+          },
+          "callout_length": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "callout_warning": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RsyaCalloutWarning"
+              }
+            ]
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaImageView"
+            },
+            "description": "One per image of `ad.images`."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaAdIssue"
+            }
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "«Готово к переносу» / «В работе»."
+          },
+          "sitelink_duplicates": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "«Совпадает со ссылкой N…» per sitelink."
+          }
+        }
+      },
+      "RsyaBudgetStatus": {
+        "type": "string",
+        "description": "The budget pill of the strategy panel.",
+        "enum": [
+          "missing",
+          "below_minimum",
+          "enough"
+        ]
+      },
+      "RsyaBuild": {
+        "type": "object",
+        "description": "«Яндекс Директ / РСЯ · Продукт/Услуга».",
+        "required": [
+          "status",
+          "ad_count",
+          "available_jtbd",
+          "groups",
+          "cta_category",
+          "target_action",
+          "segment",
+          "offer",
+          "launch"
+        ],
+        "properties": {
+          "ad_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«N групп · M объявлений».",
+            "minimum": 0
+          },
+          "available_jtbd": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaJtbdOption"
+            },
+            "description": "JTBD without a group."
+          },
+          "cta_category": {
+            "$ref": "#/components/schemas/RsyaCtaCategory",
+            "description": "«Рекомендация: …» of the button."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaGroupView"
+            }
+          },
+          "launch": {
+            "$ref": "#/components/schemas/RsyaLaunch"
+          },
+          "offer": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "string",
+            "description": "«Фундамент группы»: the product's Gate 1 segment and offer."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          },
+          "target_action": {
+            "type": "string",
+            "description": "The target action the recommendation reads (the offer's CTA)."
+          }
+        }
+      },
+      "RsyaCalloutWarning": {
+        "type": "string",
+        "description": "The callout summary: «N из 50 максимум», «L символов суммарно · лимит 132 десктоп / 76 мобильные».",
+        "enum": [
+          "desktop",
+          "mobile"
+        ]
+      },
+      "RsyaCampaignIssue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«География: выберите регион в Директе и зафиксируйте его здесь».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "geography"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Стратегия: проверьте объём конверсий за семь завершённых дней».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "volume"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Search-прогноз: …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "search"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Бюджет РСЯ: нет данных для расчёта».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "budget"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для выбранной стратегии укажите счётчик Метрики».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "counter"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для выбранной стратегии укажите цель Метрики».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "goal"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Целевая цена конверсии для РСЯ: минимум 0,9 ₽».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "price"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Исключённая площадка N: укажите площадку или удалите строку».",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "placement"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One problem of the campaign level (`g4RsyaCampaignIssuesV289`)."
+      },
+      "RsyaCheckInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "checked"
+        ],
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string",
+            "description": "`goal_green` or `balance_ready`."
+          }
+        }
+      },
+      "RsyaCta": {
+        "type": "string",
+        "description": "«Кнопка действия».",
+        "enum": [
+          "none",
+          "auto",
+          "learn_more",
+          "go_to_site"
+        ]
+      },
+      "RsyaCtaCategory": {
+        "type": "string",
+        "description": "«Рекомендация» of the button: the category closest to the target action (`g4RsyaCtaRecommendationV479`).",
+        "enum": [
+          "more",
+          "buy",
+          "order",
+          "request",
+          "download",
+          "subscribe",
+          "sign_up"
+        ]
+      },
+      "RsyaDirectPanel": {
+        "type": "object",
+        "description": "«Что вставить в Директ» / «Как посчитано» (`g4RsyaDirectPanelModelV533`).",
+        "required": [
+          "has_search",
+          "missing",
+          "group_budgets",
+          "strategy",
+          "budget_status"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Бюджет в неделю» = price × 10."
+          },
+          "budget_status": {
+            "$ref": "#/components/schemas/RsyaBudgetStatus"
+          },
+          "expected": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Ожидаемая цена заявки» = budget ÷ leads (or the own estimate)."
+          },
+          "expected_ten": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Минимум для 10 конверсий при ожидаемой цене» = expected × 10."
+          },
+          "group_budgets": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "description": "Search group budgets (30 days), group order."
+          },
+          "has_search": {
+            "type": "boolean",
+            "description": "Every Search group has full forecasts."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaSearchMissing"
+            }
+          },
+          "monthly_base_leads": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Σ base-scenario leads over the same 30 days."
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Цена конверсии» = expected × 2."
+          },
+          "search_budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Σ Search budgets."
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/RsyaStrategy"
+          },
+          "weekly_base_leads": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Base weekly leads of the Search summary."
+          }
+        }
+      },
+      "RsyaField": {
+        "type": "string",
+        "description": "A campaign-level value of the РСЯ card.",
+        "enum": [
+          "campaign_name",
+          "geography",
+          "launch_date",
+          "utm_template",
+          "promotion_type",
+          "promotion_description",
+          "promotion_discount",
+          "promotion_code",
+          "promotion_from",
+          "promotion_to",
+          "promotion_url",
+          "expected_cpa",
+          "volume_from",
+          "volume_to",
+          "volume_count",
+          "volume_evidence"
+        ]
+      },
+      "RsyaFieldInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/RsyaField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "RsyaGroupAddInput": {
+        "type": "object",
+        "required": [
+          "jtbd"
+        ],
+        "properties": {
+          "jtbd": {
+            "type": "string",
+            "description": "`primary` or an additional JTBD id without a group."
+          }
+        }
+      },
+      "RsyaGroupEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Название группы» (empty = the JTBD).",
+            "required": [
+              "value",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "name"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Ключевые фразы / тематические сигналы» (empty = the Gate 1 phrases).",
+            "required": [
+              "value",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "keywords"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Интересы и привычки».",
+            "required": [
+              "value",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "interests"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Добавить объявление» (up to 3).",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "ad_add"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Дублировать» an ad (up to 3).",
+            "required": [
+              "ad",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "ad_duplicate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«×» of an ad (one stays).",
+            "required": [
+              "ad",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "ad_remove"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Заголовок N» / «Текст N» / «Уточнение N»; an index past the end adds the item (callouts only).",
+            "required": [
+              "ad",
+              "list",
+              "index",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "list": {
+                "$ref": "#/components/schemas/RsyaAdList"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "item"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Заголовок» / «+ Текст» / «+ Уточнение» / «+ Быстрая ссылка».",
+            "required": [
+              "ad",
+              "list",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "list": {
+                "$ref": "#/components/schemas/RsyaAdList"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "item_add"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«×» of a heading, text, callout, sitelink or image (a heading and a text always stay).",
+            "required": [
+              "ad",
+              "list",
+              "index",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "list": {
+                "$ref": "#/components/schemas/RsyaAdList"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "item_remove"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One field of «Быстрая ссылка N»; an index past the end adds the sitelink.",
+            "required": [
+              "ad",
+              "index",
+              "field",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "field": {
+                "$ref": "#/components/schemas/RsyaSitelinkField"
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "sitelink"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Кнопка действия».",
+            "required": [
+              "ad",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "cta"
+                ]
+              },
+              "value": {
+                "$ref": "#/components/schemas/RsyaCta"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Загрузить файлы» / «Добавить ссылку»: a new image.",
+            "required": [
+              "ad",
+              "image",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "image": {
+                "$ref": "#/components/schemas/RsyaImage"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "image_add"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Заменить» an image's file, or edit the link / name of an image.",
+            "required": [
+              "ad",
+              "index",
+              "image",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "image": {
+                "$ref": "#/components/schemas/RsyaImage"
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "image_set"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The image «В предпросмотре».",
+            "required": [
+              "ad",
+              "image",
+              "op"
+            ],
+            "properties": {
+              "ad": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "preview"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One edit of a group."
+      },
+      "RsyaGroupFixedInput": {
+        "type": "object",
+        "required": [
+          "fixed"
+        ],
+        "properties": {
+          "fixed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RsyaGroupIssue": {
+        "type": "string",
+        "description": "One problem of a group (`g4RsyaGroupIssuesV289`).",
+        "enum": [
+          "name",
+          "segment",
+          "jtbd",
+          "offer",
+          "audience",
+          "no_ad",
+          "too_many_ads"
+        ]
+      },
+      "RsyaGroupReadiness": {
+        "type": "object",
+        "description": "«Для фиксации: …» (`g4RsyaGroupCardReadinessV458`).",
+        "required": [
+          "ready",
+          "audience_ready",
+          "complete_ads"
+        ],
+        "properties": {
+          "audience_ready": {
+            "type": "boolean",
+            "description": "Keywords or interests are filled."
+          },
+          "complete_ads": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Ads with a heading, a text and an image.",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RsyaGroupView": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "jtbd_key",
+          "jtbd",
+          "fixed",
+          "status",
+          "launch_status",
+          "readiness",
+          "issues",
+          "name",
+          "keywords",
+          "default_keywords",
+          "interests",
+          "phrase_count",
+          "can_delete",
+          "ads"
+        ],
+        "properties": {
+          "ads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaAdView"
+            }
+          },
+          "can_delete": {
+            "type": "boolean",
+            "description": "«×» is enabled: an editing group and not the only one."
+          },
+          "default_keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«← Gate 1 · N · Норма»: the JTBD's Search phrases with the status «Норма»."
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interests": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaGroupIssue"
+            }
+          },
+          "jtbd": {
+            "type": "string",
+            "description": "«JTBD … зафиксирован»."
+          },
+          "jtbd_key": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "string",
+            "description": "The manual keywords; empty = `default_keywords`."
+          },
+          "launch_status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The launch status (`g4RsyaGroupStatusV289`)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The manual name; empty = the JTBD («← равно JTBD»)."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Группа N».",
+            "minimum": 0
+          },
+          "phrase_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«N фраз».",
+            "minimum": 0
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/RsyaGroupReadiness"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The group pill (`g4RsyaGroupCardReadinessV458`)."
+          }
+        }
+      },
+      "RsyaImage": {
+        "type": "object",
+        "description": "An image of an ad: an uploaded file or a direct link, with what the page measured.",
+        "required": [
+          "id",
+          "url",
+          "name"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "boolean",
+            "description": "Added by «Добавить ссылку» (the link stays editable)."
+          },
+          "mime": {
+            "type": "string",
+            "description": "`image/jpeg`, `image/png`, `image/gif`; empty when unknown (a link)."
+          },
+          "name": {
+            "type": "string",
+            "description": "«Название файла»."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes; 0 = unknown.",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "The uploaded file (`/api/projects/<id>/site-images/<image>#<name>`) or the direct link."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pixels; 0 = unknown.",
+            "minimum": 0
+          }
+        }
+      },
+      "RsyaImageFamily": {
+        "type": "string",
+        "description": "The proportion family of an image (`g4RsyaImageFamilyV465`).",
+        "enum": [
+          "wide",
+          "standard",
+          "unsupported",
+          "unknown"
+        ]
+      },
+      "RsyaImageIssue": {
+        "type": "string",
+        "description": "One problem of an image (`g4RsyaImageIssuesV289`).",
+        "enum": [
+          "format",
+          "too_heavy",
+          "wide_too_small",
+          "wide_too_large",
+          "too_small",
+          "too_large",
+          "ratio",
+          "unknown_size",
+          "no_file",
+          "page_link"
+        ]
+      },
+      "RsyaImageView": {
+        "type": "object",
+        "required": [
+          "family",
+          "issues"
+        ],
+        "properties": {
+          "family": {
+            "$ref": "#/components/schemas/RsyaImageFamily"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaImageIssue"
+            }
+          }
+        }
+      },
+      "RsyaJtbdOption": {
+        "type": "object",
+        "description": "A free JTBD for «— выберите JTBD для новой группы —».",
+        "required": [
+          "key",
+          "text"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "RsyaLaunch": {
+        "type": "object",
+        "description": "«2 Запуск».",
+        "required": [
+          "count",
+          "campaign_issues",
+          "landing_url",
+          "campaign_name",
+          "suggested_name",
+          "geography",
+          "launch_date",
+          "suggested_start",
+          "monday",
+          "utm_template",
+          "recommended_utm",
+          "final_url",
+          "promotion",
+          "panel",
+          "expected_cpa",
+          "volume",
+          "volume_check",
+          "counter",
+          "goal",
+          "domain",
+          "checks",
+          "starter_placements",
+          "placements",
+          "exclusions_copy",
+          "competitor_domains",
+          "has_competitors",
+          "cta_category",
+          "groups"
+        ],
+        "properties": {
+          "campaign_issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaCampaignIssue"
+            }
+          },
+          "campaign_name": {
+            "type": "string",
+            "description": "The saved name; empty = `suggested_name`."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Проверки перед запуском»: `goal_green`, `balance_ready`."
+          },
+          "competitor_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«6. Интересы и привычки»: competitor site domains (Gate 1 «Сравнение проектов»)."
+          },
+          "count": {
+            "$ref": "#/components/schemas/RsyaLaunchCount",
+            "description": "«Готово N из M»."
+          },
+          "counter": {
+            "type": "string",
+            "description": "«Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry)."
+          },
+          "cta_category": {
+            "$ref": "#/components/schemas/RsyaCtaCategory",
+            "description": "«5. Кнопка · Рекомендация для целевого действия»."
+          },
+          "domain": {
+            "type": "string",
+            "description": "The landing's host for «<домен> · <счётчик>»."
+          },
+          "exclusions_copy": {
+            "type": "string"
+          },
+          "expected_cpa": {
+            "type": "string",
+            "description": "«Своя оценка цены заявки, ₽»."
+          },
+          "final_url": {
+            "type": "string",
+            "description": "«Итоговая ссылка с UTM» with the saved or recommended template."
+          },
+          "geography": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaLaunchGroup"
+            }
+          },
+          "has_competitors": {
+            "type": "boolean"
+          },
+          "landing_url": {
+            "type": "string",
+            "description": "«1. Страница сайта»: the product URL from the Gate 0 platform."
+          },
+          "launch_date": {
+            "type": "string",
+            "description": "The saved start date; empty = `suggested_start` («ближайший понедельник»)."
+          },
+          "monday": {
+            "type": "boolean",
+            "description": "«Запуск в понедельник»."
+          },
+          "panel": {
+            "$ref": "#/components/schemas/RsyaDirectPanel"
+          },
+          "placements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaPlacementView"
+            }
+          },
+          "promotion": {
+            "$ref": "#/components/schemas/RsyaPromotion"
+          },
+          "recommended_utm": {
+            "type": "string"
+          },
+          "starter_placements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggested_name": {
+            "type": "string"
+          },
+          "suggested_start": {
+            "type": "string"
+          },
+          "utm_template": {
+            "type": "string"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/RsyaVolume"
+          },
+          "volume_check": {
+            "$ref": "#/components/schemas/RsyaVolumeCheck"
+          }
+        }
+      },
+      "RsyaLaunchAd": {
+        "type": "object",
+        "required": [
+          "number",
+          "headings",
+          "texts",
+          "images",
+          "cta"
+        ],
+        "properties": {
+          "cta": {
+            "$ref": "#/components/schemas/RsyaCta"
+          },
+          "headings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "File names (or links) of the images with a file."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RsyaLaunchCount": {
+        "type": "object",
+        "description": "«Запуск · Готово N из M» (`g4RsyaLaunchModelV528`): the campaign level plus each ready group.",
+        "required": [
+          "ready",
+          "total",
+          "groups_ready",
+          "fixed"
+        ],
+        "properties": {
+          "fixed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "groups_ready": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "RsyaLaunchGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "name",
+          "fixed",
+          "status",
+          "keywords",
+          "sitelinks",
+          "callouts",
+          "ads"
+        ],
+        "properties": {
+          "ads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaLaunchAd"
+            }
+          },
+          "callouts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "keywords": {
+            "type": "string",
+            "description": "«4. Ключевые фразы»."
+          },
+          "name": {
+            "type": "string",
+            "description": "The effective name («JTBD: …»)."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sitelinks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "RsyaPlacement": {
+        "type": "object",
+        "description": "One excluded placement of the project.",
+        "required": [
+          "id",
+          "placement",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "placement": {
+            "type": "string",
+            "description": "«Площадка / домен»."
+          },
+          "reason": {
+            "type": "string",
+            "description": "«Причина исключения»."
+          }
+        }
+      },
+      "RsyaPlacementDuplicate": {
+        "type": "string",
+        "description": "Why a placement repeats (`g4RsyaPlacementDuplicateV536`).",
+        "enum": [
+          "starter",
+          "own"
+        ]
+      },
+      "RsyaPlacementField": {
+        "type": "string",
+        "enum": [
+          "placement",
+          "reason"
+        ]
+      },
+      "RsyaPlacementInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/RsyaPlacementField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "RsyaPlacementView": {
+        "type": "object",
+        "required": [
+          "placement"
+        ],
+        "properties": {
+          "duplicate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RsyaPlacementDuplicate"
+              }
+            ]
+          },
+          "placement": {
+            "$ref": "#/components/schemas/RsyaPlacement"
+          }
+        }
+      },
+      "RsyaPromotion": {
+        "type": "object",
+        "required": [
+          "kind",
+          "description",
+          "discount",
+          "code",
+          "from",
+          "to",
+          "url"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "discount": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "RsyaSearchMissing": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«нет сохранённых групп Поиска для этого товара».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_groups"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«группа N: нет ключевых фраз с прогнозом».",
+            "required": [
+              "group",
+              "kind"
+            ],
+            "properties": {
+              "group": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_phrases"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«группа N: прогноз бюджета у a из n фраз».",
+            "required": [
+              "group",
+              "known",
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "group": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "budget"
+                ]
+              },
+              "known": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«группа N: прогноз кликов у a из n фраз».",
+            "required": [
+              "group",
+              "known",
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "group": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "clicks"
+                ]
+              },
+              "known": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«сумма прогнозных бюджетов равна нулю».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "zero_budget"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«заявки базового сценария равны нулю».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "zero_leads"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What the strategy panel misses from the Search forecast."
+      },
+      "RsyaSitelink": {
+        "type": "object",
+        "required": [
+          "title",
+          "description",
+          "url"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "RsyaSitelinkField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "description",
+          "url"
+        ]
+      },
+      "RsyaStrategy": {
+        "type": "string",
+        "description": "«Стратегия» to choose in Direct.",
+        "enum": [
+          "max_conversions",
+          "click_optimization"
+        ]
+      },
+      "RsyaTextIssue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Заполните поле».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Сократите заголовок на N симв.» (heading, sitelink title).",
+            "required": [
+              "over",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "shorten"
+                ]
+              },
+              "over": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Сократите текст на N обычн. симв.».",
+            "required": [
+              "over",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "shorten_regular"
+                ]
+              },
+              "over": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Уберите N узк. знаков препинания».",
+            "required": [
+              "over",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "narrow"
+                ]
+              },
+              "over": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Слово «…» длиннее N симв.».",
+            "required": [
+              "word",
+              "max",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "long_word"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "word": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Сократите ссылку на N симв.».",
+            "required": [
+              "over",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "shorten_url"
+                ]
+              },
+              "over": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Укажите полный URL с http:// или https://».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "url_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Сократите уточнение на N симв.».",
+            "required": [
+              "over",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "shorten_callout"
+                ]
+              },
+              "over": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Удалите недопустимые ! ? [ ]».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "sitelink_chars"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Сократите описание на N симв.».",
+            "required": [
+              "over",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "shorten_description"
+                ]
+              },
+              "over": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "One problem of a field (`g4RsyaTextIssuesV289`); the page words it."
+      },
+      "RsyaTextKind": {
+        "type": "string",
+        "description": "What a text field is checked as.",
+        "enum": [
+          "heading",
+          "text",
+          "url",
+          "callout",
+          "sitelink_title",
+          "sitelink_description"
+        ]
+      },
+      "RsyaVolume": {
+        "type": "object",
+        "required": [
+          "complete",
+          "passed",
+          "message",
+          "tone"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "message": {
+            "$ref": "#/components/schemas/RsyaVolumeMessage"
+          },
+          "passed": {
+            "type": "boolean",
+            "description": "At least 10 a week."
+          },
+          "tone": {
+            "$ref": "#/components/schemas/RsyaVolumeTone"
+          }
+        }
+      },
+      "RsyaVolumeCheck": {
+        "type": "object",
+        "description": "«Проверка объёма конверсий» as entered.",
+        "required": [
+          "from",
+          "to",
+          "count",
+          "evidence_url",
+          "goal_id",
+          "counter_id"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a value was last entered."
+          },
+          "count": {
+            "type": "string"
+          },
+          "counter_id": {
+            "type": "string"
+          },
+          "evidence_url": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`."
+          },
+          "goal_id": {
+            "type": "string",
+            "description": "The goal and counter the count was entered for."
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "RsyaVolumeMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Не проверено: укажите семь завершённых дней, число достижений выбранной цели и ссылку на отчёт.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unchecked"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Период должен включать ровно семь завершённых дней.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_seven"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Проверка устарела: …»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stale"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Период, цель или счётчик изменились: …»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "goal_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Нужна корректная ссылка на отчёт по выбранной цели.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "evidence"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Недостаточно: N из 10 достижений цели за неделю.»",
+            "required": [
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "insufficient"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Подтверждено вручную: N достижений цели за неделю.»",
+            "required": [
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "confirmed"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The verdict line of the volume check (`g4RsyaVolumeAssessmentV363`)."
+      },
+      "RsyaVolumeTone": {
+        "type": "string",
+        "description": "The pill of the volume check.",
+        "enum": [
+          "unconfirmed",
+          "low",
+          "medium",
+          "high"
+        ]
       },
       "RulesPlacement": {
         "type": "string",

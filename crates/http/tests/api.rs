@@ -13025,3 +13025,397 @@ async fn navigator_routes_and_quick_paths(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
 }
+
+/// docs/domain/02-gates-3-5.md «Яндекс Директ / РСЯ · Продукт/Услуга» and «Яндекс Директ / Мастер кампаний ·
+/// Продукт/Услуга»: groups per JTBD, ads, fixation, duplicate, launch values, placements and the campaign card.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_rsya_master(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let pizza = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(
+            json!({"name": "Маргарита", "continuum": "pure_product", "primary_category_id": pizza}),
+        ),
+        None,
+    )
+    .await;
+    let p = r.body["id"].as_str().unwrap().to_owned();
+    let tools = format!("{base}/products/{p}/implementation/paid-tools");
+    let rsya = format!("{base}/products/{p}/implementation/rsya");
+    let master = format!("{base}/products/{p}/implementation/master");
+
+    // Nothing yet: «Не начато», no groups, the starter placements.
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let s = &r.body["rsya"];
+    assert_eq!(s["status"], "not_started");
+    assert_eq!(s["groups"], json!([]));
+    assert_eq!(
+        s["launch"]["starter_placements"].as_array().unwrap().len(),
+        54
+    );
+    assert_eq!(s["launch"]["count"]["ready"], 0);
+    assert_eq!(s["launch"]["monday"], true);
+    assert_eq!(r.body["master"]["status"], "not_started");
+    assert_eq!(r.body["master"]["targeting"].as_array().unwrap().len(), 9);
+
+    // Two JTBD: the main one and an additional one.
+    for situation in ["вечером", "днём"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{base}/products/{p}/jtbd"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        let id = r.body["id"].as_str().unwrap().to_owned();
+        call(
+            &app,
+            "PATCH",
+            &format!("{base}/jtbd/{id}"),
+            c,
+            Some(json!({"situation": situation, "desired_action": "поужинать", "result": "не готовить"})),
+            Some("1"),
+        )
+        .await;
+    }
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    let available = r.body["rsya"]["available_jtbd"].as_array().unwrap().clone();
+    assert_eq!(available.len(), 2, "{available:?}");
+    assert_eq!(available[0]["key"], "primary");
+
+    // «+ Добавить группу»: one per JTBD, with an empty ad.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{rsya}/groups"),
+        c,
+        Some(json!({"jtbd": "primary"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let g = &r.body["rsya"]["groups"][0];
+    let group = g["id"].as_str().unwrap().to_owned();
+    let ad = g["ads"][0]["ad"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(g["number"], 1);
+    assert_eq!(g["readiness"]["ready"], false);
+    assert_eq!(g["can_delete"], false);
+    assert_eq!(
+        r.body["rsya"]["available_jtbd"].as_array().unwrap().len(),
+        1
+    );
+    for jtbd in ["primary", "nope"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{rsya}/groups"),
+            c,
+            Some(json!({"jtbd": jtbd})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{jtbd}");
+    }
+
+    // Not ready: fixation refused.
+    let gu = format!("{rsya}/groups/{group}");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/fixed"),
+        c,
+        Some(json!({"fixed": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Keywords, a heading, a text and an image make the group ready.
+    let image = json!({"id": "", "url": "https://cdn.example.com/a.png", "name": "a.png", "mime": "image/png",
+        "size": 2048, "width": 1080, "height": 607, "link": true});
+    for e in [
+        json!({"op": "keywords", "value": "пицца на ужин"}),
+        json!({"op": "item", "ad": ad, "list": "headings", "index": 0, "value": "Пицца к ужину"}),
+        json!({"op": "item", "ad": ad, "list": "texts", "index": 0, "value": "Горячая за 30 минут"}),
+        json!({"op": "image_add", "ad": ad, "image": image}),
+        json!({"op": "cta", "ad": ad, "value": "go_to_site"}),
+        json!({"op": "sitelink", "ad": ad, "index": 0, "field": "title", "value": "Меню"}),
+    ] {
+        let r = call(&app, "PUT", &gu, c, Some(e), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let long = json!({"op": "item", "ad": ad, "list": "headings", "index": 0, "value": "x".repeat(10_001)});
+    let r = call(&app, "PUT", &gu, c, Some(long), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let bad = json!({"op": "image_add", "ad": ad, "image": {"id": "", "url": "javascript:alert(1)", "name": "x"}});
+    let r = call(&app, "PUT", &gu, c, Some(bad), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    let g = &r.body["rsya"]["groups"][0];
+    assert_eq!(g["readiness"]["ready"], true, "{g:?}");
+    assert_eq!(g["status"], "ready");
+    assert_eq!(g["phrase_count"], 1);
+    assert_eq!(g["ads"][0]["images"][0]["family"], "wide");
+    assert_eq!(g["ads"][0]["ad"]["cta"], "go_to_site");
+    assert_eq!(r.body["rsya"]["status"], "in_progress");
+    assert_eq!(r.body["rsya"]["ad_count"], 1);
+
+    // «Зафиксировать группу»; a fixed group refuses edits.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/fixed"),
+        c,
+        Some(json!({"fixed": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["rsya"]["groups"][0]["fixed"], true);
+    let r = call(
+        &app,
+        "PUT",
+        &gu,
+        c,
+        Some(json!({"op": "name", "value": "Ужин"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // «Дублировать»: an editing copy for the free JTBD; then none is free.
+    let dup = format!("{gu}/duplicate");
+    let r = call(&app, "POST", &dup, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let groups = r.body["rsya"]["groups"].as_array().unwrap().clone();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[1]["fixed"], false);
+    assert_eq!(groups[1]["keywords"], "");
+    assert_ne!(
+        groups[1]["ads"][0]["ad"]["id"],
+        groups[0]["ads"][0]["ad"]["id"]
+    );
+    assert_eq!(r.body["rsya"]["available_jtbd"], json!([]));
+    assert_eq!(
+        r.body["rsya"]["launch"]["groups"].as_array().unwrap().len(),
+        2
+    );
+    let r = call(&app, "POST", &dup, c, None, None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // A fixed group is not deleted; the copy is.
+    let r = call(&app, "DELETE", &gu, c, None, None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let copy = groups[1]["id"].as_str().unwrap();
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{rsya}/groups/{copy}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["rsya"]["groups"].as_array().unwrap().len(), 1);
+    // «Вернуть в редактирование».
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/fixed"),
+        c,
+        Some(json!({"fixed": false})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["rsya"]["groups"][0]["fixed"], false);
+
+    // Launch values, the volume check stamp, checks and own placements.
+    for (field, value) in [
+        ("geography", "Москва"),
+        ("launch_date", "2027-01-05"),
+        ("promotion_type", "скидка"),
+        ("expected_cpa", "500"),
+        ("volume_count", "12"),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{rsya}/field"),
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{field}: {:?}", r.body);
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{rsya}/field"),
+        c,
+        Some(json!({"field": "promotion_type", "value": "лотерея"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let checks = format!("{rsya}/checks");
+    let r = call(
+        &app,
+        "PUT",
+        &checks,
+        c,
+        Some(json!({"key": "nope", "checked": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &checks,
+        c,
+        Some(json!({"key": "balance_ready", "checked": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let l = &r.body["rsya"]["launch"];
+    assert_eq!(l["geography"], "Москва");
+    assert_eq!(l["launch_date"], "2027-01-05");
+    assert_eq!(l["monday"], false);
+    assert_eq!(l["promotion"]["kind"], "скидка");
+    assert_eq!(l["expected_cpa"], "500");
+    assert_eq!(l["volume_check"]["count"], "12");
+    assert!(l["volume_check"]["checked_at"].is_string());
+    assert_eq!(l["checks"], json!(["balance_ready"]));
+    let r = call(&app, "POST", &format!("{rsya}/placements"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let placement = r.body["rsya"]["launch"]["placements"][0]["placement"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let pu = format!("{rsya}/placements/{placement}");
+    let r = call(
+        &app,
+        "PUT",
+        &pu,
+        c,
+        Some(json!({"field": "placement", "value": "games.example.com"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let l = &r.body["rsya"]["launch"];
+    assert_eq!(
+        l["placements"][0]["placement"]["placement"],
+        "games.example.com"
+    );
+    assert!(
+        l["exclusions_copy"]
+            .as_str()
+            .unwrap()
+            .contains("games.example.com")
+    );
+    let r = call(&app, "DELETE", &pu, c, None, None).await;
+    assert_eq!(r.body["rsya"]["launch"]["placements"], json!([]));
+    let r = call(&app, "DELETE", &pu, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Мастер кампаний: values, the selects, the status.
+    let mf = format!("{master}/field");
+    for (field, value) in [
+        ("decision", "prepare"),
+        ("launch_status", "ready"),
+        ("campaign_name", "Мастер · Маргарита"),
+        ("objective", "Заявки"),
+        ("budget", "10 000"),
+        ("utm", "utm_source=yandex"),
+        ("geography", "Москва"),
+        ("jtbd", "primary"),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &mf,
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{field}: {:?}", r.body);
+    }
+    for (field, value) in [("decision", "maybe"), ("jtbd", "nope")] {
+        let r = call(
+            &app,
+            "PUT",
+            &mf,
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
+    }
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    let m = &r.body["master"];
+    assert_eq!(m["decision"], "prepare");
+    assert_eq!(m["campaign_name"], "Мастер · Маргарита");
+    assert_eq!(m["targeting"][0]["value"], "Москва");
+    // No landing in the Gate 0 platform → «В работе».
+    assert_eq!(m["status"], "in_progress");
+    assert_eq!(m["landing_url"], "");
+    let seg = format!("{master}/segment");
+    let nil = "00000000-0000-0000-0000-000000000000";
+    let r = call(&app, "PUT", &seg, c, Some(json!({"segment_id": nil})), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &seg,
+        c,
+        Some(json!({"segment_id": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["master"]["segment_id"], Value::Null);
+    let r = call(
+        &app,
+        "PUT",
+        &mf,
+        c,
+        Some(json!({"field": "decision", "value": "hold"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["master"]["status"], "not_required");
+    assert_eq!(r.body["master"]["label"], "not_launching");
+
+    // Another account sees nothing.
+    let other = register(&app, "other@example.com").await;
+    let o = Some(other.as_str());
+    let r = call(&app, "GET", &tools, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "POST", &format!("{rsya}/placements"), o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

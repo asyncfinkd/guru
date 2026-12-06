@@ -236,6 +236,10 @@ pub struct ProductPaidTools {
     pub product_name: String,
     pub channels: Vec<PaidChannel>,
     pub search: SearchBuild,
+    /// «Яндекс Директ / РСЯ · Продукт/Услуга».
+    pub rsya: crate::routes::product_rsya::RsyaBuild,
+    /// «Яндекс Директ / Мастер кампаний · Продукт/Услуга».
+    pub master: crate::routes::product_rsya::MasterCampaignCard,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -281,17 +285,21 @@ pub struct SearchGroupFixedInput {
 const CHANNELS: [&str; 4] = ["direct-search", "direct-rsya", "direct-master", "vk-target"];
 
 /// Everything the block reads.
-struct Loaded {
-    name: String,
-    landing: String,
-    channels: Vec<PaidChannel>,
-    segments: Vec<SearchSegmentOption>,
+pub(crate) struct Loaded {
+    pub(crate) name: String,
+    pub(crate) landing: String,
+    pub(crate) channels: Vec<PaidChannel>,
+    pub(crate) segments: Vec<SearchSegmentOption>,
+    /// Gate 1 portraits: `(id, who, need, value)` for the Мастер кампаний summary.
+    pub(crate) portraits: Vec<(Uuid, String, String, String)>,
     /// JTBD in Gate 1 order: `(key, text, primary, phrase keys)`.
-    jtbd: Vec<(String, String, bool, Vec<String>)>,
+    pub(crate) jtbd: Vec<(String, String, bool, Vec<String>)>,
     /// Phrase text and metrics by key.
-    phrases: HashMap<String, domain::Phrase>,
-    build: BuildRow,
-    groups: Vec<GroupRow>,
+    pub(crate) phrases: HashMap<String, domain::Phrase>,
+    pub(crate) build: BuildRow,
+    pub(crate) groups: Vec<GroupRow>,
+    /// The РСЯ and Мастер кампаний sources.
+    pub(crate) paid: crate::routes::product_rsya::Extra,
 }
 
 fn content_of(g: &GroupRow) -> Content {
@@ -366,7 +374,15 @@ impl Loaded {
             })
             .collect();
         let audience = crate::routes::audience::build(state, user, pid).await?;
+        let paid =
+            crate::routes::product_rsya::Extra::load(state, user, pid, product, &rows).await?;
         Ok(Loaded {
+            portraits: audience
+                .segments
+                .iter()
+                .map(|s| (s.id, s.who.clone(), s.problem.clone(), s.value.clone()))
+                .collect(),
+            paid,
             name: demand.name().to_owned(),
             landing: domain::landing_url(
                 platform.products.get(&product).map_or("", String::as_str),
@@ -389,7 +405,7 @@ impl Loaded {
         })
     }
 
-    fn phrase(&self, key: &str) -> domain::Phrase {
+    pub(crate) fn phrase(&self, key: &str) -> domain::Phrase {
         self.phrases
             .get(key)
             .cloned()
@@ -414,14 +430,14 @@ impl Loaded {
     }
 
     /// Groups of known JTBD, in JTBD order then creation order.
-    fn ordered(&self) -> Vec<&GroupRow> {
+    pub(crate) fn ordered(&self) -> Vec<&GroupRow> {
         self.jtbd
             .iter()
             .flat_map(|(key, ..)| self.groups.iter().filter(move |g| &g.jtbd_key == key))
             .collect()
     }
 
-    fn jtbd_text(&self, key: &str) -> String {
+    pub(crate) fn jtbd_text(&self, key: &str) -> String {
         self.jtbd
             .iter()
             .find(|(k, ..)| k == key)
@@ -429,7 +445,7 @@ impl Loaded {
             .unwrap_or_default()
     }
 
-    fn view(&self) -> ProductPaidTools {
+    pub(crate) fn view(&self) -> ProductPaidTools {
         let ordered = self.ordered();
         let rules: Vec<(bool, domain::Group)> =
             ordered.iter().map(|g| (g.fixed, self.group(g))).collect();
@@ -678,16 +694,23 @@ impl Loaded {
             product_name: self.name.clone(),
             channels: self.channels.clone(),
             search,
+            rsya: crate::routes::product_rsya::rsya_view(self),
+            master: crate::routes::product_rsya::master_view(self),
         }
     }
 }
 
-async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, product: Uuid) -> ApiResult<Loaded> {
+pub(crate) async fn load(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product: Uuid,
+) -> ApiResult<Loaded> {
     require_scope(state, user, pid, Scope::Product(product)).await?;
     Loaded::load(state, user, pid, product).await
 }
 
-async fn respond(
+pub(crate) async fn respond(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

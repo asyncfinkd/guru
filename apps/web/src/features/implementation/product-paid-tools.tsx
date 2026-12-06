@@ -1,7 +1,7 @@
 import type { BlockStatus, PaidChannel, ProductPaidTools, SearchCampaignStatus } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Skeleton } from "../../components/ui";
@@ -9,6 +9,9 @@ import { errorMessage } from "../../lib/api";
 import { AUDIENCE_ANCHOR } from "../analytics/target-audience";
 import { StatusPill } from "../starting-point/status-pill";
 import { type SearchMutations, type ToolsScope, kt, paidToolsQuery, useSearchMutations } from "./paid-tools-query";
+import { MasterCard } from "./master-card";
+import { Step } from "./paid-tools-step";
+import { RsyaCard } from "./rsya-card";
 import { SearchGroupsStep } from "./search-groups";
 import { SearchLaunchStep, SearchPlanStep } from "./search-launch";
 
@@ -57,14 +60,13 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
       {!(hidden(ch, "direct-rsya") && hidden(ch, "direct-master")) && (
         <NavRow parts={["rsya.platform", "rsya.tool", "rsya.formats"]}>
           {!hidden(ch, "direct-rsya") && (
-            <ToolCard
-              title={t(`${kt}.cards.rsya.title`)}
+            <RsyaCard
+              scope={scope}
+              data={data}
               subtitle={[t(`${kt}.cards.rsya.kind`), gate0(rsya), rsya?.materials].filter(Boolean).join(" · ")}
             />
           )}
-          {!hidden(ch, "direct-master") && (
-            <ToolCard title={t(`${kt}.cards.master.title`)} subtitle={t(`${kt}.cards.master.subtitle`)} />
-          )}
+          {!hidden(ch, "direct-master") && <MasterCard scope={scope} data={data} />}
         </NavRow>
       )}
       {!vkHidden && (
@@ -200,30 +202,6 @@ function SearchCard({ scope, data, subtitle }: { scope: ToolsScope; data: Produc
         </Step>
       </div>
     </details>
-  );
-}
-
-/** A collapsible step: «N Title · meta · развернуть ▸ / свернуть ▾». */
-function Step({ number, title, meta, children }: { number: number; title: string; meta: string; children: ReactNode }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="rounded-lg border border-line">
-      <button
-        type="button"
-        className="flex w-full items-center gap-3 px-3 py-2 text-left"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="flex size-6 items-center justify-center rounded-full border border-line text-xs">
-          {number}
-        </span>
-        <span className="font-medium">{title}</span>
-        <span className="text-xs text-ink-muted">{meta}</span>
-        <span className="ml-auto text-xs text-ink-muted">{t(`${kt}.${open ? "collapse" : "expand"}`)}</span>
-      </button>
-      {open && <div className="flex flex-col gap-4 border-t border-line px-3 py-3">{children}</div>}
-    </section>
   );
 }
 

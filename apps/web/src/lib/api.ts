@@ -312,6 +312,20 @@ async function webpImage(file: File, invalid: string): Promise<Blob> {
   }
 }
 
+/** Uploads an image file as it is (no rescale: ad networks check the real format and size); resolves to the
+ * site-image value. The API takes up to 900 KB. */
+export const uploadOriginalImage = async (projectId: string, file: File): Promise<string> =>
+  (
+    await unwrap(
+      api.POST("/api/projects/{id}/site-images", {
+        params: { path: { id: projectId }, query: { name: file.name } },
+        body: file as unknown as number[],
+        bodySerializer: (body) => body as unknown as BodyInit,
+        headers: { "Content-Type": "application/octet-stream" },
+      }),
+    )
+  ).value;
+
 /** Uploads an image of «Структура сайта — аудит»; resolves to the value its image field keeps. */
 export const uploadSiteImage = async (projectId: string, file: File, invalid: string): Promise<string> => {
   const blob = await webpImage(file, invalid);
