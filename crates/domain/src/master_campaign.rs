@@ -81,10 +81,12 @@ pub struct Campaign {
     pub objective: String,
     pub budget: String,
     pub utm: String,
+    /// «Креатив / объявление» (counts as operational, not required).
+    pub creative: String,
 }
 
 /// docs «Статус кампании» (`g4CampaignStatus`): «Не запускаем сейчас» → not required; launched with a landing →
-/// ready; nothing operational (the landing counts) → not started; every required field (the product always is)
+/// ready; nothing operational (the landing and the creative count) → not started; every required field (the product always is)
 /// with «Готово к запуску» → ready; else in progress.
 pub fn status(c: &Campaign, landing: &str) -> BlockStatus {
     if c.decision == Some(Decision::Hold) {
@@ -101,6 +103,7 @@ pub fn status(c: &Campaign, landing: &str) -> BlockStatus {
         || !landing.is_empty()
         || filled(&c.budget)
         || filled(&c.utm)
+        || filled(&c.creative)
         || c.launch_status.is_some();
     if !operational {
         return BlockStatus::NotStarted;
@@ -182,6 +185,10 @@ pub enum Field {
     Budget,
     /// «UTM».
     Utm,
+    /// «Креатив / объявление».
+    Creative,
+    /// «Следующее действие».
+    Notes,
     /// «JTBD выбранного товара для этого сегмента»: `primary`, a JTBD id or empty.
     Jtbd,
     Geography,
@@ -217,6 +224,8 @@ impl Field {
             Field::Objective => "objective",
             Field::Budget => "budget",
             Field::Utm => "utm",
+            Field::Creative => "creative",
+            Field::Notes => "notes",
             Field::Jtbd => "jtbd_key",
             Field::Geography => "geography",
             Field::Age => "age",
@@ -259,6 +268,12 @@ mod tests {
         assert_eq!(status(&c, ""), BlockStatus::NotStarted);
         // A landing alone makes the card «В работе».
         assert_eq!(status(&c, "https://p.ru/"), BlockStatus::InProgress);
+        // So does the creative alone (not required for «Готово»).
+        let creative = Campaign {
+            creative: "баннер".into(),
+            ..Campaign::default()
+        };
+        assert_eq!(status(&creative, ""), BlockStatus::InProgress);
         c.decision = Some(Decision::Hold);
         assert_eq!(status(&c, ""), BlockStatus::NotRequired);
         assert_eq!(label(&c), Label::NotLaunching);
@@ -269,6 +284,7 @@ mod tests {
             objective: "Заявки".into(),
             budget: "10 000".into(),
             utm: "utm_source=yandex".into(),
+            creative: String::new(),
         };
         assert_eq!(status(&c, "https://p.ru/"), BlockStatus::Ready);
         assert_eq!(status(&c, ""), BlockStatus::InProgress);

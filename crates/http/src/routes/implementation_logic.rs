@@ -6,7 +6,7 @@ use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use guru_domain::GateSlug;
-use guru_domain::implementation_message::Scope;
+use guru_domain::implementation_message::{Scope, excerpt};
 use guru_domain::implementation_message_logic::{
     self as domain, Check, CommonInput, CompanyInput, CompetitorInput, DemandInput, Fact, FactId,
     FactStatus, Facts, Gate2Input, GoalInput, OfferInput, ProductInput, SegmentInput, Verdict,
@@ -83,6 +83,64 @@ pub struct MessageLogic {
     pub missing: Vec<MessageFact>,
     /// «Сверка с 10 вопросами маркетинга»: the preliminary GURU assessment.
     pub review: Vec<MessageReview>,
+    /// «Смысловая основа и согласование»: the question rail «Кому? … Что должен сделать клиент?».
+    pub formulation: Vec<MessageStep>,
+    /// «Смысловая основа и согласование»: the summary rows «Кому и в какой ситуации» … «Предлагаемое действие клиента».
+    pub summary: Vec<MessageSummaryRow>,
+    /// Product: «Основной поисковый интент · … · гипотеза» (shown after the first summary row).
+    pub intent_line: Option<String>,
+}
+
+/// One answer of a rail question: a fact's value (160 characters) and its certainty.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MessageStepEntry {
+    pub text: String,
+    pub status: String,
+}
+
+/// One question of the rail of «Смысловая основа и согласование».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MessageStep {
+    pub label: String,
+    /// «Чего хотим добиться?»: the three stages instead of facts.
+    pub stages: bool,
+    pub entries: Vec<MessageStepEntry>,
+    /// «Недостаточно данных.» …, when there is no entry.
+    pub note: Option<String>,
+    /// Source buttons (facts with a field).
+    pub links: Vec<MessageFact>,
+}
+
+/// What a part of a summary row is.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = MessageSummaryPartKind)]
+pub enum MessageSummaryPartKind {
+    /// A fact's text (the whole value in `full_text` when cut).
+    Text,
+    /// A plain sentence.
+    Plain,
+    /// A muted note.
+    Muted,
+    /// A source button for `fact` (`text` is its short label when set).
+    Link,
+}
+
+/// A part of a summary row, in reading order.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MessageSummaryPart {
+    pub kind: MessageSummaryPartKind,
+    pub text: String,
+    /// The whole value when  is cut («Полный текст»).
+    pub full_text: Option<String>,
+    pub fact: Option<MessageFact>,
+}
+
+/// A summary row of «Смысловая основа и согласование».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MessageSummaryRow {
+    pub title: String,
+    pub parts: Vec<MessageSummaryPart>,
 }
 
 fn fact_view(f: &Fact) -> MessageFact {
@@ -104,6 +162,7 @@ fn fact_view(f: &Fact) -> MessageFact {
 
 fn logic(facts: &Facts, product: bool) -> MessageLogic {
     let (sources, missing) = domain::sources(facts);
+    let (summary, intent_line) = domain::summary(facts, product);
     let by_ids = |ids: &[FactId]| -> Vec<MessageFact> {
         ids.iter()
             .filter_map(|id| facts.get(*id))
@@ -127,6 +186,82 @@ fn logic(facts: &Facts, product: bool) -> MessageLogic {
                 needed: r.needed.to_owned(),
                 fields: by_ids(&r.fields),
                 sources: by_ids(&r.sources),
+            })
+            .collect(),
+        formulation: domain::formulation(facts)
+            .into_iter()
+            .map(|step| step_view(facts, step))
+            .collect(),
+        summary: summary
+            .into_iter()
+            .map(|row| summary_view(facts, row))
+            .collect(),
+        intent_line,
+    }
+}
+
+fn linked(facts: &Facts, id: FactId) -> Option<MessageFact> {
+    facts.get(id).filter(|f| f.gate.is_some()).map(fact_view)
+}
+
+fn step_view(facts: &Facts, step: domain::Step) -> MessageStep {
+    let (stages, entries, note) = match step.body {
+        domain::StepBody::Stages => (true, Vec::new(), None),
+        domain::StepBody::Facts(ids) => (
+            false,
+            ids.iter()
+                .filter_map(|id| facts.get(*id))
+                .map(|f| MessageStepEntry {
+                    text: excerpt(&f.value, domain::CONCLUSION_MAX),
+                    status: f.status_label().to_owned(),
+                })
+                .collect(),
+            None,
+        ),
+        domain::StepBody::Note(note) => (false, Vec::new(), Some(note.to_owned())),
+    };
+    MessageStep {
+        label: step.label.to_owned(),
+        stages,
+        entries,
+        note,
+        links: step
+            .links
+            .iter()
+            .filter_map(|id| linked(facts, *id))
+            .collect(),
+    }
+}
+
+fn summary_view(facts: &Facts, row: domain::SummaryRow) -> MessageSummaryRow {
+    let part = |kind, text: &str| MessageSummaryPart {
+        kind,
+        text: text.to_owned(),
+        full_text: None,
+        fact: None,
+    };
+    MessageSummaryRow {
+        title: row.title.to_owned(),
+        parts: row
+            .parts
+            .into_iter()
+            .filter_map(|p| match p {
+                domain::SummaryPart::Text { fact, limit } => facts.get(fact).map(|f| {
+                    let text = excerpt(&f.value, limit);
+                    let whole = f.value.split_whitespace().collect::<Vec<_>>().join(" ");
+                    MessageSummaryPart {
+                        full_text: (text != whole).then(|| f.value.clone()),
+                        ..part(MessageSummaryPartKind::Text, &text)
+                    }
+                }),
+                domain::SummaryPart::Plain(t) => Some(part(MessageSummaryPartKind::Plain, t)),
+                domain::SummaryPart::Muted(t) => Some(part(MessageSummaryPartKind::Muted, t)),
+                domain::SummaryPart::Link { fact, short } => {
+                    linked(facts, fact).map(|f| MessageSummaryPart {
+                        fact: Some(f),
+                        ..part(MessageSummaryPartKind::Link, short.unwrap_or(""))
+                    })
+                }
             })
             .collect(),
     }
@@ -355,7 +490,8 @@ async fn product(
         .yandex
         .services
         .iter()
-        .find(|s| s.id == "goal")
+        .find(|s| s.id == guru_domain::product_yandex::METRIKA_ID)
+        .and_then(|s| s.steps.iter().find(|step| step.id == "goal"))
         .and_then(|s| match s.status {
             YandexStatus::NotNeeded => None,
             YandexStatus::Ready => Some(Check::Passed),

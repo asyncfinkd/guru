@@ -12,15 +12,20 @@ import { rk, useRsyaMutations } from "./rsya-query";
 
 /**
  * «Яндекс Директ / РСЯ · Продукт/Услуга» (docs/domain/02-gates-3-5.md «Яндекс Директ / РСЯ · Продукт/Услуга»):
- * «1 JTBD и группы» (one ad group per JTBD with combinatorial ads) and «2 Запуск».
+ * «1 JTBD и группы» (one ad group per JTBD with combinatorial ads; open) and «2 Запуск» (closed). Opening a card
+ * without groups creates the first one, for the first free JTBD or none, as legacy does when it renders the card.
  */
 export function RsyaCard({ scope, data, subtitle }: { scope: ToolsScope; data: ProductPaidTools; subtitle: string }) {
   const { t } = useTranslation();
   const r = data.rsya;
   const mutations = useRsyaMutations(scope);
   const error = Object.values(mutations).find((m) => m.error)?.error;
+  const seed = (open: boolean) => {
+    if (open && r.groups.length === 0 && !mutations.addGroup.isPending)
+      mutations.addGroup.mutate(r.available_jtbd[0]?.key ?? "");
+  };
   return (
-    <details className="rounded-lg border border-line">
+    <details className="rounded-lg border border-line" onToggle={(e) => seed(e.currentTarget.open)}>
       <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
         <span className="flex flex-col">
           <span className="font-medium">{t("implementation.paidTools.cards.rsya.title")}</span>
@@ -29,12 +34,15 @@ export function RsyaCard({ scope, data, subtitle }: { scope: ToolsScope; data: P
         <StatusPill status={r.status} label={t(`${rk}.status.${r.status}`)} />
       </summary>
       <div className="flex flex-col gap-4 border-t border-line px-3 py-3">
-        <span className="text-xs font-medium uppercase tracking-wide text-ink-muted">{t(`${rk}.role`)}</span>
         {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
         <Step
           number={1}
           title={t(`${rk}.steps.groups`)}
-          meta={t(`${rk}.groupsMeta`, { groups: r.groups.length, ads: r.ad_count })}
+          meta={t(`${rk}.groupsMeta`, {
+            groups: t(`${rk}.groupCount`, { count: r.groups.length }),
+            ads: t(`${rk}.adCount`, { count: r.ad_count }),
+          })}
+          defaultOpen
         >
           <RsyaGroupsStep scope={scope} data={data} mutations={mutations} />
         </Step>

@@ -33274,6 +33274,8 @@
           "objective",
           "budget",
           "utm",
+          "creative",
+          "notes",
           "default_name",
           "landing_url",
           "segments",
@@ -33287,6 +33289,10 @@
           },
           "campaign_name": {
             "type": "string"
+          },
+          "creative": {
+            "type": "string",
+            "description": "«Креатив / объявление»."
           },
           "decision": {
             "oneOf": [
@@ -33333,6 +33339,10 @@
                 "$ref": "#/components/schemas/MasterCampaignLaunchStatus"
               }
             ]
+          },
+          "notes": {
+            "type": "string",
+            "description": "«Следующее действие»."
           },
           "objective": {
             "type": "string"
@@ -33393,6 +33403,8 @@
           "objective",
           "budget",
           "utm",
+          "creative",
+          "notes",
           "jtbd",
           "geography",
           "age",
@@ -33784,9 +33796,25 @@
           "strategy",
           "sources",
           "missing",
-          "review"
+          "review",
+          "formulation",
+          "summary"
         ],
         "properties": {
+          "formulation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageStep"
+            },
+            "description": "«Смысловая основа и согласование»: the question rail «Кому? … Что должен сделать клиент?»."
+          },
+          "intent_line": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Product: «Основной поисковый интент · … · гипотеза» (shown after the first summary row)."
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -33814,6 +33842,13 @@
               "$ref": "#/components/schemas/MessageFact"
             },
             "description": "«Стратегическая основа» rows (a product shows its foundation summary above them)."
+          },
+          "summary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageSummaryRow"
+            },
+            "description": "«Смысловая основа и согласование»: the summary rows «Кому и в какой ситуации» … «Предлагаемое действие клиента»."
           }
         }
       },
@@ -33908,6 +33943,123 @@
               "$ref": "#/components/schemas/MessageVariant"
             },
             "description": "Always three, in slot order."
+          }
+        }
+      },
+      "MessageStep": {
+        "type": "object",
+        "description": "One question of the rail of «Смысловая основа и согласование».",
+        "required": [
+          "label",
+          "stages",
+          "entries",
+          "links"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageStepEntry"
+            }
+          },
+          "label": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageFact"
+            },
+            "description": "Source buttons (facts with a field)."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Недостаточно данных.» …, when there is no entry."
+          },
+          "stages": {
+            "type": "boolean",
+            "description": "«Чего хотим добиться?»: the three stages instead of facts."
+          }
+        }
+      },
+      "MessageStepEntry": {
+        "type": "object",
+        "description": "One answer of a rail question: a fact's value (160 characters) and its certainty.",
+        "required": [
+          "text",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "MessageSummaryPart": {
+        "type": "object",
+        "description": "A part of a summary row, in reading order.",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "fact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MessageFact"
+              }
+            ]
+          },
+          "full_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The whole value when  is cut («Полный текст»)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MessageSummaryPartKind"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "MessageSummaryPartKind": {
+        "type": "string",
+        "description": "What a part of a summary row is.",
+        "enum": [
+          "text",
+          "plain",
+          "muted",
+          "link"
+        ]
+      },
+      "MessageSummaryRow": {
+        "type": "object",
+        "description": "A summary row of «Смысловая основа и согласование».",
+        "required": [
+          "title",
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageSummaryPart"
+            }
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -40402,7 +40554,7 @@
         "properties": {
           "jtbd": {
             "type": "string",
-            "description": "`primary` or an additional JTBD id without a group."
+            "description": "`primary` or an additional JTBD id without a group; empty for the first group of a product (no JTBD)."
           }
         }
       },

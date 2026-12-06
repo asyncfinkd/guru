@@ -8,15 +8,17 @@ export function Step({
   number,
   title,
   meta,
+  defaultOpen = false,
   children,
 }: {
   number: number;
   title: string;
   meta: string;
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <section className="rounded-lg border border-line">
       <button

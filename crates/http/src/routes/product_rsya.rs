@@ -316,6 +316,10 @@ pub struct MasterCampaignCard {
     pub objective: String,
     pub budget: String,
     pub utm: String,
+    /// «Креатив / объявление».
+    pub creative: String,
+    /// «Следующее действие».
+    pub notes: String,
     /// Placeholders.
     pub default_name: String,
     pub default_objective: Option<String>,
@@ -671,6 +675,7 @@ pub(crate) fn master_view(l: &Loaded) -> MasterCampaignCard {
         objective: m.objective.clone(),
         budget: m.budget.clone(),
         utm: m.utm.clone(),
+        creative: m.creative.clone(),
     };
     let segment_id = m
         .segment_id
@@ -720,6 +725,8 @@ pub(crate) fn master_view(l: &Loaded) -> MasterCampaignCard {
         objective: c.objective,
         budget: c.budget,
         utm: c.utm,
+        creative: c.creative,
+        notes: m.notes.clone(),
         landing_url: l.landing.clone(),
         segment_id,
         segments: l
@@ -786,7 +793,7 @@ pub struct RsyaPlacementInput {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct RsyaGroupAddInput {
-    /// `primary` or an additional JTBD id without a group.
+    /// `primary` or an additional JTBD id without a group; empty for the first group of a product (no JTBD).
     pub jtbd: String,
 }
 
@@ -1019,7 +1026,9 @@ pub async fn add_rsya_group(
     Json(input): Json<RsyaGroupAddInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
     let l = load(&state, &user, id, product_id).await?;
-    if !l.jtbd.iter().any(|(k, ..)| *k == input.jtbd) {
+    // The first group may have no JTBD (legacy creates it on opening a card of a product without a free JTBD).
+    let first_without_jtbd = input.jtbd.is_empty() && l.paid.groups.is_empty();
+    if !first_without_jtbd && !l.jtbd.iter().any(|(k, ..)| *k == input.jtbd) {
         return Err(ApiError::validation("jtbd", "JTBD не найден."));
     }
     let g = new_group(&input.jtbd);

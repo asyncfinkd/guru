@@ -221,20 +221,33 @@ pub const ANSWER_MAX: usize = 105;
 
 /// The facts of one scope, in [`FactId`] order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Facts(Vec<Fact>);
+pub struct Facts {
+    facts: Vec<Fact>,
+    /// Bindings exist but none is chosen (more than one; legacy lets the AI pick one at generation).
+    pub pending_binding: bool,
+}
 
 impl Facts {
     pub fn new(mut facts: Vec<Fact>) -> Facts {
         facts.sort_by_key(|f| f.id);
-        Facts(facts)
+        Facts {
+            facts,
+            pending_binding: false,
+        }
+    }
+
+    /// Marks the binding as pending when `bindings` exist and none is bound.
+    fn pending(mut self, bindings: &[Binding]) -> Facts {
+        self.pending_binding = single(bindings).is_none() && !bindings.is_empty();
+        self
     }
 
     pub fn get(&self, id: FactId) -> Option<&Fact> {
-        self.0.iter().find(|f| f.id == id)
+        self.facts.iter().find(|f| f.id == id)
     }
 
     pub fn all(&self) -> &[Fact] {
-        &self.0
+        &self.facts
     }
 }
 
@@ -596,7 +609,6 @@ fn primary_goal(goals: &[GoalInput]) -> Option<&GoalInput> {
 /// The facts both scopes take from the company goals, the comparison and Gate 2.
 fn common_facts(c: &CommonInput, product: bool) -> Vec<Fact> {
     use FactId::*;
-    let goal = primary_goal(&c.goals);
     let goal_items = c
         .goals
         .iter()
@@ -616,7 +628,6 @@ fn common_facts(c: &CommonInput, product: bool) -> Vec<Fact> {
             .join(" · ")
         })
         .collect();
-    let goal_gate = goal.and(G0);
     let domains: Vec<String> = c
         .competitors
         .iter()
@@ -642,7 +653,7 @@ fn common_facts(c: &CommonInput, product: bool) -> Vec<Fact> {
         .collect();
     let mut facts = vec![
         Fact::new(Brand, "Цель бренда · Компания", &[&c.brand], G0, HYP),
-        Fact::list(Goal, "Цели компании", goal_items, goal_gate, HYP, None),
+        Fact::list(Goal, "Цели компании", goal_items, G0, HYP, None),
         Fact::list(
             Competitors,
             "Альтернативы в сравнении",
@@ -745,7 +756,8 @@ pub fn company_facts(input: &CompanyInput) -> Facts {
             segment: o.segment,
         })
         .collect();
-    let binding = single(&company_bindings(&refs, &described));
+    let bindings = company_bindings(&refs, &described);
+    let binding = single(&bindings);
     let offer = binding.and_then(|b| input.offers.iter().find(|o| o.id == b.offer));
     let segment = binding
         .and_then(|b| b.segment)
@@ -753,7 +765,6 @@ pub fn company_facts(input: &CompanyInput) -> Facts {
     let empty = OfferInput::default();
     let o = offer.unwrap_or(&empty);
     let goal = primary_goal(&input.common.goals);
-    let goal_gate = goal.and(G0);
     let [niche, description, geography] = &input.profile;
     let profile_filled = input.profile.iter().any(|p| !p.trim().is_empty());
 
@@ -780,7 +791,7 @@ pub fn company_facts(input: &CompanyInput) -> Facts {
             SiteOffer,
             "Оффер и действие на главной странице",
             &[],
-            None,
+            G1,
             HYP,
         ),
         Fact::new(
@@ -856,7 +867,7 @@ pub fn company_facts(input: &CompanyInput) -> Facts {
             &goal
                 .filter(|g| !g.metric.trim().is_empty() && !g.target_value.trim().is_empty())
                 .map_or(vec![], |g| vec![g.metric.as_str(), g.target_value.as_str()]),
-            goal_gate,
+            G0,
             HYP,
         ),
         Fact::new(
@@ -867,7 +878,7 @@ pub fn company_facts(input: &CompanyInput) -> Facts {
                 .map_or(vec![], |g| {
                     vec![g.value.as_str(), g.deadline.as_str(), g.budget.as_str()]
                 }),
-            goal_gate,
+            G0,
             HYP,
         ),
     ]);
@@ -922,7 +933,7 @@ pub fn company_facts(input: &CompanyInput) -> Facts {
             if input.usp_complete { CONFIRMED } else { HYP },
         ));
     }
-    Facts::new(facts)
+    Facts::new(facts).pending(&bindings)
 }
 
 /// Company demand rows with «Запросы» above zero.
@@ -949,7 +960,8 @@ pub fn product_facts(input: &ProductInput) -> Facts {
         .collect();
     let jobs: Vec<Uuid> = input.jobs.iter().map(|(id, _)| *id).collect();
     let segments: Vec<Uuid> = input.segments.iter().map(|(id, _)| *id).collect();
-    let binding = single(&product_bindings(&offers, &jobs, &segments));
+    let bindings = product_bindings(&offers, &jobs, &segments);
+    let binding = single(&bindings);
     let offer = binding.and_then(|b| input.offers.iter().find(|o| o.id == b.offer));
     let empty = OfferInput::default();
     let o = offer.unwrap_or(&empty);
@@ -1097,7 +1109,7 @@ pub fn product_facts(input: &ProductInput) -> Facts {
             HYP,
         ));
     }
-    Facts::new(facts)
+    Facts::new(facts).pending(&bindings)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1329,6 +1341,235 @@ pub fn review(facts: &Facts, product: bool) -> Vec<ReviewRow> {
             }
         })
         .collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// «Смысловая основа и согласование» (read-only part: the question rail and the summary)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// A rail answer is cut to this many characters (legacy `G4_MESSAGE_CONCLUSION_MAX`).
+pub const CONCLUSION_MAX: usize = 160;
+
+/// The body of one rail question.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepBody {
+    /// «Чего хотим добиться?»: the three stages «<title> · <purpose>».
+    Stages,
+    /// The facts with a value, each cut to [`CONCLUSION_MAX`] with its certainty.
+    Facts(Vec<FactId>),
+    /// No fact: «Недостаточно данных.», «Подтверждённых доказательств пока нет.» or «Связка определяется …».
+    Note(&'static str),
+}
+
+/// One question of the rail «Кому? … Что должен сделать клиент?».
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    pub label: &'static str,
+    pub body: StepBody,
+    /// Source buttons: the facts with a value (only those with a field are shown as buttons).
+    pub links: Vec<FactId>,
+}
+
+/// The rail of «Смысловая основа и согласование» before any draft or generation (legacy
+/// `g4MessageLogicChainHtml` with `G4_MESSAGE_FORMULATION`): per question the facts of its keys that have a value
+/// («Почему поверят?» only confirmed ones).
+pub fn formulation(facts: &Facts) -> Vec<Step> {
+    use FactId::*;
+    let rail: [(&str, &str, &[FactId]); 8] = [
+        ("audience", "Кому?", &[Audience, AudienceRefinement]),
+        (
+            "need",
+            "Зачем клиенту?",
+            &[Problem, Emotion, CustomerEvidence],
+        ),
+        ("demand", "Что ищет?", &[Intent, Demand, Observations]),
+        ("objective", "Чего хотим добиться?", &[Goal, Brand]),
+        (
+            "offer",
+            "Что предлагаем?",
+            &[Offer, Benefit, Usp, Difference, Positioning],
+        ),
+        ("trust", "Почему поверят?", &[Proof, RouteCheck, LeadCheck]),
+        ("expression", "Как сказать?", &[]),
+        ("action", "Что должен сделать клиент?", &[Action]),
+    ];
+    rail.iter()
+        .map(|(id, label, keys)| {
+            let available: Vec<FactId> = keys
+                .iter()
+                .filter_map(|k| facts.get(*k))
+                .filter(|f| f.filled() && (*id != "trust" || f.status == FactStatus::Confirmed))
+                .map(|f| f.id)
+                .collect();
+            let body = if *id == "objective" {
+                StepBody::Stages
+            } else if !available.is_empty() {
+                StepBody::Facts(available.clone())
+            } else if facts.pending_binding && ["audience", "need", "offer", "action"].contains(id)
+            {
+                StepBody::Note("Связка определяется при генерации итогового сообщения.")
+            } else if *id == "trust" {
+                StepBody::Note("Подтверждённых доказательств пока нет.")
+            } else {
+                StepBody::Note("Недостаточно данных.")
+            };
+            Step {
+                label,
+                body,
+                links: available,
+            }
+        })
+        .collect()
+}
+
+/// A piece of a summary row, in reading order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SummaryPart {
+    /// A fact's value cut to `limit` characters («Полный текст» shows the rest).
+    Text { fact: FactId, limit: usize },
+    /// A plain sentence («Уточните сегмент и задачу клиента.»).
+    Plain(&'static str),
+    /// A muted note («Ситуация выбора не описана.», «Исходная формулировка»).
+    Muted(&'static str),
+    /// A source button «Gate N · <label> ↗», or `short` ↗ when given (shown only for a fact with a field).
+    Link {
+        fact: FactId,
+        short: Option<&'static str>,
+    },
+}
+
+/// One row of the summary («Кому и в какой ситуации» …).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SummaryRow {
+    pub title: &'static str,
+    pub parts: Vec<SummaryPart>,
+}
+
+/// The summary of «Смысловая основа и согласование» without a draft (legacy `g4MessageSummaryHtml` with no
+/// visible version): the audience, the main message (the bound offer as «Исходная формулировка»), the arguments,
+/// the confirmed proof and the customer action. A product also gets the line «Основной поисковый интент · … ·
+/// гипотеза» (returned separately; shown after the first row).
+pub fn summary(facts: &Facts, product: bool) -> (Vec<SummaryRow>, Option<String>) {
+    use SummaryPart::*;
+    let filled = |id: FactId| facts.get(id).filter(|f| f.filled());
+    let audience: Vec<FactId> = [FactId::Audience, FactId::Problem]
+        .into_iter()
+        .filter(|id| filled(*id).is_some())
+        .collect();
+    let mut who: Vec<SummaryPart> = audience
+        .iter()
+        .map(|id| Text {
+            fact: *id,
+            limit: 150,
+        })
+        .collect();
+    match audience.as_slice() {
+        [] => who.extend([
+            Plain("Уточните сегмент и задачу клиента."),
+            Link {
+                fact: FactId::Audience,
+                short: None,
+            },
+        ]),
+        [FactId::Audience] => who.extend([
+            Muted("Ситуация выбора не описана."),
+            Link {
+                fact: FactId::Problem,
+                short: None,
+            },
+        ]),
+        [_] => who.extend([
+            Muted("Сегмент не указан."),
+            Link {
+                fact: FactId::Audience,
+                short: None,
+            },
+        ]),
+        _ => {}
+    }
+    let thesis = match filled(FactId::Offer) {
+        Some(_) => vec![
+            Text {
+                fact: FactId::Offer,
+                limit: 260,
+            },
+            Muted("Исходная формулировка"),
+        ],
+        None => vec![
+            Plain("Добавьте исходный оффер или соберите черновик."),
+            Link {
+                fact: FactId::Offer,
+                short: None,
+            },
+        ],
+    };
+    let proof = match filled(FactId::Proof)
+        .filter(|f| f.status == FactStatus::Confirmed && !f.requires_review)
+    {
+        Some(_) => vec![
+            Text {
+                fact: FactId::Proof,
+                limit: 135,
+            },
+            Link {
+                fact: FactId::Proof,
+                short: Some("Доказательство"),
+            },
+        ],
+        None => vec![
+            Plain("Пока не подтверждено."),
+            Link {
+                fact: FactId::Proof,
+                short: Some("Уточнить доказательство"),
+            },
+        ],
+    };
+    let action = match filled(FactId::Action) {
+        Some(_) => vec![
+            Text {
+                fact: FactId::Action,
+                limit: 100,
+            },
+            Link {
+                fact: FactId::Action,
+                short: Some("Источник действия"),
+            },
+        ],
+        None => vec![
+            Plain("Целевое действие не указано."),
+            Link {
+                fact: FactId::Action,
+                short: None,
+            },
+        ],
+    };
+    let rows = vec![
+        SummaryRow {
+            title: "Кому и в какой ситуации",
+            parts: who,
+        },
+        SummaryRow {
+            title: "Главное сообщение",
+            parts: thesis,
+        },
+        SummaryRow {
+            title: "Почему это важно",
+            parts: vec![Plain("Добавьте опорные сообщения в черновик.")],
+        },
+        SummaryRow {
+            title: "Почему нам можно верить",
+            parts: proof,
+        },
+        SummaryRow {
+            title: "Предлагаемое действие клиента",
+            parts: action,
+        },
+    ];
+    let intent = product
+        .then(|| filled(FactId::Intent))
+        .flatten()
+        .map(|f| format!("Основной поисковый интент · {} · гипотеза", f.value));
+    (rows, intent)
 }
 
 #[cfg(test)]
@@ -1700,5 +1941,79 @@ mod tests {
         let row = &review(&all_confirmed, true)[0];
         assert_eq!(row.verdict, Verdict::Ready);
         assert_eq!(row.needed, "Сохраните актуальные подтверждения источников.");
+    }
+
+    /// docs «Логика формирования · факты сообщения» → «Смысловая основа и согласование»: the rail.
+    #[test]
+    fn message_logic_formulation_rail() {
+        let facts = company_facts(&company());
+        let rail = formulation(&facts);
+        assert_eq!(rail.len(), 8);
+        assert_eq!(rail[0].label, "Кому?");
+        assert_eq!(rail[0].body, StepBody::Facts(vec![FactId::Audience]));
+        assert_eq!(rail[3].body, StepBody::Stages);
+        assert_eq!(rail[5].label, "Почему поверят?");
+        // Only confirmed facts answer «Почему поверят?»: the passed route check.
+        assert_eq!(rail[5].body, StepBody::Facts(vec![FactId::RouteCheck]));
+        assert_eq!(rail[6].body, StepBody::Note("Недостаточно данных."));
+        let empty = formulation(&product_facts(&ProductInput::default()));
+        assert_eq!(empty[0].body, StepBody::Note("Недостаточно данных."));
+        assert_eq!(
+            empty[5].body,
+            StepBody::Note("Подтверждённых доказательств пока нет.")
+        );
+        assert!(empty[0].links.is_empty());
+        // Two offers with text and no segment for one described segment → two bindings, none chosen.
+        let mut two = company();
+        two.offers.push(offer(11, None, "Вторая пицца"));
+        two.offers[0].segment = None;
+        let pending = company_facts(&two);
+        assert!(pending.pending_binding);
+        assert_eq!(
+            formulation(&pending)[0].body,
+            StepBody::Note("Связка определяется при генерации итогового сообщения.")
+        );
+    }
+
+    /// docs «Логика формирования · факты сообщения» → «Смысловая основа и согласование»: the summary.
+    #[test]
+    fn message_logic_summary_without_draft() {
+        use SummaryPart::*;
+        let (rows, intent) = summary(&company_facts(&company()), false);
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[1].title, "Главное сообщение");
+        assert_eq!(
+            rows[1].parts,
+            vec![
+                Text {
+                    fact: FactId::Offer,
+                    limit: 260
+                },
+                Muted("Исходная формулировка")
+            ]
+        );
+        assert_eq!(rows[3].parts[0], Plain("Пока не подтверждено."));
+        assert!(intent.is_none());
+        let (rows, intent) = summary(&product_facts(&ProductInput::default()), true);
+        assert_eq!(
+            rows[0].parts,
+            vec![
+                Plain("Уточните сегмент и задачу клиента."),
+                Link {
+                    fact: FactId::Audience,
+                    short: None
+                }
+            ]
+        );
+        assert!(intent.is_none());
+        let with_intent = ProductInput {
+            intent: "Транзакционное".into(),
+            ..Default::default()
+        };
+        let (_, intent) = summary(&product_facts(&with_intent), true);
+        assert_eq!(
+            intent.as_deref(),
+            Some("Основной поисковый интент · Транзакционное · гипотеза")
+        );
     }
 }

@@ -12470,6 +12470,9 @@ async fn implementation_message_logic(pool: PgPool) {
     for id in ["problem", "result", "price", "ltv", "repeat", "route"] {
         assert!(missing.contains(&id.to_owned()), "{id}: {missing:?}");
     }
+    // The «Цель» step of «Яндекс Метрика · Продукт/Услуга» feeds the analytics check (live: shown unconfirmed).
+    let sources = ids(&r.body["sources"]);
+    assert!(sources.contains(&"metric_check".to_owned()), "{sources:?}");
     let offer = call(
         &app,
         "POST",
@@ -13078,6 +13081,32 @@ async fn product_rsya_master(pool: PgPool) {
     assert_eq!(r.body["master"]["status"], "not_started");
     assert_eq!(r.body["master"]["targeting"].as_array().unwrap().len(), 9);
 
+    // A product without JTBD: opening the card creates the first group with no JTBD; only the first one.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(
+            json!({"name": "Пепперони", "continuum": "pure_product", "primary_category_id": pizza}),
+        ),
+        None,
+    )
+    .await;
+    let other = format!(
+        "{base}/products/{}/implementation/rsya/groups",
+        r.body["id"].as_str().unwrap()
+    );
+    let r = call(&app, "POST", &other, c, Some(json!({"jtbd": ""})), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["rsya"]["groups"][0]["jtbd"], "");
+    assert_eq!(
+        r.body["rsya"]["groups"][0]["ads"].as_array().unwrap().len(),
+        1
+    );
+    let r = call(&app, "POST", &other, c, Some(json!({"jtbd": ""})), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
     // Two JTBD: the main one and an additional one.
     for situation in ["вечером", "днём"] {
         let r = call(
@@ -13352,6 +13381,8 @@ async fn product_rsya_master(pool: PgPool) {
         ("objective", "Заявки"),
         ("budget", "10 000"),
         ("utm", "utm_source=yandex"),
+        ("creative", "баннер"),
+        ("notes", "проверить пиксель"),
         ("geography", "Москва"),
         ("jtbd", "primary"),
     ] {
@@ -13383,6 +13414,8 @@ async fn product_rsya_master(pool: PgPool) {
     assert_eq!(m["decision"], "prepare");
     assert_eq!(m["campaign_name"], "Мастер · Маргарита");
     assert_eq!(m["targeting"][0]["value"], "Москва");
+    assert_eq!(m["creative"], "баннер");
+    assert_eq!(m["notes"], "проверить пиксель");
     // No landing in the Gate 0 platform → «В работе».
     assert_eq!(m["status"], "in_progress");
     assert_eq!(m["landing_url"], "");

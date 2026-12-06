@@ -25,39 +25,9 @@ export function RsyaGroupsStep({
   const r = data.rsya;
   const [jtbd, setJtbd] = useState("");
   const free = r.available_jtbd;
-  const hasJtbd = free.length > 0 || r.groups.length > 0;
   return (
     <div className="flex flex-col gap-4">
-      {!hasJtbd && <p className="text-xs text-ink-muted">{t(`${k}.noJtbd`)}</p>}
-      {hasJtbd && (
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              className={input}
-              value={jtbd}
-              disabled={free.length === 0}
-              onChange={(e) => setJtbd(e.target.value)}
-            >
-              <option value="">{t(`${k}.choose`)}</option>
-              {free.map((j) => (
-                <option key={j.key} value={j.key}>
-                  {j.text}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={smallBtn}
-              disabled={!jtbd || mutations.addGroup.isPending}
-              onClick={() => mutations.addGroup.mutate(jtbd, { onSuccess: () => setJtbd("") })}
-            >
-              {t(`${k}.add`)}
-            </button>
-          </div>
-          <span className="text-xs text-ink-muted">{t(free.length ? `${k}.hint` : `${k}.allTaken`)}</span>
-        </div>
-      )}
-      {hasJtbd && r.groups.length === 0 && <p className="text-xs text-ink-muted">{t(`${k}.empty`)}</p>}
+      <h4 className="font-medium">{t(`${k}.editingTitle`)}</h4>
       {r.groups.map((g) => (
         <RsyaGroup
           key={g.id}
@@ -66,8 +36,30 @@ export function RsyaGroupsStep({
           group={g}
           mutations={mutations}
           canDuplicate={free.length > 0}
+          single={r.groups.length <= 1}
         />
       ))}
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <select className={input} value={jtbd} disabled={free.length === 0} onChange={(e) => setJtbd(e.target.value)}>
+            <option value="">{t(`${k}.choose`)}</option>
+            {free.map((j) => (
+              <option key={j.key} value={j.key}>
+                {j.text}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={smallBtn}
+            disabled={!jtbd || mutations.addGroup.isPending}
+            onClick={() => mutations.addGroup.mutate(jtbd, { onSuccess: () => setJtbd("") })}
+          >
+            {t(`${k}.add`)}
+          </button>
+        </div>
+        <span className="text-xs text-ink-muted">{t(free.length ? `${k}.hint` : `${k}.allTaken`)}</span>
+      </div>
     </div>
   );
 }
@@ -78,48 +70,68 @@ function RsyaGroup({
   group: g,
   mutations,
   canDuplicate,
+  single,
 }: {
   scope: ToolsScope;
   data: ProductPaidTools;
   group: RsyaGroupView;
   mutations: RsyaMutations;
   canDuplicate: boolean;
+  single: boolean;
 }) {
   const { t } = useTranslation();
   const k = `${rk}.groups`;
   const r = data.rsya;
+  const [open, setOpen] = useState(false);
   const edit = (value: string, op: "name" | "keywords" | "interests") =>
     mutations.edit.mutate({ group: g.id, edit: { op, value } });
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-line px-3 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h5 className="font-semibold">{t(`${k}.title`, { number: g.number })}</h5>
-        <span className="text-xs text-ink-muted">{t(`${k}.meta`, { phrases: g.phrase_count, ads: g.ads.length })}</span>
+        <button
+          type="button"
+          className="flex flex-col text-left"
+          aria-expanded={open}
+          aria-label={t(`${k}.${open ? "toggleClose" : "toggleOpen"}`, { number: g.number })}
+          onClick={() => setOpen(!open)}
+        >
+          <h5 className="text-xs font-semibold uppercase tracking-wide">{t(`${k}.title`, { number: g.number })}</h5>
+          <span className="text-xs uppercase text-ink-muted">
+            {t(`${k}.meta`, {
+              phrases: t(`${rk}.phraseCount`, { count: g.phrase_count }),
+              ads: t(`${rk}.adCount`, { count: g.ads.length }),
+            })}{" "}
+            · {t(`${k}.${open ? "close" : "open"}`)}
+          </span>
+        </button>
         <StatusPill status={g.fixed ? "ready" : "in_progress"} label={t(`${k}.${g.fixed ? "fixed" : "editing"}`)} />
         <StatusPill status={g.status} label={t(`${k}.${g.readiness.ready ? "ready" : "inProgress"}`)} />
         <span className="ml-auto flex flex-wrap gap-2">
-          {g.fixed ? (
-            <button
-              className={smallBtn}
-              type="button"
-              onClick={() => mutations.fixed.mutate({ group: g.id, fixed: false })}
-            >
-              {t(`${k}.unfix`)}
-            </button>
-          ) : (
+          <span className="flex" role="group">
             <button
               type="button"
               className={smallBtn}
-              disabled={!g.readiness.ready}
+              aria-pressed={!g.fixed}
+              disabled={g.fixed || !g.readiness.ready}
               onClick={() => mutations.fixed.mutate({ group: g.id, fixed: true })}
             >
               {t(`${k}.fix`)}
             </button>
-          )}
+            <button
+              type="button"
+              className={smallBtn}
+              aria-pressed={g.fixed}
+              disabled={!g.fixed}
+              onClick={() => mutations.fixed.mutate({ group: g.id, fixed: false })}
+            >
+              {t(`${k}.unfix`)}
+            </button>
+          </span>
           <button
             className={smallBtn}
             type="button"
             disabled={!canDuplicate}
+            title={t(`${k}.${canDuplicate ? "duplicateTitle" : "duplicateTaken"}`)}
             onClick={() => mutations.duplicate.mutate(g.id)}
           >
             {t(`${k}.duplicate`)}
@@ -128,6 +140,7 @@ function RsyaGroup({
             type="button"
             className={smallBtn}
             aria-label={t(`${k}.remove`)}
+            title={t(`${k}.${g.fixed ? "removeFixed" : single ? "removeOnly" : "remove"}`)}
             disabled={!g.can_delete}
             onClick={() => mutations.remove.mutate(g.id)}
           >
@@ -135,87 +148,91 @@ function RsyaGroup({
           </button>
         </span>
       </div>
-      {!g.readiness.ready && <p className="text-xs text-ink-muted">{t(`${k}.readiness`)}</p>}
-      {g.issues.length > 0 && (
-        <ul className="list-disc pl-5 text-xs text-ink-muted">
-          {g.issues.map((i) => (
-            <li key={i}>{t(`${k}.issues.${i}`)}</li>
-          ))}
-        </ul>
-      )}
-      <div className="flex flex-col gap-1 rounded-lg border border-dashed border-line px-3 py-2 text-xs">
-        <span className="font-medium">{t(`${k}.foundation`)}</span>
-        <span>
-          {t(`${k}.jtbd`)}: {g.jtbd || "—"} · <span className="text-ink-muted">{t(`${k}.jtbdFixed`)}</span>
-        </span>
-        <span>
-          {t(`${k}.category`)}: {data.product_name}
-        </span>
-        <span>
-          {t(`${k}.segment`)}: {r.segment || "—"}
-        </span>
-        <span>
-          {t(`${k}.offer`)}: {r.offer || "—"}
-        </span>
-      </div>
-      <fieldset disabled={g.fixed} className="flex flex-col gap-2">
-        <h6 className="text-sm font-medium">{t(`${k}.audience`)}</h6>
-        <label className="flex flex-col gap-1">
-          <span className="flex items-center gap-2 text-xs text-ink-muted">
-            {t(`${k}.name`)}
-            {!g.name && <span className="rounded border border-line px-1">{t(`${k}.nameBadge`)}</span>}
-          </span>
-          <input
-            key={g.name}
-            className={input}
-            defaultValue={g.name}
-            placeholder={g.jtbd}
-            onBlur={(e) => e.target.value !== g.name && edit(e.target.value, "name")}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="flex items-center gap-2 text-xs text-ink-muted">
-            {t(`${k}.keywords`)}
-            {!g.keywords && (
-              <span className="rounded border border-line px-1">
-                {t(`${k}.keywordsBadge`, { count: g.default_keywords.length })}
+      {open && (
+        <>
+          {!g.readiness.ready && <p className="text-xs text-ink-muted">{t(`${k}.readiness`)}</p>}
+          {g.issues.length > 0 && (
+            <ul className="list-disc pl-5 text-xs text-ink-muted">
+              {g.issues.map((i) => (
+                <li key={i}>{t(`${k}.issues.${i}`)}</li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-col gap-1 rounded-lg border border-dashed border-line px-3 py-2 text-xs">
+            <span className="font-medium">{t(`${k}.foundation`)}</span>
+            <span>
+              {t(`${k}.jtbd`)}: {g.jtbd || "—"} · <span className="text-ink-muted">{t(`${k}.jtbdFixed`)}</span>
+            </span>
+            <span>
+              {t(`${k}.category`)}: {data.product_name}
+            </span>
+            <span>
+              {t(`${k}.segment`)}: {r.segment || "—"}
+            </span>
+            <span>
+              {t(`${k}.offer`)}: {r.offer || "—"}
+            </span>
+          </div>
+          <fieldset disabled={g.fixed} className="flex flex-col gap-2">
+            <h6 className="text-sm font-medium">{t(`${k}.audience`)}</h6>
+            <label className="flex flex-col gap-1">
+              <span className="flex items-center gap-2 text-xs text-ink-muted">
+                {t(`${k}.name`)}
+                {!g.name && <span className="rounded border border-line px-1">{t(`${k}.nameBadge`)}</span>}
               </span>
+              <input
+                key={g.name}
+                className={input}
+                defaultValue={g.name}
+                placeholder={g.jtbd}
+                onBlur={(e) => e.target.value !== g.name && edit(e.target.value, "name")}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="flex items-center gap-2 text-xs text-ink-muted">
+                {t(`${k}.keywords`)}
+                {!g.keywords && (
+                  <span className="rounded border border-line px-1">
+                    {t(`${k}.keywordsBadge`, { count: g.default_keywords.length })}
+                  </span>
+                )}
+              </span>
+              <textarea
+                key={g.keywords}
+                rows={4}
+                className={input}
+                defaultValue={g.keywords}
+                placeholder={g.default_keywords.join("\n") || t(`${k}.keywordsPlaceholder`)}
+                onBlur={(e) => e.target.value !== g.keywords && edit(e.target.value, "keywords")}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-ink-muted">{t(`${k}.interests`)}</span>
+              <textarea
+                key={g.interests}
+                rows={2}
+                className={input}
+                defaultValue={g.interests}
+                placeholder={t(`${k}.interestsPlaceholder`)}
+                onBlur={(e) => e.target.value !== g.interests && edit(e.target.value, "interests")}
+              />
+            </label>
+            <h6 className="text-sm font-medium">{t(`${k}.ads`)}</h6>
+            {g.ads.map((a, i) => (
+              <RsyaAd key={a.ad.id} scope={scope} data={data} group={g} view={a} number={i + 1} mutations={mutations} />
+            ))}
+            {g.ads.length < 3 && (
+              <button
+                className={smallBtn}
+                type="button"
+                onClick={() => mutations.edit.mutate({ group: g.id, edit: { op: "ad_add" } })}
+              >
+                {t(`${rk}.ads.add`)}
+              </button>
             )}
-          </span>
-          <textarea
-            key={g.keywords}
-            rows={4}
-            className={input}
-            defaultValue={g.keywords}
-            placeholder={g.default_keywords.join("\n") || t(`${k}.keywordsPlaceholder`)}
-            onBlur={(e) => e.target.value !== g.keywords && edit(e.target.value, "keywords")}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-ink-muted">{t(`${k}.interests`)}</span>
-          <textarea
-            key={g.interests}
-            rows={2}
-            className={input}
-            defaultValue={g.interests}
-            placeholder={t(`${k}.interestsPlaceholder`)}
-            onBlur={(e) => e.target.value !== g.interests && edit(e.target.value, "interests")}
-          />
-        </label>
-        <h6 className="text-sm font-medium">{t(`${k}.ads`)}</h6>
-        {g.ads.map((a, i) => (
-          <RsyaAd key={a.ad.id} scope={scope} data={data} group={g} view={a} number={i + 1} mutations={mutations} />
-        ))}
-        {g.ads.length < 3 && (
-          <button
-            className={smallBtn}
-            type="button"
-            onClick={() => mutations.edit.mutate({ group: g.id, edit: { op: "ad_add" } })}
-          >
-            {t(`${rk}.ads.add`)}
-          </button>
-        )}
-      </fieldset>
+          </fieldset>
+        </>
+      )}
     </section>
   );
 }

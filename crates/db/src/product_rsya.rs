@@ -287,10 +287,12 @@ pub struct MasterRow {
     pub customer_bases: String,
     pub site_visitors: String,
     pub lookalikes: String,
+    pub creative: String,
+    pub notes: String,
 }
 
 /// The text columns a field may write.
-pub const MASTER_TEXT_COLUMNS: [&str; 16] = [
+pub const MASTER_TEXT_COLUMNS: [&str; 18] = [
     "decision",
     "launch_status",
     "campaign_name",
@@ -307,6 +309,8 @@ pub const MASTER_TEXT_COLUMNS: [&str; 16] = [
     "customer_bases",
     "site_visitors",
     "lookalikes",
+    "creative",
+    "notes",
 ];
 
 pub async fn master(
@@ -318,7 +322,7 @@ pub async fn master(
     sqlx::query_as(&format!(
         "select m.decision, m.launch_status, m.campaign_name, m.objective, m.budget, m.utm, m.segment_id, m.jtbd_key,
                 m.geography, m.age, m.gender, m.search_queries, m.interests, m.communities, m.customer_bases,
-                m.site_visitors, m.lookalikes
+                m.site_visitors, m.lookalikes, m.creative, m.notes
            from product_master_campaigns m
           where m.project_id = $1 and m.product_id = $2 and {}",
         project_access("m.project_id", "$3")

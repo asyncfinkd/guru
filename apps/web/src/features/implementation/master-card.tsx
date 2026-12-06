@@ -1,8 +1,10 @@
 import type { MasterCampaignField, ProductPaidTools } from "@guru/api-client";
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { Alert } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
+import { AUDIENCE_ANCHOR } from "../analytics/target-audience";
 import { StatusPill } from "../starting-point/status-pill";
 import { type ToolsScope, kt } from "./paid-tools-query";
 import { useMasterMutations } from "./rsya-query";
@@ -14,7 +16,7 @@ const LAUNCH_STATUSES = ["draft", "ready", "launched", "paused"] as const;
 
 /**
  * «Яндекс Директ / Мастер кампаний · Продукт/Услуга» (docs/domain/02-gates-3-5.md «Яндекс Директ / Мастер кампаний
- * · Продукт/Услуга»): the campaign card of a Gate 0 paid channel with its audience panel.
+ * · Продукт/Услуга»): the campaign card of a Gate 0 paid channel (open, as on live) with its audience panel.
  */
 export function MasterCard({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
   const { t } = useTranslation();
@@ -23,20 +25,24 @@ export function MasterCard({ scope, data }: { scope: ToolsScope; data: ProductPa
   const error = mutations.field.error ?? mutations.segment.error;
   const save = (field: MasterCampaignField, value: string) => mutations.field.mutate({ field, value });
   const label = m.label === "status" ? t(`${kt}.rsya.status.${m.status}`) : t(`${k}.label.${m.label}`);
-  const text = (field: MasterCampaignField, value: string, title: string, placeholder?: string | null) => (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs text-ink-muted">{title}</span>
-      <input
-        key={value}
-        className={input}
-        defaultValue={value}
-        placeholder={placeholder ?? undefined}
-        onBlur={(e) => e.target.value !== value && save(field, e.target.value)}
-      />
-    </label>
-  );
+  const text = (field: MasterCampaignField, value: string, title: string, placeholder: string, multiline = false) => {
+    const props = {
+      className: input,
+      defaultValue: value,
+      placeholder,
+      onBlur: (e: { target: { value: string } }) => e.target.value !== value && save(field, e.target.value),
+    };
+    return (
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-ink-muted">{title}</span>
+        {multiline ? <textarea key={value} rows={2} {...props} /> : <input key={value} {...props} />}
+      </label>
+    );
+  };
+  const summaryPrompt = (key: "who" | "need" | "jtbd" | "value") =>
+    t(`${k}.summaryPrompt.${key === "jtbd" ? "jtbd" : "segment"}`);
   return (
-    <details className="rounded-lg border border-line">
+    <details open className="rounded-lg border border-line">
       <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
         <span className="flex flex-col">
           <span className="font-medium">{t(`${kt}.cards.master.title`)}</span>
@@ -45,66 +51,7 @@ export function MasterCard({ scope, data }: { scope: ToolsScope; data: ProductPa
         <StatusPill status={m.status} label={label} />
       </summary>
       <div className="flex flex-col gap-3 border-t border-line px-3 py-3 text-sm">
-        <span className="text-xs font-medium uppercase tracking-wide text-ink-muted">{t(`${k}.role`)}</span>
         {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
-        <details className="rounded-lg border border-line">
-          <summary className="cursor-pointer px-3 py-2 text-xs font-medium">{t(`${k}.audienceTitle`)}</summary>
-          <div className="flex flex-col gap-2 border-t border-line px-3 py-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-ink-muted">{t(`${k}.segment`)}</span>
-              <select
-                className={input}
-                value={m.segment_id ?? ""}
-                onChange={(e) => mutations.segment.mutate(e.target.value || null)}
-              >
-                <option value="">{t(`${k}.segmentNone`)}</option>
-                {m.segments.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name || t(`${kt}.search.segmentUnnamed`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {m.segment_id && (
-              <label className="flex flex-col gap-1">
-                <span className="text-xs text-ink-muted">{t(`${k}.jtbd`)}</span>
-                <select className={input} value={m.jtbd_key} onChange={(e) => save("jtbd", e.target.value)}>
-                  <option value="">{t(`${k}.jtbdNone`)}</option>
-                  {m.jtbd_options.map((j) => (
-                    <option key={j.key} value={j.key}>
-                      {j.text}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {m.summary && (
-              <dl className="grid gap-1 text-xs sm:grid-cols-[10rem_1fr]">
-                {(["who", "need", "jtbd", "value"] as const).map((key) => (
-                  <div key={key} className="contents">
-                    <dt className="text-ink-muted">{t(`${k}.summary.${key}`)}</dt>
-                    <dd>{m.summary?.[key] || "—"}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <div className="grid gap-2 sm:grid-cols-2">
-              {m.targeting.map((f) => (
-                <label key={f.field} className="flex flex-col gap-1">
-                  <span className="text-xs text-ink-muted">{t(`${kt}.search.targeting.${f.field}.label`)}</span>
-                  <textarea
-                    key={f.value}
-                    rows={2}
-                    defaultValue={f.value}
-                    placeholder={t(`${kt}.search.targeting.${f.field}.placeholder`)}
-                    className={input}
-                    onBlur={(e) => e.target.value !== f.value && save(f.field, e.target.value)}
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
-        </details>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="text-xs text-ink-muted">{t(`${k}.decision`)}</span>
@@ -133,17 +80,98 @@ export function MasterCard({ scope, data }: { scope: ToolsScope; data: ProductPa
             </select>
           </label>
           {text("campaign_name", m.campaign_name, t(`${k}.name`), m.default_name)}
-          {text("objective", m.objective, t(`${k}.objective`), m.default_objective)}
+          {text(
+            "objective",
+            m.objective,
+            t(`${k}.objective`),
+            m.default_objective ?? t(`${k}.objectivePlaceholder`),
+            true,
+          )}
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-ink-muted">
-              {t(`${k}.landing`)} · {t(`${k}.landingSource`)}
-            </span>
-            <input className={input} readOnly value={m.landing_url} placeholder={t(`${k}.landingNone`)} />
+            <span className="text-xs text-ink-muted">{t(`${k}.landing`)}</span>
+            <span className={m.landing_url ? "" : "text-ink-muted"}>{m.landing_url || t(`${k}.landingNone`)}</span>
+            <span className="text-xs text-ink-muted">{t(`${k}.landingSource`)}</span>
           </div>
-          {text("budget", m.budget, t(`${k}.budget`))}
+          {text("budget", m.budget, t(`${k}.budget`), t(`${k}.budgetPlaceholder`))}
           {text("utm", m.utm, t(`${k}.utm`), t(`${k}.utmPlaceholder`))}
+          {text("creative", m.creative, t(`${k}.creative`), t(`${k}.creativePlaceholder`), true)}
+          {text("notes", m.notes, t(`${k}.notes`), t(`${k}.notesPlaceholder`), true)}
         </div>
-        <p className="text-xs italic text-ink-muted">{t(`${k}.note`)}</p>
+        <section className="flex flex-col gap-2 rounded-lg border border-line px-3 py-2">
+          <div>
+            <h5 className="font-semibold">{t(`${k}.audienceTitle`)}</h5>
+            <p className="text-xs text-ink-muted">{t(`${kt}.search.audienceLead`)}</p>
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-ink-muted">{t(`${k}.segment`)}</span>
+            <select
+              className={input}
+              value={m.segment_id ?? ""}
+              onChange={(e) => mutations.segment.mutate(e.target.value || null)}
+            >
+              <option value="">{t(`${k}.segmentNone`)}</option>
+              {m.segments.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name || t(`${kt}.search.segmentUnnamed`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {m.segment_id ? (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-ink-muted">{t(`${k}.jtbd`)}</span>
+                <select className={input} value={m.jtbd_key} onChange={(e) => save("jtbd", e.target.value)}>
+                  <option value="">{t(`${k}.jtbdNone`)}</option>
+                  {m.jtbd_options.map((j) => (
+                    <option key={j.key} value={j.key}>
+                      {j.text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <dl className="grid gap-1 text-xs sm:grid-cols-[10rem_1fr]">
+                {(["who", "need", "jtbd", "value"] as const).map((key) => (
+                  <div key={key} className="contents">
+                    <dt className="text-ink-muted">{t(`${k}.summary.${key}`)}</dt>
+                    <dd className={m.summary?.[key] ? "" : "text-ink-muted"}>
+                      {m.summary?.[key] || summaryPrompt(key)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          ) : (
+            <Link
+              to="/projects/$projectId/gates/$gateSlug"
+              params={{ projectId: scope.projectId, gateSlug: "analytics" }}
+              hash={AUDIENCE_ANCHOR}
+              className="text-xs text-accent underline"
+            >
+              {t(`${kt}.search.segmentEmpty`)}
+            </Link>
+          )}
+          <details open className="rounded-lg border border-line">
+            <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+              {t(`${kt}.search.targetingTitle`)}
+            </summary>
+            <div className="grid gap-2 border-t border-line px-3 py-2 sm:grid-cols-2">
+              {m.targeting.map((f) => (
+                <label key={f.field} className="flex flex-col gap-1">
+                  <span className="text-xs text-ink-muted">{t(`${kt}.search.targeting.${f.field}.label`)}</span>
+                  <textarea
+                    key={f.value}
+                    rows={2}
+                    defaultValue={f.value}
+                    placeholder={t(`${kt}.search.targeting.${f.field}.placeholder`)}
+                    className={input}
+                    onBlur={(e) => e.target.value !== f.value && save(f.field, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+          </details>
+        </section>
       </div>
     </details>
   );

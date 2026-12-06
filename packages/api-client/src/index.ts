@@ -159,6 +159,7 @@ export type MessageFact = Schemas["MessageFact"];
 export type MessageFactId = Schemas["MessageFactId"];
 export type MessageReview = Schemas["MessageReview"];
 export type MessageReviewVerdict = Schemas["MessageReviewVerdict"];
+export type MessageSummaryPart = Schemas["MessageSummaryPart"];
 export type CompanyTools = Schemas["CompanyTools"];
 export type ImplementationToolView = Schemas["ImplementationToolView"];
 export type ImplementationToolStatus = Schemas["ImplementationToolStatus"];

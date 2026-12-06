@@ -8291,6 +8291,8 @@ export interface components {
         MasterCampaignCard: {
             budget: string;
             campaign_name: string;
+            /** @description «Креатив / объявление». */
+            creative: string;
             decision?: null | components["schemas"]["MasterCampaignDecision"];
             /** @description Placeholders. */
             default_name: string;
@@ -8301,6 +8303,8 @@ export interface components {
             /** @description «Посадочная · из Платформы»; empty = «URL не указан». */
             landing_url: string;
             launch_status?: null | components["schemas"]["MasterCampaignLaunchStatus"];
+            /** @description «Следующее действие». */
+            notes: string;
             objective: string;
             /** Format: uuid */
             segment_id?: string | null;
@@ -8319,7 +8323,7 @@ export interface components {
          * @description A value of the card.
          * @enum {string}
          */
-        MasterCampaignField: "decision" | "launch_status" | "campaign_name" | "objective" | "budget" | "utm" | "jtbd" | "geography" | "age" | "gender" | "search_queries" | "interests" | "communities" | "customer_bases" | "site_visitors" | "lookalikes";
+        MasterCampaignField: "decision" | "launch_status" | "campaign_name" | "objective" | "budget" | "utm" | "creative" | "notes" | "jtbd" | "geography" | "age" | "gender" | "search_queries" | "interests" | "communities" | "customer_bases" | "site_visitors" | "lookalikes";
         MasterCampaignFieldInput: {
             field: components["schemas"]["MasterCampaignField"];
             value: string;
@@ -8427,6 +8431,10 @@ export interface components {
          */
         MessageLabel: "draft" | "chosen";
         MessageLogic: {
+            /** @description «Смысловая основа и согласование»: the question rail «Кому? … Что должен сделать клиент?». */
+            formulation: components["schemas"]["MessageStep"][];
+            /** @description Product: «Основной поисковый интент · … · гипотеза» (shown after the first summary row). */
+            intent_line?: string | null;
             /** @description «Источники без данных · N». */
             missing: components["schemas"]["MessageFact"][];
             /** @description «Сверка с 10 вопросами маркетинга»: the preliminary GURU assessment. */
@@ -8435,6 +8443,8 @@ export interface components {
             sources: components["schemas"]["MessageFact"][];
             /** @description «Стратегическая основа» rows (a product shows its foundation summary above them). */
             strategy: components["schemas"]["MessageFact"][];
+            /** @description «Смысловая основа и согласование»: the summary rows «Кому и в какой ситуации» … «Предлагаемое действие клиента». */
+            summary: components["schemas"]["MessageSummaryRow"][];
         };
         /** @description One question of «Сверка с 10 вопросами маркетинга». */
         MessageReview: {
@@ -8470,6 +8480,40 @@ export interface components {
             stage: components["schemas"]["MessageStage"];
             /** @description Always three, in slot order. */
             variants: components["schemas"]["MessageVariant"][];
+        };
+        /** @description One question of the rail of «Смысловая основа и согласование». */
+        MessageStep: {
+            entries: components["schemas"]["MessageStepEntry"][];
+            label: string;
+            /** @description Source buttons (facts with a field). */
+            links: components["schemas"]["MessageFact"][];
+            /** @description «Недостаточно данных.» …, when there is no entry. */
+            note?: string | null;
+            /** @description «Чего хотим добиться?»: the three stages instead of facts. */
+            stages: boolean;
+        };
+        /** @description One answer of a rail question: a fact's value (160 characters) and its certainty. */
+        MessageStepEntry: {
+            status: string;
+            text: string;
+        };
+        /** @description A part of a summary row, in reading order. */
+        MessageSummaryPart: {
+            fact?: null | components["schemas"]["MessageFact"];
+            /** @description The whole value when  is cut («Полный текст»). */
+            full_text?: string | null;
+            kind: components["schemas"]["MessageSummaryPartKind"];
+            text: string;
+        };
+        /**
+         * @description What a part of a summary row is.
+         * @enum {string}
+         */
+        MessageSummaryPartKind: "text" | "plain" | "muted" | "link";
+        /** @description A summary row of «Смысловая основа и согласование». */
+        MessageSummaryRow: {
+            parts: components["schemas"]["MessageSummaryPart"][];
+            title: string;
         };
         MessageVariant: {
             /** @description The text as the card shows it (110 characters, cut at a word). */
@@ -10524,7 +10568,7 @@ export interface components {
             value: string;
         };
         RsyaGroupAddInput: {
-            /** @description `primary` or an additional JTBD id without a group. */
+            /** @description `primary` or an additional JTBD id without a group; empty for the first group of a product (no JTBD). */
             jtbd: string;
         };
         /** @description One edit of a group. */

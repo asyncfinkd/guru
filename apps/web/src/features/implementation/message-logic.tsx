@@ -1,4 +1,11 @@
-import type { BlockStatus, MessageFact, MessageFactId, MessageLogic, MessageReviewVerdict } from "@guru/api-client";
+import type {
+  BlockStatus,
+  MessageFact,
+  MessageFactId,
+  MessageLogic,
+  MessageReviewVerdict,
+  MessageSummaryPart,
+} from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -119,6 +126,7 @@ function Body({ scope }: { scope: MessageScope }) {
         </div>
       </details>
       <Sources ctx={ctx} data={data} />
+      <Decision ctx={ctx} data={data} />
       <Review ctx={ctx} data={data} />
       <details className={disclosure}>
         <summary className={summaryCls}>{t(`${k}.methods`)}</summary>
@@ -237,17 +245,117 @@ function SourceRow({ ctx, fact }: { ctx: Ctx; fact: MessageFact }) {
   );
 }
 
-/** «Gate 0 · Оффер компании ↗» (the passport and unit economics name their place instead). */
-function SourceButton({ ctx, fact }: { ctx: Ctx; fact: MessageFact }) {
+/**
+ * «Gate 0 · Оффер компании ↗» (the passport and unit economics name their place instead); with `short` the button
+ * reads «<short> ↗» and names the source in its aria label.
+ */
+function SourceButton({ ctx, fact, short }: { ctx: Ctx; fact: MessageFact; short?: string }) {
   const { t } = useTranslation();
   const section = fact.id === "company_profile" ? t(`${v}.passport`) : t(`${v}.gate`, { n: fact.gate_number ?? 0 });
   const label = ctx.product && UNIT_FACTS.includes(fact.id) ? t(`${v}.unit`) : fact.label;
+  const full = t(`${v}.sourceButton`, { section, label });
   return (
     <span className={linkCls}>
-      <SourceLink ctx={ctx} fact={fact}>
-        {t(`${v}.sourceButton`, { section, label })}
+      <SourceLink ctx={ctx} fact={fact} label={short ? `${short} · ${full.replace(/ ↗$/, "")}` : undefined}>
+        {short ? t(`${v}.shortSource`, { label: short }) : full}
       </SourceLink>
     </span>
+  );
+}
+
+/** A fact text of the summary: the cut value and «Полный текст» with the whole one. */
+function SummaryText({ part }: { part: MessageSummaryPart }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p>{part.text}</p>
+      {part.full_text && (
+        <details>
+          <summary className="cursor-pointer text-xs font-medium">{t(`${v}.fullText`)}</summary>
+          <p className="mt-2 whitespace-pre-wrap">{part.full_text}</p>
+        </details>
+      )}
+    </>
+  );
+}
+
+function SummaryPartView({ ctx, part }: { ctx: Ctx; part: MessageSummaryPart }) {
+  switch (part.kind) {
+    case "text":
+      return <SummaryText part={part} />;
+    case "plain":
+      return <p>{part.text}</p>;
+    case "muted":
+      return <p className="text-ink-muted">{part.text}</p>;
+    case "link":
+      return part.fact ? (
+        <div>
+          <SourceButton ctx={ctx} fact={part.fact} short={part.text || undefined} />
+        </div>
+      ) : null;
+  }
+}
+
+/**
+ * «Смысловая основа и согласование» without a draft: the rail «Кому? … Что должен сделать клиент?» and the summary.
+ * The draft editor, «Собрать черновик» and «Сверить и подтвердить» need draft storage (not ported).
+ */
+function Decision({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
+  const { t } = useTranslation();
+  const stages = ["discover", "consider", "return"] as const;
+  return (
+    <details className={disclosure}>
+      <summary className={summaryCls}>{t(`${v}.decision`)}</summary>
+      <div className="flex flex-col gap-4 border-t border-line px-4 py-3">
+        <ol className="flex flex-col gap-3">
+          {data.formulation.map((step) => (
+            <li key={step.label} className="flex flex-col gap-1 border-l-2 border-line pl-3">
+              <p>
+                <strong>{step.label}</strong>
+              </p>
+              {step.stages ? (
+                <ul className="flex flex-col gap-0.5">
+                  {stages.map((s) => (
+                    <li key={s}>
+                      <strong>{t(`${k}.stages.${s}.title`)}</strong> · {t(`${k}.stages.${s}.purpose`)}
+                    </li>
+                  ))}
+                </ul>
+              ) : step.entries.length ? (
+                step.entries.map((e, i) => (
+                  <p key={i}>
+                    {e.text} <small className="text-ink-muted">{e.status}</small>
+                  </p>
+                ))
+              ) : (
+                <p className="text-ink-muted">{step.note}</p>
+              )}
+              {step.links.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {step.links.map((f) => (
+                    <SourceButton key={f.id} ctx={ctx} fact={f} />
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+        <div className="flex flex-col gap-3">
+          {data.summary.map((row, i) => (
+            <div key={row.title} className="contents">
+              <section className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2">
+                <h4 className="text-xs font-medium text-ink-muted">{row.title}</h4>
+                {row.parts.map((part, j) => (
+                  <SummaryPartView key={j} ctx={ctx} part={part} />
+                ))}
+              </section>
+              {i === 0 && data.intent_line && <p className="text-xs text-ink-muted">{data.intent_line}</p>}
+            </div>
+          ))}
+          <p className="text-xs text-ink-muted">{t(`${v}.decisionNote`)}</p>
+        </div>
+      </div>
+    </details>
   );
 }
 

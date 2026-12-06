@@ -5092,6 +5092,9 @@
         "sourceNote": "Нажмите на название источника, чтобы открыть его поле в GURU.",
         "sourceNoteEmpty": "В этом контексте пока нет исходных данных.",
         "emptySources": "Источники без данных · {{n}}",
+        "decision": "Смысловая основа и согласование",
+        "decisionNote": "Выбор варианта сразу обновляет итоговое сообщение. Здесь можно отдельно сверить источники.",
+        "shortSource": "{{label}} ↗",
         "fullText": "Полный текст",
         "fullList": "Полный список · {{n}}",
         "gate": "Gate {{n}}",
@@ -6476,12 +6479,23 @@
         "gate4None": "Нет поисковых кампаний этого уровня в реестре"
       },
       "rsya": {
-        "role": "Aware → Appeal: медийный охват по интересам и JTBD, объявления с изображениями",
         "steps": {
-          "groups": "JTBD и группы",
-          "launch": "Запуск"
+          "groups": "JTBD и группы · Продукт/Услуга",
+          "launch": "Запуск · Продукт/Услуга"
         },
-        "groupsMeta": "{{groups}} групп · {{ads}} объявлений",
+        "groupsMeta": "{{groups}} · {{ads}}",
+        "groupCount_one": "{{count}} группа",
+        "groupCount_few": "{{count}} группы",
+        "groupCount_many": "{{count}} групп",
+        "groupCount_other": "{{count}} группы",
+        "adCount_one": "{{count}} объявление",
+        "adCount_few": "{{count}} объявления",
+        "adCount_many": "{{count}} объявлений",
+        "adCount_other": "{{count}} объявления",
+        "phraseCount_one": "{{count}} фраза",
+        "phraseCount_few": "{{count}} фразы",
+        "phraseCount_many": "{{count}} фраз",
+        "phraseCount_other": "{{count}} фразы",
         "launchMeta": "Готово {{ready}} из {{total}}",
         "status": {
           "not_started": "Не начато",
@@ -6492,13 +6506,20 @@
         },
         "groups": {
           "choose": "— выберите JTBD для новой группы —",
+          "editingTitle": "Редактирование групп объявлений",
           "add": "+ Добавить группу",
           "hint": "Выберите один из ещё не занятых JTBD товара.",
-          "allTaken": "Все JTBD этого товара уже имеют группу",
-          "noJtbd": "У товара нет JTBD в Gate 1 — сначала сформулируйте задачи клиента.",
-          "empty": "Групп пока нет.",
+          "allTaken": "все JTBD этого товара уже имеют группу",
           "title": "Группа {{number}}",
-          "meta": "{{phrases}} фраз · {{ads}} объявлений",
+          "meta": "{{phrases}} · {{ads}}",
+          "open": "развернуть ↓",
+          "close": "свернуть ↑",
+          "toggleOpen": "Развернуть группу {{number}}",
+          "toggleClose": "Свернуть группу {{number}}",
+          "duplicateTitle": "Создать копию для свободного JTBD",
+          "duplicateTaken": "Все JTBD товара уже имеют группу",
+          "removeFixed": "Сначала верните группу в редактирование",
+          "removeOnly": "Нельзя удалить единственную группу",
           "fixed": "Зафиксирована",
           "editing": "Редактируется",
           "ready": "Готово",
@@ -6816,10 +6837,9 @@
         }
       },
       "master": {
-        "role": "Aware → Act: канал запуска по карте 5A",
         "audienceTitle": "Аудитория и настройки канала",
         "segment": "Сегмент аудитории",
-        "segmentNone": "— выбрать сегмент из Этапа 01 —",
+        "segmentNone": "Не задано",
         "jtbd": "JTBD выбранного товара для этого сегмента",
         "jtbdNone": "— выберите один JTBD —",
         "summary": {
@@ -6827,6 +6847,10 @@
           "need": "Потребность",
           "jtbd": "JTBD",
           "value": "Главная ценность"
+        },
+        "summaryPrompt": {
+          "segment": "Заполните у выбранного сегмента",
+          "jtbd": "Выберите JTBD выбранного товара"
         },
         "decision": "Решение",
         "decisions": {
@@ -6841,16 +6865,21 @@
           "launched": "Запущено",
           "paused": "Пауза"
         },
-        "unset": "Не задано",
+        "unset": "—",
         "name": "Название кампании",
         "objective": "Оффер / цель",
+        "objectivePlaceholder": "Дать охват и привести аудиторию к офферу",
         "landing": "Посадочная",
-        "landingSource": "из Платформы",
+        "landingSource": "← из Платформы",
         "landingNone": "URL не указан",
         "budget": "Бюджет / лимит",
+        "budgetPlaceholder": "бюджет, CPA/CPL",
         "utm": "UTM",
         "utmPlaceholder": "utm_source / utm_medium / utm_campaign",
-        "note": "Готово, когда решение, название, цель, посадочная, бюджет и UTM заполнены, а статус запуска — «Готово к запуску» или «Запущено».",
+        "creative": "Креатив / объявление",
+        "creativePlaceholder": "баннер, видео, пост",
+        "notes": "Следующее действие",
+        "notesPlaceholder": "что нужно закрыть перед запуском",
         "label": {
           "not_launching": "Не запускаем",
           "launched": "Запущено"
