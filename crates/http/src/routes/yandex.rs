@@ -1,0 +1,940 @@
+//! Passport «Подключение источников данных» (docs/integrations/yandex.md): Yandex OAuth (PKCE, state bound to a
+//! cookie for 10 minutes, scope check), sealed token storage, resource discovery and binding, the access check,
+//! disconnect, and the Webmaster summary read. Report imports into Gate 4 tables are not done here: the stored grant
+//! and [`fresh_access`] are the hook for a later API import job.
+
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use chrono::{DateTime, Duration, Utc};
+use guru_db::oauth_accounts::{self as db, Account};
+use guru_domain::yandex::{self as domain, AccountFacts, ConnectionState, GuideNote, Source};
+use guru_integrations::secrets::{TokenCipher, aad};
+use guru_integrations::yandex::oauth::{Pkce, digest, random_token};
+use guru_integrations::yandex::webmaster::HostSummary;
+use guru_integrations::yandex::{YandexError, YandexResult};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::extract::CurrentUser;
+use crate::routes::starting_point::require_project;
+use crate::routes::traffic_readiness::{company_site, metrika_fields};
+
+/// The redirect URI path; `YANDEX_REDIRECT_URI` must point here.
+pub const CALLBACK_PATH: &str = "/api/integrations/yandex/callback";
+const COOKIE_PREFIX: &str = "guru_yandex_oauth_";
+const STATE_MINUTES: i64 = 10;
+const OPEN_STATES: i64 = 20;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/projects/{id}/yandex", get(get_yandex_sources))
+        .route(
+            "/projects/{id}/yandex/{source}/connect",
+            post(connect_yandex_source),
+        )
+        .route(
+            "/projects/{id}/yandex/{source}/discover",
+            post(discover_yandex_resource),
+        )
+        .route(
+            "/projects/{id}/yandex/{source}/resource",
+            put(bind_yandex_resource),
+        )
+        .route(
+            "/projects/{id}/yandex/{source}/check",
+            post(check_yandex_access),
+        )
+        .route(
+            "/projects/{id}/yandex/{source}",
+            delete(disconnect_yandex_source),
+        )
+        .route(
+            "/projects/{id}/yandex/webmaster/summary",
+            get(get_webmaster_summary),
+        )
+        .route("/integrations/yandex/callback", get(yandex_callback))
+}
+
+// ---------- views ----------
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = YandexAccount)]
+pub struct AccountView {
+    /// The Yandex login; empty when the API gave only an id (Webmaster).
+    pub login: String,
+    pub id: String,
+    /// Direct: `CLIENT`, `AGENCY` or `SUBCLIENT`.
+    pub role: String,
+    /// Direct: the representative role of the login (`CHIEF`, …).
+    pub representative: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[schema(as = YandexResource)]
+pub struct ResourceView {
+    /// Webmaster host id, Metrika counter id or Direct ClientId (int64 as a string).
+    pub id: String,
+    pub name: String,
+    /// The owner login (Metrika) or the advertiser login (Direct).
+    pub owner: String,
+    pub site: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = YandexSourceView)]
+pub struct SourceView {
+    pub source: Source,
+    pub state: ConnectionState,
+    pub account: Option<AccountView>,
+    pub resource: Option<ResourceView>,
+    /// `available` / `forbidden` from the last check of the bound resource.
+    pub access: Option<String>,
+    pub checked_at: Option<DateTime<Utc>>,
+    /// The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика».
+    pub error: Option<String>,
+    pub note: GuideNote,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = YandexSources)]
+pub struct Sources {
+    /// The project target `https://<host>/`; empty without a site («Укажите адрес сайта проекта.»).
+    pub target: String,
+    /// «ID счётчика» of Gate 2 «Яндекс Метрика · Компания».
+    pub counter: String,
+    pub sources: Vec<SourceView>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = YandexConnectStart)]
+pub struct ConnectStart {
+    /// The Yandex authorize URL to open.
+    pub url: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = YandexDiscovery)]
+pub struct Discovery {
+    pub view: SourceView,
+    /// Several project resources: «Выберите ресурс проекта». Empty when one was bound or none was found.
+    pub options: Vec<ResourceView>,
+    /// Why nothing was bound (`host_not_found`, `resource_mismatch`, `direct_cabinet_empty`, …).
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = YandexBindInput)]
+pub struct BindInput {
+    pub resource_id: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = YandexHostSummary)]
+pub struct SummaryView {
+    pub sqi: Option<u64>,
+    pub searchable_pages: Option<u64>,
+    pub excluded_pages: Option<u64>,
+    pub fatal: Option<u64>,
+    pub critical: Option<u64>,
+    pub possible_problem: Option<u64>,
+    pub recommendation: Option<u64>,
+}
+
+impl From<HostSummary> for SummaryView {
+    fn from(s: HostSummary) -> Self {
+        Self {
+            sqi: s.sqi,
+            searchable_pages: s.searchable_pages,
+            excluded_pages: s.excluded_pages,
+            fatal: s.fatal,
+            critical: s.critical,
+            possible_problem: s.possible_problem,
+            recommendation: s.recommendation,
+        }
+    }
+}
+
+// ---------- helpers ----------
+
+/// Provider failures as HTTP errors with the legacy code.
+pub(crate) fn yerr(e: YandexError) -> ApiError {
+    let status = match e {
+        YandexError::NotConfigured | YandexError::CloudSetupRequired => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+        YandexError::RateLimit { .. } | YandexError::ReportPending { .. } => {
+            StatusCode::TOO_MANY_REQUESTS
+        }
+        YandexError::ApiSchema | YandexError::ApiUnavailable | YandexError::NetworkUnavailable => {
+            StatusCode::BAD_GATEWAY
+        }
+        _ => StatusCode::CONFLICT,
+    };
+    ApiError::Yandex {
+        status,
+        code: e.code(),
+        retry_after: e.retry_after(),
+    }
+}
+
+fn code_error(status: StatusCode, code: &'static str) -> ApiError {
+    ApiError::Yandex {
+        status,
+        code,
+        retry_after: None,
+    }
+}
+
+fn source_param(raw: &str, oauth_only: bool) -> ApiResult<Source> {
+    match Source::parse(raw) {
+        Some(Source::Wordstat) if oauth_only => Err(ApiError::NotFound),
+        Some(s) => Ok(s),
+        None => Err(ApiError::NotFound),
+    }
+}
+
+fn cipher(state: &AppState) -> ApiResult<&TokenCipher> {
+    state
+        .integrations
+        .token_cipher
+        .as_ref()
+        .ok_or_else(|| yerr(YandexError::NotConfigured))
+}
+
+fn configured(state: &AppState, source: Source) -> bool {
+    let y = state.integrations.yandex.config();
+    match source {
+        Source::Wordstat => y.configured(source),
+        s => y.configured(s) && state.integrations.token_cipher.is_some(),
+    }
+}
+
+async fn target_of(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Option<String>> {
+    Ok(domain::target(&company_site(&state.pool, user, pid).await?))
+}
+
+fn view(
+    state: &AppState,
+    source: Source,
+    acc: Option<&Account>,
+    target: Option<&str>,
+) -> SourceView {
+    let configured = configured(state, source);
+    let mut cs = domain::connection_state(
+        configured,
+        acc.map(|a| AccountFacts {
+            reauthorize: a.status == "reauthorize",
+            resource_target: a.resource_target.as_deref(),
+            access_available: a.access.as_deref() == Some("available"),
+        }),
+        target,
+    );
+    if source == Source::Wordstat && configured {
+        // A server key is an authorization, never a proof of access (legacy `guruPassportSourceModel`).
+        cs = ConnectionState::Authorized;
+    }
+    let bound = acc.filter(|a| a.resource_target.as_deref() == target && a.resource_id.is_some());
+    let error = acc.and_then(|a| a.last_error.clone());
+    SourceView {
+        source,
+        state: cs,
+        account: acc.map(|a| AccountView {
+            login: a.login.clone(),
+            id: a.account_id.clone(),
+            role: a.role.clone(),
+            representative: a.representative.clone(),
+        }),
+        resource: bound.map(|a| ResourceView {
+            id: a.resource_id.clone().unwrap_or_default(),
+            name: a.resource_name.clone().unwrap_or_default(),
+            owner: a.resource_owner.clone().unwrap_or_default(),
+            site: a.resource_target.clone().unwrap_or_default(),
+        }),
+        access: bound.and_then(|a| a.access.clone()),
+        checked_at: acc.and_then(|a| a.checked_at),
+        note: domain::guide_note(target, cs, error.as_deref()),
+        error,
+    }
+}
+
+async fn account(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    source: Source,
+) -> ApiResult<Account> {
+    db::get(&state.pool, user.id, pid, source.key())
+        .await?
+        .ok_or_else(|| code_error(StatusCode::CONFLICT, "authorization_required"))
+}
+
+async fn reload_view(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    source: Source,
+) -> ApiResult<SourceView> {
+    let target = target_of(state, user, pid).await?;
+    let acc = db::get(&state.pool, user.id, pid, source.key()).await?;
+    Ok(view(state, source, acc.as_ref(), target.as_deref()))
+}
+
+/// A usable access token of the grant: refreshed when it expires within a minute (or when `force`), the new
+/// tokens sealed again; a refused refresh marks the grant «Авторизовать заново». This is the hook a later import
+/// job uses to read statistics with the project's grant.
+pub(crate) async fn fresh_access(
+    state: &AppState,
+    acc: &Account,
+    force: bool,
+) -> ApiResult<String> {
+    let cipher = cipher(state)?;
+    if acc.status == "reauthorize" {
+        return Err(yerr(YandexError::AuthorizationRevoked));
+    }
+    let id = acc.id.as_bytes();
+    let corrupt = |_| ApiError::Internal("sealed token did not open".into());
+    if !force && acc.expires_at > Utc::now() + Duration::seconds(60) {
+        return cipher
+            .open(&acc.access_token, &aad(id, "access"))
+            .map_err(corrupt);
+    }
+    let source = Source::parse(&acc.source).ok_or(ApiError::NotFound)?;
+    let refresh = cipher
+        .open(&acc.refresh_token, &aad(id, "refresh"))
+        .map_err(corrupt)?;
+    match state
+        .integrations
+        .yandex
+        .refresh(source, &acc.client_id, &refresh)
+        .await
+    {
+        Ok(t) => {
+            db::update_tokens(
+                &state.pool,
+                acc.id,
+                &cipher.seal(&t.access, &aad(id, "access")),
+                &cipher.seal(&t.refresh, &aad(id, "refresh")),
+                Utc::now() + Duration::seconds(t.expires_in),
+                &t.scope,
+            )
+            .await?;
+            Ok(t.access)
+        }
+        Err(YandexError::AuthorizationRevoked) => {
+            db::mark_reauthorize(&state.pool, acc.id).await?;
+            Err(yerr(YandexError::AuthorizationRevoked))
+        }
+        Err(e) => Err(yerr(e)),
+    }
+}
+
+/// Runs a provider read with the grant; a 401 refreshes once and retries (legacy `authorizedRead`).
+async fn with_token<T, F, Fut>(state: &AppState, acc: &Account, f: F) -> ApiResult<T>
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = YandexResult<T>> + Send,
+{
+    let token = fresh_access(state, acc, false).await?;
+    match f(token).await {
+        Err(YandexError::AuthorizationRevoked) => {
+            let token = fresh_access(state, acc, true).await?;
+            match f(token).await {
+                Err(YandexError::AuthorizationRevoked) => {
+                    db::mark_reauthorize(&state.pool, acc.id).await?;
+                    Err(yerr(YandexError::AuthorizationRevoked))
+                }
+                other => other.map_err(yerr),
+            }
+        }
+        other => other.map_err(yerr),
+    }
+}
+
+/// The project resources the grant can see (legacy `passportDiscoverResources`), and why there is none.
+async fn find_resources(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    acc: &Account,
+    target: &str,
+) -> ApiResult<(Vec<ResourceView>, &'static str)> {
+    let y = &state.integrations.yandex;
+    match Source::parse(&acc.source) {
+        Some(Source::Webmaster) => {
+            let uid = acc.account_id.clone();
+            let hosts = with_token(state, acc, |t| {
+                let (y, uid, target) = (y.clone(), uid.clone(), target.to_owned());
+                async move { y.webmaster_discover(&t, &uid, &target).await }
+            })
+            .await?;
+            Ok((
+                hosts
+                    .into_iter()
+                    .map(|h| ResourceView {
+                        id: h.host_id,
+                        name: String::new(),
+                        owner: h.user_id,
+                        site: h.site,
+                    })
+                    .collect(),
+                "host_not_found",
+            ))
+        }
+        Some(Source::Metrika) => {
+            let counter = metrika_fields(&state.pool, user, pid)
+                .await?
+                .counter_id
+                .filter(|c| {
+                    !c.is_empty() && c.len() <= 20 && c.bytes().all(|b| b.is_ascii_digit())
+                });
+            let found = with_token(state, acc, |t| {
+                let (y, counter, target) = (y.clone(), counter.clone(), target.to_owned());
+                async move { y.metrika_discover(&t, &target, counter.as_deref()).await }
+            })
+            .await?;
+            Ok((
+                found
+                    .into_iter()
+                    .map(|c| ResourceView {
+                        id: c.id,
+                        name: c.name,
+                        owner: c.owner,
+                        site: c.site,
+                    })
+                    .collect(),
+                "resource_mismatch",
+            ))
+        }
+        Some(Source::Direct) => {
+            let (me, campaigns) = with_token(state, acc, |t| {
+                let y = y.clone();
+                async move {
+                    let me = y.direct_principal(&t).await?;
+                    if me.role == "AGENCY" {
+                        return Ok((me, None));
+                    }
+                    let campaigns = y.direct_campaigns(&t, None).await?;
+                    Ok((me, Some(campaigns)))
+                }
+            })
+            .await?;
+            if me.client_id != acc.account_id {
+                return Err(code_error(StatusCode::CONFLICT, "account_mismatch"));
+            }
+            Ok(match campaigns {
+                // An agency must name the advertiser; scanning its clients is not done (legacy).
+                None => (Vec::new(), "confirm_direct_binding"),
+                Some(c) if c.is_empty() => (Vec::new(), "direct_cabinet_empty"),
+                Some(_) => (
+                    vec![ResourceView {
+                        id: me.client_id,
+                        name: String::new(),
+                        owner: me.login,
+                        site: target.to_owned(),
+                    }],
+                    "",
+                ),
+            })
+        }
+        _ => Err(ApiError::NotFound),
+    }
+}
+
+fn no_target() -> ApiError {
+    code_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_site")
+}
+
+// ---------- handlers ----------
+
+/// The four source cards with their connection state.
+#[utoipa::path(get, path = "/api/projects/{id}/yandex", tag = "starting-point",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = Sources), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_yandex_sources(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Sources>> {
+    require_project(&state, &user, id).await?;
+    let target = target_of(&state, &user, id).await?;
+    let counter = metrika_fields(&state.pool, &user, id)
+        .await?
+        .counter_id
+        .unwrap_or_default();
+    let accounts = db::list(&state.pool, user.id, id).await?;
+    let mut sources: Vec<SourceView> = Source::ALL
+        .into_iter()
+        .map(|s| {
+            let acc = accounts.iter().find(|a| a.source == s.key());
+            view(&state, s, acc, target.as_deref())
+        })
+        .collect();
+    // Webmaster gives only the Yandex uid; its login is known when the Metrika grant has the same uid (legacy).
+    let metrika = sources[1]
+        .account
+        .as_ref()
+        .map(|a| (a.id.clone(), a.login.clone()));
+    if let (Some(wm), Some((uid, login))) = (sources[0].account.as_mut(), metrika)
+        && wm.login.is_empty()
+        && wm.id == uid
+    {
+        wm.login = login;
+    }
+    Ok(Json(Sources {
+        target: target.unwrap_or_default(),
+        counter,
+        sources,
+    }))
+}
+
+/// Starts «Подключить»: a 10-minute state bound to an HttpOnly cookie on the callback path, PKCE S256; returns
+/// the Yandex authorize URL. Refused without the OAuth application, the redirect URI or `GURU_TOKEN_KEY`.
+#[utoipa::path(post, path = "/api/projects/{id}/yandex/{source}/connect", tag = "starting-point",
+    params(("id" = Uuid, Path), ("source" = String, Path, description = "webmaster | metrika | direct")),
+    responses((status = 200, body = ConnectStart), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody), (status = 503, body = ErrorBody)))]
+pub async fn connect_yandex_source(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    jar: CookieJar,
+    Path((id, source)): Path<(Uuid, String)>,
+) -> ApiResult<(CookieJar, Json<ConnectStart>)> {
+    let source = source_param(&source, true)?;
+    require_project(&state, &user, id).await?;
+    if !configured(&state, source) {
+        return Err(yerr(YandexError::NotConfigured));
+    }
+    if target_of(&state, &user, id).await?.is_none() {
+        return Err(no_target());
+    }
+    if db::open_states(&state.pool, user.id).await? >= OPEN_STATES {
+        return Err(ApiError::Busy(
+            "Открыто слишком много попыток входа. Подождите 10 минут и повторите подключение.",
+        ));
+    }
+    let oauth_state = random_token(32);
+    let binding = random_token(32);
+    let pkce = Pkce::new();
+    let url = state
+        .integrations
+        .yandex
+        .authorize_url(source, &oauth_state, &pkce)
+        .map_err(yerr)?;
+    let state_hash = digest(&oauth_state);
+    db::insert_state(
+        &state.pool,
+        &state_hash,
+        &digest(&binding),
+        id,
+        user.id,
+        source.key(),
+        &pkce.verifier,
+        Utc::now() + Duration::minutes(STATE_MINUTES),
+    )
+    .await?;
+    let cookie = Cookie::build((cookie_name(&state_hash), binding))
+        .path(CALLBACK_PATH)
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .secure(state.config.cookie_secure)
+        .max_age(time::Duration::minutes(STATE_MINUTES));
+    Ok((jar.add(cookie), Json(ConnectStart { url })))
+}
+
+/// Each attempt has its own cookie, so sources can be authorized in parallel tabs (legacy `oauthCookieName`).
+fn cookie_name(state_hash: &[u8]) -> String {
+    let hex: String = state_hash
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!("{COOKIE_PREFIX}{hex}")
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+/// The Yandex redirect: takes the state once, checks expiry, the browser cookie and the signed-in user, exchanges
+/// the code with the PKCE verifier, checks the scope, identifies the account, stores the sealed grant and returns
+/// to the passport with `?yandex=<source>&result=authorized|<code>`. Never logs the code or tokens.
+pub async fn yandex_callback(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<CallbackQuery>,
+) -> Response {
+    let Some(raw_state) = q.state.filter(|s| !s.is_empty() && s.len() <= 256) else {
+        return unknown_attempt();
+    };
+    let state_hash = digest(&raw_state);
+    let taken = match db::take_state(&state.pool, &state_hash).await {
+        Ok(Some(s)) => s,
+        Ok(None) => return unknown_attempt(),
+        Err(e) => return ApiError::from(e).into_response(),
+    };
+    let name = cookie_name(&state_hash);
+    let jar = CookieJar::from_headers(&headers);
+    let cookie = jar
+        .get(&name)
+        .map(|c| c.value().to_owned())
+        .unwrap_or_default();
+    let clear = Cookie::build((name, ""))
+        .path(CALLBACK_PATH)
+        .max_age(time::Duration::ZERO);
+    let outcome = finish(
+        &state,
+        &headers,
+        &taken,
+        &cookie,
+        q.code.as_deref(),
+        q.error.as_deref(),
+    )
+    .await;
+    let result = match outcome {
+        Ok(()) => "authorized",
+        Err(code) => {
+            tracing::info!(source = %taken.source, code, "yandex authorization not completed");
+            code
+        }
+    };
+    let location = format!(
+        "{}/projects/{}/passport?yandex={}&result={}",
+        state.integrations.web_origin.trim_end_matches('/'),
+        taken.project_id,
+        taken.source,
+        result
+    );
+    (jar.remove(clear), no_store(), Redirect::to(&location)).into_response()
+}
+
+fn no_store() -> [(header::HeaderName, &'static str); 2] {
+    [
+        (header::CACHE_CONTROL, "no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+    ]
+}
+
+fn unknown_attempt() -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        no_store(),
+        Html(
+            "<!doctype html><meta charset=\"utf-8\"><title>GURU · Авторизация Яндекса</title>\
+             <main style=\"font:18px system-ui;max-width:650px;margin:60px auto;padding:24px\">\
+             <h1>Авторизация Яндекса</h1><p>Не удалось связать ответ Яндекса с попыткой входа. Получите новую \
+             ссылку и завершите вход в этом же браузере.</p><p>Вернитесь в Паспорт проекта GURU.</p></main>",
+        ),
+    )
+        .into_response()
+}
+
+async fn session_user(state: &AppState, headers: &HeaderMap) -> Option<Uuid> {
+    let token = CookieJar::from_headers(headers)
+        .get(guru_auth::SESSION_COOKIE)?
+        .value()
+        .to_owned();
+    let hash = guru_auth::hash_session_token(&token);
+    let expires = Utc::now() + Duration::days(guru_auth::SESSION_TTL_DAYS);
+    guru_db::sessions::touch(&state.pool, &hash, expires)
+        .await
+        .ok()
+        .flatten()
+        .map(|u| u.user_id)
+}
+
+async fn finish(
+    state: &AppState,
+    headers: &HeaderMap,
+    taken: &db::State,
+    cookie: &str,
+    code: Option<&str>,
+    provider_error: Option<&str>,
+) -> Result<(), &'static str> {
+    if taken.expires_at <= Utc::now() {
+        return Err("authorization_expired");
+    }
+    if cookie.is_empty() || digest(cookie) != taken.binding_hash {
+        return Err("invalid_state");
+    }
+    if session_user(state, headers).await != Some(taken.user_id) {
+        return Err("invalid_state");
+    }
+    let member = guru_db::projects::get_for_user(&state.pool, taken.user_id, taken.project_id)
+        .await
+        .map_err(|_| "oauth_callback_failed")?;
+    if member.is_none() {
+        return Err("invalid_state");
+    }
+    if let Some(e) = provider_error {
+        return Err(match e {
+            "access_denied" => "authorization_denied",
+            "invalid_scope" => "invalid_scope",
+            "invalid_client" => "invalid_client",
+            _ => "oauth_callback_failed",
+        });
+    }
+    let code = code
+        .filter(|c| !c.is_empty() && c.len() <= 2048)
+        .ok_or("invalid_code")?;
+    let source = Source::parse(&taken.source).ok_or("oauth_callback_failed")?;
+    let cipher = state
+        .integrations
+        .token_cipher
+        .as_ref()
+        .ok_or("not_configured")?;
+    let y = &state.integrations.yandex;
+    let (client_id, tokens) = y
+        .exchange_code(source, code, &taken.code_verifier)
+        .await
+        .map_err(|e| e.code())?;
+    let (account_id, login, role, representative) = match source {
+        Source::Webmaster => (
+            y.webmaster_user(&tokens.access)
+                .await
+                .map_err(|e| e.code())?,
+            String::new(),
+            String::new(),
+            String::new(),
+        ),
+        Source::Metrika => {
+            let who = y.identity(&tokens.access).await.map_err(|e| e.code())?;
+            (who.id, who.login, String::new(), String::new())
+        }
+        Source::Direct => {
+            let a = y
+                .direct_principal(&tokens.access)
+                .await
+                .map_err(|e| e.code())?;
+            (a.client_id, a.login, a.role, a.representative_role)
+        }
+        Source::Wordstat => return Err("oauth_callback_failed"),
+    };
+    let id = guru_db::new_id();
+    db::replace(
+        &state.pool,
+        &db::NewGrant {
+            id,
+            project_id: taken.project_id,
+            source: source.key(),
+            connected_by: taken.user_id,
+            client_id: &client_id,
+            account_id: &account_id,
+            login: &login,
+            role: &role,
+            representative: &representative,
+            scopes: &tokens.scope,
+            access_token: &cipher.seal(&tokens.access, &aad(id.as_bytes(), "access")),
+            refresh_token: &cipher.seal(&tokens.refresh, &aad(id.as_bytes(), "refresh")),
+            expires_at: Utc::now() + Duration::seconds(tokens.expires_in),
+        },
+    )
+    .await
+    .map_err(|_| "oauth_callback_failed")?;
+    Ok(())
+}
+
+/// Finds the project resource with the grant (no statistics are read): one is bound at once, several are offered,
+/// none leaves the reason.
+#[utoipa::path(post, path = "/api/projects/{id}/yandex/{source}/discover", tag = "starting-point",
+    params(("id" = Uuid, Path), ("source" = String, Path, description = "webmaster | metrika | direct")),
+    responses((status = 200, body = Discovery), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody),
+        (status = 502, body = ErrorBody), (status = 503, body = ErrorBody)))]
+pub async fn discover_yandex_resource(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, source)): Path<(Uuid, String)>,
+) -> ApiResult<Json<Discovery>> {
+    let source = source_param(&source, true)?;
+    require_project(&state, &user, id).await?;
+    let target = target_of(&state, &user, id).await?.ok_or_else(no_target)?;
+    let acc = account(&state, &user, id, source).await?;
+    let found = find_resources(&state, &user, id, &acc, &target).await;
+    let (mut options, reason) = match found {
+        Ok(v) => v,
+        Err(e) => {
+            if let ApiError::Yandex { code, .. } = &e {
+                db::note_check(&state.pool, acc.id, None, Some(*code)).await?;
+            }
+            return Err(e);
+        }
+    };
+    let mut error = None;
+    match options.len() {
+        0 => {
+            db::note_check(&state.pool, acc.id, None, Some(reason)).await?;
+            error = Some(reason.to_owned());
+        }
+        1 => {
+            let r = options.remove(0);
+            db::bind_resource(&state.pool, acc.id, &r.id, &r.name, &r.owner, &target).await?;
+        }
+        _ => {}
+    }
+    Ok(Json(Discovery {
+        view: reload_view(&state, &user, id, source).await?,
+        options,
+        error,
+    }))
+}
+
+/// Binds the chosen resource after finding it again with the grant.
+#[utoipa::path(put, path = "/api/projects/{id}/yandex/{source}/resource", tag = "starting-point",
+    request_body = BindInput,
+    params(("id" = Uuid, Path), ("source" = String, Path, description = "webmaster | metrika | direct")),
+    responses((status = 200, body = SourceView), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody), (status = 502, body = ErrorBody)))]
+pub async fn bind_yandex_resource(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, source)): Path<(Uuid, String)>,
+    Json(input): Json<BindInput>,
+) -> ApiResult<Json<SourceView>> {
+    let source = source_param(&source, true)?;
+    require_project(&state, &user, id).await?;
+    let target = target_of(&state, &user, id).await?.ok_or_else(no_target)?;
+    let acc = account(&state, &user, id, source).await?;
+    let (options, _) = find_resources(&state, &user, id, &acc, &target).await?;
+    let chosen = options
+        .into_iter()
+        .find(|r| r.id == input.resource_id)
+        .ok_or_else(|| code_error(StatusCode::CONFLICT, "binding_proof_invalid"))?;
+    db::bind_resource(
+        &state.pool,
+        acc.id,
+        &chosen.id,
+        &chosen.name,
+        &chosen.owner,
+        &target,
+    )
+    .await?;
+    Ok(Json(reload_view(&state, &user, id, source).await?))
+}
+
+/// «Проверить права»: confirms through the API that the bound resource is still accessible. Denials mark the
+/// access «Отклонён»; provider outages only record the code.
+#[utoipa::path(post, path = "/api/projects/{id}/yandex/{source}/check", tag = "starting-point",
+    params(("id" = Uuid, Path), ("source" = String, Path, description = "webmaster | metrika | direct")),
+    responses((status = 200, body = SourceView), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn check_yandex_access(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, source)): Path<(Uuid, String)>,
+) -> ApiResult<Json<SourceView>> {
+    let source = source_param(&source, true)?;
+    require_project(&state, &user, id).await?;
+    let target = target_of(&state, &user, id).await?.ok_or_else(no_target)?;
+    let acc = account(&state, &user, id, source).await?;
+    let bound = acc
+        .resource_id
+        .clone()
+        .filter(|_| acc.resource_target.as_deref() == Some(target.as_str()));
+    let result = match &bound {
+        None => find_resources(&state, &user, id, &acc, &target)
+            .await
+            .map(|(o, reason)| match o.as_slice() {
+                [one] => Ok(one.clone()),
+                [] => Err(reason),
+                _ => Err("binding_ambiguous"),
+            }),
+        Some(resource) => {
+            find_resources(&state, &user, id, &acc, &target)
+                .await
+                .map(|(o, reason)| {
+                    o.into_iter()
+                        .find(|r| &r.id == resource)
+                        .ok_or(if reason.is_empty() {
+                            "binding_mismatch"
+                        } else {
+                            reason
+                        })
+                })
+        }
+    };
+    match result {
+        Ok(Ok(r)) => {
+            db::bind_resource(&state.pool, acc.id, &r.id, &r.name, &r.owner, &target).await?
+        }
+        Ok(Err(code)) => {
+            let access = bound.as_ref().map(|_| "forbidden");
+            db::note_check(&state.pool, acc.id, access, Some(code)).await?
+        }
+        Err(ApiError::Yandex { code, .. }) => {
+            let access = domain::DENIALS
+                .contains(&code)
+                .then_some("forbidden")
+                .filter(|_| bound.is_some());
+            db::note_check(&state.pool, acc.id, access, Some(code)).await?
+        }
+        Err(e) => return Err(e),
+    }
+    Ok(Json(reload_view(&state, &user, id, source).await?))
+}
+
+/// «Отключить»: removes the grant of the project and revokes the token at Yandex (best effort).
+#[utoipa::path(delete, path = "/api/projects/{id}/yandex/{source}", tag = "starting-point",
+    params(("id" = Uuid, Path), ("source" = String, Path, description = "webmaster | metrika | direct")),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn disconnect_yandex_source(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, source)): Path<(Uuid, String)>,
+) -> ApiResult<StatusCode> {
+    let source = source_param(&source, true)?;
+    require_project(&state, &user, id).await?;
+    if let Some(acc) = db::delete(&state.pool, id, source.key()).await?
+        && let Some(cipher) = state.integrations.token_cipher.as_ref()
+        && let Ok(token) = cipher.open(&acc.access_token, &aad(acc.id.as_bytes(), "access"))
+        && let Err(e) = state
+            .integrations
+            .yandex
+            .revoke(&acc.client_id, &token)
+            .await
+    {
+        tracing::info!(
+            source = source.key(),
+            code = e.code(),
+            "yandex token revoke not confirmed"
+        );
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Indexing basics of the bound Webmaster host (SQI, pages in search, excluded pages, problems).
+#[utoipa::path(get, path = "/api/projects/{id}/yandex/webmaster/summary", tag = "starting-point",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = SummaryView), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 502, body = ErrorBody)))]
+pub async fn get_webmaster_summary(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<SummaryView>> {
+    require_project(&state, &user, id).await?;
+    let target = target_of(&state, &user, id).await?.ok_or_else(no_target)?;
+    let acc = account(&state, &user, id, Source::Webmaster).await?;
+    let host = acc
+        .resource_id
+        .clone()
+        .filter(|_| acc.resource_target.as_deref() == Some(target.as_str()))
+        .ok_or_else(|| code_error(StatusCode::CONFLICT, "binding_required"))?;
+    let uid = acc.account_id.clone();
+    let y = &state.integrations.yandex;
+    let s = with_token(&state, &acc, |t| {
+        let (y, uid, host) = (y.clone(), uid.clone(), host.clone());
+        async move { y.webmaster_summary(&t, &uid, &host).await }
+    })
+    .await?;
+    Ok(Json(s.into()))
+}

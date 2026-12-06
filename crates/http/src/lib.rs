@@ -40,6 +40,29 @@ pub struct HttpConfig {
 pub struct AppState {
     pub pool: sqlx::PgPool,
     pub config: HttpConfig,
+    pub integrations: Integrations,
+}
+
+/// Outbound providers (docs/integrations/yandex.md). The default has nothing configured: the sources report
+/// «не настроено» and no token is ever stored.
+#[derive(Clone, Debug)]
+pub struct Integrations {
+    pub yandex: guru_integrations::yandex::Yandex,
+    /// `GURU_TOKEN_KEY`; without it no OAuth grant is accepted.
+    pub token_cipher: Option<guru_integrations::secrets::TokenCipher>,
+    /// The web app origin the OAuth callback returns the browser to, e.g. `https://guru.shamiladze.com`; empty
+    /// when web and API share the origin (the Vite dev proxy).
+    pub web_origin: String,
+}
+
+impl Default for Integrations {
+    fn default() -> Self {
+        Self {
+            yandex: guru_integrations::yandex::Yandex::new(Default::default()),
+            token_cipher: None,
+            web_origin: String::new(),
+        }
+    }
 }
 
 pub fn router(state: AppState) -> Router {
@@ -104,6 +127,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::forecast_aladdin::router())
                 .merge(routes::forecast_learning::router())
                 .merge(routes::content_plan_calendar::router())
+                .merge(routes::yandex::router())
                 .fallback(|| async { ApiError::NotFound })
                 .layer(axum::middleware::from_fn(request_log::log_request)),
         )

@@ -1,0 +1,138 @@
+# Yandex connection (passport «Подключение источников данных»)
+
+Ported 2026-12-06. This doc covers the OAuth connection of a project to Yandex Webmaster, Metrika and Direct, the Wordstat Cloud client, and the passport cards that drive them (docs/domain/01-gates-0-2.md, «Project passport» item 3). Statistics import (Gate 4) is **not** built here. It uses the hooks listed below.
+
+Code:
+- `crates/domain/src/yandex.rs`: sources, scopes, target and site matching, card state, guide note.
+- `crates/integrations/src/yandex/`: `oauth`, `webmaster`, `metrika`, `direct`, `wordstat`.
+- `crates/integrations/src/secrets.rs`: token encryption.
+- `crates/db/src/oauth_accounts.rs`
+- `crates/http/src/routes/yandex.rs`
+- `apps/web/src/features/passport/passport-sources.tsx` and `passport-source-panels.tsx`
+
+## Configuration
+
+The API starts without any of these variables. In that case the cards read «Не настроено: на сервере нет OAuth-приложения Яндекса или ключа шифрования токенов.» and «Подключить» is disabled. Values are never logged: at start the API logs only whether each part is configured.
+
+| Variable | Meaning |
+|---|---|
+| `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET` | The Yandex OAuth application. It needs the scopes `webmaster:hostinfo`, `metrika:read` and `direct:api`. |
+| `YANDEX_DIRECT_CLIENT_ID`, `YANDEX_DIRECT_CLIENT_SECRET` | Optional separate application for Direct (legacy used one). If unset, Direct uses the main application. |
+| `YANDEX_REDIRECT_URI` | Defaults to `https://guru-api.shamiladze.com/api/integrations/yandex/callback`. It must be registered in the application(s). |
+| `GURU_TOKEN_KEY` | Base64 of 32 random bytes (`openssl rand -base64 32`). Required to store tokens: without it «Подключить» is refused (`not_configured`). An invalid value stops the API at start. Changing it makes stored grants unreadable, so they must be re-authorized. |
+| `YANDEX_CLOUD_API_KEY`, `YANDEX_CLOUD_FOLDER_ID` | The Wordstat (Search API) key of the server. Without them Wordstat is «не настроено» (`cloud_setup_required`). |
+| `GURU_WEB_ORIGIN` | Where the callback returns. Defaults to the first `GURU_CORS_ORIGINS` origin. |
+| `YANDEX_API_BASE` | Hidden, for tests and local stubs only. Sends every Yandex endpoint to one base URL. |
+
+## Flow
+
+1. **«Подключить»** calls `POST /api/projects/{id}/yandex/{source}/connect`. This requires a project member, a project site, the OAuth app and `GURU_TOKEN_KEY`. The call:
+   - creates a random state and a PKCE S256 verifier;
+   - stores the state's SHA-256 in `oauth_states`, with a 10-minute expiry, the user, project and source, and the SHA-256 of a random binding;
+   - sets the binding as an HttpOnly, `SameSite=Lax` cookie `guru_yandex_oauth_<8 bytes of the state hash>`, limited to the callback path. Each attempt has its own cookie, so several sources can be authorized at once;
+   - returns the authorize URL with the source scope and the S256 challenge.
+
+   The web opens that URL in the same tab. Legacy opened a new tab and polled for the result.
+2. **Callback** `GET /api/integrations/yandex/callback`:
+   - Takes the state once (delete-returning). An unknown or reused state returns an HTML page with the `invalid_state` text.
+   - Then checks, in this order: expiry (`authorization_expired`), the cookie (`invalid_state`), that the signed-in user is the one who started the flow (`invalid_state`), and membership.
+   - Maps a Yandex error parameter: `access_denied` becomes `authorization_denied`; anything else becomes `oauth_callback_failed`.
+   - Exchanges the code with the verifier and checks that the granted scope covers the source (`invalid_scope`).
+   - Identifies the account: Webmaster user id, Metrika login (`login.yandex.ru/info`), or Direct `Clients.get` login, role and representative role.
+   - Replaces the project grant for that source with the tokens sealed.
+   - Redirects to `{GURU_WEB_ORIGIN}/projects/{id}/passport?yandex=<source>&result=authorized|<code>`.
+
+   The code, tokens and state are never logged.
+3. **Discover** `POST …/{source}/discover` finds the project resource. It reads no statistics.
+   - **Webmaster:** the host whose `exact_site` equals the project target. The host must be verified (`host_not_verified`) and its main mirror must be the target (`main_mirror_mismatch`). Owner = the Yandex uid.
+   - **Metrika:** if Gate 2 has «ID счётчика», that counter, which must match the site (`resource_mismatch`). Otherwise the counters whose site matches the target. Owner = the counter owner login.
+   - **Direct:** agency logins get `confirm_direct_binding`. A cabinet with no campaigns gets `direct_cabinet_empty`. Otherwise the advertiser itself (ClientId as a string, owner = login).
+
+   One match is bound at once. Several matches are returned for «Выберите ресурс проекта» and bound with `PUT …/{source}/resource`. No match leaves the reason code.
+4. **«Проверить права»** `POST …/{source}/check` re-reads the bound resource.
+   - Denials (`authorization_revoked`, `permission_missing`, `host_not_found`, `resource_mismatch`, …) set access to `forbidden`.
+   - Outages (`api_unavailable`, `network_unavailable`, `rate_limit`) only record the code.
+   - When the project site changes, the binding no longer matches the target and the card goes back to `authorized` and «Подключить» finds the resource again.
+5. **«Отключить»** `DELETE …/{source}` deletes the grant and revokes the token at Yandex (best effort).
+6. `GET …/webmaster/summary` returns the indexing basics of the bound host (SQI, pages in search, excluded, problems). It is not shown in the passport yet.
+
+Tokens:
+- A read refreshes the token when it expires within 60 s, and retries once on a 401.
+- A refused refresh marks the grant `reauthorize`. The card then offers «Авторизовать заново» with the line «Доступ истёк или отозван. Войдите в Яндекс заново.»
+
+## Card state
+
+`domain::yandex::connection_state` is computed in this order:
+
+| State | Condition | Badge / button |
+|---|---|---|
+| `not_configured` | No OAuth app or no `GURU_TOKEN_KEY` (Wordstat: no Cloud key) | «Не подключён» / «Подключить», disabled |
+| `not_connected` | No grant | «Не подключён» / «Подключить» |
+| `reauthorize` | The refresh was refused | «Не подключён» / «Подключить» (re-authorize) |
+| `authorized` | A grant, but no bound resource matching the target, or the last check denied access | «Не подключён» / «Подключить» (finds or binds the resource) |
+| `connected` | A bound resource, matching the target, with access not denied | «Подключён» / «Обновить» (checks rights) |
+
+Wordstat runs no request from the passport. With the Cloud key it is `authorized`, and the button shows `budget_required` (the budget and consent screen is not ported). Without the key it shows `cloud_setup_required`. Either way the guide opens.
+
+Guide note (`guide_note`):
+- `no_site`: «Укажите адрес сайта проекта.»
+- `denied`: «Текущая проверка не подтвердила доступ.» plus the code text
+- `confirmed`: «Права подтверждены через API. Повторно предоставлять их не нужно.»
+- `not_checked`: «Права ещё не проверены для текущих настроек.»
+- `needs_account`: «Для проверки нужен авторизованный аккаунт…»
+
+## Storage
+
+Migration `20270135000000_oauth_accounts.sql`.
+
+- `oauth_accounts`: one grant per (project, source).
+  - Account: client id, account id, login, Direct role and representative role, scopes.
+  - Tokens: `access_token` / `refresh_token` sealed with AES-256-GCM. The key is HKDF-SHA256 from `GURU_TOKEN_KEY`, with a random 12-byte nonce and AAD = account row id + field name.
+  - Status and resource: `expires_at`, `status authorized|reauthorize`, the bound resource (`resource_id`, name, owner, target), `access available|forbidden`, `checked_at`, `last_error`.
+  - Deleting the project cascades; deleting the connecting user keeps the grant (`connected_by` set to null).
+- `oauth_states`: state hash, binding hash, project, user, source, PKCE verifier, `expires_at`. Taken once. Expired rows are deleted by the hourly cleanup.
+
+## Provider clients
+
+Every call goes through `Yandex::send`:
+- rustls, with no redirects followed;
+- a 12 s timeout;
+- a 1 MiB body cap (`api_schema` past it);
+- a `governor` limiter per provider;
+- 429 with `Retry-After` maps to `rate_limit`.
+
+Int64 ids (counters, ClientId, campaign ids) are kept as strings.
+
+| Client | Calls |
+|---|---|
+| `oauth` | `authorize_url`, `exchange_code`, `refresh`, `revoke`, `identity` |
+| `webmaster` | `webmaster_user`, `webmaster_discover`, `webmaster_verification`, `webmaster_summary` |
+| `metrika` | `metrika_discover`, `metrika_goals`, `metrika_totals` |
+| `direct` | `direct_principal`, `direct_campaigns`, `direct_report` (201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
+| `wordstat` | `wordstat_dynamics` (Search API, behind the Cloud config) |
+
+Direct error mapping:
+
+| Direct code | Our code |
+|---|---|
+| 53 | `authorization_revoked` |
+| 54, 58, 3000, 3001 | `direct_access_required` |
+| 513 | `advertiser_outside_account` |
+| 152, 506 | `rate_limit` |
+
+The texts of all codes are the legacy `GURU_PASSPORT_SOURCE_ACTIONS`, in `passportSources.actions`. The HTTP error is `yandex` with the code: 503 not configured, 429 rate limit (`details.retry_after`), 502 outage, 409 otherwise.
+
+## Hooks for the import (not built)
+
+- `routes::yandex::fresh_access(state, project, source, force)` returns a usable access token of the project grant: it refreshes, re-seals and marks `reauthorize` on refusal.
+- `direct_poll_report(token, request, attempts, unit)` polls a Direct report.
+
+Report polling is a job (TECH.md). There is no `jobs` crate yet, so the Gate 4 import should enqueue the report and call these from the runner. «Последнее обновление» stays «Не выполнялось» until then.
+
+## Gaps against legacy
+
+- Legacy shares one Yandex account across projects. Here a grant belongs to a project and source, so a second project connects again.
+- Direct: the ad-URL proof of the advertiser (Ads service) and the agency sub-client choice are not ported. Agencies get `confirm_direct_binding`.
+- Webmaster: legacy asked for `webmaster:verify` in the central flow. Only `webmaster:hostinfo` is requested.
+- Wordstat: the budget and consent screen and the passport check are not built (client only).
+- Same-tab redirect instead of the legacy new tab with polling.

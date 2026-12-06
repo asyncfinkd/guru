@@ -1,0 +1,344 @@
+//! Yandex Webmaster API v4 (legacy `discoverWebmaster`, `identify`, `searchPages` summary): the user, the exact
+//! verified host of the project, its verification and the indexing summary.
+
+use serde::{Deserialize, Serialize};
+
+use super::{Provider, Raw, Yandex, YandexError, YandexResult};
+
+/// A Webmaster host confirmed for the project target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WebmasterHost {
+    pub host_id: String,
+    /// The Webmaster user id (the account).
+    pub user_id: String,
+    pub site: String,
+}
+
+/// The indexing basics of a host (`/summary`); `None` where the API gave no valid count.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct HostSummary {
+    pub sqi: Option<u64>,
+    pub searchable_pages: Option<u64>,
+    pub excluded_pages: Option<u64>,
+    pub fatal: Option<u64>,
+    pub critical: Option<u64>,
+    pub possible_problem: Option<u64>,
+    pub recommendation: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct HostRow {
+    host_id: Option<String>,
+    ascii_host_url: Option<String>,
+    verified: Option<bool>,
+    main_mirror: Option<Box<HostRow>>,
+}
+
+/// Non-200 Webmaster answers (legacy `getApi`).
+pub fn map_error(raw: &Raw) -> YandexError {
+    let code = raw.value()["error_code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    match (raw.status, code.as_str()) {
+        (_, "HOST_NOT_INDEXED" | "HOST_NOT_LOADED") => YandexError::NoStatistics,
+        (_, "HOST_NOT_VERIFIED") => YandexError::HostNotVerified,
+        (401, _) => YandexError::AuthorizationRevoked,
+        (403, _) => YandexError::PermissionMissing,
+        (429, _) => YandexError::RateLimit {
+            retry_after: raw.retry_after.clamp(60, 3600),
+        },
+        _ => YandexError::ApiUnavailable,
+    }
+}
+
+impl Yandex {
+    async fn webmaster_get(&self, token: &str, path: &str) -> YandexResult<serde_json::Value> {
+        let raw = self
+            .send(
+                Provider::Webmaster,
+                self.http()
+                    .get(self.url(Provider::Webmaster, path))
+                    .header("Authorization", format!("OAuth {token}"))
+                    .header("Accept", "application/json"),
+            )
+            .await?;
+        if raw.status != 200 {
+            return Err(map_error(&raw));
+        }
+        raw.json()
+    }
+
+    /// `GET /v4/user` → the user id.
+    pub async fn webmaster_user(&self, token: &str) -> YandexResult<String> {
+        let v = self.webmaster_get(token, "/v4/user").await?;
+        match v["user_id"].as_u64() {
+            Some(id) if id > 0 => Ok(id.to_string()),
+            _ => Err(YandexError::ApiSchema),
+        }
+    }
+
+    /// The verified host of the target: exact `https` root, verified, its own main mirror, verification
+    /// `VERIFIED` (legacy `discoverWebmaster`). Another main mirror is an error to fix in GURU, never substituted.
+    pub async fn webmaster_discover(
+        &self,
+        token: &str,
+        user_id: &str,
+        target: &str,
+    ) -> YandexResult<Vec<WebmasterHost>> {
+        let base = format!("/v4/user/{user_id}/hosts");
+        let list = self.webmaster_get(token, &base).await?;
+        let hosts: Vec<HostRow> =
+            serde_json::from_value(list["hosts"].clone()).map_err(|_| YandexError::ApiSchema)?;
+        let exact: Vec<String> = hosts
+            .into_iter()
+            .filter(|h| {
+                h.verified == Some(true)
+                    && h.ascii_host_url
+                        .as_deref()
+                        .and_then(guru_domain::yandex::exact_site)
+                        .is_some_and(|s| s == target)
+            })
+            .filter_map(|h| h.host_id.filter(|id| !id.is_empty() && id.len() <= 512))
+            .take(8)
+            .collect();
+        let mut out = Vec::new();
+        for host_id in exact {
+            let path = format!("{base}/{}", encode(&host_id));
+            let detail: HostRow = serde_json::from_value(self.webmaster_get(token, &path).await?)
+                .map_err(|_| YandexError::ApiSchema)?;
+            if detail.verified != Some(true) || detail.host_id.as_deref() != Some(host_id.as_str())
+            {
+                continue;
+            }
+            if let Some(mirror) = detail.main_mirror
+                && mirror.host_id.as_deref() != Some(host_id.as_str())
+            {
+                return Err(YandexError::MainMirrorMismatch);
+            }
+            if self
+                .webmaster_verification(token, user_id, &host_id)
+                .await?
+                == "VERIFIED"
+            {
+                out.push(WebmasterHost {
+                    host_id,
+                    user_id: user_id.to_owned(),
+                    site: target.to_owned(),
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// `GET …/hosts/{host}/verification` → `verification_state`.
+    pub async fn webmaster_verification(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+    ) -> YandexResult<String> {
+        let v = self
+            .webmaster_get(
+                token,
+                &format!("/v4/user/{user_id}/hosts/{}/verification", encode(host_id)),
+            )
+            .await?;
+        v["verification_state"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or(YandexError::ApiSchema)
+    }
+
+    /// `GET …/hosts/{host}/summary`: SQI, pages in search, excluded pages, site problems by severity.
+    pub async fn webmaster_summary(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+    ) -> YandexResult<HostSummary> {
+        let v = self
+            .webmaster_get(
+                token,
+                &format!("/v4/user/{user_id}/hosts/{}/summary", encode(host_id)),
+            )
+            .await?;
+        let n = |x: &serde_json::Value| x.as_u64();
+        let p = &v["site_problems"];
+        Ok(HostSummary {
+            sqi: n(&v["sqi"]),
+            searchable_pages: n(&v["searchable_pages_count"]),
+            excluded_pages: n(&v["excluded_pages_count"]),
+            fatal: n(&p["FATAL"]),
+            critical: n(&p["CRITICAL"]),
+            possible_problem: n(&p["POSSIBLE_PROBLEM"]),
+            recommendation: n(&p["RECOMMENDATION"]),
+        })
+    }
+}
+
+fn encode(s: &str) -> String {
+    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::test_support::client;
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn mount(server: &MockServer, p: &str, status: u16, body: serde_json::Value) {
+        Mock::given(method("GET"))
+            .and(path(p))
+            .and(header("Authorization", "OAuth tok"))
+            .respond_with(ResponseTemplate::new(status).set_body_json(body))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn discovers_the_exact_verified_host() {
+        let server = MockServer::start().await;
+        mount(&server, "/v4/user", 200, json!({"user_id": 77})).await;
+        mount(
+            &server,
+            "/v4/user/77/hosts",
+            200,
+            json!({"hosts": [
+                {"host_id": "https:shop.ru:443", "ascii_host_url": "https://shop.ru/", "verified": true},
+                {"host_id": "http:shop.ru:80", "ascii_host_url": "http://shop.ru/", "verified": true},
+                {"host_id": "https:other.ru:443", "ascii_host_url": "https://other.ru/", "verified": true}
+            ]}),
+        )
+        .await;
+        mount(
+            &server,
+            "/v4/user/77/hosts/https%3Ashop.ru%3A443",
+            200,
+            json!({"host_id": "https:shop.ru:443", "verified": true}),
+        )
+        .await;
+        mount(
+            &server,
+            "/v4/user/77/hosts/https%3Ashop.ru%3A443/verification",
+            200,
+            json!({"verification_state": "VERIFIED"}),
+        )
+        .await;
+        mount(
+            &server,
+            "/v4/user/77/hosts/https%3Ashop.ru%3A443/summary",
+            200,
+            json!({"sqi": 40, "searchable_pages_count": 120, "excluded_pages_count": 3,
+                   "site_problems": {"FATAL": 0, "CRITICAL": 1}}),
+        )
+        .await;
+        let y = client(&server.uri());
+        assert_eq!(y.webmaster_user("tok").await.unwrap(), "77");
+        let found = y
+            .webmaster_discover("tok", "77", "https://shop.ru/")
+            .await
+            .unwrap();
+        assert_eq!(
+            found,
+            vec![WebmasterHost {
+                host_id: "https:shop.ru:443".into(),
+                user_id: "77".into(),
+                site: "https://shop.ru/".into()
+            }]
+        );
+        assert!(
+            y.webmaster_discover("tok", "77", "https://none.ru/")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let s = y
+            .webmaster_summary("tok", "77", "https:shop.ru:443")
+            .await
+            .unwrap();
+        assert_eq!(
+            (s.sqi, s.searchable_pages, s.critical, s.recommendation),
+            (Some(40), Some(120), Some(1), None)
+        );
+    }
+
+    #[tokio::test]
+    async fn another_main_mirror_is_refused() {
+        let server = MockServer::start().await;
+        mount(
+            &server,
+            "/v4/user/1/hosts",
+            200,
+            json!({"hosts": [{"host_id": "https:shop.ru:443", "ascii_host_url": "https://shop.ru/", "verified": true}]}),
+        )
+        .await;
+        mount(
+            &server,
+            "/v4/user/1/hosts/https%3Ashop.ru%3A443",
+            200,
+            json!({"host_id": "https:shop.ru:443", "verified": true, "main_mirror": {"host_id": "https:www.shop.ru:443"}}),
+        )
+        .await;
+        let y = client(&server.uri());
+        assert_eq!(
+            y.webmaster_discover("tok", "1", "https://shop.ru/").await,
+            Err(YandexError::MainMirrorMismatch)
+        );
+    }
+
+    #[tokio::test]
+    async fn webmaster_error_codes() {
+        let server = MockServer::start().await;
+        mount(
+            &server,
+            "/v4/user/1/hosts/h/summary",
+            404,
+            json!({"error_code": "HOST_NOT_LOADED"}),
+        )
+        .await;
+        mount(
+            &server,
+            "/v4/user/1/hosts/h/verification",
+            403,
+            json!({"error_code": "ACCESS_FORBIDDEN"}),
+        )
+        .await;
+        mount(
+            &server,
+            "/v4/user/2/hosts/h/verification",
+            400,
+            json!({"error_code": "HOST_NOT_VERIFIED"}),
+        )
+        .await;
+        mount(&server, "/v4/user", 401, json!({})).await;
+        let y = client(&server.uri());
+        assert_eq!(
+            y.webmaster_summary("tok", "1", "h").await,
+            Err(YandexError::NoStatistics)
+        );
+        assert_eq!(
+            y.webmaster_verification("tok", "1", "h").await,
+            Err(YandexError::PermissionMissing)
+        );
+        assert_eq!(
+            y.webmaster_verification("tok", "2", "h").await,
+            Err(YandexError::HostNotVerified)
+        );
+        assert_eq!(
+            y.webmaster_user("tok").await,
+            Err(YandexError::AuthorizationRevoked)
+        );
+        let limited = Raw {
+            status: 429,
+            body: vec![],
+            retry_after: 5,
+        };
+        assert_eq!(
+            map_error(&limited),
+            YandexError::RateLimit { retry_after: 60 }
+        );
+    }
+}

@@ -49,3 +49,4 @@ pub mod starting_point;
 pub mod traffic_readiness;
 pub mod unit_economics;
 pub mod usp;
+pub mod yandex;

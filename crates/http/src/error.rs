@@ -45,6 +45,13 @@ pub enum ApiError {
     Busy(&'static str),
     #[error("version conflict")]
     Conflict(serde_json::Value),
+    /// A Yandex source refused or failed (docs/integrations/yandex.md); `code` is the legacy code the UI explains.
+    #[error("yandex: {code}")]
+    Yandex {
+        status: StatusCode,
+        code: &'static str,
+        retry_after: Option<u64>,
+    },
     #[error(transparent)]
     Database(#[from] sqlx::Error),
     #[error("internal: {0}")]
@@ -114,6 +121,16 @@ impl ApiError {
                 "version_conflict",
                 "Данные изменились в другом окне. Обновите страницу и повторите.".into(),
                 Some(serde_json::json!({ "current": current })),
+            ),
+            ApiError::Yandex {
+                status,
+                code,
+                retry_after,
+            } => (
+                *status,
+                code,
+                "Яндекс не подтвердил действие. Подробности в карточке источника.".into(),
+                retry_after.map(|s| serde_json::json!({ "retry_after": s })),
             ),
             ApiError::Database(_) | ApiError::Internal(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,

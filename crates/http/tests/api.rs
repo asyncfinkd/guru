@@ -15,6 +15,7 @@ fn app(pool: PgPool, allow_signup: bool) -> Router {
 fn app_with_cors(pool: PgPool, allow_signup: bool, cors_origins: Vec<String>) -> Router {
     guru_http::router(guru_http::AppState {
         pool,
+        integrations: Default::default(),
         config: guru_http::HttpConfig {
             allow_signup,
             cookie_secure: false,
@@ -1516,6 +1517,7 @@ async fn swagger_ui_and_openapi_document(pool: PgPool) {
 
     let off = guru_http::router(guru_http::AppState {
         pool,
+        integrations: Default::default(),
         config: guru_http::HttpConfig {
             allow_signup: false,
             cookie_secure: false,
@@ -13418,4 +13420,590 @@ async fn product_rsya_master(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = call(&app, "POST", &format!("{rsya}/placements"), o, None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+// ---------- Yandex data sources (docs/integrations/yandex.md) ----------
+
+const YANDEX_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+fn yandex_app(pool: PgPool, stub: &str) -> Router {
+    use guru_integrations::yandex::{Endpoints, OAuthApp, Yandex, YandexConfig};
+    guru_http::router(guru_http::AppState {
+        pool,
+        integrations: guru_http::Integrations {
+            yandex: Yandex::new(YandexConfig {
+                app: Some(OAuthApp {
+                    client_id: "test-client".into(),
+                    client_secret: "test-secret".into(),
+                }),
+                direct_app: None,
+                redirect_uri: "https://api.test/api/integrations/yandex/callback".into(),
+                cloud: None,
+                endpoints: Endpoints::all_at(stub),
+            }),
+            token_cipher: Some(
+                guru_integrations::secrets::TokenCipher::from_base64(YANDEX_KEY).unwrap(),
+            ),
+            web_origin: "https://web.test".into(),
+        },
+        config: guru_http::HttpConfig {
+            allow_signup: true,
+            cookie_secure: false,
+            cors_origins: Vec::new(),
+            swagger: false,
+        },
+    })
+}
+
+async fn yandex_project(app: &Router, email: &str, website: &str) -> (String, String) {
+    let cookie = register(app, email).await;
+    let project = new_project(app, &cookie).await;
+    let r = call(
+        app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        Some(&cookie),
+        Some(json!({"niche": "пицца", "website": website, "geography": "Москва"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    (cookie, project)
+}
+
+/// Starts «Подключить»: the authorize URL and the binding cookie (`name=value`).
+async fn yandex_connect(
+    app: &Router,
+    cookie: &str,
+    project: &str,
+    source: &str,
+) -> (String, String) {
+    let r = call(
+        app,
+        "POST",
+        &format!("/api/projects/{project}/yandex/{source}/connect"),
+        Some(cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    (
+        r.body["url"].as_str().unwrap().to_owned(),
+        r.cookie.expect("binding cookie"),
+    )
+}
+
+/// The authorize URL query as pairs.
+fn yandex_query(url: &str) -> std::collections::HashMap<String, String> {
+    let (path, query) = url.split_once('?').unwrap();
+    assert!(path.ends_with("/authorize"), "{path}");
+    query
+        .split('&')
+        .map(|kv| {
+            let (k, v) = kv.split_once('=').unwrap();
+            let decode = |s: &str| {
+                let mut out = Vec::new();
+                let b = s.as_bytes();
+                let mut i = 0;
+                while i < b.len() {
+                    if b[i] == b'%' {
+                        out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap());
+                        i += 3;
+                    } else {
+                        out.push(if b[i] == b'+' { b' ' } else { b[i] });
+                        i += 1;
+                    }
+                }
+                String::from_utf8(out).unwrap()
+            };
+            (decode(k), decode(v))
+        })
+        .collect()
+}
+
+/// The callback as the browser sends it: the status and `Location`.
+async fn yandex_callback(app: &Router, query: &str, cookies: &[&str]) -> (StatusCode, String) {
+    let req = Request::builder()
+        .uri(format!("/api/integrations/yandex/callback?{query}"))
+        .header(header::COOKIE, cookies.join("; "))
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    (res.status(), location)
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn yandex_sources_not_configured(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "ya-off@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let uri = format!("/api/projects/{project}/yandex");
+    let r = call(&app, "GET", &uri, Some(&cookie), None, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["target"], "");
+    let states: Vec<_> = r.body["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["source"].as_str().unwrap(),
+                s["state"].as_str().unwrap(),
+                s["note"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("webmaster", "not_configured", "no_site"),
+            ("metrika", "not_configured", "no_site"),
+            ("wordstat", "not_configured", "no_site"),
+            ("direct", "not_configured", "no_site")
+        ]
+    );
+    let c = call(
+        &app,
+        "POST",
+        &format!("{uri}/metrika/connect"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(c.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(c.body["error"]["code"], "not_configured");
+    let w = call(
+        &app,
+        "POST",
+        &format!("{uri}/wordstat/connect"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(w.status, StatusCode::NOT_FOUND);
+    let other = register(&app, "ya-off-other@example.com").await;
+    let r = call(&app, "GET", &uri, Some(&other), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) {
+    use wiremock::matchers::{body_string_contains, header as h, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let stub = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .and(body_string_contains("code=good-code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "acc-token-1", "refresh_token": "ref-token-1", "expires_in": 3600,
+            "token_type": "bearer", "scope": "metrika:read"})))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains("refresh_token=ref-token-1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "acc-token-2", "refresh_token": "ref-token-2", "expires_in": 3600,
+            "token_type": "bearer", "scope": "metrika:read"})))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/info"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"id": "4242", "login": "pizza-owner"})),
+        )
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counters"))
+        .and(h("Authorization", "OAuth acc-token-1"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"rows": 2, "counters": [
+            {"id": 98765432, "name": "Пиццерия", "site": "pizza.ru", "owner_login": "pizza-owner"},
+            {"id": 11, "name": "Другой", "site": "other.ru"}]})),
+        )
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counters"))
+        .and(h("Authorization", "OAuth acc-token-2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"rows": 1, "counters": [
+            {"id": 98765432, "name": "Пиццерия", "site": "pizza.ru", "owner_login": "pizza-owner"}]})))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/revoke_token"))
+        .and(body_string_contains("access_token=acc-token-2"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&stub)
+        .await;
+
+    let app = yandex_app(pool.clone(), &stub.uri());
+    let (cookie, project) =
+        yandex_project(&app, "ya-metrika@example.com", "https://pizza.ru/menu").await;
+    let sources = format!("/api/projects/{project}/yandex");
+    let r = call(&app, "GET", &sources, Some(&cookie), None, None).await;
+    assert_eq!(r.body["target"], "https://pizza.ru/");
+    assert_eq!(r.body["sources"][1]["state"], "not_connected");
+    assert_eq!(r.body["sources"][1]["note"], "needs_account");
+    assert_eq!(
+        r.body["sources"][2]["state"], "not_configured",
+        "no Cloud key for Wordstat"
+    );
+
+    // The authorize URL: client, scope, redirect URI, state and PKCE S256.
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "metrika").await;
+    let q = yandex_query(&url);
+    assert_eq!(q["response_type"], "code");
+    assert_eq!(q["client_id"], "test-client");
+    assert_eq!(q["scope"], "metrika:read");
+    assert_eq!(
+        q["redirect_uri"],
+        "https://api.test/api/integrations/yandex/callback"
+    );
+    assert_eq!(q["code_challenge_method"], "S256");
+    assert_eq!(q["code_challenge"].len(), 43);
+    assert!(q["state"].len() >= 40);
+    assert!(!q.contains_key("client_secret"));
+    assert!(binding.starts_with("guru_yandex_oauth_"));
+
+    // Another browser (no binding cookie) cannot finish this attempt; the state is spent.
+    let spent = format!("state={}&code=good-code", q["state"]);
+    let (status, location) = yandex_callback(&app, &spent, &[&cookie]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        location,
+        format!("https://web.test/projects/{project}/passport?yandex=metrika&result=invalid_state")
+    );
+    let (status, _) = yandex_callback(&app, &spent, &[&cookie, &binding]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a state is used once");
+
+    // The user refused at Yandex.
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "metrika").await;
+    let query = format!("state={}&error=access_denied", yandex_query(&url)["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert!(
+        location.ends_with("result=authorization_denied"),
+        "{location}"
+    );
+
+    // An expired attempt.
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "metrika").await;
+    sqlx::query("update oauth_states set expires_at = now() - interval '1 second'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let query = format!("state={}&code=good-code", yandex_query(&url)["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert!(
+        location.ends_with("result=authorization_expired"),
+        "{location}"
+    );
+
+    // The real flow: exchange, scope check, identity, sealed storage.
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "metrika").await;
+    let query = format!("state={}&code=good-code", yandex_query(&url)["state"]);
+    let (status, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        location,
+        format!("https://web.test/projects/{project}/passport?yandex=metrika&result=authorized")
+    );
+    let (access, refresh): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+        "select access_token, refresh_token from oauth_accounts where source = 'metrika'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !access.windows(11).any(|w| w == b"acc-token-1"),
+        "tokens are sealed"
+    );
+    assert!(!refresh.windows(11).any(|w| w == b"ref-token-1"));
+    let r = call(&app, "GET", &sources, Some(&cookie), None, None).await;
+    let m = &r.body["sources"][1];
+    assert_eq!(m["state"], "authorized");
+    assert_eq!(m["account"]["login"], "pizza-owner");
+    assert_eq!(m["note"], "not_checked");
+    assert!(m["resource"].is_null());
+
+    // Discovery binds the only counter of the site.
+    let d = call(
+        &app,
+        "POST",
+        &format!("{sources}/metrika/discover"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    assert_eq!(d.body["view"]["state"], "connected");
+    assert_eq!(d.body["view"]["resource"]["id"], "98765432");
+    assert_eq!(d.body["view"]["resource"]["name"], "Пиццерия");
+    assert_eq!(d.body["view"]["access"], "available");
+    assert_eq!(d.body["view"]["note"], "confirmed");
+    assert!(d.body["options"].as_array().unwrap().is_empty());
+
+    // An expiring grant is refreshed and sealed again before the next read.
+    sqlx::query("update oauth_accounts set expires_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let c = call(
+        &app,
+        "POST",
+        &format!("{sources}/metrika/check"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    assert_eq!(c.body["state"], "connected");
+    assert!(c.body["checked_at"].is_string());
+
+    // A changed site no longer counts the counter as bound.
+    let profile = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/profile"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    let version = profile.body["version"].to_string();
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        Some(&cookie),
+        Some(json!({"niche": "пицца", "website": "https://other-pizza.ru", "geography": "Москва"})),
+        Some(&version),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &sources, Some(&cookie), None, None).await;
+    assert_eq!(r.body["sources"][1]["state"], "authorized");
+    assert!(r.body["sources"][1]["resource"].is_null());
+
+    // «Отключить»: the grant is gone and revoked at Yandex.
+    let other = register(&app, "ya-metrika-other@example.com").await;
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{sources}/metrika"),
+        Some(&other),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{sources}/metrika"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &sources, Some(&cookie), None, None).await;
+    assert_eq!(r.body["sources"][1]["state"], "not_connected");
+    let d = call(
+        &app,
+        "POST",
+        &format!("{sources}/metrika/discover"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::CONFLICT);
+    assert_eq!(d.body["error"]["code"], "authorization_required");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn yandex_scope_refusal_webmaster_host_and_direct(pool: PgPool) {
+    use wiremock::matchers::{body_string_contains, header as h, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let stub = MockServer::start().await;
+    let token = |code: &str, body: Value| {
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .and(body_string_contains(format!("code={code}&")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+    };
+    // Webmaster asked for webmaster:hostinfo but Yandex granted less.
+    token(
+        "narrow",
+        json!({"access_token": "w0", "refresh_token": "r0", "expires_in": 3600, "token_type": "bearer",
+               "scope": "login:info"}),
+    )
+    .mount(&stub)
+    .await;
+    token(
+        "wm",
+        json!({"access_token": "wm-token", "refresh_token": "wm-ref", "expires_in": 3600, "token_type": "bearer",
+               "scope": "webmaster:hostinfo webmaster:verify"}),
+    )
+    .mount(&stub)
+    .await;
+    token(
+        "dr",
+        json!({"access_token": "dr-token", "refresh_token": "dr-ref", "expires_in": 3600, "token_type": "bearer"}),
+    )
+    .mount(&stub)
+    .await;
+    let get = |p: &str, body: Value| {
+        Mock::given(method("GET"))
+            .and(path(p.to_owned()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+    };
+    Mock::given(method("GET"))
+        .and(path("/v4/user"))
+        .and(h("Authorization", "OAuth wm-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"user_id": 555})))
+        .mount(&stub)
+        .await;
+    get(
+        "/v4/user/555/hosts",
+        json!({"hosts": [{"host_id": "https:pizza.ru:443", "ascii_host_url": "https://pizza.ru/", "verified": true}]}),
+    )
+    .mount(&stub)
+    .await;
+    let host = "/v4/user/555/hosts/https%3Apizza.ru%3A443";
+    get(
+        host,
+        json!({"host_id": "https:pizza.ru:443", "verified": true}),
+    )
+    .mount(&stub)
+    .await;
+    get(
+        &format!("{host}/verification"),
+        json!({"verification_state": "VERIFIED"}),
+    )
+    .mount(&stub)
+    .await;
+    get(
+        &format!("{host}/summary"),
+        json!({"sqi": 30, "searchable_pages_count": 48, "excluded_pages_count": 2, "site_problems": {"FATAL": 0}}),
+    )
+    .mount(&stub)
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v5/clients"))
+        .and(h("Authorization", "Bearer dr-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Clients":[{"ClientId":9007199254740993,"Login":"pizza-ads","Currency":"RUB","Type":"CLIENT"}]}}"#,
+        ))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v5/campaigns"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"result":{"Campaigns":[]}}"#))
+        .mount(&stub)
+        .await;
+
+    let app = yandex_app(pool, &stub.uri());
+    let (cookie, project) = yandex_project(&app, "ya-wm@example.com", "pizza.ru").await;
+    let sources = format!("/api/projects/{project}/yandex");
+
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "webmaster").await;
+    let q = yandex_query(&url);
+    assert_eq!(q["scope"], "webmaster:hostinfo");
+    let query = format!("state={}&code=narrow&cid=1", q["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert!(
+        location.ends_with("yandex=webmaster&result=permission_missing"),
+        "{location}"
+    );
+    let r = call(&app, "GET", &sources, Some(&cookie), None, None).await;
+    assert_eq!(
+        r.body["sources"][0]["state"], "not_connected",
+        "nothing stored without the scope"
+    );
+
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "webmaster").await;
+    let query = format!("state={}&code=wm&cid=1", yandex_query(&url)["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert!(location.ends_with("result=authorized"), "{location}");
+    let s = call(
+        &app,
+        "GET",
+        &format!("{sources}/webmaster/summary"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(s.status, StatusCode::CONFLICT);
+    assert_eq!(s.body["error"]["code"], "binding_required");
+    let d = call(
+        &app,
+        "POST",
+        &format!("{sources}/webmaster/discover"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    assert_eq!(d.body["view"]["state"], "connected");
+    assert_eq!(d.body["view"]["account"]["id"], "555");
+    assert_eq!(d.body["view"]["resource"]["id"], "https:pizza.ru:443");
+    let s = call(
+        &app,
+        "GET",
+        &format!("{sources}/webmaster/summary"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(s.status, StatusCode::OK, "{:?}", s.body);
+    assert_eq!(
+        (s.body["sqi"].as_u64(), s.body["searchable_pages"].as_u64()),
+        (Some(30), Some(48))
+    );
+
+    // Direct: the int64 ClientId stays a string; a cabinet without campaigns is not bound.
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "direct").await;
+    let q = yandex_query(&url);
+    assert_eq!(q["scope"], "direct:api");
+    let query = format!("state={}&code=dr&cid=1", q["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert!(
+        location.ends_with("yandex=direct&result=authorized"),
+        "{location}"
+    );
+    let d = call(
+        &app,
+        "POST",
+        &format!("{sources}/direct/discover"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    assert_eq!(d.body["error"], "direct_cabinet_empty");
+    assert_eq!(d.body["view"]["state"], "authorized");
+    assert_eq!(d.body["view"]["account"]["id"], "9007199254740993");
+    assert_eq!(d.body["view"]["account"]["role"], "CLIENT");
+    assert_eq!(d.body["view"]["error"], "direct_cabinet_empty");
 }

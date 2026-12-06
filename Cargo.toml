@@ -47,6 +47,11 @@ utoipa-swagger-ui = { version = "9", features = ["axum", "vendored"] }
 rust_decimal = { version = "1", features = ["serde-str"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 http-body-util = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+wiremock = "0.6"
+aes-gcm = "0.10"
+hkdf = "0.12"
+governor = "0.8"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -74,5 +74,6 @@ pub mod unit_economics;
 pub mod usp;
 pub mod vk_company;
 pub mod webmaster_company;
+pub mod yandex;
 
 pub use gate::{GateDefinition, GateSlug, LegacyGateId};

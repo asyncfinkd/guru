@@ -116,7 +116,7 @@ guru/
 
 ## Integrations
 
-- Yandex OAuth: PKCE, state + cookie binding, scope verification (port from `yandex-webmaster.cjs`). Redirect URI from config. Tokens encrypted in `oauth_accounts`.
+- Yandex OAuth: PKCE, state + cookie binding, scope verification (port from `yandex-webmaster.cjs`). Redirect URI from config. Tokens encrypted in `oauth_accounts`. Env vars (`YANDEX_*`, `GURU_TOKEN_KEY`, `GURU_WEB_ORIGIN`), flow and codes: [integrations/yandex.md](integrations/yandex.md).
 - Provider calls go through `crates/integrations` with: timeout, 1 MiB response cap, 429/Retry-After handling, per-provider `governor` limiter, structured error mapping (keep legacy code tables).
 - Site-check: port `probe` and `diagnose` with identical budgets and codes; DNS pinning mandatory; never follow redirects off-domain; no headless browser in v1 (cookie-consent replay dropped).
 - Report polling (Direct 201/202, Webmaster exports) is a job, not a request.

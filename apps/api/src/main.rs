@@ -16,7 +16,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Run migrations, then serve HTTP.
-    Serve(ServeArgs),
+    Serve(Box<ServeArgs>),
     /// Apply pending database migrations and exit.
     Migrate(DbArgs),
     /// Print the OpenAPI document as JSON to stdout.
@@ -59,6 +59,95 @@ struct ServeArgs {
         default_value = ""
     )]
     cors_origins: Vec<String>,
+    #[command(flatten)]
+    yandex: YandexArgs,
+}
+
+/// Yandex data sources (docs/integrations/yandex.md). All optional: without them the passport sources report
+/// «не настроено». Secret values are never printed (`hide_env_values`).
+#[derive(clap::Args, Clone)]
+struct YandexArgs {
+    #[arg(long, env = "YANDEX_CLIENT_ID", hide_env_values = true)]
+    yandex_client_id: Option<String>,
+    #[arg(long, env = "YANDEX_CLIENT_SECRET", hide_env_values = true)]
+    yandex_client_secret: Option<String>,
+    /// A separate OAuth application approved for the Direct API (falls back to `YANDEX_CLIENT_ID`).
+    #[arg(long, env = "YANDEX_DIRECT_CLIENT_ID", hide_env_values = true)]
+    yandex_direct_client_id: Option<String>,
+    #[arg(long, env = "YANDEX_DIRECT_CLIENT_SECRET", hide_env_values = true)]
+    yandex_direct_client_secret: Option<String>,
+    /// The redirect URI registered at Yandex; must end with `/api/integrations/yandex/callback`.
+    #[arg(
+        long,
+        env = "YANDEX_REDIRECT_URI",
+        default_value = "https://guru-api.shamiladze.com/api/integrations/yandex/callback"
+    )]
+    yandex_redirect_uri: String,
+    #[arg(long, env = "YANDEX_CLOUD_API_KEY", hide_env_values = true)]
+    yandex_cloud_api_key: Option<String>,
+    #[arg(long, env = "YANDEX_CLOUD_FOLDER_ID", hide_env_values = true)]
+    yandex_cloud_folder_id: Option<String>,
+    /// Testing only: every Yandex provider at this base URL (a local stub).
+    #[arg(long, env = "YANDEX_API_BASE", hide = true)]
+    yandex_api_base: Option<String>,
+    /// 32 random bytes, base64: the master key that seals OAuth tokens. Without it no grant is stored.
+    #[arg(long, env = "GURU_TOKEN_KEY", hide_env_values = true)]
+    token_key: Option<String>,
+    /// The web app origin the OAuth callback returns to; defaults to the first of `GURU_CORS_ORIGINS`.
+    #[arg(long, env = "GURU_WEB_ORIGIN")]
+    web_origin: Option<String>,
+}
+
+fn present(v: &Option<String>) -> Option<String> {
+    v.as_ref()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+
+fn integrations(
+    y: &YandexArgs,
+    cors_origins: &[String],
+) -> anyhow::Result<guru_http::Integrations> {
+    use guru_integrations::yandex::{CloudSearch, Endpoints, OAuthApp, Yandex, YandexConfig};
+    let app = |id: &Option<String>, secret: &Option<String>| {
+        Some(OAuthApp {
+            client_id: present(id)?,
+            client_secret: present(secret)?,
+        })
+    };
+    let token_cipher = match present(&y.token_key) {
+        Some(k) => Some(
+            guru_integrations::secrets::TokenCipher::from_base64(&k)
+                .map_err(|_| anyhow::anyhow!("GURU_TOKEN_KEY must be 32 random bytes in base64"))?,
+        ),
+        None => None,
+    };
+    let config = YandexConfig {
+        app: app(&y.yandex_client_id, &y.yandex_client_secret),
+        direct_app: app(&y.yandex_direct_client_id, &y.yandex_direct_client_secret),
+        redirect_uri: y.yandex_redirect_uri.trim().to_owned(),
+        cloud: present(&y.yandex_cloud_api_key)
+            .zip(present(&y.yandex_cloud_folder_id))
+            .map(|(api_key, folder_id)| CloudSearch { api_key, folder_id }),
+        endpoints: present(&y.yandex_api_base)
+            .map(|b| Endpoints::all_at(&b))
+            .unwrap_or_default(),
+    };
+    tracing::info!(
+        oauth = config.app.is_some(),
+        direct_app = config.direct_app.is_some(),
+        wordstat = config.cloud.is_some(),
+        token_key = token_cipher.is_some(),
+        stub = config.endpoints.oauth != Endpoints::default().oauth,
+        "yandex sources configured"
+    );
+    Ok(guru_http::Integrations {
+        yandex: Yandex::new(config),
+        token_cipher,
+        web_origin: present(&y.web_origin)
+            .or_else(|| cors_origins.first().cloned())
+            .unwrap_or_default(),
+    })
 }
 
 #[tokio::main]
@@ -82,7 +171,7 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("migrations applied");
         }
         Command::CreateUser { db, email, name } => create_user(db, &email, &name).await?,
-        Command::Serve(args) => serve(args).await?,
+        Command::Serve(args) => serve(*args).await?,
     }
     Ok(())
 }
@@ -115,20 +204,25 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
                 Ok(_) => {}
                 Err(e) => tracing::warn!(error = %e, "session cleanup failed"),
             }
+            if let Err(e) = guru_db::oauth_accounts::delete_expired_states(&cleanup_pool).await {
+                tracing::warn!(error = %e, "oauth state cleanup failed");
+            }
         }
     });
 
+    let cors_origins: Vec<String> = args
+        .cors_origins
+        .into_iter()
+        .filter(|o| !o.trim().is_empty())
+        .collect();
     let state = guru_http::AppState {
         pool,
+        integrations: integrations(&args.yandex, &cors_origins)?,
         config: guru_http::HttpConfig {
             allow_signup: args.allow_signup,
             swagger: args.swagger,
             cookie_secure: args.cookie_secure,
-            cors_origins: args
-                .cors_origins
-                .into_iter()
-                .filter(|o| !o.trim().is_empty())
-                .collect(),
+            cors_origins,
         },
     };
     let listener = tokio::net::TcpListener::bind(args.bind)

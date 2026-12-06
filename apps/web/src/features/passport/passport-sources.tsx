@@ -1,156 +1,221 @@
-import type { PassportSources } from "@guru/api-client";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { ApiError, type YandexSource, type YandexSourceView, unwrap } from "@guru/api-client";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Card } from "../../components/ui";
-import { errorMessage } from "../../lib/api";
-import { passportMetricsQuery } from "./passport-metrics";
+import { api, errorMessage } from "../../lib/api";
+import { Details, Guide, k, type Panel, type Pending } from "./passport-source-panels";
 
-const k = "passportSources";
+export const yandexSourcesQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "yandex"],
+    queryFn: () => unwrap(api.GET("/api/projects/{id}/yandex", { params: { path: { id: projectId } } })),
+  });
 
-type Source = "webmaster" | "metrika" | "wordstat" | "direct";
-type Panel = "guide" | "details";
+/** A line under a card: an i18n key under `passportSources`, or a legacy action code. */
+export type Feedback = { key: string } | { code: string };
+type Busy = { source: YandexSource; label: "preparing" | "checking" } | null;
 
-/** Where each guide sends the owner (legacy `GURU_PASSPORT_DELEGATION`); labels are in i18n `passportSources.docs`. */
-const LINKS: Record<Source, { home: string; docs: string[] }> = {
-  webmaster: {
-    home: "https://webmaster.yandex.ru/",
-    docs: ["https://yandex.ru/support/webmaster/ru/service/rights-management"],
-  },
-  metrika: { home: "https://metrika.yandex.ru/", docs: ["https://yandex.ru/support/metrica/ru/general/access"] },
-  wordstat: {
-    home: "https://console.yandex.cloud/",
-    docs: ["https://aistudio.yandex.ru/ru/docs/search-api/concepts/wordstat"],
-  },
-  direct: {
-    home: "https://direct.yandex.ru/",
-    docs: [
-      "https://yandex.ru/support/direct/ru/campaigns/mcc",
-      "https://yandex.ru/support/direct/ru/campaigns/representatives",
-      "https://yandex.ru/dev/direct/doc/ru/concepts/access",
-    ],
-  },
-};
-const SOURCES = Object.keys(LINKS) as Source[];
+const codeOf = (e: unknown) => (e instanceof ApiError && e.code ? e.code : "api_unavailable");
+const isOAuth = (s: YandexSource) => s !== "wordstat";
 
-/** Passport «Подключение источников данных» (docs/domain/01-gates-0-2.md «Project passport · Подключение источников
- * данных»). Connecting is not ported: every source is «Не подключён» and «Подключить» is unavailable, as on live
- * before an account is authorized. */
+/** Passport «Подключение источников данных» (docs/integrations/yandex.md): Yandex OAuth per source, the project
+ * resource found and bound through the API, «Проверить права», «Авторизовать заново», «Отключить». Wordstat uses the
+ * server Cloud key and runs no request from here. */
 export function PassportSourcesSection({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
-  const metrics = useQuery(passportMetricsQuery(projectId));
-  const [open, setOpen] = useState<Partial<Record<Source, Panel>>>({});
-  if (metrics.error) return <Alert>{errorMessage(metrics.error, t("errors.generic"))}</Alert>;
-  if (!metrics.data) return null;
-  const sources = metrics.data.sources;
-  const toggle = (s: Source, p: Panel) => setOpen((o) => ({ ...o, [s]: o[s] === p ? undefined : p }));
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const sources = useQuery(yandexSourcesQuery(projectId));
+  const [open, setOpen] = useState<Partial<Record<YandexSource, Panel>>>({});
+  const [busy, setBusy] = useState<Busy>(null);
+  const [feedback, setFeedback] = useState<Partial<Record<YandexSource, Feedback>>>({});
+  const [pending, setPending] = useState<Partial<Record<YandexSource, Pending>>>({});
+  const returned = useRef(false);
+
+  const path = (source: YandexSource) => ({ params: { path: { id: projectId, source } } });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["project", projectId, "yandex"] });
+  const say = (s: YandexSource, f?: Feedback) => setFeedback((v) => ({ ...v, [s]: f }));
+
+  const run = async (source: YandexSource, label: "preparing" | "checking", task: () => Promise<void>) => {
+    setBusy({ source, label });
+    say(source);
+    try {
+      await task();
+    } catch (e) {
+      say(source, { code: codeOf(e) });
+    } finally {
+      setBusy(null);
+      await refresh();
+    }
+  };
+
+  const connect = (source: YandexSource) =>
+    run(source, "preparing", async () => {
+      const { url } = await unwrap(api.POST("/api/projects/{id}/yandex/{source}/connect", path(source)));
+      window.location.assign(url);
+    });
+
+  const discover = (source: YandexSource) =>
+    run(source, "checking", async () => {
+      const d = await unwrap(api.POST("/api/projects/{id}/yandex/{source}/discover", path(source)));
+      if (d.options.length > 1) {
+        setPending((p) => ({ ...p, [source]: { options: d.options, selected: "" } }));
+        setOpen((o) => ({ ...o, [source]: "details" }));
+        say(source, { key: "feedback.choose" });
+      } else if (d.error) say(source, { code: d.error });
+      else say(source, { key: d.view.state === "connected" ? "feedback.confirmed" : "feedback.unconfirmed" });
+    });
+
+  const bind = (source: YandexSource, resourceId: string) =>
+    run(source, "checking", async () => {
+      const v = await unwrap(
+        api.PUT("/api/projects/{id}/yandex/{source}/resource", { ...path(source), body: { resource_id: resourceId } }),
+      );
+      setPending((p) => ({ ...p, [source]: undefined }));
+      say(source, { key: v.state === "connected" ? "feedback.confirmed" : "feedback.unconfirmed" });
+    });
+
+  const check = (source: YandexSource) =>
+    run(source, "checking", async () => {
+      const v = await unwrap(api.POST("/api/projects/{id}/yandex/{source}/check", path(source)));
+      if (v.state !== "connected" && v.error) say(source, { code: v.error });
+    });
+
+  const disconnect = (source: YandexSource) =>
+    run(source, "checking", async () => {
+      await unwrap(api.DELETE("/api/projects/{id}/yandex/{source}", path(source)));
+      setPending((p) => ({ ...p, [source]: undefined }));
+      say(source, { key: "feedback.disconnected" });
+    });
+
+  // Back from Yandex: `?yandex=<source>&result=authorized|<code>`; a new grant goes on to find the resource.
+  useEffect(() => {
+    if (returned.current) return;
+    returned.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const source = q.get("yandex") as YandexSource | null;
+    const result = q.get("result");
+    if (!source || !result || !["webmaster", "metrika", "direct"].includes(source)) return;
+    void navigate({ to: ".", search: {}, replace: true });
+    if (result === "authorized") void discover(source);
+    else say(source, { code: result });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (sources.error) return <Alert>{errorMessage(sources.error, t("errors.generic"))}</Alert>;
+  if (!sources.data) return null;
+  const data = sources.data;
+  const target = data.target;
+
+  /** Legacy `guruPassportSourceNext`. */
+  const primary = (v: YandexSourceView) => {
+    const s = v.source;
+    if (s === "wordstat") {
+      say(s, { code: v.state === "not_configured" ? "cloud_setup_required" : "budget_required" });
+      setOpen((o) => ({ ...o, [s]: "guide" }));
+      return;
+    }
+    if (v.state === "connected") return void check(s);
+    if (v.state === "not_connected" || v.state === "reauthorize") return void connect(s);
+    const p = pending[s];
+    if (p?.options.length) {
+      if (open[s] !== "details") setOpen((o) => ({ ...o, [s]: "details" }));
+      else if (p.selected) void bind(s, p.selected);
+      else document.getElementById(`passport-${s}-choice`)?.focus();
+      return;
+    }
+    void discover(s);
+  };
+
   return (
     <Card className="p-6">
       <h2 className="mb-2 text-lg font-semibold">{t(`${k}.title`)}</h2>
-      {!sources.site && <p className="mb-2 text-sm text-ink-muted">{t(`${k}.noSite`)}</p>}
+      {!target && <p className="mb-2 text-sm text-ink-muted">{t(`${k}.noSite`)}</p>}
       <div className="flex flex-col gap-2">
-        {SOURCES.map((s) => (
-          <article key={s} className="rounded-lg border border-line px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold">{t(`${k}.name.${s}`)}</h3>
-                <span className="text-xs text-ink-muted">{t(`${k}.notConnected`)}</span>
-              </div>
-              <button
-                type="button"
-                disabled
-                className="rounded-lg border border-line bg-surface px-3 py-1 text-sm disabled:opacity-50"
-              >
-                {t(`${k}.connect`)}
-              </button>
-            </div>
-            <div className="mt-2 flex gap-4 text-sm">
-              {(["guide", "details"] as const).map((p) => (
+        {data.sources.map((v) => {
+          const s = v.source;
+          const connected = v.state === "connected";
+          const mine = busy?.source === s;
+          const disabled = !!busy || !target || (isOAuth(s) && v.state === "not_configured");
+          const line = cardLine(v, feedback[s], pending[s]);
+          return (
+            <article key={s} data-source={s} className="rounded-lg border border-line px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold">{t(`${k}.name.${s}`)}</h3>
+                  <span className={`text-xs ${connected ? "text-status-ready" : "text-ink-muted"}`}>
+                    <span aria-hidden="true">● </span>
+                    {t(connected ? `${k}.connected` : `${k}.notConnected`)}
+                  </span>
+                </div>
                 <button
-                  key={p}
                   type="button"
-                  aria-expanded={open[s] === p}
-                  aria-controls={`passport-${s}-${p}`}
-                  className="text-brand hover:underline"
-                  onClick={() => toggle(s, p)}
+                  disabled={disabled}
+                  onClick={() => primary(v)}
+                  className={`rounded-lg border px-3 py-1 text-sm disabled:opacity-50 ${
+                    connected ? "border-line bg-surface" : "border-brand bg-brand text-on-brand"
+                  }`}
                 >
-                  <span aria-hidden="true">›</span>
-                  {t(`${k}.${p}`)}
+                  {mine ? t(`${k}.${busy.label}`) : t(connected ? `${k}.update` : `${k}.connect`)}
                 </button>
-              ))}
-            </div>
-            {open[s] === "guide" && <Guide source={s} sources={sources} />}
-            {open[s] === "details" && <Details source={s} />}
-          </article>
-        ))}
+              </div>
+              <div className="mt-2 flex gap-4 text-sm">
+                {(["guide", "details"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-expanded={open[s] === p}
+                    aria-controls={`passport-${s}-${p}`}
+                    className="text-brand hover:underline"
+                    onClick={() => setOpen((o) => ({ ...o, [s]: o[s] === p ? undefined : p }))}
+                  >
+                    <span aria-hidden="true">›</span>
+                    {t(`${k}.${p}`)}
+                  </button>
+                ))}
+              </div>
+              {open[s] === "guide" && <Guide view={v} sources={data} />}
+              {open[s] === "details" && (
+                <Details
+                  view={v}
+                  pending={pending[s]}
+                  busy={!!busy || !target}
+                  checking={mine && busy.label === "checking"}
+                  onChoose={(selected) => setPending((p) => ({ ...p, [s]: p[s] ? { ...p[s], selected } : undefined }))}
+                  onCheck={() => void check(s)}
+                  onReauthorize={() => void connect(s)}
+                  onDisconnect={() => void disconnect(s)}
+                />
+              )}
+              {line && (
+                <p role="status" className={`mt-2 text-sm ${line.error ? "text-status-problem" : "text-ink-muted"}`}>
+                  {"key" in line.f ? t(`${k}.${line.f.key}`) : actionText(t, line.f.code, s)}
+                </p>
+              )}
+            </article>
+          );
+        })}
       </div>
     </Card>
   );
 }
 
-function Guide({ source, sources }: { source: Source; sources: PassportSources }) {
-  const { t } = useTranslation();
-  const steps = t(`${k}.steps.${source}`, { returnObjects: true }) as string[];
-  const labels = t(`${k}.docs.${source}`, { returnObjects: true }) as string[];
-  const value = source === "webmaster" ? sources.site : source === "metrika" ? sources.counter : "";
-  return (
-    <div id={`passport-${source}-guide`} className="mt-3 flex flex-col gap-2 text-sm">
-      {source !== "wordstat" && (
-        <div className="flex flex-col gap-1">
-          <p>
-            {t(`${k}.resource.${source}`)} · {value || t(`${k}.unconfirmed`)}
-            {value && source !== "webmaster" ? t(`${k}.fromSettings`) : ""}
-          </p>
-          <p>
-            {t(`${k}.login`)} · {t(`${k}.unconfirmed`)}
-          </p>
-          <p role="status" className="text-ink-muted">
-            {t(`${k}.note.${sources.note}`)}
-          </p>
-        </div>
-      )}
-      <h4 className="font-semibold">{t(`${k}.whatTitle`)}</h4>
-      <p>{t(`${k}.what.${source}`)}</p>
-      <h4 className="font-semibold">{t(`${k}.stepsTitle`)}</h4>
-      <ol className="list-decimal pl-5">
-        <li>
-          <a href={LINKS[source].home} target="_blank" rel="noopener noreferrer" className="text-brand underline">
-            {t(`${k}.open.${source}`)}
-          </a>
-          .
-        </li>
-        {steps.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
-      <h4 className="font-semibold">{t(`${k}.checkTitle`)}</h4>
-      <p>{t(`${k}.check.${source}`)}</p>
-      <p>
-        {LINKS[source].docs.map((href, i) => (
-          <span key={href}>
-            {i > 0 && " · "}
-            <a href={href} target="_blank" rel="noopener noreferrer" className="text-brand underline">
-              {labels[i]}
-            </a>
-          </span>
-        ))}
-      </p>
-    </div>
-  );
+/** The line under a card (legacy: the explicit feedback, else the last error, else the pending choice). */
+export function cardLine(v: YandexSourceView, f: Feedback | undefined, p: Pending | undefined) {
+  if (f) return { f, error: "code" in f };
+  if (v.state === "reauthorize") return { f: { code: "authorization_revoked" }, error: true };
+  if (v.source !== "wordstat" && v.state === "not_configured") return { f: { code: "not_configured" }, error: false };
+  if (v.state !== "connected" && v.error) return { f: { code: v.error }, error: true };
+  if (p?.options.length) return { f: { key: "feedback.choose" }, error: false };
+  return null;
 }
 
-function Details({ source }: { source: Source }) {
-  const { t } = useTranslation();
-  const facts = ["account", "resource", "api", "checked", "updated"] as const;
-  return (
-    <dl id={`passport-${source}-details`} className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-      {facts.map((f) => (
-        <div key={f} className="contents">
-          <dt className="text-ink-muted">{t(`${k}.facts.${f}`)}</dt>
-          <dd>{t(`${k}.facts.${f}Value`)}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+export function actionText(t: (key: string, o?: Record<string, unknown>) => string, code: string, s: YandexSource) {
+  const text = t(`${k}.actions.${code}`, { defaultValue: t(`${k}.feedback.fallback`) });
+  return s === "metrika" && (code === "invalid_scope" || code === "permission_missing")
+    ? text + t(`${k}.feedback.metrikaScope`)
+    : text;
 }

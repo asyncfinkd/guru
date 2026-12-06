@@ -18683,6 +18683,568 @@
         }
       }
     },
+    "/api/projects/{id}/yandex": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "The four source cards with their connection state.",
+        "operationId": "get_yandex_sources",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YandexSources"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/yandex/webmaster/summary": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Indexing basics of the bound Webmaster host (SQI, pages in search, excluded pages, problems).",
+        "operationId": "get_webmaster_summary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YandexHostSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/yandex/{source}": {
+      "delete": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«Отключить»: removes the grant of the project and revokes the token at Yandex (best effort).",
+        "operationId": "disconnect_yandex_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "description": "webmaster | metrika | direct",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/yandex/{source}/check": {
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«Проверить права»: confirms through the API that the bound resource is still accessible. Denials mark the\naccess «Отклонён»; provider outages only record the code.",
+        "operationId": "check_yandex_access",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "description": "webmaster | metrika | direct",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YandexSourceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/yandex/{source}/connect": {
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Starts «Подключить»: a 10-minute state bound to an HttpOnly cookie on the callback path, PKCE S256; returns\nthe Yandex authorize URL. Refused without the OAuth application, the redirect URI or `GURU_TOKEN_KEY`.",
+        "operationId": "connect_yandex_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "description": "webmaster | metrika | direct",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YandexConnectStart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/yandex/{source}/discover": {
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Finds the project resource with the grant (no statistics are read): one is bound at once, several are offered,\nnone leaves the reason.",
+        "operationId": "discover_yandex_resource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "description": "webmaster | metrika | direct",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YandexDiscovery"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/yandex/{source}/resource": {
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "Binds the chosen resource after finding it again with the grant.",
+        "operationId": "bind_yandex_resource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "description": "webmaster | metrika | direct",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YandexBindInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YandexSourceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/spreadsheet/rows": {
       "post": {
         "tags": [
@@ -42973,6 +43535,283 @@
           },
           "state": {
             "$ref": "#/components/schemas/StepState"
+          }
+        }
+      },
+      "YandexAccount": {
+        "type": "object",
+        "required": [
+          "login",
+          "id",
+          "role",
+          "representative"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string",
+            "description": "The Yandex login; empty when the API gave only an id (Webmaster)."
+          },
+          "representative": {
+            "type": "string",
+            "description": "Direct: the representative role of the login (`CHIEF`, …)."
+          },
+          "role": {
+            "type": "string",
+            "description": "Direct: `CLIENT`, `AGENCY` or `SUBCLIENT`."
+          }
+        }
+      },
+      "YandexBindInput": {
+        "type": "object",
+        "required": [
+          "resource_id"
+        ],
+        "properties": {
+          "resource_id": {
+            "type": "string"
+          }
+        }
+      },
+      "YandexConnectStart": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The Yandex authorize URL to open."
+          }
+        }
+      },
+      "YandexConnectionState": {
+        "type": "string",
+        "description": "What a card says about its source.",
+        "enum": [
+          "not_configured",
+          "not_connected",
+          "reauthorize",
+          "authorized",
+          "connected"
+        ]
+      },
+      "YandexDiscovery": {
+        "type": "object",
+        "required": [
+          "view",
+          "options"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why nothing was bound (`host_not_found`, `resource_mismatch`, `direct_cabinet_empty`, …)."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YandexResource"
+            },
+            "description": "Several project resources: «Выберите ресурс проекта». Empty when one was bound or none was found."
+          },
+          "view": {
+            "$ref": "#/components/schemas/YandexSourceView"
+          }
+        }
+      },
+      "YandexGuideNote": {
+        "type": "string",
+        "description": "The status line of «Как предоставить доступ» (legacy `guruPassportDelegationStatusHtml`, without the live\nin-flight check).",
+        "enum": [
+          "no_site",
+          "confirmed",
+          "denied",
+          "not_checked",
+          "needs_account"
+        ]
+      },
+      "YandexHostSummary": {
+        "type": "object",
+        "properties": {
+          "critical": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "excluded_pages": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "fatal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "possible_problem": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "recommendation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "searchable_pages": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "sqi": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "YandexResource": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "site"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Webmaster host id, Metrika counter id or Direct ClientId (int64 as a string)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The owner login (Metrika) or the advertiser login (Direct)."
+          },
+          "site": {
+            "type": "string"
+          }
+        }
+      },
+      "YandexSource": {
+        "type": "string",
+        "description": "A data source of the passport, in the order of the cards.",
+        "enum": [
+          "webmaster",
+          "metrika",
+          "wordstat",
+          "direct"
+        ]
+      },
+      "YandexSourceView": {
+        "type": "object",
+        "required": [
+          "source",
+          "state",
+          "note"
+        ],
+        "properties": {
+          "access": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`available` / `forbidden` from the last check of the bound resource."
+          },
+          "account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/YandexAccount"
+              }
+            ]
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика»."
+          },
+          "note": {
+            "$ref": "#/components/schemas/YandexGuideNote"
+          },
+          "resource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/YandexResource"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/YandexSource"
+          },
+          "state": {
+            "$ref": "#/components/schemas/YandexConnectionState"
+          }
+        }
+      },
+      "YandexSources": {
+        "type": "object",
+        "required": [
+          "target",
+          "counter",
+          "sources"
+        ],
+        "properties": {
+          "counter": {
+            "type": "string",
+            "description": "«ID счётчика» of Gate 2 «Яндекс Метрика · Компания»."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YandexSourceView"
+            }
+          },
+          "target": {
+            "type": "string",
+            "description": "The project target `https://<host>/`; empty without a site («Укажите адрес сайта проекта.»)."
           }
         }
       }

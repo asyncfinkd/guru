@@ -1,6 +1,7 @@
 use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::routes::yandex;
 use crate::routes::{
     audience, auth, brand, calendar, comparison, content_plan, content_plan_calendar, demand,
     evaluation, forecast_aladdin, forecast_learning, forecasting, foundation, gates, goals, health,
@@ -62,6 +63,9 @@ use crate::routes::{
         product_selection::get_product_selection, product_selection::save_product_selection,
         segments::list_segments, segments::create_segment, segments::update_segment, segments::make_segment_primary,
         segments::archive_segment, segments::restore_segment,
+        yandex::get_yandex_sources, yandex::connect_yandex_source, yandex::discover_yandex_resource,
+        yandex::bind_yandex_resource, yandex::check_yandex_access, yandex::disconnect_yandex_source,
+        yandex::get_webmaster_summary,
     ),
     components(schemas(
         ErrorBody, ErrorDetail,
@@ -90,6 +94,9 @@ use crate::routes::{
         product_foundation::ProductFoundation, product_foundation::FoundationJtbd, product_foundation::FoundationProductSegment, product_foundation::FoundationIntent, product_foundation::FoundationProductOffer, product_foundation::FoundationPositioning, product_selection::ProductSelection,
         marketing::Decision, marketing::LegalLabel, marketing::LegalPage, marketing::Question,
         segments::CompanySegment, segments::CompanySegments, segments::SegmentRequest,
+        yandex::Sources, yandex::SourceView, yandex::AccountView, yandex::ResourceView, yandex::ConnectStart,
+        yandex::Discovery, yandex::BindInput, yandex::SummaryView, guru_domain::yandex::Source,
+        guru_domain::yandex::ConnectionState, guru_domain::yandex::GuideNote,
     )),
     tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point"), (name = "analytics"), (name = "traffic-readiness"), (name = "implementation"), (name = "files")),
 )]

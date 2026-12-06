@@ -4105,6 +4105,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/yandex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The four source cards with their connection state. */
+        get: operations["get_yandex_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/yandex/webmaster/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Indexing basics of the bound Webmaster host (SQI, pages in search, excluded pages, problems). */
+        get: operations["get_webmaster_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/yandex/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «Отключить»: removes the grant of the project and revokes the token at Yandex (best effort). */
+        delete: operations["disconnect_yandex_source"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/yandex/{source}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Проверить права»: confirms through the API that the bound resource is still accessible. Denials mark the
+         *     access «Отклонён»; provider outages only record the code.
+         */
+        post: operations["check_yandex_access"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/yandex/{source}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts «Подключить»: a 10-minute state bound to an HttpOnly cookie on the callback path, PKCE S256; returns
+         *     the Yandex authorize URL. Refused without the OAuth application, the redirect URI or `GURU_TOKEN_KEY`.
+         */
+        post: operations["connect_yandex_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/yandex/{source}/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finds the project resource with the grant (no statistics are read): one is bound at once, several are offered,
+         *     none leaves the reason.
+         */
+        post: operations["discover_yandex_resource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/yandex/{source}/resource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Binds the chosen resource after finding it again with the grant. */
+        put: operations["bind_yandex_resource"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spreadsheet/rows": {
         parameters: {
             query?: never;
@@ -11511,6 +11639,89 @@ export interface components {
             number: string;
             result?: null | components["schemas"]["StepResult"];
             state: components["schemas"]["StepState"];
+        };
+        YandexAccount: {
+            id: string;
+            /** @description The Yandex login; empty when the API gave only an id (Webmaster). */
+            login: string;
+            /** @description Direct: the representative role of the login (`CHIEF`, …). */
+            representative: string;
+            /** @description Direct: `CLIENT`, `AGENCY` or `SUBCLIENT`. */
+            role: string;
+        };
+        YandexBindInput: {
+            resource_id: string;
+        };
+        YandexConnectStart: {
+            /** @description The Yandex authorize URL to open. */
+            url: string;
+        };
+        /**
+         * @description What a card says about its source.
+         * @enum {string}
+         */
+        YandexConnectionState: "not_configured" | "not_connected" | "reauthorize" | "authorized" | "connected";
+        YandexDiscovery: {
+            /** @description Why nothing was bound (`host_not_found`, `resource_mismatch`, `direct_cabinet_empty`, …). */
+            error?: string | null;
+            /** @description Several project resources: «Выберите ресурс проекта». Empty when one was bound or none was found. */
+            options: components["schemas"]["YandexResource"][];
+            view: components["schemas"]["YandexSourceView"];
+        };
+        /**
+         * @description The status line of «Как предоставить доступ» (legacy `guruPassportDelegationStatusHtml`, without the live
+         *     in-flight check).
+         * @enum {string}
+         */
+        YandexGuideNote: "no_site" | "confirmed" | "denied" | "not_checked" | "needs_account";
+        YandexHostSummary: {
+            /** Format: int64 */
+            critical?: number | null;
+            /** Format: int64 */
+            excluded_pages?: number | null;
+            /** Format: int64 */
+            fatal?: number | null;
+            /** Format: int64 */
+            possible_problem?: number | null;
+            /** Format: int64 */
+            recommendation?: number | null;
+            /** Format: int64 */
+            searchable_pages?: number | null;
+            /** Format: int64 */
+            sqi?: number | null;
+        };
+        YandexResource: {
+            /** @description Webmaster host id, Metrika counter id or Direct ClientId (int64 as a string). */
+            id: string;
+            name: string;
+            /** @description The owner login (Metrika) or the advertiser login (Direct). */
+            owner: string;
+            site: string;
+        };
+        /**
+         * @description A data source of the passport, in the order of the cards.
+         * @enum {string}
+         */
+        YandexSource: "webmaster" | "metrika" | "wordstat" | "direct";
+        YandexSourceView: {
+            /** @description `available` / `forbidden` from the last check of the bound resource. */
+            access?: string | null;
+            account?: null | components["schemas"]["YandexAccount"];
+            /** Format: date-time */
+            checked_at?: string | null;
+            /** @description The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика». */
+            error?: string | null;
+            note: components["schemas"]["YandexGuideNote"];
+            resource?: null | components["schemas"]["YandexResource"];
+            source: components["schemas"]["YandexSource"];
+            state: components["schemas"]["YandexConnectionState"];
+        };
+        YandexSources: {
+            /** @description «ID счётчика» of Gate 2 «Яндекс Метрика · Компания». */
+            counter: string;
+            sources: components["schemas"]["YandexSourceView"][];
+            /** @description The project target `https://<host>/`; empty without a site («Укажите адрес сайта проекта.»). */
+            target: string;
         };
     };
     responses: never;
@@ -23374,6 +23585,397 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_yandex_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexSources"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_webmaster_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexHostSummary"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    disconnect_yandex_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description webmaster | metrika | direct */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    check_yandex_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description webmaster | metrika | direct */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexSourceView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    connect_yandex_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description webmaster | metrika | direct */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexConnectStart"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_yandex_resource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description webmaster | metrika | direct */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexDiscovery"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    bind_yandex_resource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description webmaster | metrika | direct */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YandexBindInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexSourceView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
