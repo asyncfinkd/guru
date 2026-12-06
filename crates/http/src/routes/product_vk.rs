@@ -485,6 +485,7 @@ impl Loaded {
             objective: t.objective.clone(),
             budget: t.budget.clone(),
             utm: t.utm.clone(),
+            creative: t.creative.clone(),
         }
     }
 

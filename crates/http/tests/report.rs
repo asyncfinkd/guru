@@ -12,6 +12,7 @@ use tower::ServiceExt;
 fn app(pool: PgPool) -> Router {
     guru_http::router(guru_http::AppState {
         pool,
+        integrations: Default::default(),
         config: guru_http::HttpConfig {
             allow_signup: true,
             cookie_secure: false,

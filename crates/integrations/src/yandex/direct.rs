@@ -149,6 +149,12 @@ fn advertiser(row: ClientRow) -> YandexResult<Advertiser> {
     })
 }
 
+/// `campaigns` goes to API v501: v5 does not return «Единая перфоманс-кампания» (UNIFIED_CAMPAIGN), the default
+/// campaign type of new Direct accounts, so a v5 inventory of such a cabinet is empty. Other services stay on v5.
+fn api_version(service: &str) -> &'static str {
+    if service == "campaigns" { "v501" } else { "v5" }
+}
+
 impl Yandex {
     async fn direct_call(
         &self,
@@ -159,7 +165,10 @@ impl Yandex {
     ) -> YandexResult<serde_json::Value> {
         let mut req = self
             .http()
-            .post(self.url(Provider::Direct, &format!("/json/v5/{service}")))
+            .post(self.url(
+                Provider::Direct,
+                &format!("/json/{}/{service}", api_version(service)),
+            ))
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept-Language", "ru")
             .json(&json!({ "method": "get", "params": params }));
@@ -313,7 +322,7 @@ mod tests {
             .mount(&server)
             .await;
         Mock::given(method("POST"))
-            .and(path("/json/v5/campaigns"))
+            .and(path("/json/v501/campaigns"))
             .and(body_partial_json(json!({"method": "get"})))
             .respond_with(ResponseTemplate::new(200).set_body_string(
                 r#"{"result":{"Campaigns":[{"Id":72057594037927937,"Name":"Поиск","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}]}}"#,

@@ -108,7 +108,7 @@ Int64 ids (counters, ClientId, campaign ids) are kept as strings.
 | `oauth` | `authorize_url`, `exchange_code`, `refresh`, `revoke`, `identity` |
 | `webmaster` | `webmaster_user`, `webmaster_discover`, `webmaster_verification`, `webmaster_summary` |
 | `metrika` | `metrika_discover`, `metrika_goals`, `metrika_totals` |
-| `direct` | `direct_principal`, `direct_campaigns`, `direct_report` (201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
+| `direct` | `direct_principal`, `direct_campaigns` (API **v501**: v5 does not return «Единая перфоманс-кампания», the default type of new cabinets), `direct_report` (201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
 | `wordstat` | `wordstat_dynamics` (Search API, behind the Cloud config) |
 
 Direct error mapping:

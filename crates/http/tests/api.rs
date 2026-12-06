@@ -13966,7 +13966,7 @@ async fn yandex_scope_refusal_webmaster_host_and_direct(pool: PgPool) {
         .mount(&stub)
         .await;
     Mock::given(method("POST"))
-        .and(path("/json/v5/campaigns"))
+        .and(path("/json/v501/campaigns"))
         .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"result":{"Campaigns":[]}}"#))
         .mount(&stub)
         .await;

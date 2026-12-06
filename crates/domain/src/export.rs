@@ -163,6 +163,9 @@ pub const TABLES: &[Table] = &[
     t("product_rsya_builds", G3),
     t("product_rsya_groups", G3),
     t("product_master_campaigns", G3),
+    t("product_vk_workspaces", G3),
+    t("product_vk_creatives", G3),
+    t("product_vk_targets", G3),
     t("calendar_settings", G3),
     t("calendar_events", G3),
     via("calendar_event_products", G3, "event_id", "calendar_events"),
@@ -194,6 +197,7 @@ pub const TABLES: &[Table] = &[
     ),
     // 6. Отчёты и журнал выполнения.
     t("journal_tasks", G6),
+    t("report_events", G6),
     t("report_checkpoints", G6),
 ];
 
@@ -372,6 +376,7 @@ mod tests {
                 "product_categories",
                 "passport_periods",
                 "journal_tasks",
+                "report_events",
                 "report_checkpoints"
             ]
         );
