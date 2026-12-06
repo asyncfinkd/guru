@@ -1,7 +1,15 @@
 import type { LegalStep } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { cardTitle, checkAnswer, pageAction, pageResultKey, pendingLabel, toggleJurisdiction } from "./legal-view";
+import {
+  cardTitle,
+  checkAnswer,
+  pageAction,
+  pageResultKey,
+  pendingLabel,
+  testGate,
+  toggleJurisdiction,
+} from "./legal-view";
 
 const step = (over: Partial<LegalStep>): LegalStep => ({
   id: "x",
@@ -79,5 +87,23 @@ describe("legal protection view", () => {
     expect(checkAnswer({ ...p, check: { checked_at: at, available: true, code: 200 } })).toBe("ok");
     expect(checkAnswer({ ...p, check: { checked_at: at, available: false, code: 404 } })).toBe("code");
     expect(checkAnswer({ ...p, check: { checked_at: at, available: false, code: null } })).toBe("none");
+  });
+
+  it("gates «Работает» on every other step («Юридическая защита» → test lead)", () => {
+    const s = (id: string, kind: LegalStep["kind"], state: LegalStep["state"]) =>
+      step({ id, kind, state, title: `t ${id}` });
+    const sections = [
+      { steps: [s("scope", "scope", "not_started")] },
+      { steps: [s("https", "https", "ready"), s("policy", "policy", "needs_check")] },
+      { steps: [s("test", "result", "not_started")] },
+    ];
+    expect(testGate(sections)).toEqual({
+      canConfirm: false,
+      blocker: { id: "scope", number: "1.1", title: "t scope", label: "needsCheck" },
+    });
+    sections[0]!.steps[0] = s("scope", "scope", "ready");
+    expect(testGate(sections).blocker?.number).toBe("2.2");
+    sections[1]!.steps[1] = s("policy", "policy", "ready");
+    expect(testGate(sections)).toEqual({ canConfirm: true, blocker: null });
   });
 });

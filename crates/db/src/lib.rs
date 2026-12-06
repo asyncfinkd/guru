@@ -53,6 +53,7 @@ pub mod site_product_pages;
 pub mod site_semantics;
 pub mod site_service_pages;
 pub mod site_tilda;
+pub mod traffic_layouts;
 pub mod traffic_services;
 pub mod unit_economics;
 pub mod users;

@@ -62,3 +62,21 @@ pub async fn set(
     query.execute(pool).await?;
     Ok(())
 }
+
+/// Clears the marks of a service's steps that are not in `keep` (steps deleted in «Изменить»).
+pub async fn retain(
+    pool: &PgPool,
+    project_id: Uuid,
+    service_id: &str,
+    keep: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "delete from company_service_steps where project_id = $1 and service_id = $2 and step_id <> all($3)",
+    )
+    .bind(project_id)
+    .bind(service_id)
+    .bind(keep)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

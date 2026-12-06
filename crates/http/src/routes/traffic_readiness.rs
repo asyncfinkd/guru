@@ -1,7 +1,7 @@
 //! Gate 2 «Готовность к трафику»: the step-by-step company services and their «Готово» marks.
 //! Rules: docs/domain/01-gates-0-2.md «Gate 2 · Готовность к трафику»; catalogue: `guru_domain::traffic_services`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,8 @@ use guru_domain::marketing::{channel_rows, infra_rows};
 use guru_domain::metrika_company as metrika;
 use guru_domain::platform::Platform;
 use guru_domain::site_check::{self as site_check, Observation, Verdict};
+use guru_domain::traffic_layout::{self as layout, Layout};
+use guru_domain::traffic_related::{self as related, RelatedRow};
 use guru_domain::traffic_services::{
     self as domain, Review, ServiceStatus, StepResult, StepState, Target,
 };
@@ -38,6 +40,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}",
             put(set_service_step),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/services/{service_id}/layout",
+            put(set_service_layout),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}/fields/{field_id}",
+            put(set_step_field),
         )
         .route(
             "/projects/{id}/traffic-readiness/metrika",
@@ -138,6 +148,23 @@ pub struct ServiceStep {
     pub hint: Option<String>,
     /// «Готово» is possible: the values and earlier steps it needs are there (legacy `g2VkCanPass`).
     pub can_pass: bool,
+    /// Links of the written guide kept next to «Справка ↗» after «Где нажать» / «Как проверить» were rewritten.
+    pub links: Vec<ServiceLink>,
+    /// The fields the user gave the step in «Изменить», with their values.
+    pub fields: Vec<TrafficStepField>,
+    /// «Поля шага заданы системой: …» (no own fields then).
+    pub system_fields: Vec<String>,
+    /// The step was added by the project («+ Добавить шаг»).
+    pub custom: bool,
+}
+
+/// A field the user gave a step, with its value.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TrafficStepField {
+    pub id: String,
+    pub label: String,
+    pub kind: layout::FieldKind,
+    pub value: String,
 }
 
 /// A numbered section of a service; a service without sections has one untitled.
@@ -192,6 +219,10 @@ pub struct TrafficService {
     /// The service link label; empty → «Открыть сервис ↗».
     pub open_label: String,
     pub sections: Vec<ServiceSection>,
+    /// The header shows «Изменить» (the step editor).
+    pub editable: bool,
+    /// The project's layout (the template's when none is saved); sent for an editable service.
+    pub layout: Option<Layout>,
 }
 
 /// «Google»: «Готово N из M сервисов».
@@ -222,6 +253,8 @@ pub struct TrafficReadiness {
     pub vk: vk::Fields,
     /// «Яндекс Вебмастер · Компания».
     pub webmaster: WebmasterService,
+    /// «Связанные настройки» by block id (`company-telegram-ads`, `company-domain`, `company-safety`, …).
+    pub related: BTreeMap<String, Vec<RelatedRow>>,
 }
 
 /// A step of «Яндекс Вебмастер · Компания».
@@ -365,7 +398,70 @@ fn step_view(s: &domain::Step, state: StepState, result: Option<StepResult>) -> 
         vk_field: None,
         hint: None,
         can_pass: true,
+        links: Vec::new(),
+        fields: Vec::new(),
+        system_fields: Vec::new(),
+        custom: false,
     }
+}
+
+/// A step of the project's layout: the catalogue step with the texts and fields of «Изменить».
+fn resolved_view(
+    r: &layout::Resolved,
+    state: StepState,
+    result: Option<StepResult>,
+    values: &serde_json::Value,
+) -> ServiceStep {
+    let mut v = step_view(r.base(), state, result);
+    v.id = r.id.clone();
+    v.title = r.title.clone();
+    v.what = r.what.clone();
+    v.place = r.place.clone();
+    v.check = r.check.clone();
+    v.troubleshooting = r.troubleshooting.clone();
+    v.reconciliation = r.reconciliation.clone();
+    v.source_url = r.source_url.clone();
+    if r.custom_instructions {
+        v.guide.clear();
+        v.markdown = false;
+        v.links = r.retained_links().into_iter().map(link).collect();
+    }
+    v.fields = r
+        .fields
+        .iter()
+        .map(|f| TrafficStepField {
+            id: f.id.clone(),
+            label: f.label.clone(),
+            kind: f.kind,
+            value: values[&r.id][&f.id].as_str().unwrap_or_default().to_owned(),
+        })
+        .collect();
+    v.system_fields = r
+        .template
+        .map(layout::system_fields)
+        .unwrap_or_default()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    v.custom = r.template.is_none();
+    v
+}
+
+/// The project's saved layouts (layout, field values) by service id.
+pub(crate) async fn layouts(
+    pool: &sqlx::PgPool,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<HashMap<String, (Layout, serde_json::Value)>> {
+    Ok(guru_db::traffic_layouts::list(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .filter_map(|l| {
+            serde_json::from_value::<Layout>(l.layout.0)
+                .ok()
+                .map(|x| (l.service_id, (x, l.field_values.0)))
+        })
+        .collect())
 }
 
 pub(crate) async fn build(
@@ -382,6 +478,8 @@ pub(crate) async fn build(
         .unwrap_or_default();
     let (infra, channels) = (infra_rows(&infra), channel_rows(&channels));
     let saved = guru_db::traffic_services::list(pool, user.id, pid).await?;
+    let layouts = layouts(pool, user, pid).await?;
+    let no_values = serde_json::Value::Null;
     let crm = domain::crm_name(&infra);
     let website = guru_db::profiles::get(pool, user.id, pid)
         .await?
@@ -417,8 +515,12 @@ pub(crate) async fn build(
             let is_metrika = s.id == metrika::SERVICE_ID;
             let is_vk = s.id == vk::COMMUNITY_ID || s.id == vk::ADS_ID;
             let needed = domain::needed(s, &infra, &channels);
+            let editable = layout::editable(s.id);
+            let saved_layout = layouts.get(s.id).filter(|_| editable);
+            let values = saved_layout.map_or(&no_values, |(_, v)| v);
+            let groups = layout::resolve(s, saved_layout.map(|(l, _)| l));
             // A service that is not needed shows its steps as not started.
-            let state = |st: &domain::Step| {
+            let state = |id: &str, st: &domain::Step| {
                 if is_metrika {
                     metrika::step_state(
                         st.id,
@@ -434,20 +536,17 @@ pub(crate) async fn build(
                         .copied()
                         .unwrap_or(StepState::NotStarted)
                 } else if needed {
-                    domain::step_state(st, result(st.id), &crm)
+                    domain::step_state(st, result(id), &crm)
                 } else {
                     StepState::NotStarted
                 }
             };
-            let states: Vec<StepState> = s.steps.iter().map(state).collect();
+            let all: Vec<&layout::Resolved> = groups.iter().flat_map(|g| &g.steps).collect();
+            let states: Vec<StepState> = all.iter().map(|r| state(&r.id, r.base())).collect();
             let done = states.iter().filter(|x| **x == StepState::Ready).count();
-            let view = |id: &str| {
-                let st = s
-                    .steps
-                    .iter()
-                    .find(|x| x.id == id)
-                    .expect("grouped step exists");
-                let mut v = step_view(st, state(st), result(st.id));
+            let view = |r: &layout::Resolved| {
+                let st = r.base();
+                let mut v = resolved_view(r, state(&r.id, st), result(&r.id), values);
                 if is_metrika {
                     v.field = metrika::field(st.id);
                 }
@@ -460,8 +559,8 @@ pub(crate) async fn build(
                 }
                 v
             };
-            let section = |title: &str, purpose: &str, ids: &[&str]| {
-                let steps: Vec<ServiceStep> = ids.iter().map(|id| view(id)).collect();
+            let section = |title: &str, purpose: &str, items: &[layout::Resolved]| {
+                let steps: Vec<ServiceStep> = items.iter().map(view).collect();
                 let st: Vec<StepState> = steps.iter().map(|x| x.state).collect();
                 ServiceSection {
                     title: title.to_owned(),
@@ -476,7 +575,10 @@ pub(crate) async fn build(
                     subsections: s
                         .subsections
                         .iter()
-                        .filter(|(_, sub)| sub.first().is_some_and(|f| ids.contains(f)))
+                        .filter(|(_, sub)| {
+                            sub.first()
+                                .is_some_and(|f| items.iter().any(|r| r.id == *f))
+                        })
                         .map(|(t, sub)| ServiceSubsection {
                             title: (*t).to_owned(),
                             first_step: sub[0].to_owned(),
@@ -485,18 +587,20 @@ pub(crate) async fn build(
                     steps,
                 }
             };
-            let sections: Vec<ServiceSection> = if s.groups.is_empty() {
-                let ids: Vec<&str> = s.steps.iter().map(|st| st.id).collect();
-                vec![section("", "", &ids)]
-            } else {
-                s.groups
-                    .iter()
-                    .enumerate()
-                    .map(|(i, (title, ids))| {
-                        section(title, s.purposes.get(i).copied().unwrap_or_default(), ids)
-                    })
-                    .collect()
-            };
+            // A numbered section without steps is not shown (legacy `g2UnifiedBlockHtml`).
+            let sections: Vec<ServiceSection> = groups
+                .iter()
+                .enumerate()
+                .filter(|(_, g)| !(s.sectioned && g.steps.is_empty()))
+                .map(|(i, g)| {
+                    let purpose = if saved_layout.is_some() {
+                        ""
+                    } else {
+                        s.purposes.get(i).copied().unwrap_or_default()
+                    };
+                    section(&g.title, purpose, &g.steps)
+                })
+                .collect();
             TrafficService {
                 id: s.id.to_owned(),
                 title: s.title.to_owned(),
@@ -509,8 +613,10 @@ pub(crate) async fn build(
                 },
                 not_needed_reason: s.not_needed_reason.to_owned(),
                 done,
-                total: s.steps.len(),
-                verified: s.steps.iter().any(|x| x.needs_crm || x.result.is_some()),
+                total: all.len(),
+                verified: all
+                    .iter()
+                    .any(|x| x.base().needs_crm || x.base().result.is_some()),
                 sectioned: s.sectioned,
                 count_sections: s.count_sections,
                 sections_ready: sections
@@ -527,6 +633,9 @@ pub(crate) async fn build(
                     .count(),
                 open_label: s.open_label.to_owned(),
                 sections,
+                editable,
+                layout: editable
+                    .then(|| saved_layout.map_or_else(|| layout::initial(s), |(l, _)| l.clone())),
             }
         })
         .collect();
@@ -592,6 +701,11 @@ pub(crate) async fn build(
         metrika: metrika_fields,
         vk: vk_inputs.fields.clone(),
         webmaster,
+        related: layout::EDITABLE
+            .iter()
+            .chain(&["company-domain", "company-safety"])
+            .map(|id| ((*id).to_owned(), related::rows(id, &infra)))
+            .collect(),
     })
 }
 
@@ -1077,11 +1191,16 @@ pub async fn set_service_step(
 ) -> ApiResult<Json<TrafficReadiness>> {
     require_project(&state, &user, project_id).await?;
     let service = domain::service(&service_id).ok_or(ApiError::NotFound)?;
-    let step = service
-        .steps
-        .iter()
+    let saved = layouts(&state.pool, &user, project_id).await?;
+    let saved = saved
+        .get(service.id)
+        .filter(|_| layout::editable(service.id));
+    let step = layout::resolve(service, saved.map(|(l, _)| l))
+        .into_iter()
+        .flat_map(|g| g.steps)
         .find(|s| s.id == step_id)
-        .ok_or(ApiError::NotFound)?;
+        .ok_or(ApiError::NotFound)?
+        .base();
     match input.result {
         Some(StepResult::NotNeeded) if !step.optional => {
             return Err(ApiError::validation(
@@ -1179,5 +1298,165 @@ pub async fn set_service_step(
         input.result.map(|r| (r.key(), value.as_str())),
     )
     .await?;
+    Ok(Json(build(&state, &user, project_id).await?))
+}
+
+/// One step to bring back with a layout («Шаг удалён · Отменить»).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TrafficStepRestore {
+    pub step_id: String,
+    pub result: Option<StepResult>,
+    /// Field id → value.
+    pub values: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TrafficLayoutInput {
+    pub layout: Layout,
+    pub restore: Option<TrafficStepRestore>,
+}
+
+fn layout_error(e: layout::LayoutError) -> ApiError {
+    let message = match e {
+        layout::LayoutError::EmptyWhat => "Укажите, что нужно сделать.",
+        layout::LayoutError::BadUrl => "Справка должна быть ссылкой http(s).",
+        layout::LayoutError::TooLong => "Слишком длинный текст.",
+        _ => "Некорректные шаги блока.",
+    };
+    ApiError::validation("layout", message)
+}
+
+/// «Изменить» → «Готово» of a step form, «Удалить», «+ Добавить шаг»: saves the project's layout of a company
+/// service. Marks and field values of steps that are gone are deleted (legacy `g2StepRemove`).
+#[utoipa::path(put, path = "/api/projects/{id}/traffic-readiness/services/{service_id}/layout", tag = "traffic-readiness",
+    request_body = TrafficLayoutInput,
+    params(("id" = Uuid, Path), ("service_id" = String, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody)))]
+pub async fn set_service_layout(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, service_id)): Path<(Uuid, String)>,
+    Json(input): Json<TrafficLayoutInput>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(&state, &user, project_id).await?;
+    let service = domain::service(&service_id)
+        .filter(|s| layout::editable(s.id))
+        .ok_or(ApiError::NotFound)?;
+    let next = layout::validate(service, input.layout).map_err(layout_error)?;
+    let previous = layouts(&state.pool, &user, project_id).await?;
+    let mut values = previous
+        .get(service.id)
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
+    let groups = layout::resolve(service, Some(&next));
+    let keep: Vec<String> = groups
+        .iter()
+        .flat_map(|g| g.steps.iter().map(|s| s.id.clone()))
+        .collect();
+    // Keep only the values of fields that still exist.
+    let mut pruned = serde_json::Map::new();
+    for r in groups.iter().flat_map(|g| &g.steps) {
+        let mut fields = serde_json::Map::new();
+        for f in &r.fields {
+            let v = values[&r.id][&f.id].clone();
+            if v.is_string() {
+                fields.insert(f.id.clone(), v);
+            }
+        }
+        if let Some(restore) = input.restore.as_ref().filter(|x| x.step_id == r.id) {
+            for f in &r.fields {
+                if let Some(v) = restore.values.get(&f.id) {
+                    fields.insert(f.id.clone(), serde_json::Value::String(v.clone()));
+                }
+            }
+        }
+        if !fields.is_empty() {
+            pruned.insert(r.id.clone(), serde_json::Value::Object(fields));
+        }
+    }
+    values = serde_json::Value::Object(pruned);
+    let json = serde_json::to_value(&next).map_err(|e| ApiError::Internal(e.to_string()))?;
+    guru_db::traffic_layouts::save(&state.pool, project_id, service.id, &json, &values).await?;
+    guru_db::traffic_services::retain(&state.pool, project_id, service.id, &keep).await?;
+    if let Some(restore) = input.restore.filter(|x| keep.contains(&x.step_id))
+        && let Some(result) = restore.result
+    {
+        let step = groups
+            .iter()
+            .flat_map(|g| &g.steps)
+            .find(|s| s.id == restore.step_id)
+            .map(|s| s.base());
+        // Only a result the step accepts comes back (as `set_service_step` checks).
+        let ok = step.is_some_and(|st| match result {
+            StepResult::Done => true,
+            StepResult::Failed => st.result.is_some() || st.review != Review::None,
+            StepResult::Review => st.review == Review::Three,
+            StepResult::NotNeeded => st.optional,
+        });
+        if ok {
+            guru_db::traffic_services::set(
+                &state.pool,
+                project_id,
+                service.id,
+                &restore.step_id,
+                Some((result.key(), "")),
+            )
+            .await?;
+        }
+    }
+    Ok(Json(build(&state, &user, project_id).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TrafficFieldInput {
+    pub value: String,
+}
+
+/// The value of a field the user gave a step (saved on change; legacy `g2StepCustomFieldControl`).
+#[utoipa::path(put, path = "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}/fields/{field_id}",
+    tag = "traffic-readiness", request_body = TrafficFieldInput,
+    params(("id" = Uuid, Path), ("service_id" = String, Path), ("step_id" = String, Path), ("field_id" = String, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody)))]
+pub async fn set_step_field(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, service_id, step_id, field_id)): Path<(Uuid, String, String, String)>,
+    Json(input): Json<TrafficFieldInput>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(&state, &user, project_id).await?;
+    let service = domain::service(&service_id)
+        .filter(|s| layout::editable(s.id))
+        .ok_or(ApiError::NotFound)?;
+    let saved = layouts(&state.pool, &user, project_id).await?;
+    let (l, values) = saved.get(service.id).ok_or(ApiError::NotFound)?;
+    let exists = layout::resolve(service, Some(l))
+        .iter()
+        .flat_map(|g| &g.steps)
+        .any(|s| s.id == step_id && s.fields.iter().any(|f| f.id == field_id));
+    if !exists {
+        return Err(ApiError::NotFound);
+    }
+    if input.value.chars().count() > layout::VALUE_MAX_CHARS {
+        return Err(ApiError::validation("value", "Слишком длинный текст."));
+    }
+    let mut values = values.clone();
+    if !values.is_object() {
+        values = serde_json::json!({});
+    }
+    let step = values
+        .as_object_mut()
+        .expect("object")
+        .entry(step_id)
+        .or_insert_with(|| serde_json::json!({}));
+    if !step.is_object() {
+        *step = serde_json::json!({});
+    }
+    step.as_object_mut()
+        .expect("object")
+        .insert(field_id, serde_json::Value::String(input.value));
+    let json = serde_json::to_value(l).map_err(|e| ApiError::Internal(e.to_string()))?;
+    guru_db::traffic_layouts::save(&state.pool, project_id, service.id, &json, &values).await?;
     Ok(Json(build(&state, &user, project_id).await?))
 }

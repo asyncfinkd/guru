@@ -139,6 +139,7 @@ pub const TABLES: &[Table] = &[
     t("product_unit_economics", G1),
     // 2. Готовность к трафику.
     t("company_service_steps", G2),
+    t("traffic_step_layouts", G2),
     t("site_checks", G2),
     t("legal_page_checks", G2),
     t("metrika_company", G2),

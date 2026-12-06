@@ -165,6 +165,13 @@ pub struct LegalService {
     /// When the documents were last checked.
     pub checked_at: Option<DateTime<Utc>>,
     pub sections: Vec<LegalSection>,
+    /// «Проверка сайта и документов»: the passport website is an https address (else «Укажите HTTPS-адрес сайта
+    /// в Паспорте проекта.»).
+    pub site_https: bool,
+    /// «Что проверяет ИИ»: the shown documents, lower-cased.
+    pub ai_documents: Vec<String>,
+    /// «Вне сайта GURU не видит, отметьте вручную: …».
+    pub ai_duties: Vec<String>,
 }
 
 /// Everything the checklist reads.
@@ -432,6 +439,7 @@ pub fn legal_service(inputs: &Inputs) -> LegalService {
     let mut documents = vec![];
     let mut duties = vec![];
     let mut hidden = vec![];
+    let mut shown = vec![];
     for item in legal::items() {
         let reqs = legal::requirements(item, &ctx.selected, answers, &ctx.rows);
         if reqs.is_empty() {
@@ -447,6 +455,7 @@ pub fn legal_service(inputs: &Inputs) -> LegalService {
             }
             continue;
         }
+        shown.push(item);
         let step = ctx.item_step(item, reqs);
         if item.kind == ItemKind::Manual {
             duties.push(step);
@@ -489,7 +498,12 @@ pub fn legal_service(inputs: &Inputs) -> LegalService {
         .iter()
         .flat_map(|s| s.steps.iter().map(|x| x.state))
         .collect();
+    let (ai_documents, ai_duties) = legal::ai_scope(shown);
     LegalService {
+        site_https: ctx.home.trim().to_ascii_lowercase().starts_with("https://")
+            && guru_domain::site_check::target(&ctx.home).is_ok(),
+        ai_documents,
+        ai_duties,
         status: services::aggregate(false, &states),
         done: states.iter().filter(|s| **s == StepState::Ready).count(),
         total: states.len(),

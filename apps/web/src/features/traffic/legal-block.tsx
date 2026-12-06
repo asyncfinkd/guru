@@ -19,8 +19,10 @@ import {
   pageAction,
   pageResultKey,
   pendingLabel,
+  testGate,
   toggleJurisdiction,
 } from "./legal-view";
+import { RelatedSettings } from "./related-settings";
 import { trafficReadinessQuery } from "./traffic-query";
 import { GuideLink, Pill } from "./traffic-ui";
 
@@ -96,6 +98,7 @@ export function LegalBlock({ projectId, data }: { projectId: string; data: Traff
     onSuccess,
   });
   const busy = scope.isPending || mark.isPending || check.isPending;
+  const gate = testGate(legal.sections);
   const error = scope.error ?? mark.error;
   const run: Run = {
     start: () => check.mutate(),
@@ -203,6 +206,7 @@ export function LegalBlock({ projectId, data }: { projectId: string; data: Traff
             <p className="text-xs text-ink-muted">{t(`${k}.hidden`, { names: legal.hidden.join(", ") })}</p>
           )}
         </section>
+        <AiReview projectId={projectId} data={data} />
         <details open className="flex flex-col gap-4">
           <summary className="cursor-pointer text-sm font-medium">
             {t(`${k}.allItems`, { done: legal.done, total: legal.total })}
@@ -232,6 +236,7 @@ export function LegalBlock({ projectId, data }: { projectId: string; data: Traff
                       data={data}
                       disabled={busy}
                       run={run}
+                      gate={gate}
                       onMark={(result) => mark.mutate({ step: step.id, result })}
                     />
                   ))}
@@ -240,8 +245,60 @@ export function LegalBlock({ projectId, data }: { projectId: string; data: Traff
             ))}
           </div>
         </details>
+        <RelatedSettings projectId={projectId} rows={data.related["company-safety"]} />
       </div>
     </details>
+  );
+}
+
+/**
+ * «Проверка сайта и документов · ИИ» (legacy `g2LegalReportHtml`): the panel with its state line and «Что проверяет
+ * ИИ». The AI review itself is not ported, so «ИИ» stays disabled.
+ */
+function AiReview({ projectId, data }: { projectId: string; data: TrafficReadiness }) {
+  const { t } = useTranslation();
+  const legal = data.legal;
+  const status = !legal.site_https
+    ? t(`${k}.ai.noSite`)
+    : legal.checked_at
+      ? t(`${k}.ai.lastCheck`, { at: new Date(legal.checked_at).toLocaleString("ru-RU") })
+      : t(`${k}.ai.start`);
+  const laws = legal.jurisdictions.map((j) => t(`${k}.laws.${j}`)).join("; ");
+  const lines = [
+    legal.ai_documents.length ? t(`${k}.ai.documents`, { docs: legal.ai_documents.join(", "), laws }) : "",
+    t(`${k}.ai.forms`),
+    t(`${k}.ai.cookies`),
+    t(`${k}.ai.services`),
+    legal.ai_duties.length ? t(`${k}.ai.duties`, { duties: legal.ai_duties.join("; ") }) : "",
+  ].filter(Boolean);
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h5 className="text-sm font-semibold">{t(`${k}.ai.title`)}</h5>
+        <button type="button" className={`${btn} border-line`} aria-label={t(`${k}.ai.runLabel`)} disabled>
+          {t(`${k}.ai.run`)}
+        </button>
+      </div>
+      <p className="text-sm" role="status">
+        {status}
+      </p>
+      {!legal.site_https && (
+        <div>
+          <Link to="/projects/$projectId/passport" params={{ projectId }} className={`${btn} inline-block border-line`}>
+            {t(`${k}.ai.openSite`)}
+          </Link>
+        </div>
+      )}
+      <details className="text-sm">
+        <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${k}.ai.what`)}</summary>
+        <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-ink-muted">{t(`${k}.ai.note`)}</p>
+      </details>
+    </section>
   );
 }
 
@@ -252,6 +309,7 @@ function LegalStepItem({
   data,
   disabled,
   run,
+  gate,
   onMark,
 }: {
   step: LegalStep;
@@ -260,6 +318,7 @@ function LegalStepItem({
   data: TrafficReadiness;
   disabled: boolean;
   run: Run;
+  gate: ReturnType<typeof testGate>;
   onMark: (result: TrafficStepResult | null) => void;
 }) {
   const { t } = useTranslation();
@@ -389,7 +448,7 @@ function LegalStepItem({
                     key={r}
                     type="button"
                     aria-pressed={step.result === r}
-                    disabled={disabled}
+                    disabled={disabled || (r === "done" && step.result !== "done" && !gate.canConfirm)}
                     onClick={() => onMark(step.result === r ? null : r)}
                     className={`${btn} ${
                       step.result === r
@@ -403,6 +462,26 @@ function LegalStepItem({
                   </button>
                 ))}
               </div>
+              {gate.blocker && step.result !== "done" && (
+                <p className="text-xs text-ink-muted">
+                  {t(`${k}.testHint`, {
+                    n: gate.blocker.number,
+                    title: gate.blocker.title,
+                    status: t(`${k}.blocker.${gate.blocker.label}`),
+                  })}{" "}
+                  <button
+                    type="button"
+                    className="underline underline-offset-2"
+                    onClick={() => {
+                      const el = document.getElementById(`g2-company-safety-${gate.blocker?.id}`);
+                      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                  >
+                    {t(`${k}.openStep`, { n: gate.blocker.number })}
+                  </button>
+                </p>
+              )}
+              {!step.result && <p className="text-xs text-ink-muted">{t(`${k}.testPending`)}</p>}
             </>
           )}
           {step.kind === "page" && step.page && (

@@ -4274,6 +4274,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/services/{service_id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * «Изменить» → «Готово» of a step form, «Удалить», «+ Добавить шаг»: saves the project's layout of a company
+         *     service. Marks and field values of steps that are gone are deleted (legacy `g2StepRemove`).
+         */
+        put: operations["set_service_layout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
         parameters: {
             query?: never;
@@ -4284,6 +4304,23 @@ export interface paths {
         get?: never;
         /** Saves a step's result («Готово», «Заявка получена» / «Не получена») or clears it; answers the whole Gate 2 company state. */
         put: operations["set_service_step"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}/fields/{field_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The value of a field the user gave a step (saved on change; legacy `g2StepCustomFieldControl`). */
+        put: operations["set_step_field"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8434,6 +8471,10 @@ export interface components {
         /** @description «Юридическая защита · Компания». */
         LegalService: {
             agreement_label?: null | components["schemas"]["LegalLabel"];
+            /** @description «Что проверяет ИИ»: the shown documents, lower-cased. */
+            ai_documents: string[];
+            /** @description «Вне сайта GURU не видит, отметьте вручную: …». */
+            ai_duties: string[];
             /** @description «Проверить страницы» can run: the passport website is a usable address. */
             can_check: boolean;
             /**
@@ -8454,6 +8495,11 @@ export interface components {
             /** @description «Открыть политику ↗»; empty → «URL политики не указан». */
             privacy_url: string;
             sections: components["schemas"]["LegalSection"][];
+            /**
+             * @description «Проверка сайта и документов»: the passport website is an https address (else «Укажите HTTPS-адрес сайта
+             *     в Паспорте проекта.»).
+             */
+            site_https: boolean;
             status: components["schemas"]["ServiceStatus"];
             total: number;
         };
@@ -12212,12 +12258,18 @@ export interface components {
             can_pass: boolean;
             /** @description «Как проверить». */
             check: string;
+            /** @description The step was added by the project («+ Добавить шаг»). */
+            custom: boolean;
             fail_label: string;
             field?: null | components["schemas"]["MetrikaField"];
+            /** @description The fields the user gave the step in «Изменить», with their values. */
+            fields: components["schemas"]["TrafficStepField"][];
             guide: components["schemas"]["ServiceGuidePart"][];
             /** @description Why «Готово» is not possible yet («Сначала отметьте шаг 5.1.»). */
             hint?: string | null;
             id: string;
+            /** @description Links of the written guide kept next to «Справка ↗» after «Где нажать» / «Как проверить» were rewritten. */
+            links: components["schemas"]["ServiceLink"][];
             /** @description «Как сделать» is Markdown, served by `GET /api/traffic-readiness/guides/{service_id}/{step_id}`. */
             markdown: boolean;
             /** @description Relies on the receiving system named in Gate 0 («CRM из Gate 0»). */
@@ -12236,6 +12288,8 @@ export interface components {
             source_url: string;
             /** @description Ready counts as done; «Требует проверки» keeps a saved mark that does not count yet. */
             state: components["schemas"]["StepState"];
+            /** @description «Поля шага заданы системой: …» (no own fields then). */
+            system_fields: string[];
             /** @description Empty: titled by `what`. */
             title: string;
             troubleshooting: string;
@@ -12540,6 +12594,43 @@ export interface components {
          * @enum {string}
          */
         ToolStatus: "works" | "needs_improvement" | "broken" | "missing" | "not_needed";
+        /** @description A field the user gave a step («Поля шага» → «+ Поле»). */
+        TrafficCustomField: {
+            /** @description `field_` + 32 hex digits. */
+            id: string;
+            kind: components["schemas"]["TrafficFieldKind"];
+            /** @description «Название»; empty → «Поле». */
+            label: string;
+        };
+        TrafficFieldInput: {
+            value: string;
+        };
+        /**
+         * @description The type of a step's own field («Текст», «Число», «Ссылка»).
+         * @enum {string}
+         */
+        TrafficFieldKind: "text" | "digits" | "url";
+        /** @description A project's layout of one service (legacy `gate2StepLayoutsV1.company["service:<id>"]`). */
+        TrafficLayout: {
+            /** @description Ids of the steps the project added (`custom_` + 32 hex digits). */
+            added: string[];
+            /** @description Saved forms by step id. */
+            edits: {
+                [key: string]: components["schemas"]["TrafficStepEdit"];
+            };
+            groups: components["schemas"]["TrafficLayoutGroup"][];
+            /** @description The template steps that existed when the layout was made: a template step added later is appended. */
+            template_ids: string[];
+        };
+        TrafficLayoutGroup: {
+            steps: string[];
+            /** @description Empty for the one list of a service without groups. */
+            title: string;
+        };
+        TrafficLayoutInput: {
+            layout: components["schemas"]["TrafficLayout"];
+            restore?: null | components["schemas"]["TrafficStepRestore"];
+        };
         TrafficReadiness: {
             /** @description «CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»). */
             crm: string;
@@ -12550,6 +12641,10 @@ export interface components {
             legal: components["schemas"]["LegalService"];
             /** @description The values of «Яндекс Метрика · Компания». */
             metrika: components["schemas"]["MetrikaFields"];
+            /** @description «Связанные настройки» by block id (`company-telegram-ads`, `company-domain`, `company-safety`, …). */
+            related: {
+                [key: string]: components["schemas"]["TrafficRelatedRow"][];
+            };
             /** @description Company services (`guru_domain::traffic_services::COMPANY` order). */
             services: components["schemas"]["TrafficService"][];
             /** @description The values of the «VK» group. */
@@ -12559,11 +12654,28 @@ export interface components {
             /** @description «Адрес сайта из Gate 0» (the passport website); empty → «URL не указан». */
             website: string;
         };
+        /** @description A row as the API sends it. */
+        TrafficRelatedRow: {
+            /** @description The block that replaced the card; empty → none. */
+            replaced_by: string;
+            source_gate?: null | components["schemas"]["GateSlug"];
+            /**
+             * Format: int32
+             * @description The displayed number of the source gate («Gate 0»).
+             */
+            source_gate_number?: number | null;
+            source_label: string;
+            status: components["schemas"]["ServiceStatus"];
+            title: string;
+        };
         TrafficService: {
             /** @description The header reads «N из M разделов готово · K не требуется» (legacy `g2muRefreshDom`). */
             count_sections: boolean;
             done: number;
+            /** @description The header shows «Изменить» (the step editor). */
+            editable: boolean;
             id: string;
+            layout?: null | components["schemas"]["TrafficLayout"];
             /** @description The «Не требуется» label when Gate 0 says so. */
             not_needed_reason: string;
             notice: string;
@@ -12583,6 +12695,39 @@ export interface components {
             total: number;
             /** @description «Проверено N из M шагов»: the service has checked steps (a Gate 0 input or a result). */
             verified: boolean;
+        };
+        /** @description The texts of a saved step form (every field of the form, as legacy saves them). */
+        TrafficStepEdit: {
+            /** @description «Как проверить». */
+            check: string;
+            /** @description The step's own fields; only for a step without system fields. */
+            fields: components["schemas"]["TrafficCustomField"][];
+            /** @description «Сверка». */
+            reconciliation: string;
+            /** @description «Справка (ссылка)». */
+            source_url: string;
+            /** @description «Если не получилось». */
+            troubleshooting: string;
+            /** @description «Что сделать» (required). */
+            what: string;
+            /** @description «Где нажать». */
+            where: string;
+        };
+        /** @description A field the user gave a step, with its value. */
+        TrafficStepField: {
+            id: string;
+            kind: components["schemas"]["TrafficFieldKind"];
+            label: string;
+            value: string;
+        };
+        /** @description One step to bring back with a layout («Шаг удалён · Отменить»). */
+        TrafficStepRestore: {
+            result?: null | components["schemas"]["StepResult"];
+            step_id: string;
+            /** @description Field id → value. */
+            values: {
+                [key: string]: string;
+            };
         };
         /** @description «Материал из общей базы» used by one unit. */
         UnitBaseMaterial: {
@@ -25676,6 +25821,56 @@ export interface operations {
             };
         };
     };
+    set_service_layout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrafficLayoutInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_service_step: {
         parameters: {
             query?: never;
@@ -25710,6 +25905,58 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_step_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                service_id: string;
+                step_id: string;
+                field_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrafficFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

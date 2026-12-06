@@ -19436,6 +19436,86 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/services/{service_id}/layout": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Изменить» → «Готово» of a step form, «Удалить», «+ Добавить шаг»: saves the project's layout of a company\nservice. Marks and field values of steps that are gone are deleted (legacy `g2StepRemove`).",
+        "operationId": "set_service_layout",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrafficLayoutInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}": {
       "put": {
         "tags": [
@@ -19502,6 +19582,102 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}/fields/{field_id}": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "The value of a field the user gave a step (saved on change; legacy `g2StepCustomFieldControl`).",
+        "operationId": "set_step_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "field_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrafficFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "",
             "content": {
               "application/json": {
@@ -33960,7 +34136,10 @@
           "explicit",
           "hidden",
           "can_check",
-          "sections"
+          "sections",
+          "site_https",
+          "ai_documents",
+          "ai_duties"
         ],
         "properties": {
           "agreement_label": {
@@ -33973,6 +34152,20 @@
                 "description": "«Пользовательское соглашение · <label>» when Russia applies."
               }
             ]
+          },
+          "ai_documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Что проверяет ИИ»: the shown documents, lower-cased."
+          },
+          "ai_duties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Вне сайта GURU не видит, отметьте вручную: …»."
           },
           "can_check": {
             "type": "boolean",
@@ -34032,6 +34225,10 @@
             "items": {
               "$ref": "#/components/schemas/LegalSection"
             }
+          },
+          "site_https": {
+            "type": "boolean",
+            "description": "«Проверка сайта и документов»: the passport website is an https address (else «Укажите HTTPS-адрес сайта\nв Паспорте проекта.»)."
           },
           "status": {
             "$ref": "#/components/schemas/ServiceStatus"
@@ -46269,7 +46466,11 @@
           "review",
           "number",
           "optional",
-          "can_pass"
+          "can_pass",
+          "links",
+          "fields",
+          "system_fields",
+          "custom"
         ],
         "properties": {
           "can_pass": {
@@ -46279,6 +46480,10 @@
           "check": {
             "type": "string",
             "description": "«Как проверить»."
+          },
+          "custom": {
+            "type": "boolean",
+            "description": "The step was added by the project («+ Добавить шаг»)."
           },
           "fail_label": {
             "type": "string"
@@ -46293,6 +46498,13 @@
                 "description": "The «Яндекс Метрика» value this step edits."
               }
             ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrafficStepField"
+            },
+            "description": "The fields the user gave the step in «Изменить», with their values."
           },
           "guide": {
             "type": "array",
@@ -46309,6 +46521,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceLink"
+            },
+            "description": "Links of the written guide kept next to «Справка ↗» after «Где нажать» / «Как проверить» were rewritten."
           },
           "markdown": {
             "type": "boolean",
@@ -46356,6 +46575,13 @@
           "state": {
             "$ref": "#/components/schemas/StepState",
             "description": "Ready counts as done; «Требует проверки» keeps a saved mark that does not count yet."
+          },
+          "system_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "«Поля шага заданы системой: …» (no own fields then)."
           },
           "title": {
             "type": "string",
@@ -47407,6 +47633,130 @@
           "not_needed"
         ]
       },
+      "TrafficCustomField": {
+        "type": "object",
+        "description": "A field the user gave a step («Поля шага» → «+ Поле»).",
+        "required": [
+          "id",
+          "label",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`field_` + 32 hex digits."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TrafficFieldKind"
+          },
+          "label": {
+            "type": "string",
+            "description": "«Название»; empty → «Поле»."
+          }
+        }
+      },
+      "TrafficFieldInput": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "TrafficFieldKind": {
+        "type": "string",
+        "description": "The type of a step's own field («Текст», «Число», «Ссылка»).",
+        "enum": [
+          "text",
+          "digits",
+          "url"
+        ]
+      },
+      "TrafficLayout": {
+        "type": "object",
+        "description": "A project's layout of one service (legacy `gate2StepLayoutsV1.company[\"service:<id>\"]`).",
+        "required": [
+          "groups",
+          "edits",
+          "added",
+          "template_ids"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of the steps the project added (`custom_` + 32 hex digits)."
+          },
+          "edits": {
+            "type": "object",
+            "description": "Saved forms by step id.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TrafficStepEdit"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrafficLayoutGroup"
+            }
+          },
+          "template_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The template steps that existed when the layout was made: a template step added later is appended."
+          }
+        }
+      },
+      "TrafficLayoutGroup": {
+        "type": "object",
+        "required": [
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "Empty for the one list of a service without groups."
+          }
+        }
+      },
+      "TrafficLayoutInput": {
+        "type": "object",
+        "required": [
+          "layout"
+        ],
+        "properties": {
+          "layout": {
+            "$ref": "#/components/schemas/TrafficLayout"
+          },
+          "restore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrafficStepRestore"
+              }
+            ]
+          }
+        }
+      },
       "TrafficReadiness": {
         "type": "object",
         "required": [
@@ -47418,7 +47768,8 @@
           "legal",
           "metrika",
           "vk",
-          "webmaster"
+          "webmaster",
+          "related"
         ],
         "properties": {
           "crm": {
@@ -47439,6 +47790,19 @@
           "metrika": {
             "$ref": "#/components/schemas/MetrikaFields",
             "description": "The values of «Яндекс Метрика · Компания»."
+          },
+          "related": {
+            "type": "object",
+            "description": "«Связанные настройки» by block id (`company-telegram-ads`, `company-domain`, `company-safety`, …).",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/TrafficRelatedRow"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "services": {
             "type": "array",
@@ -47461,6 +47825,51 @@
           }
         }
       },
+      "TrafficRelatedRow": {
+        "type": "object",
+        "description": "A row as the API sends it.",
+        "required": [
+          "title",
+          "replaced_by",
+          "source_label",
+          "status"
+        ],
+        "properties": {
+          "replaced_by": {
+            "type": "string",
+            "description": "The block that replaced the card; empty → none."
+          },
+          "source_gate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GateSlug",
+                "description": "The source gate; `None` → no link."
+              }
+            ]
+          },
+          "source_gate_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The displayed number of the source gate («Gate 0»).",
+            "minimum": 0
+          },
+          "source_label": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "TrafficService": {
         "type": "object",
         "required": [
@@ -47479,7 +47888,8 @@
           "sections_total",
           "sections_not_needed",
           "open_label",
-          "sections"
+          "sections",
+          "editable"
         ],
         "properties": {
           "count_sections": {
@@ -47490,8 +47900,23 @@
             "type": "integer",
             "minimum": 0
           },
+          "editable": {
+            "type": "boolean",
+            "description": "The header shows «Изменить» (the step editor)."
+          },
           "id": {
             "type": "string"
+          },
+          "layout": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrafficLayout",
+                "description": "The project's layout (the template's when none is saved); sent for an editable service."
+              }
+            ]
           },
           "not_needed_reason": {
             "type": "string",
@@ -47544,6 +47969,109 @@
           "verified": {
             "type": "boolean",
             "description": "«Проверено N из M шагов»: the service has checked steps (a Gate 0 input or a result)."
+          }
+        }
+      },
+      "TrafficStepEdit": {
+        "type": "object",
+        "description": "The texts of a saved step form (every field of the form, as legacy saves them).",
+        "required": [
+          "what",
+          "where",
+          "check",
+          "troubleshooting",
+          "reconciliation",
+          "source_url",
+          "fields"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "description": "«Как проверить»."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrafficCustomField"
+            },
+            "description": "The step's own fields; only for a step without system fields."
+          },
+          "reconciliation": {
+            "type": "string",
+            "description": "«Сверка»."
+          },
+          "source_url": {
+            "type": "string",
+            "description": "«Справка (ссылка)»."
+          },
+          "troubleshooting": {
+            "type": "string",
+            "description": "«Если не получилось»."
+          },
+          "what": {
+            "type": "string",
+            "description": "«Что сделать» (required)."
+          },
+          "where": {
+            "type": "string",
+            "description": "«Где нажать»."
+          }
+        }
+      },
+      "TrafficStepField": {
+        "type": "object",
+        "description": "A field the user gave a step, with its value.",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TrafficFieldKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "TrafficStepRestore": {
+        "type": "object",
+        "description": "One step to bring back with a layout («Шаг удалён · Отменить»).",
+        "required": [
+          "step_id",
+          "values"
+        ],
+        "properties": {
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepResult"
+              }
+            ]
+          },
+          "step_id": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "description": "Field id → value.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

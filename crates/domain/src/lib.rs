@@ -75,6 +75,8 @@ pub mod site_check;
 pub mod site_image;
 pub mod site_product_page;
 pub mod text;
+pub mod traffic_layout;
+pub mod traffic_related;
 pub mod traffic_services;
 pub mod unit_economics;
 pub mod usp;

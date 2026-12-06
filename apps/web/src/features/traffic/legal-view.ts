@@ -49,3 +49,26 @@ export function checkAnswer(page: NonNullable<LegalStep["page"]>): "never" | "ok
 export function cardTitle(full: string): string {
   return full.replace(/ · Компания$/, "");
 }
+
+/** The first step a confirmed test lead still waits for (legacy `g2ServiceBlockVerificationHint`). */
+export type TestBlocker = { id: string; number: string; title: string; label: "needsCheck" | "problem" | "notStarted" };
+
+/**
+ * «Работает» of «Проверьте форму тестовой заявкой» (legacy `g2wCanConfirm`): possible once every other step is
+ * ready; otherwise the hint names the first step that is not, numbered as shown.
+ */
+export function testGate(sections: { steps: LegalStep[] }[]): { canConfirm: boolean; blocker: TestBlocker | null } {
+  for (const [si, section] of sections.entries())
+    for (const [i, step] of section.steps.entries()) {
+      if (step.kind === "result" || step.state === "ready") continue;
+      // An unconfirmed scope and a step waiting for its input read «Требует проверки» (legacy `check.valid`).
+      const label =
+        step.state === "problem"
+          ? "problem"
+          : step.kind === "scope" || step.result || step.state !== "not_started"
+            ? "needsCheck"
+            : "notStarted";
+      return { canConfirm: false, blocker: { id: step.id, number: `${si + 1}.${i + 1}`, title: step.title, label } };
+    }
+  return { canConfirm: true, blocker: null };
+}

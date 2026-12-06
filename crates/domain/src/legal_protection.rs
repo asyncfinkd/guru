@@ -1119,6 +1119,26 @@ pub const GROUPS: [&str; 5] = [
     "Проверка формы",
 ];
 
+/// «Что проверяет ИИ» (legacy `g2LegalWhatHtml`): the documents of the shown checklist, lower-cased, and its
+/// duties outside the site, each title without a leading «Проверьте » / «Сверьте ».
+pub fn ai_scope<'a>(shown: impl IntoIterator<Item = &'a Item>) -> (Vec<String>, Vec<String>) {
+    let mut documents = Vec::new();
+    let mut duties = Vec::new();
+    for item in shown {
+        match item.kind {
+            ItemKind::Page(_) => documents.push(item.name.to_lowercase()),
+            ItemKind::Manual => {
+                let t = item.title;
+                let t = t.strip_prefix("Проверьте ").unwrap_or(t);
+                let t = t.strip_prefix("Сверьте ").unwrap_or(t);
+                duties.push(t.trim_start().to_owned());
+            }
+            ItemKind::Cookie => {}
+        }
+    }
+    (documents, duties)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -1256,5 +1276,34 @@ mod tests {
             Some(Question::ProcessesPersonalData)
         );
         assert_eq!(pending_question(&LegalAnswers::default(), &[Eu]), None);
+    }
+
+    /// docs/domain/01-gates-0-2.md «Юридическая защита» → «Проверка сайта и документов»: «Что проверяет ИИ».
+    #[test]
+    fn legal_protection_ai_scope() {
+        let shown = [
+            "legal_privacy",
+            "legal_delivery",
+            "legal_cookie",
+            "legal_rkn",
+            "legal_localization",
+        ]
+        .iter()
+        .filter_map(|id| item(id));
+        let (docs, duties) = ai_scope(shown);
+        assert_eq!(
+            docs,
+            [
+                "политика обработки персональных данных",
+                "доставка и гарантии"
+            ]
+        );
+        assert_eq!(
+            duties,
+            [
+                "уведомление Роскомнадзора об обработке данных",
+                "Проверьте, где хранятся заявки с персональными данными"
+            ]
+        );
     }
 }

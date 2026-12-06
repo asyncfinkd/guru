@@ -1,4 +1,4 @@
-import { type DomainService, type SiteCheckObservation, unwrap } from "@guru/api-client";
+import { type DomainService, type SiteCheckObservation, type TrafficRelatedRow, unwrap } from "@guru/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Button } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { certificateFact, daysLeft, domainResult, type Fact, fact, issueMessages } from "./domain-view";
+import { RelatedSettings } from "./related-settings";
 import { trafficReadinessQuery } from "./traffic-query";
 
 const k = "traffic.domain";
@@ -21,11 +22,14 @@ export function DomainBlock({
   domain,
   title,
   pill,
+  related,
 }: {
   projectId: string;
   domain: DomainService;
   title: string;
   pill: ReactNode;
+  /** «Связанные настройки». */
+  related?: TrafficRelatedRow[];
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -121,6 +125,7 @@ export function DomainBlock({
             <p className="text-xs text-ink-muted">{t(`${k}.sslNote`)}</p>
           </div>
         </details>
+        <RelatedSettings projectId={projectId} rows={related} />
       </section>
     </details>
   );

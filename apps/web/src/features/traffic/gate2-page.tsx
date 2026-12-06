@@ -24,7 +24,9 @@ import { ProductPicker } from "../starting-point/product-picker";
 import { MetrikaField } from "./metrika-field";
 import { VkCatalogFields, VkField } from "./vk-field";
 import { ProductServices } from "./product-services";
+import { RelatedSettings } from "./related-settings";
 import { RetiredCards } from "./retired-cards";
+import { StepEditor, StepEditorProvider, StepFieldInputs } from "./step-editor";
 import { WebmasterBlock } from "./webmaster-block";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
@@ -83,26 +85,29 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
         {query.isPending && <Skeleton className="h-40" />}
         {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
         {data && (
-          <div className="flex flex-col gap-2">
-            <DomainBlock
-              projectId={projectId}
-              domain={data.domain}
-              title={t(`${k}.companyTitle`, { title: t(`${k}.domain.title`) })}
-              pill={<Pill status={data.domain.status} />}
-            />
-            <YandexGroup projectId={projectId} data={data} services={yandex} />
-            <VkGroup projectId={projectId} data={data} services={vk} />
-            {["company-telegram-ads", "company-meta-ads"].map((id) => {
-              const s = byId(id);
-              return s && <ServiceBlock key={id} projectId={projectId} data={data} service={s} />;
-            })}
-            <GoogleGroup projectId={projectId} data={data} services={google} />
-            {byId("company-leads") && (
-              <ServiceBlock projectId={projectId} data={data} service={byId("company-leads") as TrafficService} />
-            )}
-            <LegalBlock projectId={projectId} data={data} />
-            <RetiredCards projectId={projectId} />
-          </div>
+          <StepEditorProvider>
+            <div className="flex flex-col gap-2">
+              <DomainBlock
+                projectId={projectId}
+                domain={data.domain}
+                title={t(`${k}.companyTitle`, { title: t(`${k}.domain.title`) })}
+                pill={<Pill status={data.domain.status} />}
+                related={data.related["company-domain"]}
+              />
+              <YandexGroup projectId={projectId} data={data} services={yandex} />
+              <VkGroup projectId={projectId} data={data} services={vk} />
+              {["company-telegram-ads", "company-meta-ads"].map((id) => {
+                const s = byId(id);
+                return s && <ServiceBlock key={id} projectId={projectId} data={data} service={s} />;
+              })}
+              <GoogleGroup projectId={projectId} data={data} services={google} />
+              {byId("company-leads") && (
+                <ServiceBlock projectId={projectId} data={data} service={byId("company-leads") as TrafficService} />
+              )}
+              <LegalBlock projectId={projectId} data={data} />
+              <RetiredCards projectId={projectId} />
+            </div>
+          </StepEditorProvider>
         )}
       </section>
       <section>
@@ -295,11 +300,16 @@ function ServiceBlock({
   const current = currentStep(service);
   const offsets = stepOffsets(service);
   const title = t(`${k}.companyTitle`, { title: service.title });
+  // «Изменить» → the step editor; «Готово» back (legacy `g2StepHeaderButton`).
+  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
 
   return (
     <details
       id={`g2-${service.id}`}
       className={`rounded-xl border border-line bg-surface ${notNeeded ? "opacity-70" : ""}`}
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4">
         <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -325,77 +335,95 @@ function ServiceBlock({
             aria-label={t(`${k}.progress`)}
           />
         </span>
-        {service.service_url && (
-          <a
-            href={service.service_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-medium text-ink underline-offset-2 hover:underline"
-          >
-            {service.open_label || t(`${k}.openService`)}
-          </a>
-        )}
+        <span className="flex flex-wrap items-center justify-end gap-5">
+          {service.service_url && (
+            <a
+              href={service.service_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-medium text-ink underline-offset-2 hover:underline"
+            >
+              {service.open_label || t(`${k}.openService`)}
+            </a>
+          )}
+          {service.editable && (
+            <button
+              type="button"
+              className="text-sm font-semibold hover:underline"
+              onClick={(e) => {
+                e.preventDefault();
+                setEditing((x) => !x);
+                setOpen(true);
+              }}
+            >
+              {t(`${k}.editor.${editing ? "done" : "edit"}`)}
+            </button>
+          )}
+        </span>
       </summary>
       <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
         {service.notice && <p className="text-xs text-ink-muted">{service.notice}</p>}
         {mark.isError && <Alert>{errorMessage(mark.error, t("errors.generic"))}</Alert>}
-        {service.sections.map((section, si) => (
-          <section key={section.title || si} className="flex flex-col gap-2">
-            {!service.sectioned && section.title && <h4 className="text-sm font-semibold">{section.title}</h4>}
-            {service.sectioned && (
-              <header id={sectionAnchor(service.id, si + 1)} className="flex flex-col gap-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="text-sm font-semibold">
-                    {si + 1}. {section.title}
-                  </h4>
-                  <small className="text-xs text-ink-muted">
-                    {t(
-                      `${k}.${section.steps.some((s) => s.needs_crm || s.ok_label) ? "verifiedSectionSteps" : "sectionSteps"}`,
-                      { count: section.total, done: section.done },
-                    )}
-                  </small>
-                  <Pill status={section.status} />
-                </div>
-                {section.purpose && <p className="text-xs text-ink-muted">{section.purpose}</p>}
-              </header>
-            )}
-            {section.steps.some((s) => s.id === "sync_admin") && (
-              <VkCatalogFields projectId={projectId} values={data.vk} disabled={notNeeded} />
-            )}
-            <ol className="flex flex-col gap-2">
-              {section.steps.map((step, i) => {
-                const sub = section.subsections.find((x) => x.first_step === step.id);
-                return (
-                  <Fragment key={step.id}>
-                    {sub && (
-                      <li className="mt-2">
-                        <h5 className="text-sm font-semibold">{sub.title}</h5>
-                      </li>
-                    )}
-                    <StepItem
-                      service={service}
-                      step={step}
-                      number={stepNumber(
-                        service.sectioned,
-                        si,
-                        service.sectioned ? i : (offsets[si] ?? 0) + i,
-                        step.number,
+        {editing && <StepEditor projectId={projectId} service={service} website={data.website} crm={data.crm} />}
+        {!editing &&
+          service.sections.map((section, si) => (
+            <section key={section.title || si} className="flex flex-col gap-2">
+              {!service.sectioned && section.title && <h4 className="text-sm font-semibold">{section.title}</h4>}
+              {service.sectioned && (
+                <header id={sectionAnchor(service.id, si + 1)} className="flex flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-semibold">
+                      {si + 1}. {section.title}
+                    </h4>
+                    <small className="text-xs text-ink-muted">
+                      {t(
+                        `${k}.${section.steps.some((s) => s.needs_crm || s.ok_label) ? "verifiedSectionSteps" : "sectionSteps"}`,
+                        { count: section.total, done: section.done },
                       )}
-                      website={data.website}
-                      crm={data.crm}
-                      metrika={data.metrika}
-                      vk={data.vk}
-                      projectId={projectId}
-                      open={current === step.id}
-                      disabled={notNeeded || mark.isPending}
-                      onMark={(result) => mark.mutate({ step: step.id, result })}
-                    />
-                  </Fragment>
-                );
-              })}
-            </ol>
-          </section>
-        ))}
+                    </small>
+                    <Pill status={section.status} />
+                  </div>
+                  {section.purpose && <p className="text-xs text-ink-muted">{section.purpose}</p>}
+                </header>
+              )}
+              {section.steps.some((s) => s.id === "sync_admin") && (
+                <VkCatalogFields projectId={projectId} values={data.vk} disabled={notNeeded} />
+              )}
+              <ol className="flex flex-col gap-2">
+                {section.steps.map((step, i) => {
+                  const sub = section.subsections.find((x) => x.first_step === step.id);
+                  return (
+                    <Fragment key={step.id}>
+                      {sub && (
+                        <li className="mt-2">
+                          <h5 className="text-sm font-semibold">{sub.title}</h5>
+                        </li>
+                      )}
+                      <StepItem
+                        service={service}
+                        step={step}
+                        number={stepNumber(
+                          service.sectioned,
+                          si,
+                          service.sectioned ? i : (offsets[si] ?? 0) + i,
+                          step.number,
+                        )}
+                        website={data.website}
+                        crm={data.crm}
+                        metrika={data.metrika}
+                        vk={data.vk}
+                        projectId={projectId}
+                        open={current === step.id}
+                        disabled={notNeeded || mark.isPending}
+                        onMark={(result) => mark.mutate({ step: step.id, result })}
+                      />
+                    </Fragment>
+                  );
+                })}
+              </ol>
+            </section>
+          ))}
+        {!editing && <RelatedSettings projectId={projectId} rows={data.related[service.id]} />}
       </div>
     </details>
   );
@@ -492,15 +520,22 @@ function StepItem({
                         <p className="text-sm">{text}</p>
                       </div>
                     ))}
-              {step.source_url && (
-                <a
-                  href={step.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs underline underline-offset-2"
-                >
-                  {t(`${k}.help`)}
-                </a>
+              {(step.source_url || step.links.length > 0) && (
+                <p className="flex flex-wrap gap-x-3 gap-y-1">
+                  {step.links.map((l) => (
+                    <GuideLink key={l.label} link={l} serviceId={service.id} projectId={projectId} />
+                  ))}
+                  {step.source_url && (
+                    <a
+                      href={step.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs underline underline-offset-2"
+                    >
+                      {t(`${k}.help`)}
+                    </a>
+                  )}
+                </p>
               )}
             </div>
           </details>
@@ -537,6 +572,7 @@ function StepItem({
               )}
             </p>
           )}
+          <StepFieldInputs projectId={projectId} serviceId={service.id} step={step} disabled={notNeeded} />
           {step.field && (
             <MetrikaField projectId={projectId} field={step.field} values={metrika} disabled={notNeeded} />
           )}
