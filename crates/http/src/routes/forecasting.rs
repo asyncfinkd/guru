@@ -6,6 +6,10 @@
 //!
 //! «Маркетинговая воронка 5A» (02 «Маркетинговая воронка 5A · Компания»): the company stages read the real
 //! statuses of their source blocks through the blocks' own builders.
+//!
+//! The product scope (02 «Прогноз · Продукт/Услуга (live 2.3.526)») has the same blocks under
+//! `/forecast/products/{product_id}`: its period is stored under `product:<id>`, its goal is Gate 0 «Бизнес-цель ·
+//! Продукт/Услуга» and its checklist reads the product's own source blocks.
 
 use axum::extract::{Path, State};
 use axum::routing::{get, put};
@@ -13,6 +17,7 @@ use axum::{Json, Router};
 use chrono::{NaiveDate, Utc};
 use guru_domain::forecasting::{self as domain, GoalGap, Key, Settings};
 use guru_domain::forecasting_funnel as funnel;
+use guru_domain::goal::GoalFields;
 use guru_domain::passport_metrics::{self as periods, PeriodLength, Timing};
 use guru_domain::traffic_services::ServiceStatus;
 use guru_domain::{gate0, metrika_company};
@@ -26,6 +31,7 @@ use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::gates::domain_status;
 use crate::routes::goals::{GoalMetric, fields_of};
+use crate::routes::product_strategy::require_product;
 use crate::routes::starting_point::{StartingPointStatus, require_project};
 use crate::routes::traffic_readiness::TrafficReadiness;
 
@@ -40,9 +46,85 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/forecast/company/funnel",
             get(get_company_funnel),
         )
+        .route(
+            "/projects/{id}/forecast/products/{product_id}",
+            get(get_product_forecast),
+        )
+        .route(
+            "/projects/{id}/forecast/products/{product_id}/period",
+            put(set_product_forecast_period),
+        )
+        .route(
+            "/projects/{id}/forecast/products/{product_id}/funnel",
+            get(get_product_funnel),
+        )
 }
 
 const COMPANY: &str = "company";
+
+/// The stored scope of a forecast: `company` or `product:<uuid>`.
+pub(crate) fn scope_key(product: Option<Uuid>) -> String {
+    product.map_or_else(|| COMPANY.to_owned(), |p| format!("product:{p}"))
+}
+
+/// The product's goal as the forecast reads it (a draft plan is no goal).
+pub(crate) async fn product_goal(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product: Uuid,
+) -> ApiResult<Option<domain::ProductGoal>> {
+    let record = guru_db::product_goal::get(&state.pool, user.id, pid, product).await?;
+    Ok(domain::product_goal(
+        &crate::routes::product_goal::domain_of(record.as_ref()),
+    ))
+}
+
+/// The goal of a scope: the primary company goal, or the product's goal.
+pub(crate) async fn scope_goal(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product: Option<Uuid>,
+) -> ApiResult<(Option<GoalFields>, Option<domain::ProductGoal>)> {
+    match product {
+        Some(p) => {
+            let g = product_goal(state, user, pid, p).await?;
+            Ok((g.as_ref().map(|g| g.fields.clone()), g))
+        }
+        None => {
+            let goals = guru_db::goals::list(&state.pool, user.id, pid).await?;
+            Ok((
+                goals
+                    .iter()
+                    .find(|g| g.archived_at.is_none() && g.is_primary)
+                    .map(fields_of),
+                None,
+            ))
+        }
+    }
+}
+
+/// «Бюджет на период, ₽» of every product for its own forecast period (legacy `gsfV14Product` per product).
+pub(crate) async fn product_budgets(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    products: &[guru_db::catalog::ProductRow],
+    today: NaiveDate,
+) -> ApiResult<Vec<Option<Decimal>>> {
+    let mut out = Vec::with_capacity(products.len());
+    for p in products {
+        let saved =
+            guru_db::forecast_periods::get(&state.pool, user.id, pid, &scope_key(Some(p.id)))
+                .await?;
+        let timing = domain::timing(&settings(saved), today);
+        let goal = product_goal(state, user, pid, p.id).await?;
+        let view = domain::goal(goal.as_ref().map(|g| &g.fields), &timing, today);
+        out.push(domain::product_budget(&view, goal.as_ref(), &timing));
+    }
+    Ok(out)
+}
 
 /// «Цель»: the primary company goal of Gate 0 as the forecast reads it.
 #[derive(Debug, Serialize, ToSchema)]
@@ -99,11 +181,11 @@ pub struct ForecastPeriodInput {
     pub value: String,
 }
 
-fn today() -> NaiveDate {
+pub(crate) fn today() -> NaiveDate {
     periods::control_day(Utc::now())
 }
 
-fn settings(row: Option<guru_db::forecast_periods::Row>) -> Settings {
+pub(crate) fn settings(row: Option<guru_db::forecast_periods::Row>) -> Settings {
     row.map(|r| Settings {
         duration: PeriodLength::parse(&r.duration),
         change: r.change,
@@ -116,20 +198,24 @@ async fn view(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,
+    product: Option<Uuid>,
     settings: Settings,
 ) -> ApiResult<CompanyForecast> {
     let pool = &state.pool;
     let today = today();
-    let goals = guru_db::goals::list(pool, user.id, pid).await?;
-    let primary = goals
-        .iter()
-        .find(|g| g.archived_at.is_none() && g.is_primary)
-        .map(fields_of);
-    let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
+    let (fields, product_goal) = scope_goal(state, user, pid, product).await?;
     let timing = domain::timing(&settings, today);
-    let goal = domain::goal(primary.as_ref(), &timing, today);
-    // No product has an approved budget for the exact period yet (Evaluation and the campaign plans are not ported).
-    let budgets = vec![None; products.len()];
+    let goal = domain::goal(fields.as_ref(), &timing, today);
+    // A product's budget is its goal's budget for the exact period; the company sums its products' (Evaluation and
+    // the campaign plans are not ported).
+    let budget = match product {
+        Some(_) => domain::product_budget(&goal, product_goal.as_ref(), &timing),
+        None => {
+            let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
+            let budgets = product_budgets(state, user, pid, &products, today).await?;
+            domain::company_budget(timing.planned, &budgets)
+        }
+    };
     // docs 03 «Gate 5 counts»: the company calendar over the forecast period.
     let calendar = match timing.after.as_ref().filter(|_| timing.planned) {
         Some(range) => match (
@@ -151,7 +237,7 @@ async fn view(
     Ok(CompanyForecast {
         today: today.format("%Y-%m-%d").to_string(),
         inputs: ForecastInputs {
-            budget: domain::company_budget(timing.planned, &budgets),
+            budget: budget.map(|d| d.normalize()),
             desired_cpl: goal.desired_cpl.map(|d| d.normalize()),
             campaigns: 0,
             calendar,
@@ -181,7 +267,24 @@ pub async fn get_company_forecast(
 ) -> ApiResult<Json<CompanyForecast>> {
     require_project(&state, &user, id).await?;
     let saved = guru_db::forecast_periods::get(&state.pool, user.id, id, COMPANY).await?;
-    Ok(Json(view(&state, &user, id, settings(saved)).await?))
+    Ok(Json(view(&state, &user, id, None, settings(saved)).await?))
+}
+
+/// «Цель и период» and «Исходные показатели» of one product (the same shape as the company's).
+#[utoipa::path(get, path = "/api/projects/{id}/forecast/products/{product_id}", tag = "forecasting",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_product_forecast(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<CompanyForecast>> {
+    require_product(&state, &user, id, product).await?;
+    let saved =
+        guru_db::forecast_periods::get(&state.pool, user.id, id, &scope_key(Some(product))).await?;
+    Ok(Json(
+        view(&state, &user, id, Some(product), settings(saved)).await?,
+    ))
 }
 
 /// Changes one control of the company forecast period: the change date, the duration or the days of «Своя».
@@ -196,6 +299,32 @@ pub async fn set_company_forecast_period(
     Json(input): Json<ForecastPeriodInput>,
 ) -> ApiResult<Json<CompanyForecast>> {
     require_project(&state, &user, id).await?;
+    set_period(&state, &user, id, None, input).await
+}
+
+/// Changes one control of a product's forecast period.
+#[utoipa::path(put, path = "/api/projects/{id}/forecast/products/{product_id}/period", tag = "forecasting",
+    request_body = ForecastPeriodInput,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_forecast_period(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product)): Path<(Uuid, Uuid)>,
+    Json(input): Json<ForecastPeriodInput>,
+) -> ApiResult<Json<CompanyForecast>> {
+    require_product(&state, &user, id, product).await?;
+    set_period(&state, &user, id, Some(product), input).await
+}
+
+async fn set_period(
+    state: &AppState,
+    user: &CurrentUser,
+    id: Uuid,
+    product: Option<Uuid>,
+    input: ForecastPeriodInput,
+) -> ApiResult<Json<CompanyForecast>> {
+    let scope = scope_key(product);
     let invalid = |message: &str| ApiError::Validation {
         field: "value",
         message: message.into(),
@@ -210,13 +339,13 @@ pub async fn set_company_forecast_period(
         }
         _ => {}
     }
-    let before = settings(guru_db::forecast_periods::get(&state.pool, user.id, id, COMPANY).await?);
+    let before = settings(guru_db::forecast_periods::get(&state.pool, user.id, id, &scope).await?);
     let next = domain::apply(&before, input.key, &input.value);
     if next != before {
         guru_db::forecast_periods::save(
             &state.pool,
             id,
-            COMPANY,
+            &scope,
             &guru_db::forecast_periods::Row {
                 change: next.change.clone(),
                 duration: next.duration.map(PeriodLength::key).unwrap_or("").into(),
@@ -225,7 +354,7 @@ pub async fn set_company_forecast_period(
         )
         .await?;
     }
-    Ok(Json(view(&state, &user, id, next).await?))
+    Ok(Json(view(state, user, id, product, next).await?))
 }
 
 /// «Маркетинговая воронка 5A» of the company: the five stages A1–A5.
@@ -328,5 +457,113 @@ pub async fn get_company_funnel(
         &traffic,
     )
     .await?;
+    Ok(Json(CompanyFunnel { stages }))
+}
+
+/// The product 5A stages from the product's own source blocks (legacy `productStages`).
+pub(crate) async fn product_funnel(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product: Uuid,
+) -> ApiResult<Vec<funnel::StageView>> {
+    use guru_domain::forecasting_product::{ProductSources, product_stages};
+    use guru_domain::site_audit::Decision;
+    use guru_domain::site_product_page::Section;
+    let pool = &state.pool;
+    let gate0 = crate::routes::starting_point::status(state, user, pid).await?;
+    let foundation = gate0
+        .products
+        .iter()
+        .find(|p| p.product_id == product)
+        .map_or(gate0::BlockStatus::NotStarted, |p| domain_status(p.status));
+    let comparison = crate::routes::product_comparison::build(state, user, pid, product)
+        .await?
+        .0
+        .status;
+    let traffic = crate::routes::product_traffic::respond(state, user, pid, product)
+        .await?
+        .0;
+    let landing_ready = traffic.services.iter().any(|s| {
+        s.id == guru_domain::product_traffic::LANDING_ID
+            && matches!(s.status, ServiceStatus::Ready | ServiceStatus::NotNeeded)
+    });
+    let metrika_ready = traffic.yandex.services.iter().any(|s| {
+        s.id == guru_domain::product_yandex::METRIKA_ID
+            && s.status == guru_domain::product_yandex::Status::Ready
+    });
+    let delivery_ready = guru_db::site_product_pages::list(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .find(|p| p.product_id == product)
+        .map(|p| {
+            crate::routes::site_audit::products::decisions(&p.decisions).get(&Section::Delivery)
+                == Some(&Decision::Implemented)
+        });
+    // «Сегмент ЦА»: the first company segment the product uses (primary first).
+    let segments: Vec<_> = guru_db::segments::list(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .filter(|s| s.archived_at.is_none())
+        .collect();
+    let mut active: Vec<&_> = segments.iter().collect();
+    active.sort_by_key(|s| !s.is_primary);
+    let ids: Vec<Uuid> = active.iter().map(|s| s.id).collect();
+    let selection = guru_db::product_strategy::selections(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .find(|s| s.product_id == product)
+        .and_then(|s| s.segment_ids);
+    let chosen = guru_domain::product::resolve_segments(&ids, selection.as_deref());
+    let segment = active
+        .iter()
+        .find(|s| chosen.contains(&s.id))
+        .and_then(|s| s.unified.clone());
+    let jtbd = guru_db::jtbd::list(pool, user.id, pid, product)
+        .await?
+        .unwrap_or_default()
+        .iter()
+        .map(|r| crate::routes::jtbd::domain_of(r).sentence(false))
+        .find(|s| !s.trim().is_empty());
+    let positioning = guru_db::product_strategy::positionings(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .find(|r| r.product_id == product)
+        .and_then(|r| r.unified);
+    let usp = guru_db::product_strategy::usps(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .find(|r| r.product_id == product)
+        .and_then(|r| r.unified);
+    let offer = guru_db::product_offers::list_for_project(pool, user.id, pid)
+        .await?
+        .into_iter()
+        .filter(|r| r.product_id == product)
+        .find_map(|r| r.unified.filter(|u| !u.trim().is_empty()));
+    Ok(product_stages(&ProductSources {
+        foundation,
+        comparison: domain_status(comparison),
+        landing_ready,
+        delivery_ready,
+        metrika_ready,
+        segment: segment.as_deref(),
+        jtbd: jtbd.as_deref(),
+        positioning: positioning.as_deref(),
+        usp: usp.as_deref(),
+        offer: offer.as_deref(),
+    }))
+}
+
+/// «Маркетинговая воронка 5A» of one product: the product checklist per stage (legacy `productStages`).
+#[utoipa::path(get, path = "/api/projects/{id}/forecast/products/{product_id}/funnel", tag = "forecasting",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = CompanyFunnel), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_product_funnel(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<CompanyFunnel>> {
+    require_product(&state, &user, id, product).await?;
+    let stages = product_funnel(&state, &user, id, product).await?;
     Ok(Json(CompanyFunnel { stages }))
 }

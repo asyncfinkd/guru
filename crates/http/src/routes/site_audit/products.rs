@@ -315,7 +315,7 @@ fn photo_names(pid: Uuid, photos: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn decisions(value: &serde_json::Value) -> BTreeMap<Section, Decision> {
+pub(crate) fn decisions(value: &serde_json::Value) -> BTreeMap<Section, Decision> {
     value
         .as_object()
         .into_iter()

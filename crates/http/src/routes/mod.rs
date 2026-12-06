@@ -8,6 +8,7 @@ pub mod content_plan_calendar;
 pub mod demand;
 pub mod evaluation;
 pub mod forecast_aladdin;
+pub mod forecast_learning;
 pub mod forecasting;
 pub mod foundation;
 pub mod gates;

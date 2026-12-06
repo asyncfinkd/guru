@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::forecasting::{GoalGap, GoalView};
-use crate::forecasting_funnel::Stage;
+use crate::forecasting_funnel::{Source, Stage, StageView};
 use crate::goal::Metric;
 use crate::passport_metrics::{self as periods, Range, Timing, Why};
 
@@ -50,6 +50,50 @@ pub enum Kind {
     },
     /// «Уточнить дату материала»: a «Блог · Компания» article with a title and no publication date.
     ArticleDate { article: Uuid, title: String },
+    /// Product only, «Указать бюджет периода»: the product goal has no budget for the forecast period.
+    SetBudget { after: Range },
+    /// Product only, «Уточнить …»: an open Gate 0 item of the product's 5A checklist without a value.
+    Foundation { field: FoundationField },
+}
+
+/// The product field a «Уточнить …» recommendation asks for (legacy `gsfV14ContentDecisions` `foundations`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AladdinFoundationField)]
+pub enum FoundationField {
+    /// «Уточнить сегмент аудитории».
+    Segments,
+    /// «Уточнить задачу покупателя».
+    Jtbd,
+    /// «Уточнить позиционирование».
+    Positioning,
+    /// «Уточнить отличие продукта».
+    Usp,
+    /// «Уточнить оффер и действие покупателя».
+    Offers,
+}
+
+impl FoundationField {
+    pub fn key(self) -> &'static str {
+        match self {
+            FoundationField::Segments => "segments",
+            FoundationField::Jtbd => "jtbd",
+            FoundationField::Positioning => "positioning",
+            FoundationField::Usp => "usp",
+            FoundationField::Offers => "offers",
+        }
+    }
+
+    fn of(source: Source) -> Option<FoundationField> {
+        match source {
+            Source::ProductSegment => Some(FoundationField::Segments),
+            Source::ProductJtbd => Some(FoundationField::Jtbd),
+            Source::ProductPositioning => Some(FoundationField::Positioning),
+            Source::ProductUsp => Some(FoundationField::Usp),
+            Source::ProductOffer => Some(FoundationField::Offers),
+            _ => None,
+        }
+    }
 }
 
 /// One «Рекомендации Aladdin» item («Проверить»).
@@ -101,6 +145,8 @@ pub enum Missing {
     Product { name: String, gap: ProductGap },
     /// «Не хватает подтверждённого измерения выбранного показателя.»
     Measurement,
+    /// Product scope: the product's own reason, without its name.
+    Gap { gap: ProductGap },
 }
 
 /// All decisions of the company scope, in stage order (legacy `gsfV14Decisions`): the guidance first, then the
@@ -111,26 +157,71 @@ pub fn recommendations(
     today: NaiveDate,
     articles: &[ArticleRef<'_>],
 ) -> Vec<Recommendation> {
-    let mut out = guidance(timing, goal, today);
+    let mut out = guidance(timing, goal, today, None);
+    out.extend(article_date(articles));
+    out
+}
+
+/// All decisions of a product scope (legacy `gsfV14Decisions` with a product): the guidance (with «Указать бюджет
+/// периода» while the period runs without a budget), then per stage the open Gate 0 items without a value
+/// («Уточнить …»), then the product's undated article. `articles` are the ones linked to the product.
+pub fn product_recommendations(
+    timing: &Timing,
+    goal: &GoalView,
+    today: NaiveDate,
+    budget: bool,
+    stages: &[StageView],
+    articles: &[ArticleRef<'_>],
+) -> Vec<Recommendation> {
+    let mut out = guidance(timing, goal, today, Some(budget));
+    let mut content: Vec<Recommendation> = stages
+        .iter()
+        .flat_map(|stage| {
+            stage.entries.iter().filter_map(move |e| {
+                let field = FoundationField::of(e.source)?;
+                (!e.ready && e.fact.is_none()).then(|| Recommendation {
+                    id: format!("source-foundation-{}", json!([field.key(), ""])),
+                    stage: stage.stage,
+                    kind: Kind::Foundation { field },
+                })
+            })
+        })
+        .collect();
+    content.extend(article_date(articles));
+    // Every content decision sits in its stage after the guidance (which is A1).
+    for stage in Stage::ALL {
+        out.extend(content.iter().filter(|r| r.stage == stage).cloned());
+    }
+    out
+}
+
+/// «Уточнить дату материала»: the first titled article without a valid publication date.
+fn article_date(articles: &[ArticleRef<'_>]) -> Option<Recommendation> {
     // Legacy also checks SMM publications first; they are not ported.
-    if let Some(a) = articles.iter().find(|a| {
-        !a.title.is_empty() && crate::implementation_blog::day(a.publication_date.trim()).is_none()
-    }) {
-        out.push(Recommendation {
+    articles
+        .iter()
+        .find(|a| {
+            !a.title.is_empty()
+                && crate::implementation_blog::day(a.publication_date.trim()).is_none()
+        })
+        .map(|a| Recommendation {
             id: format!("source-publication-{}", json!(["article", a.id])),
             stage: Stage::Aware,
             kind: Kind::ArticleDate {
                 article: a.id,
                 title: quote(a.title),
             },
-        });
-    }
-    out
+        })
 }
 
 /// «Задать период прогноза», «Уточнить бизнес-цель», «Проверить измерения Паспорта», «Связать факт с целью»
-/// (legacy `gsfV14Guidance`, company scope).
-fn guidance(timing: &Timing, goal: &GoalView, today: NaiveDate) -> Vec<Recommendation> {
+/// and, for a product (`budget` = it has one for the period), «Указать бюджет периода» (legacy `gsfV14Guidance`).
+fn guidance(
+    timing: &Timing,
+    goal: &GoalView,
+    today: NaiveDate,
+    budget: Option<bool>,
+) -> Vec<Recommendation> {
     let mut out = Vec::new();
     let push = |out: &mut Vec<Recommendation>, id: &str, kind| {
         out.push(Recommendation {
@@ -168,6 +259,15 @@ fn guidance(timing: &Timing, goal: &GoalView, today: NaiveDate) -> Vec<Recommend
             Kind::SetGoal {
                 missing: goal.missing.clone(),
                 deadline: Some(after.end.clone()),
+            },
+        );
+    }
+    if budget == Some(false) && last.is_some_and(|d| d >= today) {
+        push(
+            &mut out,
+            "set-budget",
+            Kind::SetBudget {
+                after: after.clone(),
             },
         );
     }
@@ -251,10 +351,18 @@ pub fn missing(timing: &Timing, products: &[ProductRef<'_>]) -> Missing {
     }
 }
 
+/// The product note's first sentence (legacy `model.missing` with a product): its own reason without the name.
+pub fn product_missing(timing: &Timing, budget: bool) -> Missing {
+    match missing(timing, &[ProductRef { name: "", budget }]) {
+        Missing::Product { gap, .. } => Missing::Gap { gap },
+        other => other,
+    }
+}
+
 /// The first guidance item (legacy `guidance[0]`): its basis ends the forecast note and its name is the link.
 pub fn next(all: &[Recommendation]) -> Option<&Recommendation> {
     all.iter()
-        .find(|r| !matches!(r.kind, Kind::ArticleDate { .. }))
+        .find(|r| !matches!(r.kind, Kind::ArticleDate { .. } | Kind::Foundation { .. }))
 }
 
 /// The «Рекомендации Aladdin» line of the command panel: the first four recommendations (legacy `slice(0,4)`).
@@ -520,5 +628,90 @@ mod tests {
         assert!(can_confirm(&t, false));
         assert!(!can_confirm(&t, true));
         assert!(!can_confirm(&timing("", None, today), false));
+    }
+
+    /// 02 «Прогноз · Продукт/Услуга»: the product guidance, «Указать бюджет периода» and «Уточнить …» (live
+    /// «Маргарита»: Задать период прогноза · Уточнить бизнес-цель · Уточнить сегмент аудитории · Уточнить задачу
+    /// покупателя, then A2 Уточнить позиционирование · отличие продукта · оффер и действие покупателя).
+    #[test]
+    fn product_forecast_recommendations() {
+        use crate::forecasting_product::{ProductSources, product_stages};
+        let today = d("2026-12-06");
+        let stages = product_stages(&ProductSources::default());
+        let none = timing("", None, today);
+        let g = forecasting::goal(None, &none, today);
+        let r = product_recommendations(&none, &g, today, false, &stages, &[]);
+        assert_eq!(
+            ids(&r),
+            [
+                "set-period",
+                "set-goal",
+                "source-foundation-[\"segments\",\"\"]",
+                "source-foundation-[\"jtbd\",\"\"]",
+                "source-foundation-[\"positioning\",\"\"]",
+                "source-foundation-[\"usp\",\"\"]",
+                "source-foundation-[\"offers\",\"\"]",
+            ]
+        );
+        assert_eq!(r[4].stage, Stage::Appeal);
+        assert_eq!(command_links(&r).len(), 4);
+        assert_eq!(next(&r).map(|r| r.id.as_str()), Some("set-period"));
+        assert_eq!(next(&r[2..]), None);
+        // A running period without a budget asks for one; a past one does not.
+        let soon = timing("2026-12-10", Some("7"), today);
+        let g = forecasting::goal(None, &soon, today);
+        let r = product_recommendations(&soon, &g, today, false, &[], &[]);
+        assert_eq!(ids(&r), ["set-goal", "set-budget", "load-measurements"]);
+        assert_eq!(
+            r[1].kind,
+            Kind::SetBudget {
+                after: Range {
+                    start: "2026-12-11".into(),
+                    end: "2026-12-17".into()
+                }
+            }
+        );
+        let r = product_recommendations(&soon, &g, today, true, &[], &[]);
+        assert_eq!(ids(&r), ["set-goal", "load-measurements"]);
+        let past = timing("2026-11-01", Some("7"), today);
+        let r = product_recommendations(&past, &g, today, false, &[], &[]);
+        assert_eq!(ids(&r), ["set-goal", "load-measurements"]);
+        // A value or a ready block silences «Уточнить …»; a linked undated article is checked.
+        let filled = product_stages(&ProductSources {
+            segment: Some("Семьи"),
+            ..Default::default()
+        });
+        let a = ArticleRef {
+            id: Uuid::from_u128(7),
+            title: "Пицца дома",
+            publication_date: "",
+        };
+        let r = product_recommendations(&none, &g, today, false, &filled, &[a]);
+        assert_eq!(ids(&r)[2], "source-foundation-[\"jtbd\",\"\"]");
+        assert!(matches!(r[3].kind, Kind::ArticleDate { .. }));
+        assert_eq!(r[4].stage, Stage::Appeal);
+    }
+
+    /// 02 «Прогноз · Продукт/Услуга»: the product note names no product.
+    #[test]
+    fn product_forecast_missing() {
+        let today = d("2026-12-06");
+        assert_eq!(
+            product_missing(&timing("", None, today), false),
+            Missing::Period { why: Why::Days }
+        );
+        let soon = timing("2026-12-10", Some("7"), today);
+        assert_eq!(
+            product_missing(&soon, false),
+            Missing::Gap {
+                gap: ProductGap::NoBudget
+            }
+        );
+        assert_eq!(
+            product_missing(&soon, true),
+            Missing::Gap {
+                gap: ProductGap::NoBaseline
+            }
+        );
     }
 }

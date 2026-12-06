@@ -23,7 +23,7 @@ use crate::routes::starting_point::{BlockStatus, require_project};
 
 mod categories;
 mod landing;
-mod products;
+pub(crate) mod products;
 mod semantics;
 mod services;
 mod tilda;

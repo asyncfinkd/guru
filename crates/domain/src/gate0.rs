@@ -2,8 +2,9 @@
 //! «Block statuses and gate progress»).
 
 /// Block status as shown on the pill.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BlockStatus {
+    #[default]
     NotStarted,
     InProgress,
     Ready,

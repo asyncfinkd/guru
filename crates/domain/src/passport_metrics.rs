@@ -174,7 +174,7 @@ pub fn shifted(s: &Settings) -> bool {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, ToSchema)]
 #[schema(as = PassportRange)]
 pub struct Range {
     pub start: String,

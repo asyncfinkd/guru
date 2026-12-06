@@ -184,6 +184,60 @@ pub fn company_budget(planned: bool, products: &[Option<Decimal>]) -> Option<Dec
     products.iter().copied().sum::<Option<Decimal>>()
 }
 
+/// The product's business goal as the forecast reads it (legacy `g8ProductGoalV4` over `g5DirectGoalSnapshot`): Gate 0
+/// «Бизнес-цель · Продукт/Услуга» is saved as a goal only while its plan is valid, so a draft is no goal. The target
+/// is the plan total, the deadline the plan's last day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductGoal {
+    pub fields: GoalFields,
+    /// «Начало периода».
+    pub start: Option<NaiveDate>,
+}
+
+pub fn product_goal(g: &crate::product_goal::Goal) -> Option<ProductGoal> {
+    use crate::product_goal::Metric as P;
+    let plan = crate::product_goal::plan(g);
+    if !plan.valid {
+        return None;
+    }
+    let metric = g.metric.map(|m| match m {
+        P::Leads => Metric::Leads,
+        P::Sales => Metric::Sales,
+        P::Revenue => Metric::Revenue,
+        P::Profit => Metric::Profit,
+        P::Roi => Metric::Roi,
+    });
+    Some(ProductGoal {
+        fields: GoalFields {
+            description: g.detail.description.clone(),
+            metric,
+            target_value: plan.total,
+            deadline: plan.end,
+            budget: g.budget,
+            allowed_cost: g.detail.allowed_cost,
+        },
+        start: g.start,
+    })
+}
+
+/// «Бюджет на период, ₽» of one product (legacy `gsfV14Product` `goalBudget`): the goal's budget when the goal is
+/// current and its period starts on the first forecast day (no signed campaign plan is ported).
+pub fn product_budget(
+    goal: &GoalView,
+    product: Option<&ProductGoal>,
+    timing: &Timing,
+) -> Option<Decimal> {
+    let first = timing
+        .after
+        .as_ref()
+        .filter(|_| timing.planned)
+        .and_then(|r| periods::date(&r.start));
+    let p = product?;
+    (goal.current && first.is_some() && p.start == first)
+        .then_some(p.fields.budget)
+        .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,5 +382,53 @@ mod tests {
         assert_eq!(company_budget(true, &[a, None]), None);
         assert_eq!(company_budget(true, &[]), None);
         assert_eq!(company_budget(false, &[a]), None);
+    }
+
+    /// 02 «Исходные показатели»: a product's budget needs a current goal starting with the forecast period.
+    #[test]
+    fn source_figures_product_budget() {
+        use crate::product_goal::{Detail, Goal, Metric as P, Mode};
+        let today = d("2026-12-06");
+        let week = timing(&set("2026-12-10", Some("7"), ""), today);
+        let mut g = Goal {
+            metric: Some(P::Leads),
+            mode: Mode::Range,
+            start: Some(d("2026-12-11")),
+            end: Some(d("2026-12-17")),
+            budget: Some(Decimal::from(5000)),
+            detail: Detail {
+                range: Some(Decimal::from(40)),
+                allowed_cost: Some(Decimal::from(300)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let p = product_goal(&g).unwrap();
+        assert_eq!(p.fields.metric, Some(Metric::Leads));
+        assert_eq!(p.fields.target_value, Some(Decimal::from(40)));
+        assert_eq!(p.fields.deadline, Some(d("2026-12-17")));
+        let view = goal(Some(&p.fields), &week, today);
+        assert!(view.current);
+        assert_eq!(view.desired_cpl, Some(Decimal::from(300)));
+        assert_eq!(
+            product_budget(&view, Some(&p), &week),
+            Some(Decimal::from(5000))
+        );
+        // Another start, another period or no goal: no budget.
+        g.start = Some(d("2026-12-10"));
+        let p = product_goal(&g).unwrap();
+        assert_eq!(
+            product_budget(&goal(Some(&p.fields), &week, today), Some(&p), &week),
+            None
+        );
+        let none = timing(&Settings::default(), today);
+        assert_eq!(
+            product_budget(&goal(Some(&p.fields), &none, today), Some(&p), &none),
+            None
+        );
+        assert_eq!(product_budget(&goal(None, &week, today), None, &week), None);
+        // A draft (no valid plan) is no goal.
+        g.detail.range = None;
+        assert_eq!(product_goal(&g), None);
     }
 }

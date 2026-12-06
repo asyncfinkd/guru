@@ -12,7 +12,7 @@ pub const MAX_ACTIVE: usize = 3;
 pub const DESCRIPTION_MAX_CHARS: usize = 2000;
 
 /// «Основной показатель».
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Metric {
     Leads,

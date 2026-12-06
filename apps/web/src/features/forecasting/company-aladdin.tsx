@@ -1,33 +1,37 @@
-import {
-  type AladdinItem,
-  type AladdinMissing,
-  type AladdinRecommendationKind,
-  type CompanyAladdin,
-  type FunnelMetric,
-  type FunnelStageKey,
-  type GoalMetric,
-  type PassportRange,
-  unwrap,
+import type {
+  AladdinFoundationField,
+  AladdinItem,
+  AladdinMissing,
+  AladdinRecommendationKind,
+  CompanyAladdin,
+  FunnelMetric,
+  FunnelSource,
+  FunnelStageKey,
+  GoalMetric,
+  PassportRange,
 } from "@guru/api-client";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
+import { errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
+import { aladdinQuery, confirmOrReset, type ForecastScope } from "./scope";
+import { TargetLink } from "./target-link";
+import { recNameKey, recTarget } from "./targets";
 
 const k = "forecasting.aladdin";
-const linkCls = "text-sm font-medium text-brand underline-offset-2 hover:underline";
 
-export const companyAladdinQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ["project", projectId, "forecast", "company", "aladdin"],
-    queryFn: () =>
-      unwrap(api.GET("/api/projects/{id}/forecast/company/aladdin", { params: { path: { id: projectId } } })),
-  });
+/** The product checklist item a «Уточнить …» recommendation reads (its label and gap). */
+const FOUNDATION_SOURCE: Record<AladdinFoundationField, FunnelSource> = {
+  segments: "product_segment",
+  jtbd: "product_jtbd",
+  positioning: "product_positioning",
+  usp: "product_usp",
+  offers: "product_offer",
+};
 
 /** `YYYY-MM-DD` → `DD.MM.YYYY` (legacy `gsfV14Date`). */
 function day(value: string | null | undefined) {
@@ -36,8 +40,9 @@ function day(value: string | null | undefined) {
 
 const range = (r: PassportRange) => `${day(r.start)} – ${day(r.end)}`;
 
-/** The texts of a recommendation (legacy `gsfV14Guidance` / `gsfV14ContentDecisions`). */
-function texts(t: TFunction, kind: AladdinRecommendationKind) {
+/** The texts of a recommendation (legacy `gsfV14Guidance` / `gsfV14ContentDecisions`); `scope` is «компании» or the
+ * product's name. */
+function texts(t: TFunction, kind: AladdinRecommendationKind, scope: string) {
   const r = `${k}.rec.${kind.kind}`;
   const guidance = t(`${k}.guidanceEffect`);
   switch (kind.kind) {
@@ -46,14 +51,14 @@ function texts(t: TFunction, kind: AladdinRecommendationKind) {
     case "set_goal": {
       const fields = kind.missing.map((gap) => t(`forecasting.goal.gap.${gap}`, { date: day(kind.deadline) }));
       return {
-        action: t(`${r}.action`, { deadline: kind.deadline ? ` ${day(kind.deadline)}` : "" }),
+        action: t(`${r}.action`, { scope, deadline: kind.deadline ? ` ${day(kind.deadline)}` : "" }),
         basis: t(`${r}.basis`, { fields: fields.join(", ") || t("forecasting.goal.needDates") }),
         effect: guidance,
       };
     }
     case "load_measurements":
       return {
-        action: t(`${r}.action`, { days: kind.days, change: day(kind.change) }),
+        action: t(`${r}.action`, { scope, days: kind.days, change: day(kind.change) }),
         basis: t(`${r}.basis`, {
           before: range(kind.before),
           elapsed: kind.elapsed ? t(`${r}.elapsed`, { range: range(kind.elapsed) }) : "",
@@ -62,39 +67,32 @@ function texts(t: TFunction, kind: AladdinRecommendationKind) {
       };
     case "measure_outcome":
       return {
-        action: t(`${r}.action`, { fields: t(`${r}.${kind.leads ? "leads" : "sales"}`), before: range(kind.before) }),
+        action: t(`${r}.action`, {
+          scope,
+          fields: t(`${r}.${kind.leads ? "leads" : "sales"}`),
+          before: range(kind.before),
+        }),
         basis: t(`${r}.basis`, { label: t(`forecasting.goal.metric.${kind.metric}`) }),
         effect: guidance,
       };
     case "article_date":
       return { action: t(`${r}.action`), basis: t(`${r}.basis`, { title: kind.title }), effect: t(`${r}.effect`) };
+    case "set_budget":
+      return { action: t(`${r}.action`, { range: range(kind.after) }), basis: t(`${r}.basis`), effect: guidance };
+    case "foundation": {
+      const source = `forecasting.funnel.source.${FOUNDATION_SOURCE[kind.field]}`;
+      return {
+        action: t(`${r}.action`, { label: t(`${source}.label`), what: t(`${r}.${kind.field}.what`) }),
+        basis: t(`${source}.gap`),
+        effect: t(`${r}.effect`),
+      };
+    }
   }
 }
 
 /** «Открыть источник» / the link of a recommendation: where it is fixed. */
-function RecLink({ projectId, kind, label }: { projectId: string; kind: AladdinRecommendationKind; label: string }) {
-  if (kind.kind === "load_measurements")
-    return (
-      <Link to="/projects/$projectId/passport" params={{ projectId }} className={linkCls}>
-        {label}
-      </Link>
-    );
-  const target = {
-    set_period: { gateSlug: "forecasting", hash: "command-goal" },
-    set_goal: { gateSlug: "starting-point", hash: "gate0-block-project-goal" },
-    measure_outcome: { gateSlug: "evaluation", hash: undefined },
-    article_date: { gateSlug: "implementation", hash: "g4-company-blog" },
-  }[kind.kind];
-  return (
-    <Link
-      to="/projects/$projectId/gates/$gateSlug"
-      params={{ projectId, gateSlug: target.gateSlug }}
-      hash={target.hash}
-      className={linkCls}
-    >
-      {label}
-    </Link>
-  );
+function RecLink({ scope, kind, label }: { scope: ForecastScope; kind: AladdinRecommendationKind; label: string }) {
+  return <TargetLink projectId={scope.projectId} target={recTarget(kind, !!scope.product)} label={label} />;
 }
 
 function missingText(t: TFunction, missing: AladdinMissing) {
@@ -103,20 +101,24 @@ function missingText(t: TFunction, missing: AladdinMissing) {
       return t(`passportMetrics.why.${missing.why}`);
     case "product":
       return t(`${k}.missing.product`, { name: missing.name, gap: t(`${k}.missing.gap.${missing.gap}`) });
+    case "gap":
+      return t(`${k}.missing.gap.${missing.gap}`);
     case "measurement":
       return t(`${k}.missing.measurement`);
   }
 }
 
+const scopeName = (t: TFunction, scope: ForecastScope) => scope.product?.name ?? t(`${k}.companyScope`);
+
 /** The status, the KPI and the probability of a forecast (legacy `gsfV14Command` `total`). No measurement source is
  * ported, so the value is «Недостаточно данных» and the probability «Не определена». */
 function ForecastBody({
-  projectId,
+  scope,
   data,
   note,
   label,
 }: {
-  projectId: string;
+  scope: ForecastScope;
   data: CompanyAladdin;
   note: string;
   label?: string;
@@ -142,45 +144,39 @@ function ForecastBody({
         </div>
       </div>
       <p className="text-sm text-ink-muted">
-        {note} {next && <RecLink projectId={projectId} kind={next.kind} label={t(`${k}.rec.${next.kind.kind}.name`)} />}
+        {note} {next && <RecLink scope={scope} kind={next.kind} label={t(`forecasting.${recNameKey(next.kind)}`)} />}
       </p>
     </div>
   );
 }
 
-function useAladdinMutation(projectId: string) {
+function useAladdinMutation(scope: ForecastScope) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { id: string } | null) =>
-      unwrap(
-        body
-          ? api.POST("/api/projects/{id}/forecast/company/aladdin/confirm", {
-              params: { path: { id: projectId } },
-              body,
-            })
-          : api.POST("/api/projects/{id}/forecast/company/aladdin/reset", { params: { path: { id: projectId } } }),
-      ),
-    onSuccess: (next: CompanyAladdin) => qc.setQueryData(companyAladdinQuery(projectId).queryKey, next),
+    mutationFn: (body: { id: string } | null) => confirmOrReset(scope, body),
+    onSuccess: (next: CompanyAladdin) => qc.setQueryData(aladdinQuery(scope).queryKey, next),
   });
 }
 
 /** Gate 5 «Прогноз Aladdin» and «Рекомендации Aladdin» with «После корректировок · совместная модель»
- * (docs/domain/02-gates-3-5.md «Прогноз и рекомендации Aladdin · Компания»). */
-export function CompanyAladdinParts({ projectId }: { projectId: string }) {
+ * (docs/domain/02-gates-3-5.md «Прогноз и рекомендации Aladdin · Компания», «Прогноз · Продукт/Услуга»). */
+export function CompanyAladdinParts({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
-  const query = useQuery(companyAladdinQuery(projectId));
-  const reset = useAladdinMutation(projectId);
+  const query = useQuery(aladdinQuery(scope));
+  const reset = useAladdinMutation(scope);
   if (query.isPending) return <Skeleton className="h-40" />;
   if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
   const data = query.data;
   const next = data.recommendations.find((r) => r.id === data.forecast.next);
-  const note = [missingText(t, data.forecast.missing), next && texts(t, next.kind).basis].filter(Boolean).join(" ");
+  const note = [missingText(t, data.forecast.missing), next && texts(t, next.kind, scopeName(t, scope)).basis]
+    .filter(Boolean)
+    .join(" ");
   const command = data.command.flatMap((id) => data.recommendations.filter((r) => r.id === id));
   return (
     <>
       <div id="summary" className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t(`${k}.forecastTitle`)}</h2>
-        <ForecastBody projectId={projectId} data={data} note={note} />
+        <ForecastBody scope={scope} data={data} note={note} />
       </div>
       <div id="command-recommendations" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -202,34 +198,34 @@ export function CompanyAladdinParts({ projectId }: { projectId: string }) {
             {command.map((r, i) => (
               <span key={r.id}>
                 {i > 0 && " · "}
-                <RecLink projectId={projectId} kind={r.kind} label={t(`${k}.rec.${r.kind.kind}.name`)} />
+                <RecLink scope={scope} kind={r.kind} label={t(`forecasting.${recNameKey(r.kind)}`)} />
               </span>
             ))}
           </p>
         )}
         <div className="rounded-lg border border-line px-4 py-3">
-          <ForecastBody projectId={projectId} data={data} note={t(`${k}.afterNote`)} label={t(`${k}.afterTitle`)} />
+          <ForecastBody scope={scope} data={data} note={t(`${k}.afterNote`)} label={t(`${k}.afterTitle`)} />
         </div>
       </div>
     </>
   );
 }
 
-function RecommendationLine({ projectId, item }: { projectId: string; item: AladdinItem }) {
+function RecommendationLine({ scope, item }: { scope: ForecastScope; item: AladdinItem }) {
   const { t } = useTranslation();
-  const confirm = useAladdinMutation(projectId);
-  const text = texts(t, item.kind);
+  const confirm = useAladdinMutation(scope);
+  const text = texts(t, item.kind, scopeName(t, scope));
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-line p-3 text-sm">
       <span className="flex flex-wrap items-center gap-2">
-        <b>{t(`${k}.rec.${item.kind.kind}.name`)}</b>
+        <b>{t(`forecasting.${recNameKey(item.kind)}`)}</b>
         <StatusPill status="in_progress" label={t(`${k}.check`)} />
       </span>
       <span>{text.action}</span>
       <span className="text-ink-muted">{text.basis}</span>
       <span className="text-ink-muted">{text.effect}</span>
       <span className="flex flex-wrap items-center gap-3">
-        <RecLink projectId={projectId} kind={item.kind} label={t(`${k}.openSource`)} />
+        <RecLink scope={scope} kind={item.kind} label={t(`${k}.openSource`)} />
         <button
           type="button"
           aria-pressed={item.confirmed}
@@ -249,18 +245,18 @@ function RecommendationLine({ projectId, item }: { projectId: string; item: Alad
 
 /** «Рекомендации Aladdin» and «После корректировок · Изменение» of one 5A stage (legacy `gsfV14Stages`). */
 export function StageAladdin({
-  projectId,
+  scope,
   stage,
   metrics,
   source,
 }: {
-  projectId: string;
+  scope: ForecastScope;
   stage: FunnelStageKey;
   metrics: FunnelMetric[];
   source: ReactNode;
 }) {
   const { t } = useTranslation();
-  const query = useQuery(companyAladdinQuery(projectId));
+  const query = useQuery(aladdinQuery(scope));
   const items = query.data?.recommendations.filter((r) => r.stage === stage) ?? [];
   return (
     <div className="flex flex-col gap-2">
@@ -273,7 +269,7 @@ export function StageAladdin({
         ) : (
           <ul className="flex flex-col gap-2">
             {items.map((item) => (
-              <RecommendationLine key={item.id} projectId={projectId} item={item} />
+              <RecommendationLine key={item.id} scope={scope} item={item} />
             ))}
           </ul>
         )}

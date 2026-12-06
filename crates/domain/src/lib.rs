@@ -15,6 +15,8 @@ pub mod evaluation_tools;
 pub mod forecasting;
 pub mod forecasting_aladdin;
 pub mod forecasting_funnel;
+pub mod forecasting_learning;
+pub mod forecasting_product;
 pub mod foundation;
 pub mod gate;
 pub mod gate0;

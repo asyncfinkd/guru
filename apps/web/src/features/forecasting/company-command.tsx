@@ -5,29 +5,22 @@ import {
   type GoalMetric,
   type PassportPeriodLength,
   type PassportRange,
-  unwrap,
 } from "@guru/api-client";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Card, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { CompanyAladdinParts, companyAladdinQuery } from "./company-aladdin";
-import { CALENDAR_ANCHOR } from "../implementation/marketing-calendar-query";
+import { errorMessage } from "../../lib/api";
+import { CompanyAladdinParts } from "./company-aladdin";
+import { aladdinQuery, type ForecastScope, forecastQuery, learningQuery, setPeriod } from "./scope";
+import { TargetLink } from "./target-link";
+import { commandLinks, goalTarget } from "./targets";
 
 const k = "forecasting";
 const LENGTHS: PassportPeriodLength[] = ["7", "14", "28", "custom"];
 const MONEY: GoalMetric[] = ["cpl", "cpa", "revenue", "profit"];
-const linkCls = "text-sm font-medium text-brand underline-offset-2 hover:underline";
 const fieldCls = "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink disabled:opacity-100";
-
-export const companyForecastQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ["project", projectId, "forecast", "company"],
-    queryFn: () => unwrap(api.GET("/api/projects/{id}/forecast/company", { params: { path: { id: projectId } } })),
-  });
 
 /** `YYYY-MM-DD` → `DD.MM.YYYY` (legacy `gsfV14Date`). */
 function day(value: string | null | undefined, fallback: string) {
@@ -40,20 +33,21 @@ function amount(metric: GoalMetric | null | undefined, value: string) {
   return text + (metric === "roi" ? "%" : metric && MONEY.includes(metric) ? " ₽" : "");
 }
 
-/** Gate 5 «Цель и период» and «Исходные показатели» of the company (docs/domain/02-gates-3-5.md «Цель и период ·
- * Исходные показатели»). Everything is read from the server; only the period controls write. */
-export function CompanyCommand({ projectId }: { projectId: string }) {
+/** Gate 5 «Цель и период» and «Исходные показатели» of the company or a product (docs/domain/02-gates-3-5.md «Цель
+ * и период · Исходные показатели», «Прогноз · Продукт/Услуга»). Everything is read from the server; only the period
+ * controls write. */
+export function CompanyCommand({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
-  const query = useQuery(companyForecastQuery(projectId));
+  const query = useQuery(forecastQuery(scope));
   if (query.isPending) return <Skeleton className="h-64" />;
   if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
   const data = query.data;
   return (
     <Card id="forecast-plan" className="flex flex-col gap-6 p-6">
       <section aria-label={t(`${k}.command`)} className="flex flex-col gap-6">
-        <GoalPart projectId={projectId} data={data} />
-        <InputsPart projectId={projectId} data={data} />
-        <CompanyAladdinParts projectId={projectId} />
+        <GoalPart scope={scope} data={data} />
+        <InputsPart scope={scope} data={data} />
+        <CompanyAladdinParts scope={scope} />
       </section>
     </Card>
   );
@@ -68,7 +62,7 @@ function Readout({ label, value, hint, id }: { label: string; value: string; hin
   );
 }
 
-function GoalPart({ projectId, data }: { projectId: string; data: CompanyForecast }) {
+function GoalPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast }) {
   const { t } = useTranslation();
   const { goal, timing } = data;
   const range = (r: PassportRange | null | undefined) =>
@@ -100,7 +94,7 @@ function GoalPart({ projectId, data }: { projectId: string; data: CompanyForecas
           <span className="text-sm font-semibold">{t(`${k}.period.label`)}</span>
           <span className="text-sm text-ink-muted">{t(`passportMetrics.status.${timing.status}`)}</span>
         </div>
-        <PeriodControls projectId={projectId} data={data} />
+        <PeriodControls scope={scope} data={data} />
         <div className="flex flex-wrap gap-8 text-sm">
           <div>
             <small className="block text-ink-muted">{t(`${k}.period.before`)}</small>
@@ -136,14 +130,7 @@ function GoalPart({ projectId, data }: { projectId: string; data: CompanyForecas
       </div>
       <p className="text-sm text-ink-muted">
         <GoalNote goal={goal} lastDay={timing.planned ? timing.after?.end : undefined} />
-        <Link
-          to="/projects/$projectId/gates/$gateSlug"
-          params={{ projectId, gateSlug: "starting-point" }}
-          hash="gate0-block-project-goal"
-          className={linkCls}
-        >
-          {t(`${k}.goal.open`)}
-        </Link>
+        <TargetLink projectId={scope.projectId} target={goalTarget(!!scope.product)} label={t(`${k}.goal.open`)} />
       </p>
     </div>
   );
@@ -169,23 +156,27 @@ function GoalNote({ goal, lastDay }: { goal: ForecastGoal; lastDay: string | und
   return <>{t(`${k}.goal.need`, { fields: fields.join(", ") || t(`${k}.goal.needDates`) })}</>;
 }
 
-function useSetPeriod(projectId: string) {
+function useSetPeriod(scope: ForecastScope) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { key: ForecastPeriodKey; value: string }) =>
-      unwrap(api.PUT("/api/projects/{id}/forecast/company/period", { params: { path: { id: projectId } }, body })),
+    mutationFn: (body: { key: ForecastPeriodKey; value: string }) => setPeriod(scope, body),
     onSuccess: (next: CompanyForecast) => {
-      qc.setQueryData(companyForecastQuery(projectId).queryKey, next);
-      // The recommendations and their confirmations follow the period.
-      void qc.invalidateQueries({ queryKey: companyAladdinQuery(projectId).queryKey });
+      qc.setQueryData(forecastQuery(scope).queryKey, next);
+      // The recommendations, their confirmations and the learning loop follow the period; the company budget sums
+      // the products'.
+      void qc.invalidateQueries({ queryKey: aladdinQuery(scope).queryKey });
+      if (scope.product) {
+        void qc.invalidateQueries({ queryKey: learningQuery(scope.projectId, scope.product.id).queryKey });
+        void qc.invalidateQueries({ queryKey: forecastQuery({ ...scope, product: null }).queryKey });
+      }
     },
   });
 }
 
 /** «Дата изменений», «Длительность» and «Дней» (legacy `gsfV14Command` period fields). */
-function PeriodControls({ projectId, data }: { projectId: string; data: CompanyForecast }) {
+function PeriodControls({ scope, data }: { scope: ForecastScope; data: CompanyForecast }) {
   const { t } = useTranslation();
-  const save = useSetPeriod(projectId);
+  const save = useSetPeriod(scope);
   const { settings } = data;
   const set = (key: ForecastPeriodKey, value: string) => save.mutate({ key, value });
   const custom = settings.duration === "custom";
@@ -256,9 +247,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function InputsPart({ projectId, data }: { projectId: string; data: CompanyForecast }) {
+function InputsPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast }) {
   const { t } = useTranslation();
   const { inputs } = data;
+  const links = commandLinks(!!scope.product, data.timing.planned);
   return (
     <div id="command-inputs" className="flex flex-col gap-4">
       <h2 className="text-lg font-semibold">{t(`${k}.inputs.title`)}</h2>
@@ -278,29 +270,19 @@ function InputsPart({ projectId, data }: { projectId: string; data: CompanyForec
       </div>
       <div className="flex flex-col gap-1 text-sm text-ink-muted">
         <span>{t(`${k}.inputs.noFacts`)}</span>
-        <span>{t(`${k}.inputs.campaigns`, { n: inputs.campaigns })}</span>
+        <span>
+          {t(`${k}.inputs.campaigns`, { n: inputs.campaigns })}
+          {/* Gate 3 Директ Поиск groups are not counted yet (no product campaign is ported). */}
+          {scope.product && t(`${k}.inputs.searchGroups`, { fixed: 0, draft: 0 })}
+        </span>
         {inputs.calendar && <span>{t(`${k}.inputs.calendar`, inputs.calendar)}</span>}
         <span>
-          <Link to="/projects/$projectId/passport" params={{ projectId }} className={linkCls}>
-            {t(`${k}.inputs.passport`)}
-          </Link>
-          {" · "}
-          <Link
-            to="/projects/$projectId/gates/$gateSlug"
-            params={{ projectId, gateSlug: "implementation" }}
-            className={linkCls}
-          >
-            {t(`${k}.inputs.campaignsLink`)}
-          </Link>
-          {" · "}
-          <Link
-            to="/projects/$projectId/gates/$gateSlug"
-            params={{ projectId, gateSlug: "implementation" }}
-            hash={CALENDAR_ANCHOR}
-            className={linkCls}
-          >
-            {t(`${k}.inputs.calendarLink`)}
-          </Link>
+          {links.map((link, i) => (
+            <span key={link.label}>
+              {i > 0 && " · "}
+              <TargetLink projectId={scope.projectId} target={link.target} label={t(`${k}.inputs.${link.label}Link`)} />
+            </span>
+          ))}
         </span>
       </div>
     </div>

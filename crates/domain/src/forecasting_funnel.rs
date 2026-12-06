@@ -100,6 +100,36 @@ pub enum Source {
     Metrika,
     /// «Юридические страницы» — Gate 0 «Платформа», legal rules.
     LegalPages,
+    /// Product «Сегмент ЦА» — Gate 0 «Продукт, сегмент и задача клиента».
+    ProductSegment,
+    /// Product «JTBD» — the same block.
+    ProductJtbd,
+    /// Product «Каналы привлечения» — Gate 3 product campaigns.
+    ProductChannels,
+    /// Product «Медийная реклама» — Gate 3 product media campaigns.
+    ProductMedia,
+    /// Product «SMM и посевы» — Gate 3 product social campaigns.
+    ProductPaidSocial,
+    /// Product «Позиционирование» — Gate 0 product block.
+    ProductPositioning,
+    /// Product «УТП» — Gate 0 product block.
+    ProductUsp,
+    /// Product «Оффер и CTA» — Gate 0 product block.
+    ProductOffer,
+    /// Product «Мини-версия поисковой выдачи» — Gate 1 «Сравнение проектов · Продукт/Услуга».
+    ProductSerp,
+    /// Product «Сравнение с конкурентами» — the same Gate 1 block.
+    ProductComparison,
+    /// Product «Спрос / ключевые слова» — Gate 1 product demand; legacy hard-codes «not ready».
+    ProductDemand,
+    /// Product «Посадочная страница» — Gate 2 «Посадочная товара».
+    ProductLanding,
+    /// Product «Доставка и оплата» — Gate 1 «Карточка товара», section «Доставка».
+    ProductDelivery,
+    /// Product «Яндекс Метрика · Продукт» — Gate 2 service.
+    ProductMetrika,
+    /// Product «Кампании продукта» — Gate 3 product campaigns.
+    ProductCampaigns,
 }
 
 /// How sure a fact is («Гипотеза» / «Противоречие» / «Подтверждённый источник»).
@@ -184,13 +214,13 @@ pub struct CompanySources<'a> {
     pub phrases: &'a [Phrase],
 }
 
-fn text(v: Option<&str>) -> Option<String> {
+pub(crate) fn text(v: Option<&str>) -> Option<String> {
     v.map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
 }
 
-fn single(certainty: Certainty, value: Option<&str>) -> Option<Fact> {
+pub(crate) fn single(certainty: Certainty, value: Option<&str>) -> Option<Fact> {
     text(value).map(|v| Fact {
         certainty,
         items: vec![v],

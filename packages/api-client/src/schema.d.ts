@@ -656,6 +656,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/forecast/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Цель и период» and «Исходные показатели» of one product (the same shape as the company's). */
+        get: operations["get_product_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/aladdin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Прогноз Aladdin» and «Рекомендации Aladdin» of one product (the same shape as the company's). */
+        get: operations["get_product_aladdin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/aladdin/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Подтвердить» in a product scope. */
+        post: operations["confirm_product_recommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/aladdin/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Сброс подтверждений» of a product scope. */
+        post: operations["reset_product_confirmations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Маркетинговая воронка 5A» of one product: the product checklist per stage (legacy `productStages`). */
+        get: operations["get_product_funnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/learning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Цикл обучения» of one product: the lock form, the fixed forecasts and the knowledge base. */
+        get: operations["get_product_learning"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/learning/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Зафиксировать прогноз до запуска»: refusals are 422 with `field` = the refusal code (`no_goal`, `no_period`,
+         *     `started`, `value`, `rate_over`, `empty`, `duplicate`) and, for a value, `message` = the link.
+         */
+        post: operations["lock_product_forecast"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/learning/{lock_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Закрыть цикл и сохранить в базу знаний»: only after the period has ended; refusals are 422 with `field` =
+         *     `not_ended` or `closed`.
+         */
+        post: operations["close_learning_cycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/learning/{lock_id}/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Добавить запись» to «2. Журнал исполнения»: refusals are 422 with `field` = `journal_number`, `journal_date`,
+         *     `journal_empty` or `closed`.
+         */
+        post: operations["add_learning_journal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/products/{product_id}/period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes one control of a product's forecast period. */
+        put: operations["set_product_forecast_period"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/goals": {
         parameters: {
             query?: never;
@@ -3706,6 +3885,11 @@ export interface components {
             /** @description The first guidance item: its basis follows the note and its name is the link. */
             next?: string | null;
         };
+        /**
+         * @description The product field a «Уточнить …» recommendation asks for (legacy `gsfV14ContentDecisions` `foundations`).
+         * @enum {string}
+         */
+        AladdinFoundationField: "segments" | "jtbd" | "positioning" | "usp" | "offers";
         /** @description A «Рекомендации Aladdin» item with its confirmation. */
         AladdinItem: {
             /** @description «Подтвердить» is enabled: the forecast period is set and the item is not confirmed. */
@@ -3730,6 +3914,10 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "measurement";
+        } | {
+            gap: components["schemas"]["AladdinProductGap"];
+            /** @enum {string} */
+            kind: "gap";
         };
         /**
          * @description Why a product has no forecast (legacy `gsfV14Product` reason).
@@ -3767,6 +3955,14 @@ export interface components {
             /** @enum {string} */
             kind: "article_date";
             title: string;
+        } | {
+            after: components["schemas"]["PassportRange"];
+            /** @enum {string} */
+            kind: "set_budget";
+        } | {
+            field: components["schemas"]["AladdinFoundationField"];
+            /** @enum {string} */
+            kind: "foundation";
         };
         /** @enum {string} */
         Audience: "b2c" | "b2b" | "mixed" | "none";
@@ -5486,7 +5682,7 @@ export interface components {
          * @description An upstream source of the checklist (legacy `gate3-readonly-5a.js` `companyStages`).
          * @enum {string}
          */
-        FunnelSource: "brand_purpose" | "segmentation" | "smm_strategy" | "channels" | "positioning" | "offer" | "site_pages" | "project_comparison" | "trust_block" | "keyword_foundation" | "metrika" | "legal_pages";
+        FunnelSource: "brand_purpose" | "segmentation" | "smm_strategy" | "channels" | "positioning" | "offer" | "site_pages" | "project_comparison" | "trust_block" | "keyword_foundation" | "metrika" | "legal_pages" | "product_segment" | "product_jtbd" | "product_channels" | "product_media" | "product_paid_social" | "product_positioning" | "product_usp" | "product_offer" | "product_serp" | "product_comparison" | "product_demand" | "product_landing" | "product_delivery" | "product_metrika" | "product_campaigns";
         /** @description One stage A1–A5. */
         FunnelStage: {
             /** @description Items and all ready: «Готовность подтверждена», else «Требует проверки». */
@@ -5969,6 +6165,475 @@ export interface components {
             /** @description URL from «Платформа» (empty for a page added by hand). */
             url: string;
         };
+        /** @description A P10 – P50 – P90 range; `a`, `b` are the Beta parameters of a rate. */
+        LearningBand: {
+            /** Format: double */
+            a?: number | null;
+            /** Format: double */
+            b?: number | null;
+            /** Format: double */
+            p10?: number | null;
+            /** Format: double */
+            p50?: number | null;
+            /** Format: double */
+            p90?: number | null;
+        };
+        /**
+         * @description Why a lock cannot be made yet (the form's note, legacy `gllSection` `block`).
+         * @enum {string}
+         */
+        LearningBlock: "no_goal" | "no_period" | "started";
+        /** @description One link of a lock: «Моя гипотеза» and «Прогноз Aladdin». */
+        LearningChainItem: {
+            aladdin?: null | components["schemas"]["LearningBand"];
+            /**
+             * Format: double
+             * @description A rate as a share 0–1.
+             */
+            hypothesis?: number | null;
+            link?: null | components["schemas"]["LearningLink"];
+        };
+        LearningCloseInput: {
+            /** @description «Что изменили в следующем цикле». */
+            changed?: string;
+        };
+        /** @description «Цикл закрыт DD.MM.YYYY. Что изменили: …». */
+        LearningClosed: {
+            changed: string;
+            /** Format: date-time */
+            closed_at: string;
+        };
+        /** @description «Ближе к факту: гипотеза — X, Aladdin — Y». */
+        LearningCloser: {
+            /** Format: int32 */
+            aladdin: number;
+            /** Format: int32 */
+            hypothesis: number;
+        };
+        /** @description «Попадание в 80%-диапазон: X из Y». */
+        LearningCoverage: {
+            /** Format: int32 */
+            hits: number;
+            /** Format: int32 */
+            total: number;
+        };
+        /**
+         * @description Why the data step reads as it does.
+         * @enum {string}
+         */
+        LearningDataReason: "goal_not_firing" | "lead_not_delivered" | "zero_leads" | "confirmed" | "not_marked";
+        /** @description «5. Решение». */
+        LearningDecision: {
+            /** Format: double */
+            allowed: number;
+            /** @enum {string} */
+            kind: "stop";
+            sales: boolean;
+            /** Format: double */
+            stop_chance: number;
+        } | {
+            /** @enum {string} */
+            kind: "scale";
+            /** Format: double */
+            stop_chance?: number | null;
+        } | {
+            /** Format: double */
+            clicks_needed?: number | null;
+            /** @enum {string} */
+            kind: "volume";
+            /**
+             * Format: double
+             * @description Clicks still to add.
+             */
+            more?: number | null;
+            /** Format: double */
+            stop_chance?: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "repeat";
+            /** Format: double */
+            stop_chance?: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "fix_measurement";
+            /** Format: double */
+            stop_chance?: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "fix_execution";
+            /** Format: double */
+            stop_chance?: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "fix_link";
+            link?: null | components["schemas"]["LearningLink"];
+            /** Format: double */
+            stop_chance?: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "nodata";
+            /** Format: double */
+            stop_chance?: number | null;
+        };
+        /** @description Derived volumes of a lock (Aladdin's forecast values). */
+        LearningDerived: {
+            clicks: components["schemas"]["LearningBand"];
+            leads: components["schemas"]["LearningBand"];
+            revenue: components["schemas"]["LearningBand"];
+            sales: components["schemas"]["LearningBand"];
+        };
+        /** @description «3. Разбор промаха». */
+        LearningDiagnosis: {
+            broken_link?: null | components["schemas"]["LearningLink"];
+            /** Format: double */
+            clicks_needed?: number | null;
+            miss?: null | components["schemas"]["LearningMiss"];
+            outcome: components["schemas"]["LearningOutcome"];
+            steps: components["schemas"]["LearningStep"][];
+        };
+        /** @description The fact of a cycle (legacy `gllFacts`): the journal's summary (no campaign report is ported). */
+        LearningFact: {
+            /** Format: double */
+            clicks?: number | null;
+            /** Format: double */
+            impressions?: number | null;
+            /** Format: double */
+            leads?: number | null;
+            /** Format: double */
+            revenue?: number | null;
+            /** Format: double */
+            sales?: number | null;
+            /** Format: double */
+            spend?: number | null;
+        };
+        /** @description Aladdin's column for a new lock (legacy `gllAladdin`). */
+        LearningForecast: {
+            /** @description In [`Link::ALL`] order; `None` → «Недостаточно данных». */
+            chain: (null | components["schemas"]["LearningBand"])[];
+            channel: string;
+            derived: components["schemas"]["LearningDerived"];
+            /**
+             * Format: double
+             * @description > 1: «расширен калибровкой ×N».
+             */
+            factor: number;
+            niche: string;
+            weights: components["schemas"]["LearningWeights"];
+        };
+        /** @description The goal a lock was made for. */
+        LearningGoal: {
+            /** Format: double */
+            allowed_cost?: number | null;
+            /** @description `YYYY-MM-DD` or "". */
+            deadline: string;
+            metric?: string | null;
+            /** Format: double */
+            target?: number | null;
+        };
+        /** @description The product goal as «1. Фиксация до запуска» reads it. */
+        LearningGoalView: {
+            metric?: null | components["schemas"]["GoalMetric"];
+            /** Format: double */
+            target?: number | null;
+            /** @description A metric and a target. */
+            valid: boolean;
+        };
+        /** @description «2. Журнал исполнения»: one entry (legacy `GLL_JOURNAL_FIELDS`); absent = not filled. */
+        LearningJournalEntry: {
+            /**
+             * Format: double
+             * @description «Отказы, %».
+             */
+            bounce?: number | null;
+            /**
+             * Format: double
+             * @description «Клики».
+             */
+            clicks?: number | null;
+            /** @description «Дата записи». */
+            date?: string | null;
+            /** @description «Внешние факторы: сезонность, ставки конкурентов, спрос Вордстата». */
+            external?: string | null;
+            goal_ok?: null | components["schemas"]["LearningYesNo"];
+            /**
+             * Format: double
+             * @description «Показы (если нет отчёта Директа)».
+             */
+            impressions?: number | null;
+            /** @description «Дата запуска». */
+            launch_date?: string | null;
+            /**
+             * Format: double
+             * @description «Заявки».
+             */
+            leads?: number | null;
+            moderation?: null | components["schemas"]["LearningYesNo"];
+            /** @description «Комментарий». */
+            note?: string | null;
+            /**
+             * Format: double
+             * @description «Публикаций».
+             */
+            publications?: number | null;
+            /**
+             * Format: double
+             * @description «Выручка, ₽».
+             */
+            revenue?: number | null;
+            /**
+             * Format: double
+             * @description «Продажи».
+             */
+            sales?: number | null;
+            /**
+             * Format: double
+             * @description «Потрачено, ₽».
+             */
+            spend?: number | null;
+            test_lead_ok?: null | components["schemas"]["LearningYesNo"];
+        };
+        /** @description A journal entry as typed: numbers and dates as text, checks `yes` / `no` / "". */
+        LearningJournalInput: {
+            bounce?: string;
+            clicks?: string;
+            date?: string;
+            external?: string;
+            goal_ok?: string;
+            impressions?: string;
+            launch_date?: string;
+            leads?: string;
+            moderation?: string;
+            note?: string;
+            publications?: string;
+            revenue?: string;
+            sales?: string;
+            spend?: string;
+            test_lead_ok?: string;
+        };
+        /** @description A journal entry as saved. */
+        LearningJournalItem: {
+            /** Format: date-time */
+            created_at: string;
+            entry: components["schemas"]["LearningJournalEntry"];
+            /** Format: uuid */
+            id: string;
+        };
+        /** @description «6. База знаний»: one niche and channel. */
+        LearningKnowledgeRow: {
+            /** Format: double */
+            calibration: number;
+            channel: string;
+            /** Format: int32 */
+            cycles: number;
+            /** Format: int32 */
+            hits: number;
+            /** @description «Промахи» in order of first appearance. */
+            misses: components["schemas"]["LearningMissCount"][];
+            niche: string;
+            norms: components["schemas"]["LearningNorms"];
+            /** Format: int32 */
+            total: number;
+            weights: components["schemas"]["LearningWeights"];
+        };
+        /**
+         * @description A chain link of the forecast (legacy `GLL_LINKS`).
+         * @enum {string}
+         */
+        LearningLink: "budget" | "impressions" | "ctr" | "site_conversion" | "sale_conversion" | "average_check";
+        /** @description The updated estimate of one rate. */
+        LearningLinkRate: {
+            link: components["schemas"]["LearningLink"];
+            update: components["schemas"]["LearningRateUpdate"];
+        };
+        /** @description «1. Фиксация до запуска»: an immutable forecast of one product (legacy `gllBuildLock`). */
+        LearningLock: {
+            baseline: components["schemas"]["PassportRange"];
+            /** Format: double */
+            calibration_factor: number;
+            /** @description In [`Link::ALL`] order. */
+            chain: components["schemas"]["LearningChainItem"][];
+            /** @description The campaign's tool («Канал не указан»). */
+            channel: string;
+            content_hash: string;
+            /** @description «Что решили делать». */
+            decision_plan: string;
+            derived: components["schemas"]["LearningDerived"];
+            goal: components["schemas"]["LearningGoal"];
+            model_version: string;
+            /** @description The product's category («Без категории»). */
+            niche: string;
+            period: components["schemas"]["PassportRange"];
+            /** Format: uuid */
+            product_id: string;
+            product_name: string;
+            weights: components["schemas"]["LearningWeights"];
+        };
+        LearningLockInput: {
+            /** @description «Что решили делать». */
+            decision_plan?: string;
+            /**
+             * @description «Моя гипотеза» as typed, in link order (budget, impressions, CTR %, site conversion %, sale conversion %,
+             *     average check).
+             */
+            hypotheses: string[];
+        };
+        /** @description A fixed forecast with its journal and review. */
+        LearningLockView: {
+            closed?: null | components["schemas"]["LearningClosed"];
+            /** @description The period has ended: the facts, «3–5» and «Закрыть цикл» are available. */
+            ended: boolean;
+            /** @description «Факт» per link in link order once there is a review (`null` → «Недостаточно данных»). */
+            facts?: (number | null)[] | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The content still matches its hash (else the integrity warning). */
+            intact: boolean;
+            journal: components["schemas"]["LearningJournalItem"][];
+            lock: components["schemas"]["LearningLock"];
+            /** Format: date-time */
+            locked_at: string;
+            review?: null | components["schemas"]["LearningReview"];
+        };
+        /**
+         * @description «Тип промаха».
+         * @enum {string}
+         */
+        LearningMiss: "measurement" | "execution" | "volume" | "link" | "external";
+        /** @description «Промахи»: how often a miss type occurred. */
+        LearningMissCount: {
+            /** Format: int32 */
+            count: number;
+            miss: components["schemas"]["LearningMiss"];
+        };
+        /** @description «Нормы» of a niche and channel. */
+        LearningNorms: {
+            /** Format: double */
+            ctr?: number | null;
+            /** Format: double */
+            sale_conversion?: number | null;
+            /** Format: double */
+            site_conversion?: number | null;
+        };
+        /**
+         * @description How the leads compare with the forecast range.
+         * @enum {string}
+         */
+        LearningOutcome: "nodata" | "miss" | "above" | "hit";
+        /** @description A Bayesian update of one rate. */
+        LearningRateUpdate: {
+            /** Format: double */
+            a: number;
+            /** Format: double */
+            b: number;
+            /** Format: double */
+            k: number;
+            /** Format: double */
+            mean: number;
+            /** Format: double */
+            n: number;
+            /** Format: double */
+            p10: number;
+            /** Format: double */
+            p90: number;
+            /** Format: double */
+            prior: number;
+            /** Format: double */
+            weight: number;
+        };
+        /** @description «3–5. Разбор, обновление, решение» of one lock. */
+        LearningReview: {
+            decision: components["schemas"]["LearningDecision"];
+            diagnosis: components["schemas"]["LearningDiagnosis"];
+            fact: components["schemas"]["LearningFact"];
+            journal: components["schemas"]["LearningJournalEntry"];
+            update: components["schemas"]["LearningUpdate"];
+        };
+        /** @description One step of «3–5. Разбор» (legacy `gllDiagnose` steps); the UI words them. */
+        LearningStep: {
+            /** @enum {string} */
+            kind: "data";
+            reason: components["schemas"]["LearningDataReason"];
+            status: components["schemas"]["LearningStepStatus"];
+        } | {
+            /** @enum {string} */
+            kind: "fact";
+        } | {
+            above: boolean;
+            /** @enum {string} */
+            kind: "result";
+        } | {
+            /** Format: double */
+            budget?: number | null;
+            /** @enum {string} */
+            kind: "execution";
+            /** @description «Объявления не прошли модерацию.» */
+            moderation_failed: boolean;
+            /** Format: double */
+            spent?: number | null;
+            status: components["schemas"]["LearningStepStatus"];
+        } | {
+            /** Format: double */
+            chance?: number | null;
+            /** Format: double */
+            clicks?: number | null;
+            /** @enum {string} */
+            kind: "volume";
+            /** Format: double */
+            leads?: number | null;
+            /** Format: double */
+            p?: number | null;
+            status: components["schemas"]["LearningStepStatus"];
+        } | {
+            /** Format: double */
+            bounce?: number | null;
+            /** @enum {string} */
+            kind: "bounce";
+        } | {
+            /** Format: double */
+            high?: number | null;
+            /** @enum {string} */
+            kind: "link";
+            link: components["schemas"]["LearningLink"];
+            /** Format: double */
+            low?: number | null;
+            status: components["schemas"]["LearningStepStatus"];
+            /** Format: double */
+            value?: number | null;
+        } | {
+            /** @enum {string} */
+            kind: "external";
+            status: components["schemas"]["LearningStepStatus"];
+            text?: string | null;
+        };
+        /**
+         * @description A step's verdict: «в порядке» / «найдена причина» / «не подтверждено» / «недостаточно данных».
+         * @enum {string}
+         */
+        LearningStepStatus: "ok" | "problem" | "unconfirmed" | "nodata";
+        /** @description «4. Обновление модели». */
+        LearningUpdate: {
+            coverage: components["schemas"]["LearningCoverage"];
+            /** @description The updated rates (CTR, site conversion, sale conversion) that have a prior and a fact. */
+            rates: components["schemas"]["LearningLinkRate"][];
+            sources: components["schemas"]["LearningCloser"];
+        };
+        /**
+         * @description How a link's values read.
+         * @enum {string}
+         */
+        LearningValueKind: "money" | "count" | "rate";
+        /** @description «гипотеза X %, Aladdin Y %». */
+        LearningWeights: {
+            /** Format: double */
+            aladdin: number;
+            /** Format: double */
+            hypothesis: number;
+        };
+        /**
+         * @description «Да» / «Нет» of a journal check («Не проверено» = absent).
+         * @enum {string}
+         */
+        LearningYesNo: "yes" | "no";
         /** @description Answers to «Условия проекта» (empty = «Уточнить»). */
         LegalAnswers: {
             audience?: null | components["schemas"]["Audience"];
@@ -7452,6 +8117,19 @@ export interface components {
              * @description Send it back in `If-Match`.
              */
             version: number;
+        };
+        /** @description «Цикл обучения» of one product. */
+        ProductLearning: {
+            block?: null | components["schemas"]["LearningBlock"];
+            /** @description Aladdin's column with the niche, channel, calibration and source weights. */
+            forecast: components["schemas"]["LearningForecast"];
+            goal: components["schemas"]["LearningGoalView"];
+            /** @description «6. База знаний» of the project. */
+            knowledge: components["schemas"]["LearningKnowledgeRow"][];
+            /** @description Newest first. */
+            locks: components["schemas"]["LearningLockView"][];
+            period?: null | components["schemas"]["PassportRange"];
+            product_name: string;
         };
         ProductLink: {
             href: string;
@@ -11274,6 +11952,448 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForecastPeriodInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyForecast"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_forecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyForecast"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_aladdin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyAladdin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirm_product_recommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AladdinConfirmInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyAladdin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reset_product_confirmations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyAladdin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_funnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyFunnel"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_learning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLearning"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    lock_product_forecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningLockInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLearning"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    close_learning_cycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                lock_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningCloseInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLearning"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_learning_journal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                lock_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningJournalInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLearning"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_forecast_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
             };
             cookie?: never;
         };

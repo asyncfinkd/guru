@@ -1,76 +1,23 @@
-import { type FunnelEntry, type FunnelSource, type FunnelStage, type FunnelStageKey, unwrap } from "@guru/api-client";
-import { queryOptions, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import type { FunnelEntry, FunnelStage } from "@guru/api-client";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Card, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { blockAnchor } from "../starting-point/company-foundation";
+import { errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
 import { StageAladdin } from "./company-aladdin";
+import { type ForecastScope, funnelQuery } from "./scope";
+import { TargetLink } from "./target-link";
+import { metricTarget, SOURCE_TARGET } from "./targets";
 
 const k = "forecasting.funnel";
-const linkCls = "text-sm font-medium text-brand underline-offset-2 hover:underline";
 
-type Target = { gateSlug: string; hash?: string } | "passport";
-
-/** Where «Источник» leads: the source block's page and anchor. */
-const SOURCE_TARGET: Record<FunnelSource, Target> = {
-  brand_purpose: { gateSlug: "starting-point", hash: blockAnchor("brand-purpose") },
-  segmentation: { gateSlug: "starting-point", hash: blockAnchor("segmentation") },
-  smm_strategy: { gateSlug: "implementation" },
-  channels: { gateSlug: "implementation", hash: "g4-company-tools" },
-  positioning: { gateSlug: "starting-point", hash: blockAnchor("positioning") },
-  offer: { gateSlug: "starting-point", hash: blockAnchor("offer") },
-  site_pages: { gateSlug: "starting-point", hash: blockAnchor("marketing-system") },
-  project_comparison: { gateSlug: "analytics", hash: "analytics-company-comparison" },
-  trust_block: { gateSlug: "starting-point", hash: blockAnchor("marketing-system") },
-  keyword_foundation: { gateSlug: "starting-point", hash: blockAnchor("keyword-foundation") },
-  metrika: { gateSlug: "traffic-readiness", hash: "g2-company-yandex-metrika" },
-  legal_pages: { gateSlug: "starting-point", hash: blockAnchor("marketing-system") },
-};
-
-/** «Открыть источник» of the «Показатели» rail: the measurement source of the stage. */
-const METRIC_TARGET: Record<FunnelStageKey, Target> = {
-  aware: "passport",
-  appeal: "passport",
-  ask: { gateSlug: "evaluation" },
-  act: { gateSlug: "evaluation" },
-  advocate: { gateSlug: "implementation", hash: "g4-company-tools" },
-};
-
-export const companyFunnelQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ["project", projectId, "forecast", "company", "funnel"],
-    queryFn: () =>
-      unwrap(api.GET("/api/projects/{id}/forecast/company/funnel", { params: { path: { id: projectId } } })),
-  });
-
-function TargetLink({ projectId, target, label }: { projectId: string; target: Target; label: string }) {
-  if (target === "passport")
-    return (
-      <Link to="/projects/$projectId/passport" params={{ projectId }} className={linkCls}>
-        {label}
-      </Link>
-    );
-  return (
-    <Link
-      to="/projects/$projectId/gates/$gateSlug"
-      params={{ projectId, gateSlug: target.gateSlug }}
-      hash={target.hash}
-      className={linkCls}
-    >
-      {label}
-    </Link>
-  );
-}
-
-/** Gate 5 «Маркетинговая воронка 5A» of the company (docs/domain/02-gates-3-5.md «Маркетинговая воронка 5A ·
- * Компания»): per stage the «Текущий прогноз» checklist and the «Показатели» rail, then the stage's «Рекомендации
- * Aladdin» and «После корректировок», all read from the server. */
-export function CompanyFunnel({ projectId }: { projectId: string }) {
+/** Gate 5 «Маркетинговая воронка 5A» of the company or a product (docs/domain/02-gates-3-5.md «Маркетинговая
+ * воронка 5A · Компания», «Прогноз · Продукт/Услуга»): per stage the «Текущий прогноз» checklist and the «Показатели»
+ * rail, then the stage's «Рекомендации Aladdin» and «После корректировок», all read from the server. */
+export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
-  const query = useQuery(companyFunnelQuery(projectId));
+  const query = useQuery(funnelQuery(scope));
   return (
     <section aria-labelledby="forecast-funnel-title" className="mt-6 flex flex-col gap-3">
       <h2 id="forecast-funnel-title" className="text-lg font-semibold">
@@ -83,15 +30,18 @@ export function CompanyFunnel({ projectId }: { projectId: string }) {
         <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>
       ) : (
         query.data.stages.map((stage, index) => (
-          <StageCard key={stage.stage} projectId={projectId} stage={stage} index={index} />
+          <StageCard key={stage.stage} scope={scope} stage={stage} index={index} />
         ))
       )}
     </section>
   );
 }
 
-function StageCard({ projectId, stage, index }: { projectId: string; stage: FunnelStage; index: number }) {
+function StageCard({ scope, stage, index }: { scope: ForecastScope; stage: FunnelStage; index: number }) {
   const { t } = useTranslation();
+  const { projectId } = scope;
+  const rail = metricTarget(stage.stage, !!scope.product);
+  const title = t(`${k}.${scope.product ? "productStage" : "stage"}.${stage.stage}`);
   const titleId = `stage-${stage.stage}-title`;
   return (
     <Card id={`stage-${stage.stage}`} className="flex flex-col gap-4 p-6">
@@ -100,7 +50,7 @@ function StageCard({ projectId, stage, index }: { projectId: string; stage: Funn
           {t(`${k}.num`, { n: index + 1 })}
         </span>
         <h3 id={titleId} className="text-base font-semibold">
-          {t(`${k}.stage.${stage.stage}`)}
+          {title}
         </h3>
         <StatusPill
           status={stage.complete ? "ready" : "in_progress"}
@@ -129,16 +79,16 @@ function StageCard({ projectId, stage, index }: { projectId: string; stage: Funn
             </dl>
             <p className="text-xs text-ink-muted">
               {t(`${k}.need.${stage.stage}`)}{" "}
-              <TargetLink projectId={projectId} target={METRIC_TARGET[stage.stage]} label={t(`${k}.openSource`)} />
+              <TargetLink projectId={projectId} target={rail} label={t(`${k}.openSource`)} />
             </p>
           </div>
         </div>
       </div>
       <StageAladdin
-        projectId={projectId}
+        scope={scope}
         stage={stage.stage}
         metrics={stage.metrics}
-        source={<TargetLink projectId={projectId} target={METRIC_TARGET[stage.stage]} label={t(`${k}.openSource`)} />}
+        source={<TargetLink projectId={projectId} target={rail} label={t(`${k}.openSource`)} />}
       />
     </Card>
   );

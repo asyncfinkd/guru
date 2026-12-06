@@ -11989,3 +11989,342 @@ async fn evaluation_active_tool_card(pool: PgPool) {
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/02-gates-3-5.md «Прогноз · Продукт/Услуга» and «Цикл обучения · Продукт/Услуга»: the product scope
+/// (goal and period, budget, checklist, recommendations) and the learning loop (lock, journal, review, close,
+/// knowledge base).
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn forecasting_product_scope_and_learning_loop(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let pizza = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(
+            json!({"name": "Маргарита", "continuum": "pure_product", "primary_category_id": pizza}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    let base = format!("{p}/forecast/products/{product}");
+    let learning = format!("{base}/learning");
+    let ids = |body: &Value| -> Vec<String> {
+        body["recommendations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Live «Маргарита»: no period, no goal, every checklist item open, A5 empty.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["goal"]["valid"], false);
+    assert_eq!(r.body["inputs"]["budget"], Value::Null);
+    let r = call(&app, "GET", &format!("{base}/funnel"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let sources: Vec<&str> = r.body["stages"][0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        sources,
+        [
+            "product_segment",
+            "product_jtbd",
+            "product_channels",
+            "product_media",
+            "product_paid_social"
+        ]
+    );
+    assert_eq!(r.body["stages"][3]["entries"].as_array().unwrap().len(), 3);
+    assert_eq!(r.body["stages"][4]["entries"], json!([]));
+    let r = call(&app, "GET", &format!("{base}/aladdin"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        ids(&r.body),
+        [
+            "set-period",
+            "set-goal",
+            "source-foundation-[\"segments\",\"\"]",
+            "source-foundation-[\"jtbd\",\"\"]",
+            "source-foundation-[\"positioning\",\"\"]",
+            "source-foundation-[\"usp\",\"\"]",
+            "source-foundation-[\"offers\",\"\"]"
+        ]
+    );
+    assert_eq!(r.body["command"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        r.body["recommendations"][2]["kind"],
+        json!({"kind": "foundation", "field": "segments"})
+    );
+    assert_eq!(r.body["recommendations"][4]["stage"], "appeal");
+    let r = call(&app, "GET", &learning, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["block"], "no_goal");
+    assert_eq!(r.body["forecast"]["niche"], "Пицца");
+    assert_eq!(r.body["forecast"]["channel"], "Канал не указан");
+    assert_eq!(
+        r.body["forecast"]["chain"],
+        json!([null, null, null, null, null, null])
+    );
+    assert_eq!(r.body["locks"], json!([]));
+    let hypotheses = json!({"hypotheses": ["", "10 000", "2,5", "3", "", "900"], "decision_plan": "Запустить поиск"});
+    let r = call(
+        &app,
+        "POST",
+        &format!("{learning}/lock"),
+        c,
+        Some(hypotheses.clone()),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert_eq!(r.body["error"]["details"]["field"], "no_goal");
+
+    // A week starting tomorrow and a product lead goal for exactly that week with a budget.
+    let set = |key: &str, value: String| {
+        let (app, url, body) = (
+            &app,
+            format!("{base}/period"),
+            json!({"key": key, "value": value}),
+        );
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let r = set("duration", "7".into()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let today = r.body["today"].as_str().unwrap().to_owned();
+    let r = set("change", today.clone()).await;
+    let after = r.body["timing"]["after"].clone();
+    let (start, end) = (
+        after["start"].as_str().unwrap().to_owned(),
+        after["end"].as_str().unwrap().to_owned(),
+    );
+    let goal = json!({"metric": "leads", "mode": "range", "start": start, "end": end, "target": "40",
+                      "budget": "5000", "allowed_cost": "300"});
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/products/{product}/goal"),
+        c,
+        Some(goal),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["goal"]["valid"], true);
+    assert_eq!(r.body["goal"]["current"], true);
+    assert_eq!(r.body["inputs"]["budget"], "5000");
+    assert_eq!(r.body["inputs"]["desired_cpl"], "300");
+    // The company sums the budgets of its products for the same period.
+    let company = format!("{p}/forecast/company/period");
+    call(
+        &app,
+        "PUT",
+        &company,
+        c,
+        Some(json!({"key": "duration", "value": "7"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "PUT",
+        &company,
+        c,
+        Some(json!({"key": "change", "value": today})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["inputs"]["budget"], "5000");
+    let r = call(&app, "GET", &format!("{base}/aladdin"), c, None, None).await;
+    let shown = ids(&r.body);
+    assert!(
+        !shown.iter().any(|i| i == "set-goal" || i == "set-budget"),
+        "{shown:?}"
+    );
+    // The product confirmations are its own.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/aladdin/confirm"),
+        c,
+        Some(json!({"id": shown[0]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["recommendations"][0]["confirmed"], true);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{p}/forecast/company/aladdin"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert!(
+        r.body["recommendations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["confirmed"] == false)
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/aladdin/reset"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["recommendations"][0]["confirmed"], false);
+
+    // «1. Фиксация до запуска».
+    let r = call(&app, "GET", &learning, c, None, None).await;
+    assert_eq!(r.body["block"], Value::Null);
+    assert_eq!(r.body["goal"]["target"], 40.0);
+    assert_eq!(r.body["forecast"]["chain"][0]["p50"], 5000.0);
+    let bad = json!({"hypotheses": ["", "", "120", "", "", ""]});
+    let r = call(
+        &app,
+        "POST",
+        &format!("{learning}/lock"),
+        c,
+        Some(bad),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert_eq!(r.body["error"]["details"]["field"], "rate_over");
+    assert_eq!(
+        r.body["error"]["message"],
+        "«CTR» не может быть больше 100%."
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{learning}/lock"),
+        c,
+        Some(hypotheses.clone()),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let lock = &r.body["locks"][0];
+    assert_eq!(lock["intact"], true);
+    assert_eq!(lock["ended"], false);
+    assert_eq!(lock["review"], Value::Null);
+    assert_eq!(lock["lock"]["chain"][2]["hypothesis"], 0.025);
+    assert_eq!(lock["lock"]["decision_plan"], "Запустить поиск");
+    assert_eq!(lock["lock"]["period"], after);
+    let lock_id = lock["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{learning}/lock"),
+        c,
+        Some(hypotheses),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "duplicate");
+
+    // «2. Журнал исполнения».
+    let journal = format!("{learning}/{lock_id}/journal");
+    let r = call(
+        &app,
+        "POST",
+        &journal,
+        c,
+        Some(json!({"clicks": "много"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "journal_number");
+    let r = call(&app, "POST", &journal, c, Some(json!({})), None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "journal_empty");
+    let entry = json!({"spend": "1 500", "goal_ok": "no", "leads": "0", "external": "Сезон"});
+    let r = call(&app, "POST", &journal, c, Some(entry), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["locks"][0]["journal"][0]["entry"]["spend"], 1500.0);
+    assert_eq!(r.body["locks"][0]["journal"][0]["entry"]["goal_ok"], "no");
+    let close = format!("{learning}/{lock_id}/close");
+    let r = call(&app, "POST", &close, c, Some(json!({"changed": ""})), None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "not_ended");
+
+    // A past period (edited behind the API: the integrity warning shows) opens «3–5» and «Закрыть цикл».
+    sqlx::query(
+        "update forecast_learning_locks
+            set lock = jsonb_set(jsonb_set(lock, '{period,start}', '\"2026-01-01\"'), '{period,end}', '\"2026-01-07\"')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let r = call(&app, "GET", &learning, c, None, None).await;
+    let lock = &r.body["locks"][0];
+    assert_eq!(lock["intact"], false);
+    assert_eq!(lock["ended"], true);
+    assert_eq!(lock["review"]["diagnosis"]["miss"], "measurement");
+    assert_eq!(lock["review"]["decision"]["kind"], "fix_measurement");
+    let r = call(
+        &app,
+        "POST",
+        &close,
+        c,
+        Some(json!({"changed": "Починили цель"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["locks"][0]["closed"]["changed"], "Починили цель");
+    assert_eq!(r.body["knowledge"][0]["niche"], "Пицца");
+    assert_eq!(r.body["knowledge"][0]["cycles"], 1);
+    assert_eq!(
+        r.body["knowledge"][0]["misses"],
+        json!([{"miss": "measurement", "count": 1}])
+    );
+    let r = call(&app, "POST", &close, c, Some(json!({})), None).await;
+    assert_eq!(r.body["error"]["details"]["field"], "closed");
+    let r = call(
+        &app,
+        "POST",
+        &journal,
+        c,
+        Some(json!({"note": "ещё"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["error"]["details"]["field"], "closed");
+
+    // Another project's product is not found.
+    let stranger = format!("{p}/forecast/products/{}/learning", uuid::Uuid::now_v7());
+    let r = call(&app, "GET", &stranger, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &learning, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
