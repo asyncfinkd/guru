@@ -10,6 +10,7 @@ pub mod content_plan;
 pub mod content_plan_calendar;
 pub mod demand;
 pub mod description;
+pub mod evaluation_card;
 pub mod evaluation_tools;
 pub mod forecasting;
 pub mod forecasting_aladdin;

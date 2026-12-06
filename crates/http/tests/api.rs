@@ -11899,3 +11899,93 @@ async fn product_search_build(pool: PgPool) {
     let r = call(&app, "GET", &tools, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/02-gates-3-5.md «Active tool», «Navigator block statuses»: what the active tool's card shows — the
+/// nine «Аналитические разделы» (all «Не начато» without evaluation data), the finance checks, the first tool in
+/// catalogue order and the Gate 3 company 5A sources.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_active_tool_card(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/evaluation/tools");
+
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    for scope in ["company", "product"] {
+        let s = &r.body[scope];
+        let blocks: Vec<(&str, &str, bool)> = s["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| {
+                (
+                    b["block"].as_str().unwrap(),
+                    b["status"].as_str().unwrap(),
+                    b["counted"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            blocks,
+            [
+                ("registry", "not_started", false),
+                ("setup", "not_started", true),
+                ("input", "not_started", true),
+                ("ad", "not_started", true),
+                ("bridge", "not_started", true),
+                ("finance", "not_started", true),
+                ("journal", "not_started", true),
+                ("compare", "not_started", false),
+                ("decision", "not_started", false),
+            ]
+        );
+        assert_eq!(
+            s["finance_checks"],
+            json!([{"check": "no_ad_reports", "status": "not_started"},
+                {"check": "no_business_data", "status": "in_progress"}])
+        );
+        assert_eq!(s["first_tool"], "yandex_metrika");
+    }
+    assert_eq!(r.body["product"]["gate3_sources"], json!([]));
+    let sources = |body: &Value| -> Vec<(String, String)> {
+        body["company"]["gate3_sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                (
+                    s["tool"].as_str().unwrap().to_owned(),
+                    s["source"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+    let all = sources(&r.body);
+    assert_eq!(all.len(), 11);
+    assert_eq!(all[0], ("email".to_owned(), "email_crm".to_owned()));
+    assert_eq!(all[1], ("pr".to_owned(), "pr_publications".to_owned()));
+
+    // Gate 0: Метрика «Не требуется» → GA4 is the first tool of both scopes.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": {}, "channels": [],
+            "infra": [{"key": "yandex-metrika", "status": "not_needed"}]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["company"]["first_tool"], "google_analytics");
+    assert_eq!(r.body["product"]["first_tool"], "google_analytics");
+    assert_eq!(sources(&r.body), all);
+
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

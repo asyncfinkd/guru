@@ -2170,7 +2170,7 @@
         "tags": [
           "evaluation"
         ],
-        "summary": "Gate 4 tool groups of the company and of a product.",
+        "summary": "Gate 4 tool groups of the company and of a product, with what their active tool's card shows.",
         "operationId": "get_evaluation_tools",
         "parameters": [
           {
@@ -21326,13 +21326,83 @@
           }
         }
       },
+      "EvaluationBlock": {
+        "type": "string",
+        "description": "One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).",
+        "enum": [
+          "registry",
+          "setup",
+          "input",
+          "ad",
+          "bridge",
+          "finance",
+          "journal",
+          "compare",
+          "decision"
+        ]
+      },
+      "EvaluationBlockView": {
+        "type": "object",
+        "required": [
+          "block",
+          "status",
+          "counted"
+        ],
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/EvaluationBlock"
+          },
+          "counted": {
+            "type": "boolean",
+            "description": "Counted in the sidebar (all but Реестр, Сравнение and Финальное решение)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
       "EvaluationCatalog": {
         "type": "object",
         "required": [
           "groups",
-          "separate"
+          "separate",
+          "blocks",
+          "finance_checks",
+          "gate3_sources"
         ],
         "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationBlockView"
+            },
+            "description": "«Аналитические разделы» of the active card, 0 … 8."
+          },
+          "finance_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationFinanceCheckView"
+            },
+            "description": "The lines under «5. Финансовая оценка»."
+          },
+          "first_tool": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluationTool",
+                "description": "The first visible tool in catalogue order: active when neither the saved choice nor «Поиск» is available."
+              }
+            ]
+          },
+          "gate3_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationGate3Source"
+            },
+            "description": "«<название> · <сервис> · источник Gate3» lines (company 5A tools only)."
+          },
           "groups": {
             "type": "array",
             "items": {
@@ -21384,6 +21454,45 @@
             "items": {
               "$ref": "#/components/schemas/EvaluationToolView"
             }
+          }
+        }
+      },
+      "EvaluationFinanceCheck": {
+        "type": "string",
+        "description": "A line under «5. Финансовая оценка» (legacy `g5FinanceChecks`).",
+        "enum": [
+          "no_ad_reports",
+          "no_business_data",
+          "no_problems"
+        ]
+      },
+      "EvaluationFinanceCheckView": {
+        "type": "object",
+        "required": [
+          "check",
+          "status"
+        ],
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/EvaluationFinanceCheck"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "EvaluationGate3Source": {
+        "type": "object",
+        "required": [
+          "tool",
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ImplementationTool"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
           }
         }
       },

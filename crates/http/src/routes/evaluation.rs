@@ -1,12 +1,18 @@
 //! Gate 4 «Оценка и оптимизация» · tool catalogue (docs/domain/02-gates-3-5.md «Tool catalogue»): the company and
-//! product tool groups with their import states, without the tools Gate 0 switched off.
+//! product tool groups with their import states, without the tools Gate 0 switched off; and what the active tool's
+//! card shows (02 «Active tool»): the nine «Аналитические разделы» with their statuses, the finance checks and the
+//! Gate 3 company 5A sources.
 
 use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
+use std::collections::BTreeSet;
+
+use guru_domain::evaluation_card::{self as card, Block, Facts, FinanceCheck};
 use guru_domain::evaluation_tools::{
     self as domain, Category, ImportStatus, Platform, Scope, Tool,
 };
+use guru_domain::implementation_tools::Tool as Gate3Tool;
 use guru_domain::marketing::{channel_rows, infra_rows};
 use guru_domain::marketing_view::disabled_tools;
 use serde::Serialize;
@@ -17,7 +23,7 @@ use crate::AppState;
 use crate::error::{ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::marketing::entries;
-use crate::routes::starting_point::require_project;
+use crate::routes::starting_point::{BlockStatus, require_project};
 
 pub fn router() -> Router<AppState> {
     Router::new().route("/projects/{id}/evaluation/tools", get(get_evaluation_tools))
@@ -50,6 +56,34 @@ pub struct EvaluationCatalog {
     pub groups: Vec<EvaluationPlatformView>,
     /// Yandex tools shown on their own after the groups (Метрика; company: Яндекс Бизнес, Сбор отзывов).
     pub separate: Vec<EvaluationToolView>,
+    /// The first visible tool in catalogue order: active when neither the saved choice nor «Поиск» is available.
+    pub first_tool: Option<Tool>,
+    /// «Аналитические разделы» of the active card, 0 … 8.
+    pub blocks: Vec<EvaluationBlockView>,
+    /// The lines under «5. Финансовая оценка».
+    pub finance_checks: Vec<EvaluationFinanceCheckView>,
+    /// «<название> · <сервис> · источник Gate3» lines (company 5A tools only).
+    pub gate3_sources: Vec<EvaluationGate3Source>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvaluationBlockView {
+    pub block: Block,
+    pub status: BlockStatus,
+    /// Counted in the sidebar (all but Реестр, Сравнение and Финальное решение).
+    pub counted: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvaluationFinanceCheckView {
+    pub check: FinanceCheck,
+    pub status: BlockStatus,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvaluationGate3Source {
+    pub tool: Tool,
+    pub source: Gate3Tool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -66,7 +100,20 @@ fn tool_view(tool: Tool) -> EvaluationToolView {
     }
 }
 
-fn catalog_view(c: domain::Catalog) -> EvaluationCatalog {
+fn catalog_view(scope: Scope, disabled: &BTreeSet<String>) -> EvaluationCatalog {
+    let c = domain::catalog(scope, disabled);
+    // The evaluation stores nothing yet (no imports, snapshots, links, iterations or decisions).
+    let facts = Facts::default();
+    let gate3_sources = domain::TOOLS
+        .iter()
+        .filter(|d| domain::visible(d.tool, disabled))
+        .filter_map(|d| {
+            card::gate3_source(scope, d.tool).map(|source| EvaluationGate3Source {
+                tool: d.tool,
+                source,
+            })
+        })
+        .collect();
     let tools = |ts: Vec<Tool>| ts.into_iter().map(tool_view).collect();
     EvaluationCatalog {
         groups: c
@@ -86,10 +133,27 @@ fn catalog_view(c: domain::Catalog) -> EvaluationCatalog {
             })
             .collect(),
         separate: tools(c.separate),
+        first_tool: card::first_tool(scope, disabled),
+        blocks: card::BLOCKS
+            .iter()
+            .map(|&block| EvaluationBlockView {
+                block,
+                status: card::status(block, &facts).into(),
+                counted: card::counted(block),
+            })
+            .collect(),
+        finance_checks: card::finance_checks(&facts)
+            .into_iter()
+            .map(|(status, check)| EvaluationFinanceCheckView {
+                check,
+                status: status.into(),
+            })
+            .collect(),
+        gate3_sources,
     }
 }
 
-/// Gate 4 tool groups of the company and of a product.
+/// Gate 4 tool groups of the company and of a product, with what their active tool's card shows.
 #[utoipa::path(get, path = "/api/projects/{id}/evaluation/tools", tag = "evaluation",
     params(("id" = Uuid, Path)),
     responses((status = 200, body = EvaluationTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
@@ -103,7 +167,7 @@ pub async fn get_evaluation_tools(
     let (infra, channels, _) = entries(marketing.as_ref());
     let disabled = disabled_tools(&infra_rows(&infra), &channel_rows(&channels));
     Ok(Json(EvaluationTools {
-        company: catalog_view(domain::catalog(Scope::Company, &disabled)),
-        product: catalog_view(domain::catalog(Scope::Product, &disabled)),
+        company: catalog_view(Scope::Company, &disabled),
+        product: catalog_view(Scope::Product, &disabled),
     }))
 }

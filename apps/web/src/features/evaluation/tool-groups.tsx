@@ -3,6 +3,7 @@ import {
   type EvaluationCatalog,
   type EvaluationImportStatus,
   type EvaluationPlatformView,
+  type EvaluationTool,
   type EvaluationToolView,
   unwrap,
 } from "@guru/api-client";
@@ -12,8 +13,9 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
+import { ActiveCard, SearchWorkspace } from "./active-card";
+import type { AnalysisData } from "./analysis-blocks";
 import { type GuidePlace, type GuideScope, toolPurpose } from "./export-guide";
-import { GuidePanel } from "./guide-panel";
 
 const k = "evaluation";
 const btn = "self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
@@ -27,24 +29,32 @@ export const evaluationToolsQuery = (projectId: string) =>
     queryFn: () => unwrap(api.GET("/api/projects/{id}/evaluation/tools", { params: { path: { id: projectId } } })),
   });
 
-type Ctx = { projectId: string; scope: GuideScope };
+/** One scope's tool groups; which tool is active and whether its card is open come from the page. */
+export type Ctx = {
+  projectId: string;
+  scope: GuideScope;
+  /** The tool of this scope that is active, if any. */
+  active: EvaluationTool | null;
+  activeOpen: boolean;
+  onSelect: (tool: EvaluationTool) => void;
+};
 
 /** The tool groups of one scope (docs/domain/02-gates-3-5.md «Tool catalogue»), then the Yandex tools on their own. */
 export function ToolGroups({ ctx, catalog }: { ctx: Ctx; catalog: EvaluationCatalog }) {
   return (
     <div className="flex flex-col gap-2">
       {catalog.groups.map((group) => (
-        <PlatformGroup key={group.platform} ctx={ctx} group={group} />
+        <PlatformGroup key={group.platform} ctx={ctx} group={group} data={catalog} />
       ))}
       {catalog.separate.map((tool) => (
-        <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={{ platform: "yandex", category: null }} />
+        <ToolCard key={tool.tool} ctx={ctx} tool={tool} data={catalog} place={{ platform: "yandex", category: null }} />
       ))}
     </div>
   );
 }
 
 /** «Google · Компания», …; «Яндекс» keeps its plain name in both scopes, as on live. */
-function PlatformGroup({ ctx, group }: { ctx: Ctx; group: EvaluationPlatformView }) {
+function PlatformGroup({ ctx, group, data }: { ctx: Ctx; group: EvaluationPlatformView; data: AnalysisData }) {
   const { t } = useTranslation();
   const platform = t(`${k}.platforms.${group.platform}`);
   return (
@@ -65,13 +75,13 @@ function PlatformGroup({ ctx, group }: { ctx: Ctx; group: EvaluationPlatformView
                   <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{t(`${k}.directFamily`)}</summary>
                   <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
                     {c.direct.map((tool) => (
-                      <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={place} />
+                      <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={place} data={data} />
                     ))}
                   </div>
                 </details>
               )}
               {c.tools.map((tool) => (
-                <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={place} />
+                <ToolCard key={tool.tool} ctx={ctx} tool={tool} place={place} data={data} />
               ))}
             </section>
           );
@@ -81,38 +91,61 @@ function PlatformGroup({ ctx, group }: { ctx: Ctx; group: EvaluationPlatformView
   );
 }
 
-/** A tool: name, import state, purpose; the export guide and «Импортировать отчёт» (import not ported). «Поиск»
- * has no body until its workspace is ported (live shows it only when it is the active tool). */
-function ToolCard({ ctx, tool, place }: { ctx: Ctx; tool: EvaluationToolView; place: GuidePlace }) {
+/**
+ * A tool: name, import state, purpose. Clicking the header makes it the active tool (02 «Active tool»), whose card
+ * opens with everything; clicking the header of the open active card only closes it. The other tools stay closed.
+ * «Поиск» shows the Search workspace when active and nothing otherwise.
+ */
+function ToolCard({
+  ctx,
+  tool,
+  place,
+  data,
+}: {
+  ctx: Ctx;
+  tool: EvaluationToolView;
+  place: GuidePlace;
+  data: AnalysisData;
+}) {
   const { t } = useTranslation();
   const purpose = toolPurpose(t, tool.tool);
-  const summary = (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <span className="flex flex-wrap items-center gap-2">
-        <strong className="text-sm font-medium">{t(`${k}.tools.${tool.tool}.label`)}</strong>
-        {tool.status && <StatusPill status={PILL[tool.status]} label={t(`${k}.status.${tool.status}`)} />}
-      </span>
-      {purpose && <span className="text-xs text-ink-muted">{purpose}</span>}
-    </span>
-  );
-  if (tool.tool === "yandex_search")
-    return (
-      <div className="rounded-lg border border-line px-4 py-3" data-evaluation-tool={tool.tool}>
-        {summary}
-      </div>
-    );
+  const open = ctx.active === tool.tool && ctx.activeOpen;
   return (
-    <details className="rounded-lg border border-line" data-evaluation-tool={tool.tool}>
-      <summary className="cursor-pointer px-4 py-3">{summary}</summary>
-      <div className="flex flex-col gap-3 border-t border-line px-4 py-3">
-        {tool.tool === "yandex_organic" && ctx.scope.kind === "company" && (
-          <WebmasterMonitoring projectId={ctx.projectId} />
-        )}
-        <GuidePanel tool={tool.tool} place={place} scope={ctx.scope} />
-        <button type="button" disabled title={t(`${k}.importUnavailable`)} className={btn}>
-          {t(`${k}.import`)}
-        </button>
-      </div>
+    <details
+      className={`rounded-lg border ${ctx.active === tool.tool ? "border-ink-muted" : "border-line"}`}
+      data-evaluation-tool={tool.tool}
+      data-active={ctx.active === tool.tool || undefined}
+      open={open}
+    >
+      <summary
+        className="cursor-pointer px-4 py-3"
+        onClick={(e) => {
+          e.preventDefault();
+          ctx.onSelect(tool.tool);
+        }}
+      >
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <strong className="text-sm font-medium">{t(`${k}.tools.${tool.tool}.label`)}</strong>
+            {tool.status && <StatusPill status={PILL[tool.status]} label={t(`${k}.status.${tool.status}`)} />}
+          </span>
+          {purpose && <span className="text-xs text-ink-muted">{purpose}</span>}
+        </span>
+      </summary>
+      {open && (
+        <div className="flex flex-col gap-4 border-t border-line px-4 py-3">
+          {tool.tool === "yandex_search" ? (
+            <SearchWorkspace />
+          ) : (
+            <>
+              {tool.tool === "yandex_organic" && ctx.scope.kind === "company" && (
+                <WebmasterMonitoring projectId={ctx.projectId} />
+              )}
+              <ActiveCard projectId={ctx.projectId} tool={tool.tool} place={place} scope={ctx.scope} data={data} />
+            </>
+          )}
+        </div>
+      )}
     </details>
   );
 }

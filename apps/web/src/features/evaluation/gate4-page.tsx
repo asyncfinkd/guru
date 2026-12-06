@@ -1,21 +1,46 @@
-import type { GateDefinition } from "@guru/api-client";
+import type { EvaluationTool, GateDefinition } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Skeleton } from "../../components/ui";
-import { errorMessage, projectQuery } from "../../lib/api";
+import { catalogQuery, errorMessage, productSelectionQuery, projectQuery } from "../../lib/api";
+import { type ActiveView, resolveActive, sameView, useSavedActive } from "./active-tool";
 import { EvaluationPicker } from "./evaluation-picker";
-import { evaluationToolsQuery, ToolGroups } from "./tool-groups";
+import { type Ctx, evaluationToolsQuery, ToolGroups } from "./tool-groups";
 
 const k = "evaluation";
 
 /** Gate 4 «Оценка и оптимизация» (docs/domain/02-gates-3-5.md «Gate 4 · Live structure»): the company tool groups,
- * then the product section with «Для какого продукта / услуги оцениваем трафик?» and the product's tool groups. */
+ * then the product section with «Для какого продукта / услуги оцениваем трафик?» and the product's tool groups. One
+ * tool of either scope is active and shows its full card (02 «Active tool»). */
 export function Gate4Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
   const { t } = useTranslation();
   const tools = useQuery(evaluationToolsQuery(projectId));
   const project = useQuery(projectQuery(projectId));
+  const catalog = useQuery(catalogQuery(projectId));
+  const selection = useQuery(productSelectionQuery(projectId));
+  const [saved, setSaved] = useSavedActive(projectId);
+  // The active card is open until its header is clicked again (a click on another tool opens that one).
+  const [closed, setClosed] = useState(false);
+  const selectedId = catalog.data?.products.find((p) => p.id === selection.data?.product_id)?.id ?? null;
+  const active = tools.data ? resolveActive(saved, selectedId, tools.data.company, tools.data.product) : null;
+  const ctxOf = (scope: Ctx["scope"]): Ctx => {
+    const productId = scope.kind === "product" ? scope.id : "";
+    const mine = active && active.scope === scope.kind && active.productId === productId ? active.tool : null;
+    return {
+      projectId,
+      scope,
+      active: mine,
+      activeOpen: !closed,
+      onSelect: (tool: EvaluationTool) => {
+        const view: ActiveView = { scope: scope.kind, productId, tool };
+        if (sameView(active, view) && !closed) return setClosed(true);
+        setSaved(view);
+        setClosed(false);
+      },
+    };
+  };
   const body = (render: (data: NonNullable<typeof tools.data>) => ReactNode) =>
     tools.isError ? (
       <Alert>{errorMessage(tools.error, t("errors.generic"))}</Alert>
@@ -36,10 +61,7 @@ export function Gate4Page({ gate, projectId }: { gate: GateDefinition; projectId
           <p className="mt-1 text-sm text-ink-muted">{t(`${k}.companyLead`)}</p>
         </div>
         {body((data) => (
-          <ToolGroups
-            ctx={{ projectId, scope: { kind: "company", name: project.data?.name ?? "" } }}
-            catalog={data.company}
-          />
+          <ToolGroups ctx={ctxOf({ kind: "company", name: project.data?.name ?? "" })} catalog={data.company} />
         ))}
       </section>
       <section data-gate-scope="product">
@@ -54,7 +76,7 @@ export function Gate4Page({ gate, projectId }: { gate: GateDefinition; projectId
                 body((data) => (
                   <ToolGroups
                     key={selected.id}
-                    ctx={{ projectId, scope: { kind: "product", name: selected.name, id: selected.id } }}
+                    ctx={ctxOf({ kind: "product", name: selected.name, id: selected.id })}
                     catalog={data.product}
                   />
                 ))

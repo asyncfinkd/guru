@@ -538,7 +538,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gate 4 tool groups of the company and of a product. */
+        /** Gate 4 tool groups of the company and of a product, with what their active tool's card shows. */
         get: operations["get_evaluation_tools"];
         put?: never;
         post?: never;
@@ -5098,7 +5098,25 @@ export interface components {
             /** @description Human-readable message in Russian, safe to show to users. */
             message: string;
         };
+        /**
+         * @description One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).
+         * @enum {string}
+         */
+        EvaluationBlock: "registry" | "setup" | "input" | "ad" | "bridge" | "finance" | "journal" | "compare" | "decision";
+        EvaluationBlockView: {
+            block: components["schemas"]["EvaluationBlock"];
+            /** @description Counted in the sidebar (all but Реестр, Сравнение and Финальное решение). */
+            counted: boolean;
+            status: components["schemas"]["BlockStatus"];
+        };
         EvaluationCatalog: {
+            /** @description «Аналитические разделы» of the active card, 0 … 8. */
+            blocks: components["schemas"]["EvaluationBlockView"][];
+            /** @description The lines under «5. Финансовая оценка». */
+            finance_checks: components["schemas"]["EvaluationFinanceCheckView"][];
+            first_tool?: null | components["schemas"]["EvaluationTool"];
+            /** @description «<название> · <сервис> · источник Gate3» lines (company 5A tools only). */
+            gate3_sources: components["schemas"]["EvaluationGate3Source"][];
             /** @description Platform groups in live order; a platform without visible tools is not listed. */
             groups: components["schemas"]["EvaluationPlatformView"][];
             /** @description Yandex tools shown on their own after the groups (Метрика; company: Яндекс Бизнес, Сбор отзывов). */
@@ -5114,6 +5132,19 @@ export interface components {
             /** @description The «Яндекс Директ» placements (Поиск, РСЯ), shown first inside one «Яндекс Директ» disclosure. */
             direct: components["schemas"]["EvaluationToolView"][];
             tools: components["schemas"]["EvaluationToolView"][];
+        };
+        /**
+         * @description A line under «5. Финансовая оценка» (legacy `g5FinanceChecks`).
+         * @enum {string}
+         */
+        EvaluationFinanceCheck: "no_ad_reports" | "no_business_data" | "no_problems";
+        EvaluationFinanceCheckView: {
+            check: components["schemas"]["EvaluationFinanceCheck"];
+            status: components["schemas"]["BlockStatus"];
+        };
+        EvaluationGate3Source: {
+            source: components["schemas"]["ImplementationTool"];
+            tool: components["schemas"]["EvaluationTool"];
         };
         /**
          * @description The import state shown next to a tool's name.
