@@ -31,7 +31,9 @@ import {
   currentStep,
   groupProgress,
   reviewButtons,
+  sectionAnchor,
   stepAnchor,
+  stepTitleAnchor,
   stepNumber,
   stepOffsets,
   stepTitle,
@@ -339,7 +341,7 @@ function ServiceBlock({
           <section key={section.title || si} className="flex flex-col gap-2">
             {!service.sectioned && section.title && <h4 className="text-sm font-semibold">{section.title}</h4>}
             {service.sectioned && (
-              <header className="flex flex-col gap-0.5">
+              <header id={sectionAnchor(service.id, si + 1)} className="flex flex-col gap-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="text-sm font-semibold">
                     {si + 1}. {section.title}
@@ -461,7 +463,7 @@ function StepItem({
         ) : null}
         <span className="w-8 shrink-0 text-xs font-semibold text-ink-muted">{number}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div id={stepTitleAnchor(service.id, step.id)} className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">{title}</span>
             {!plain && <StepPill state={state} />}
           </div>

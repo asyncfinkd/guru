@@ -14,6 +14,14 @@ describe("sidebar block lists (docs/domain/00 «Sidebar block lists»)", () => {
     expect(stepAnchor("traffic-readiness", "company-ga4")).toEqual({ id: "g2-company-ga4", parent: "g2-group-google" });
     expect(stepAnchor("traffic-readiness", "company-vk")).toEqual({ id: "g2-group-vk" });
     expect(stepAnchor("traffic-readiness", "company-domain")).toEqual({ id: "g2-company-domain" });
+    expect(stepAnchor("traffic-readiness", "company-counter")).toEqual({
+      id: "g2-company-yandex-metrika-s12-title",
+      parent: "g2-group-yandex",
+    });
+    expect(stepAnchor("traffic-readiness", "company-goal")).toEqual({
+      id: "g2-company-yandex-metrika-section-3",
+      parent: "g2-group-yandex",
+    });
     expect(stepAnchor("evaluation", "setup")).toBeNull();
     expect(stepAnchor("reports", "work:0190")).toEqual({ id: "journal-task-0190", parent: "journal-section-work" });
   });
@@ -22,6 +30,10 @@ describe("sidebar block lists (docs/domain/00 «Sidebar block lists»)", () => {
     expect(lookup(stepTitleKey("analytics", "site-audit:thank-you"))).toBe("Thank you page · Компания");
     expect(lookup(stepTitleKey("starting-point", "keyword-foundation"))).toBe("Фундамент ключевых слов · Компания");
     expect(lookup(stepTitleKey("forecasting", "forecast"))).toBe("Прогноз · Компания");
+    expect(lookup(stepTitleKey("traffic-readiness", "company-counter"))).toBe("Яндекс Метрика · счётчик · Компания");
+    expect(lookup(stepTitleKey("traffic-readiness", "company-goal"))).toBe(
+      "Яндекс Метрика · конверсионная цель · Компания",
+    );
   });
 
   it("titles a journal task by its name, «Задача» when it has none", () => {

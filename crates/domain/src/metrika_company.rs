@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::text::{self, TextError};
-use crate::traffic_services::{StepResult, StepState};
+use crate::traffic_services::{self, ServiceStatus, StepResult, StepState};
 
 pub const SERVICE_ID: &str = "company-yandex-metrika";
 pub const COUNTER_ID_MAX_CHARS: usize = 40;
@@ -251,6 +251,55 @@ pub fn step_state(
     }
 }
 
+/// The sidebar unit «Яндекс Метрика · счётчик» and the steps its status is made of (legacy `g2wStatus` over
+/// `g2MetrikaCompanyStatusV374`, kind `counter`): sections 1 and 2 without 2.4 and 2.5.
+pub const COUNTER_UNIT: &str = "company-counter";
+pub const COUNTER_UNIT_STEPS: [&str; 8] = ["s11", "s12", "s13", "s14", "s21", "s22", "s23", "s26"];
+/// The sidebar unit «Яндекс Метрика · конверсионная цель»: sections 3 and 4 (kind `goals`).
+pub const GOAL_UNIT: &str = "company-goal";
+pub const GOAL_UNIT_STEPS: [&str; 16] = [
+    "s311",
+    "s312",
+    "s313",
+    "s314",
+    "s315",
+    "s316",
+    "s317",
+    "s321",
+    "s322",
+    "s331",
+    "s332",
+    "s333",
+    "s334",
+    "s335",
+    "s4content",
+    "s4tags",
+];
+/// Section 1 «Подключение счётчика»: the goal unit is «Готово» only when it is.
+const CONNECTION_STEPS: [&str; 4] = ["s11", "s12", "s13", "s14"];
+
+/// The statuses of the two sidebar units of the block (counter, goal), from the step states (`state(step_id)`).
+/// Each is the block rule over its steps; «Требует повторной проверки» counts as «В работе»; the goal unit is
+/// «В работе» instead of «Готово» while section 1 is not ready.
+pub fn unit_statuses(state: impl Fn(&str) -> StepState) -> (ServiceStatus, ServiceStatus) {
+    let over = |ids: &[&str]| {
+        let states: Vec<StepState> = ids.iter().map(|id| state(id)).collect();
+        traffic_services::aggregate(true, &states)
+    };
+    let unit = |s: ServiceStatus| match s {
+        ServiceStatus::Recheck => ServiceStatus::InProgress,
+        s => s,
+    };
+    let counter = unit(over(&COUNTER_UNIT_STEPS));
+    let goal = match over(&GOAL_UNIT_STEPS) {
+        ServiceStatus::Ready if over(&CONNECTION_STEPS) != ServiceStatus::Ready => {
+            ServiceStatus::InProgress
+        }
+        s => unit(s),
+    };
+    (counter, goal)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -379,5 +428,46 @@ mod tests {
             step_state("s311", true, Some(StepResult::Review), "x", "x", &f),
             StepState::Review
         );
+    }
+
+    /// 01 «Яндекс Метрика · Компания» → «Sidebar units»: the counter and goal units over their steps.
+    #[test]
+    fn metrika_sidebar_units() {
+        use std::collections::HashMap;
+        let run = |m: &[(&str, StepState)]| {
+            let m: HashMap<&str, StepState> = m.iter().copied().collect();
+            unit_statuses(|id| m.get(id).copied().unwrap_or(StepState::NotStarted))
+        };
+        use ServiceStatus as S;
+        assert_eq!(run(&[]), (S::NotStarted, S::NotStarted));
+        // 2.4 and 2.5 belong to neither unit.
+        assert_eq!(
+            run(&[("s24", StepState::Problem), ("s25", StepState::Ready)]),
+            (S::NotStarted, S::NotStarted)
+        );
+        assert_eq!(
+            run(&[("s12", StepState::Recheck), ("s311", StepState::Review)]),
+            (S::InProgress, S::InProgress)
+        );
+        assert_eq!(
+            run(&[("s26", StepState::Problem), ("s4tags", StepState::Problem)]),
+            (S::Problem, S::Problem)
+        );
+        let all = |ids: &[&'static str], st: StepState| -> Vec<(&'static str, StepState)> {
+            ids.iter().map(|id| (*id, st)).collect()
+        };
+        // Every goal step done, section 1 not → the goal is «В работе».
+        let goals = all(&GOAL_UNIT_STEPS, StepState::Ready);
+        assert_eq!(run(&goals), (S::NotStarted, S::InProgress));
+        let mut both = goals.clone();
+        both.extend(all(&CONNECTION_STEPS, StepState::Ready));
+        assert_eq!(run(&both), (S::InProgress, S::Ready));
+        both.extend(all(&COUNTER_UNIT_STEPS, StepState::Ready));
+        assert_eq!(run(&both), (S::Ready, S::Ready));
+        // «Не требуется» steps count as done.
+        let mut optional = all(&GOAL_UNIT_STEPS[1..], StepState::NotNeeded);
+        optional.push(("s311", StepState::Ready));
+        optional.extend(all(&CONNECTION_STEPS, StepState::Ready));
+        assert_eq!(run(&optional).1, S::Ready);
     }
 }

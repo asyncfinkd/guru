@@ -209,6 +209,25 @@ pub async fn get_sidebar(
         .iter()
         .map(|s| (s.id.as_str(), s.status))
         .collect();
+    // «Яндекс Метрика · Компания» counts as the live units «счётчик» and «конверсионная цель».
+    if let Some(m) = traffic
+        .services
+        .iter()
+        .find(|s| s.id == guru_domain::metrika_company::SERVICE_ID)
+    {
+        let state = |id: &str| {
+            m.sections
+                .iter()
+                .flat_map(|x| &x.steps)
+                .find(|x| x.id == id)
+                .map_or(guru_domain::traffic_services::StepState::NotStarted, |x| {
+                    x.state
+                })
+        };
+        let (counter, goal) = guru_domain::metrika_company::unit_statuses(state);
+        company.push((guru_domain::metrika_company::COUNTER_UNIT, counter));
+        company.push((guru_domain::metrika_company::GOAL_UNIT, goal));
+    }
     company.push(("company-domain", traffic.domain.status));
     company.push(("company-safety", traffic.legal.status));
     company.push(("company-webmaster", traffic.webmaster.status));

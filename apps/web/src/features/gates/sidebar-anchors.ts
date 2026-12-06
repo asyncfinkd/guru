@@ -4,7 +4,6 @@ import type { GateSlug } from "@guru/api-client";
 export type StepAnchor = { id: string; parent?: string };
 
 const TRAFFIC_GROUP: Record<string, string> = {
-  "company-yandex-metrika": "g2-group-yandex",
   "company-webmaster": "g2-group-yandex",
   "company-yandex-business": "g2-group-yandex",
   "company-yandex-direct": "g2-group-yandex",
@@ -12,6 +11,8 @@ const TRAFFIC_GROUP: Record<string, string> = {
   "company-gsc": "g2-group-google",
   "company-google-ads": "g2-group-google",
 };
+
+const METRIKA = "g2-company-yandex-metrika";
 
 /** The block a sidebar step opens (docs/domain/00 «Sidebar block lists»). `null`: the gate page has no such block yet. */
 export function stepAnchor(slug: GateSlug, key: string): StepAnchor | null {
@@ -25,6 +26,9 @@ export function stepAnchor(slug: GateSlug, key: string): StepAnchor | null {
       return { id: `analytics-${key}` };
     case "traffic-readiness":
       if (key === "company-vk") return { id: "g2-group-vk" };
+      // «Яндекс Метрика · Компания» is two live units: «счётчик» opens step 1.2, «конверсионная цель» section 3.
+      if (key === "company-counter") return { id: `${METRIKA}-s12-title`, parent: "g2-group-yandex" };
+      if (key === "company-goal") return { id: `${METRIKA}-section-3`, parent: "g2-group-yandex" };
       return TRAFFIC_GROUP[key] ? { id: `g2-${key}`, parent: TRAFFIC_GROUP[key] } : { id: `g2-${key}` };
     case "reports": {
       // A journal task `<section>:<id>`: its row, inside its section.

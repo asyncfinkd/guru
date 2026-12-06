@@ -209,11 +209,12 @@ pub fn analytics(a: &Analytics) -> Vec<Unit> {
 // ---------- Gate 2 ----------
 
 /// Company units in live order (legacy `g2s4Units`), keyed by the rewrite's service ids. «Яндекс Метрика · Компания»
-/// is one unit (live counts the wizard's «счётчик» and «конверсионная цель», so live shows one unit more); the two
-/// «VK» services are the one live unit «VK».
-pub const TRAFFIC_COMPANY_ORDER: [&str; 13] = [
+/// is the two live units «счётчик» (`company-counter`) and «конверсионная цель» (`company-goal`)
+/// (`metrika_company::unit_statuses`); the two «VK» services are the one live unit «VK».
+pub const TRAFFIC_COMPANY_ORDER: [&str; 14] = [
     "company-domain",
-    "company-yandex-metrika",
+    "company-counter",
+    "company-goal",
     "company-webmaster",
     "company-yandex-business",
     "company-yandex-direct",
@@ -453,7 +454,8 @@ mod tests {
             ("company-vk-ads", ServiceStatus::Ready),
             ("company-vk", ServiceStatus::NotNeeded),
             ("company-domain", ServiceStatus::Recheck),
-            ("company-yandex-metrika", ServiceStatus::NotNeeded),
+            ("company-goal", ServiceStatus::Ready),
+            ("company-counter", ServiceStatus::NotNeeded),
             ("company-webmaster", ServiceStatus::Problem),
         ];
         let product = vec![("product-landing".to_owned(), ServiceStatus::Problem)];
@@ -464,14 +466,15 @@ mod tests {
             got,
             [
                 ("company-domain", InProgress),
-                ("company-yandex-metrika", NotRequired),
+                ("company-counter", NotRequired),
+                ("company-goal", Ready),
                 ("company-webmaster", Problem),
                 ("company-vk", Ready),
                 ("company-safety", NotStarted),
                 ("product-landing", Problem),
             ]
         );
-        assert_eq!(company_steps(&units).len(), 5);
+        assert_eq!(company_steps(&units).len(), 6);
     }
 
     /// 00 «Sidebar block lists»: the VK group rule.

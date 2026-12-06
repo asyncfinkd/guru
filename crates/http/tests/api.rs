@@ -835,7 +835,7 @@ async fn sidebar_gate_lists(pool: PgPool) {
     // Gate 1 without a product: demand, audience and the 18 site-audit cards; 15 listed.
     assert_eq!(gates[1]["blocks"], 20);
     assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
-    assert_eq!(gates[2]["blocks"], 13);
+    assert_eq!(gates[2]["blocks"], 14);
     assert_eq!(gates[2]["steps"][0]["key"], "company-domain");
     assert_eq!(gates[3]["blocks"], Value::Null);
     assert!(gates[3]["steps"].as_array().unwrap().is_empty());
@@ -869,7 +869,7 @@ async fn sidebar_gate_lists(pool: PgPool) {
     assert_eq!(gates[0]["blocks"], 9);
     assert_eq!(gates[1]["blocks"], 24);
     assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
-    assert_eq!(gates[2]["blocks"], 19);
+    assert_eq!(gates[2]["blocks"], 20);
     assert_eq!(gates[5]["blocks"], 5);
     assert_eq!(gates[5]["progress"], 50);
 
@@ -9094,9 +9094,9 @@ async fn traffic_readiness_webmaster(pool: PgPool) {
         None,
     )
     .await;
-    assert_eq!(r.body[2]["blocks"], 13);
-    assert_eq!(r.body[2]["steps"][2]["key"], "company-webmaster");
-    assert_eq!(r.body[2]["steps"][2]["status"], "problem");
+    assert_eq!(r.body[2]["blocks"], 14);
+    assert_eq!(r.body[2]["steps"][3]["key"], "company-webmaster");
+    assert_eq!(r.body[2]["steps"][3]["status"], "problem");
 
     // Gate 0: the «Яндекс Вебмастер» infrastructure row «Не требуется» turns the block off.
     let r = call(
@@ -10267,4 +10267,104 @@ async fn evaluation_tool_groups(pool: PgPool) {
     let other = register(&app, "other@example.com").await;
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// docs/domain/01-gates-0-2.md «Яндекс Метрика · Компания» → «Sidebar units»: the block counts as the live units
+/// «счётчик» and «конверсионная цель» in Gate 2, from the saved marks and values.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_metrika_sidebar_units(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let sidebar = format!("/api/projects/{project}/sidebar");
+    let mark = |s: &str, result: Value| {
+        let (app, url) = (
+            &app,
+            format!("{base}/services/company-yandex-metrika/steps/{s}"),
+        );
+        async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
+    };
+    let units = || {
+        let (app, uri) = (&app, &sidebar);
+        async move {
+            let r = call(app, "GET", uri, c, None, None).await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            assert_eq!(r.body[2]["blocks"], 14);
+            let steps = r.body[2]["steps"].as_array().unwrap().clone();
+            let at = |i: usize| {
+                (
+                    steps[i]["key"].as_str().unwrap().to_owned(),
+                    steps[i]["status"].as_str().unwrap().to_owned(),
+                )
+            };
+            (at(1), at(2))
+        }
+    };
+    let pair = |a: &str, b: &str| {
+        (
+            ("company-counter".to_owned(), a.to_owned()),
+            ("company-goal".to_owned(), b.to_owned()),
+        )
+    };
+
+    assert_eq!(units().await, pair("not_started", "not_started"));
+
+    // A counter ID without a confirmation → 1.2 «Требует повторной проверки» → the counter unit «В работе».
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/metrika"),
+        c,
+        Some(json!({"counter_id": "12345"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(units().await, pair("in_progress", "not_started"));
+
+    // 2.4 and 2.5 belong to neither unit.
+    let r = mark("s25", json!("failed")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(units().await, pair("in_progress", "not_started"));
+
+    // A goal step «Проблема» → the goal unit «Проблема»; «Требует проверки» → «В работе».
+    let r = mark("s4tags", json!("failed")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(units().await, pair("in_progress", "problem"));
+    let r = mark("s4tags", json!("review")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(units().await, pair("in_progress", "in_progress"));
+
+    // Every goal step done while section 1 is not ready → the goal unit stays «В работе».
+    for s in [
+        "s311",
+        "s312",
+        "s313",
+        "s314",
+        "s315",
+        "s316",
+        "s317",
+        "s321",
+        "s322",
+        "s331",
+        "s332",
+        "s333",
+        "s334",
+        "s335",
+        "s4content",
+        "s4tags",
+    ] {
+        let r = mark(s, json!("done")).await;
+        assert_eq!(r.status, StatusCode::OK, "{s}: {:?}", r.body);
+    }
+    assert_eq!(units().await, pair("in_progress", "in_progress"));
+
+    // Section 1 confirmed (1.4 «Подтвердить сверку» sets «Найден») → the goal unit is «Готово».
+    for s in ["s11", "s12", "s13", "s14"] {
+        let r = mark(s, json!("done")).await;
+        assert_eq!(r.status, StatusCode::OK, "{s}: {:?}", r.body);
+    }
+    assert_eq!(units().await, pair("in_progress", "ready"));
 }

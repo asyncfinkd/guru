@@ -81,7 +81,8 @@
         },
         "traffic-readiness": {
           "company-domain": "Домен и HTTPS · Компания",
-          "company-yandex-metrika": "Яндекс Метрика · Компания",
+          "company-counter": "Яндекс Метрика · счётчик · Компания",
+          "company-goal": "Яндекс Метрика · конверсионная цель · Компания",
           "company-webmaster": "Яндекс Вебмастер · Компания",
           "company-yandex-business": "Яндекс Бизнес · Компания",
           "company-yandex-direct": "Яндекс Директ · кабинет · Компания",

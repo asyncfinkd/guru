@@ -3,6 +3,12 @@ import type { TrafficService, TrafficServiceStep, TrafficStepResult, ProductTraf
 /** The DOM id of a step, for «Открыть шаг …» links. */
 export const stepAnchor = (serviceId: string, stepId: string) => `g2-${serviceId}-${stepId}`;
 
+/** The DOM id of a step's title row (a sidebar target that opens no guide). */
+export const stepTitleAnchor = (serviceId: string, stepId: string) => `${stepAnchor(serviceId, stepId)}-title`;
+
+/** The DOM id of a numbered section's header (`n` from 1). */
+export const sectionAnchor = (serviceId: string, n: number) => `g2-${serviceId}-section-${n}`;
+
 /** A step is titled by its title, or by «что сделать» when it has none (legacy `g2UnifiedStepHtml`). */
 export function stepTitle(step: TrafficServiceStep): string {
   return step.title || step.what;
