@@ -140,10 +140,13 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     })
     .await
     .map_err(job_error)?;
-    if me.client_id != bound {
+    // A managed advertiser (CHIEF representative or agency sub-client) is read with `Client-Login`; discovery has
+    // proved the delegation, so the token's own ClientId differs from the bound one.
+    let client_login = acc.resource_client_login.clone();
+    if client_login.is_none() && me.client_id != bound {
         return Err(JobError::fatal("binding_mismatch"));
     }
-    if me.role == "AGENCY" {
+    if client_login.is_none() && me.role == "AGENCY" {
         return Err(JobError::fatal("confirm_direct_binding"));
     }
 
@@ -152,12 +155,12 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     let mut pending = 0u64;
     for kind in DirectApiReport::ALL {
         let request = ReportRequest {
-            name: kind.name(&me.client_id, from, to),
+            name: kind.name(&bound, from, to),
             report_type: kind.report_type().into(),
             fields: kind.fields().iter().map(|f| (*f).to_owned()).collect(),
             date_from: from.to_string(),
             date_to: to.to_string(),
-            client_login: None,
+            client_login: client_login.clone(),
         };
         let acc = grant(state, user_id, project).await?;
         let outcome = with_token(state, &acc, |t| {

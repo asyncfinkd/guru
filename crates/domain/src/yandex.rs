@@ -228,8 +228,129 @@ pub fn guide_note(
     }
 }
 
+/// An ad link proves the project (legacy `directProjectHref` over `exactUrl`): an absolute URL of at most 1024
+/// characters on exactly the target's origin (`https://<host>`, so `www.` is another site), without credentials or
+/// a fragment. Tracking parameters do not matter.
+pub fn direct_project_href(raw: &str, target: &str) -> bool {
+    if raw.len() > 1024 {
+        return false;
+    }
+    let (Ok(url), Ok(t)) = (url::Url::parse(raw), url::Url::parse(target)) else {
+        return false;
+    };
+    url.origin() == t.origin()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+}
+
+/// A Direct advertiser login as the API knows it (legacy `login()`): ASCII letters, digits, `.`, `_`, `-`, first a
+/// letter or digit, at most 100 characters; compared in lower case.
+pub fn direct_login(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let ok = !raw.is_empty()
+        && raw.len() <= 100
+        && raw
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    ok.then(|| raw.to_ascii_lowercase())
+}
+
+/// How the Direct advertiser of the project is reached (legacy `directDiscover`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DirectRoute {
+    /// The token's own advertiser.
+    Own,
+    /// An agency names its sub-client (`AgencyClients.get`, then `Client-Login`).
+    AgencyClient(String),
+    /// The main representative (`CHIEF`) of a client names another advertiser that invited it to manage the
+    /// account (`Clients.get` with `Client-Login`).
+    Managed(String),
+    /// Nothing to reach: the reason code.
+    Refused(&'static str),
+}
+
+/// The route to the advertiser; `account` is the named advertiser (a login or a ClientId), empty when none.
+/// An agency needs a name (`confirm_direct_binding`); a client reaches another advertiser only as its `CHIEF`
+/// with a valid login (else `advertiser_outside_account`).
+pub fn direct_route(
+    role: &str,
+    representative: &str,
+    own_id: &str,
+    own_login: &str,
+    account: &str,
+) -> DirectRoute {
+    let account = account.trim();
+    let named = account.to_ascii_lowercase();
+    let own = account.is_empty() || named == own_id || named == own_login;
+    match role {
+        "AGENCY" if account.is_empty() => DirectRoute::Refused("confirm_direct_binding"),
+        "AGENCY" => DirectRoute::AgencyClient(named),
+        _ if own => DirectRoute::Own,
+        "CLIENT" if representative == "CHIEF" => match direct_login(account) {
+            Some(l) => DirectRoute::Managed(l),
+            None => DirectRoute::Refused("advertiser_outside_account"),
+        },
+        _ => DirectRoute::Refused("advertiser_outside_account"),
+    }
+}
+
+/// The most project campaigns the passport binds (legacy: more is `inventory_partial`).
+pub const DIRECT_PROJECT_CAMPAIGNS: usize = 50;
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn yandex_direct_ad_url_proof() {
+        let t = "https://shop.ru/";
+        assert!(direct_project_href(
+            "https://shop.ru/catalog?utm_source=yandex",
+            t
+        ));
+        assert!(direct_project_href("https://shop.ru/", t));
+        assert!(direct_project_href("https://shop.ru/?utm_campaign=x", t));
+        assert!(!direct_project_href("https://www.shop.ru/", t));
+        assert!(!direct_project_href("http://shop.ru/", t));
+        assert!(!direct_project_href("https://shop.ru/#a", t));
+        assert!(!direct_project_href("https://u:p@shop.ru/", t));
+        assert!(!direct_project_href("https://other.ru/", t));
+        assert!(!direct_project_href("not a url", t));
+    }
+
+    #[test]
+    fn yandex_direct_advertiser_route() {
+        use DirectRoute::*;
+        assert_eq!(direct_route("CLIENT", "CHIEF", "1", "me", ""), Own);
+        assert_eq!(direct_route("CLIENT", "CHIEF", "1", "me", "ME"), Own);
+        assert_eq!(direct_route("CLIENT", "CHIEF", "1", "me", "1"), Own);
+        assert_eq!(
+            direct_route("CLIENT", "CHIEF", "1", "me", " Shop-Ads "),
+            Managed("shop-ads".into())
+        );
+        assert_eq!(
+            direct_route("CLIENT", "CHIEF", "1", "me", "bad login"),
+            Refused("advertiser_outside_account")
+        );
+        assert_eq!(
+            direct_route("CLIENT", "LIMITED", "1", "me", "shop"),
+            Refused("advertiser_outside_account")
+        );
+        assert_eq!(
+            direct_route("AGENCY", "CHIEF", "1", "ag", ""),
+            Refused("confirm_direct_binding")
+        );
+        assert_eq!(
+            direct_route("AGENCY", "CHIEF", "1", "ag", "Sub"),
+            AgencyClient("sub".into())
+        );
+        assert_eq!(direct_login("a.b_c-1"), Some("a.b_c-1".into()));
+        assert_eq!(direct_login("-a"), None);
+    }
+
     use super::*;
 
     #[test]

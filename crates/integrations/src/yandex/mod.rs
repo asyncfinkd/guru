@@ -158,6 +158,10 @@ pub enum YandexError {
     DirectAccessRequired,
     #[error("advertiser_outside_account")]
     AdvertiserOutsideAccount,
+    #[error("account_mismatch")]
+    AccountMismatch,
+    #[error("advertiser_not_delegated")]
+    AdvertiserNotDelegated,
     #[error("host_not_found")]
     HostNotFound,
     #[error("host_not_verified")]
@@ -199,6 +203,8 @@ impl YandexError {
             YandexError::AccountRequired => "account_required",
             YandexError::DirectAccessRequired => "direct_access_required",
             YandexError::AdvertiserOutsideAccount => "advertiser_outside_account",
+            YandexError::AdvertiserNotDelegated => "advertiser_not_delegated",
+            YandexError::AccountMismatch => "account_mismatch",
             YandexError::HostNotFound => "host_not_found",
             YandexError::HostNotVerified => "host_not_verified",
             YandexError::MainMirrorMismatch => "main_mirror_mismatch",

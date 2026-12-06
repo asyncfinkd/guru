@@ -68,8 +68,11 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
         setPending((p) => ({ ...p, [source]: { options: d.options, selected: "" } }));
         setOpen((o) => ({ ...o, [source]: "details" }));
         say(source, { key: "feedback.choose" });
-      } else if (d.error) say(source, { code: d.error });
-      else say(source, { key: d.view.state === "connected" ? "feedback.confirmed" : "feedback.unconfirmed" });
+      } else if (d.error) {
+        say(source, { code: d.error });
+        // Direct: the campaigns may belong to another advertiser; «Логин рекламодателя» is in «Подробности».
+        if (source === "direct") setOpen((o) => ({ ...o, direct: "details" }));
+      } else say(source, { key: d.view.state === "connected" ? "feedback.confirmed" : "feedback.unconfirmed" });
     });
 
   const bind = (source: YandexSource, resourceId: string) =>
@@ -97,6 +100,18 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       } catch (e) {
         say("direct", e instanceof ApiError && e.code ? { code: e.code } : { key: "directImport.notStarted" });
       }
+    });
+
+  const advertiser = (login: string) =>
+    run("direct", "checking", async () => {
+      const d = await unwrap(
+        api.PUT("/api/projects/{id}/yandex/direct/advertiser", {
+          params: { path: { id: projectId } },
+          body: { login },
+        }),
+      );
+      if (d.error) say("direct", { code: d.error });
+      else say("direct", { key: d.view.state === "connected" ? "feedback.confirmed" : "feedback.unconfirmed" });
     });
 
   const disconnect = (source: YandexSource) =>
@@ -211,6 +226,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                   onCheck={() => void check(s)}
                   onReauthorize={() => void connect(s)}
                   onDisconnect={() => void disconnect(s)}
+                  onAdvertiser={(login) => void advertiser(login)}
                 />
               )}
               {importLine && (

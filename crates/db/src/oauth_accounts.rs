@@ -31,11 +31,18 @@ pub struct Account {
     pub checked_at: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
     pub updated_at: DateTime<Utc>,
+    /// Direct: the advertiser login the user named (empty = the token's own account or the campaign registry).
+    pub direct_advertiser: String,
+    /// Direct: the `Client-Login` of the bound advertiser (none = the token's own account).
+    pub resource_client_login: Option<String>,
+    /// Direct: the project campaigns proven by their ad URLs.
+    pub resource_campaigns: Vec<String>,
 }
 
 const COLUMNS: &str = "a.id, a.project_id, a.source, a.client_id, a.account_id, a.login, a.role, a.representative,
     a.scopes, a.access_token, a.refresh_token, a.expires_at, a.status, a.resource_id, a.resource_name,
-    a.resource_owner, a.resource_target, a.access, a.checked_at, a.last_error, a.updated_at";
+    a.resource_owner, a.resource_target, a.access, a.checked_at, a.last_error, a.updated_at, a.direct_advertiser,
+    a.resource_client_login, a.resource_campaigns";
 
 /// A new grant to store (sealed tokens prepared for `id`).
 #[derive(Debug, Clone)]
@@ -87,18 +94,21 @@ pub async fn get(
     .await
 }
 
-/// Replaces the project's grant for the source: a new authorization starts unbound.
+/// Replaces the project's grant for the source: a new authorization starts unbound; the named Direct advertiser
+/// is kept.
 pub async fn replace(pool: &PgPool, g: &NewGrant<'_>) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    sqlx::query("delete from oauth_accounts where project_id = $1 and source = $2")
-        .bind(g.project_id)
-        .bind(g.source)
-        .execute(&mut *tx)
-        .await?;
+    let advertiser: Option<String> = sqlx::query_scalar(
+        "delete from oauth_accounts where project_id = $1 and source = $2 returning direct_advertiser",
+    )
+    .bind(g.project_id)
+    .bind(g.source)
+    .fetch_optional(&mut *tx)
+    .await?;
     sqlx::query(
         "insert into oauth_accounts (id, project_id, source, connected_by, client_id, account_id, login, role,
-            representative, scopes, access_token, refresh_token, expires_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+            representative, scopes, access_token, refresh_token, expires_at, direct_advertiser)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
     )
     .bind(g.id)
     .bind(g.project_id)
@@ -113,6 +123,7 @@ pub async fn replace(pool: &PgPool, g: &NewGrant<'_>) -> Result<(), sqlx::Error>
     .bind(g.access_token)
     .bind(g.refresh_token)
     .bind(g.expires_at)
+    .bind(advertiser.unwrap_or_default())
     .execute(&mut *tx)
     .await?;
     tx.commit().await
@@ -153,27 +164,75 @@ pub async fn mark_reauthorize(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error
     Ok(())
 }
 
+/// A confirmed project resource to bind.
+#[derive(Debug, Clone, Default)]
+pub struct Binding<'a> {
+    pub resource_id: &'a str,
+    pub name: &'a str,
+    pub owner: &'a str,
+    pub target: &'a str,
+    /// Direct: the `Client-Login` to send (none = own account).
+    pub client_login: Option<&'a str>,
+    /// Direct: the proven project campaigns.
+    pub campaigns: &'a [String],
+}
+
 /// Binds the confirmed project resource; access is confirmed now.
-pub async fn bind_resource(
-    pool: &PgPool,
-    id: Uuid,
-    resource_id: &str,
-    name: &str,
-    owner: &str,
-    target: &str,
-) -> Result<(), sqlx::Error> {
+pub async fn bind_resource(pool: &PgPool, id: Uuid, b: &Binding<'_>) -> Result<(), sqlx::Error> {
     sqlx::query(
         "update oauth_accounts set resource_id = $2, resource_name = $3, resource_owner = $4, resource_target = $5,
-            access = 'available', checked_at = now(), last_error = null, updated_at = now() where id = $1",
+            resource_client_login = $6, resource_campaigns = $7, access = 'available', checked_at = now(),
+            last_error = null, updated_at = now() where id = $1",
     )
     .bind(id)
-    .bind(resource_id)
-    .bind(name)
-    .bind(owner)
-    .bind(target)
+    .bind(b.resource_id)
+    .bind(b.name)
+    .bind(b.owner)
+    .bind(b.target)
+    .bind(b.client_login)
+    .bind(b.campaigns)
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Direct: stores the advertiser login the user named (empty clears it) and drops the binding, which the next
+/// discovery finds again for that advertiser.
+pub async fn set_direct_advertiser(
+    pool: &PgPool,
+    id: Uuid,
+    advertiser: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "update oauth_accounts set direct_advertiser = $2, resource_id = null, resource_name = null,
+            resource_owner = null, resource_target = null, resource_client_login = null, resource_campaigns = '{}',
+            access = null, updated_at = now() where id = $1 and direct_advertiser is distinct from $2",
+    )
+    .bind(id)
+    .bind(advertiser)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Direct campaigns of the Gate 4 campaign registry (legacy `guruPassportDirectInputs`): (account, campaign id)
+/// of the `yandex_direct` family with a numeric id.
+pub async fn direct_registry(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<(String, String)>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select lower(c.account_id), c.external_id from evaluation_campaigns c
+         where c.project_id = $1 and c.family = 'yandex_direct' and c.external_id ~ '^[1-9][0-9]{{0,19}}$'
+           and c.account_id <> '' and {}
+         order by 1, 2",
+        project_access("c.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
 }
 
 /// Records the result of a check: `access` changes only when the check decided it; `error` replaces the last one.

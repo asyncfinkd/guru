@@ -59,6 +59,10 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/yandex/webmaster/summary",
             get(get_webmaster_summary),
         )
+        .route(
+            "/projects/{id}/yandex/direct/advertiser",
+            put(set_direct_advertiser),
+        )
         .route("/integrations/yandex/callback", get(yandex_callback))
 }
 
@@ -85,6 +89,23 @@ pub struct ResourceView {
     /// The owner login (Metrika) or the advertiser login (Direct).
     pub owner: String,
     pub site: String,
+    /// Direct: the `Client-Login` the API calls send for this advertiser; empty for the token's own account.
+    pub client_login: String,
+    /// Direct: the project campaigns proven by their ad URLs.
+    pub campaigns: Vec<String>,
+}
+
+impl ResourceView {
+    fn plain(id: String, name: String, owner: String, site: String) -> Self {
+        Self {
+            id,
+            name,
+            owner,
+            site,
+            client_login: String::new(),
+            campaigns: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -100,6 +121,8 @@ pub struct SourceView {
     /// The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика».
     pub error: Option<String>,
     pub note: GuideNote,
+    /// Direct: the advertiser login the user named («Логин рекламодателя»); empty when none.
+    pub advertiser: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -256,11 +279,14 @@ fn view(
             name: a.resource_name.clone().unwrap_or_default(),
             owner: a.resource_owner.clone().unwrap_or_default(),
             site: a.resource_target.clone().unwrap_or_default(),
+            client_login: a.resource_client_login.clone().unwrap_or_default(),
+            campaigns: a.resource_campaigns.clone(),
         }),
         access: bound.and_then(|a| a.access.clone()),
         checked_at: acc.and_then(|a| a.checked_at),
         note: domain::guide_note(target, cs, error.as_deref()),
         error,
+        advertiser: acc.map(|a| a.direct_advertiser.clone()).unwrap_or_default(),
     }
 }
 
@@ -377,12 +403,7 @@ async fn find_resources(
             Ok((
                 hosts
                     .into_iter()
-                    .map(|h| ResourceView {
-                        id: h.host_id,
-                        name: String::new(),
-                        owner: h.user_id,
-                        site: h.site,
-                    })
+                    .map(|h| ResourceView::plain(h.host_id, String::new(), h.user_id, h.site))
                     .collect(),
                 "host_not_found",
             ))
@@ -402,55 +423,172 @@ async fn find_resources(
             Ok((
                 found
                     .into_iter()
-                    .map(|c| ResourceView {
-                        id: c.id,
-                        name: c.name,
-                        owner: c.owner,
-                        site: c.site,
-                    })
+                    .map(|c| ResourceView::plain(c.id, c.name, c.owner, c.site))
                     .collect(),
                 "resource_mismatch",
             ))
         }
         Some(Source::Direct) => {
-            let (me, campaigns) = with_token(state, acc, |t| {
-                let y = y.clone();
-                async move {
-                    let me = y.direct_principal(&t).await?;
-                    if me.role == "AGENCY" {
-                        return Ok((me, None));
-                    }
-                    let campaigns = y.direct_campaigns(&t, None).await?;
-                    Ok((me, Some(campaigns)))
+            // The named advertiser, else the one account of the Gate 4 registry, with its registry campaigns
+            // (legacy `guruPassportDirectInputs`).
+            let registry = db::direct_registry(&state.pool, user.id, pid).await?;
+            let named = acc.direct_advertiser.trim().to_ascii_lowercase();
+            let account = if named.is_empty() {
+                let mut accounts: Vec<&str> = registry.iter().map(|(a, _)| a.as_str()).collect();
+                accounts.dedup();
+                match accounts.as_slice() {
+                    [one] => (*one).to_owned(),
+                    _ => String::new(),
                 }
+            } else {
+                named
+            };
+            let ids: Vec<String> = registry
+                .iter()
+                .filter(|(a, _)| !account.is_empty() && *a == account)
+                .map(|(_, id)| id.clone())
+                .collect();
+            let out = with_token(state, acc, |t| {
+                let (y, account, ids, target, own) = (
+                    y.clone(),
+                    account.clone(),
+                    ids.clone(),
+                    target.to_owned(),
+                    acc.account_id.clone(),
+                );
+                async move { direct_project(&y, &t, &own, &account, &ids, &target).await }
             })
             .await?;
-            // Diagnostics: role and campaign count only (no logins, ids or tokens).
-            tracing::info!(
-                role = %me.role,
-                campaigns = campaigns.as_ref().map(Vec::len),
-                "yandex direct discover"
-            );
-            if me.client_id != acc.account_id {
-                return Err(code_error(StatusCode::CONFLICT, "account_mismatch"));
+            match out {
+                DirectOutcome::Found(r) => Ok((vec![r], "")),
+                DirectOutcome::Reason(code) => Ok((Vec::new(), code)),
             }
-            Ok(match campaigns {
-                // An agency must name the advertiser; scanning its clients is not done (legacy).
-                None => (Vec::new(), "confirm_direct_binding"),
-                Some(c) if c.is_empty() => (Vec::new(), "direct_cabinet_empty"),
-                Some(_) => (
-                    vec![ResourceView {
-                        id: me.client_id,
-                        name: String::new(),
-                        owner: me.login,
-                        site: target.to_owned(),
-                    }],
-                    "",
-                ),
-            })
         }
         _ => Err(ApiError::NotFound),
     }
+}
+
+enum DirectOutcome {
+    Found(ResourceView),
+    Reason(&'static str),
+}
+
+/// The Direct advertiser of the project and its campaigns (legacy `directDiscover` / `discoverDirectProject`):
+/// the token's own account, an agency sub-client (`AgencyClients.get`) or an advertiser that invited the `CHIEF`
+/// representative to manage it (`Clients.get` with `Client-Login`); then the named registry campaigns
+/// (`campaign_access_missing` when some are not visible) or the whole inventory (`direct_cabinet_empty`, more
+/// than 50 → `inventory_partial`); then the ad-URL proof: only campaigns whose ads link to the project site count
+/// (`direct_project_campaigns_not_found`). Every call for another advertiser sends its `Client-Login`.
+async fn direct_project(
+    y: &guru_integrations::yandex::Yandex,
+    token: &str,
+    own_id: &str,
+    account: &str,
+    registry_ids: &[String],
+    target: &str,
+) -> YandexResult<DirectOutcome> {
+    use domain::DirectRoute;
+    let me = y.direct_principal(token).await?;
+    // Diagnostics: roles and counts only (no logins, ids or tokens).
+    tracing::info!(role = %me.role, representative = %me.representative_role, named = !account.is_empty(),
+        registry = registry_ids.len(), "yandex direct discover");
+    if me.client_id != own_id {
+        return Err(YandexError::AccountMismatch);
+    }
+    let (advertiser, client_login) = match domain::direct_route(
+        &me.role,
+        &me.representative_role,
+        &me.client_id,
+        &me.login,
+        account,
+    ) {
+        DirectRoute::Refused(code) => return Ok(DirectOutcome::Reason(code)),
+        DirectRoute::Own => (me, None),
+        DirectRoute::AgencyClient(name) => match y.direct_agency_client(token, &name).await? {
+            Some(c) => {
+                let login = c.login.clone();
+                (c, Some(login))
+            }
+            None => return Ok(DirectOutcome::Reason("advertiser_not_delegated")),
+        },
+        DirectRoute::Managed(login) => {
+            let c = y
+                .direct_managed_client(token, &me.client_id, &login)
+                .await?;
+            (c, Some(login))
+        }
+    };
+    if advertiser.currency.is_empty() {
+        return Err(YandexError::ApiSchema);
+    }
+    let cl = client_login.as_deref();
+    let strict = !registry_ids.is_empty();
+    let selected: Vec<String> = if strict {
+        let found = y.direct_campaigns_by_ids(token, registry_ids, cl).await?;
+        if found.len() != registry_ids.len() {
+            return Ok(DirectOutcome::Reason("campaign_access_missing"));
+        }
+        registry_ids.to_vec()
+    } else {
+        let all = y.direct_campaigns(token, cl).await?;
+        tracing::info!(campaigns = all.len(), "yandex direct inventory");
+        if all.is_empty() {
+            return Ok(DirectOutcome::Reason("direct_cabinet_empty"));
+        }
+        if all.len() > domain::DIRECT_PROJECT_CAMPAIGNS {
+            return Err(YandexError::InventoryPartial);
+        }
+        all.into_iter().map(|c| c.id).collect()
+    };
+    let ads = y.direct_ads(token, &selected, cl).await?;
+    let mut proven: Vec<String> = ads
+        .iter()
+        .filter(|a| domain::direct_project_href(&a.href, target))
+        .map(|a| a.campaign.clone())
+        .collect();
+    proven.sort();
+    proven.dedup();
+    let project = if strict {
+        if selected.iter().any(|c| !proven.contains(c)) {
+            return Ok(DirectOutcome::Reason("direct_project_campaigns_not_found"));
+        }
+        let mut s = selected;
+        s.sort();
+        s
+    } else {
+        proven
+    };
+    if project.is_empty() {
+        return Ok(DirectOutcome::Reason("direct_project_campaigns_not_found"));
+    }
+    if project.len() > domain::DIRECT_PROJECT_CAMPAIGNS {
+        return Err(YandexError::InventoryPartial);
+    }
+    Ok(DirectOutcome::Found(ResourceView {
+        id: advertiser.client_id,
+        name: String::new(),
+        owner: advertiser.login,
+        site: target.to_owned(),
+        client_login: client_login.unwrap_or_default(),
+        campaigns: project,
+    }))
+}
+
+async fn bind(state: &AppState, acc: &Account, r: &ResourceView, target: &str) -> ApiResult<()> {
+    db::bind_resource(
+        &state.pool,
+        acc.id,
+        &db::Binding {
+            resource_id: &r.id,
+            name: &r.name,
+            owner: &r.owner,
+            target,
+            client_login: (!r.client_login.is_empty()).then_some(r.client_login.as_str()),
+            campaigns: &r.campaigns,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 fn no_target() -> ApiError {
@@ -783,7 +921,7 @@ pub async fn discover_yandex_resource(
         }
         1 => {
             let r = options.remove(0);
-            db::bind_resource(&state.pool, acc.id, &r.id, &r.name, &r.owner, &target).await?;
+            bind(&state, &acc, &r, &target).await?;
         }
         _ => {}
     }
@@ -815,15 +953,7 @@ pub async fn bind_yandex_resource(
         .into_iter()
         .find(|r| r.id == input.resource_id)
         .ok_or_else(|| code_error(StatusCode::CONFLICT, "binding_proof_invalid"))?;
-    db::bind_resource(
-        &state.pool,
-        acc.id,
-        &chosen.id,
-        &chosen.name,
-        &chosen.owner,
-        &target,
-    )
-    .await?;
+    bind(&state, &acc, &chosen, &target).await?;
     Ok(Json(reload_view(&state, &user, id, source).await?))
 }
 
@@ -869,9 +999,7 @@ pub async fn check_yandex_access(
         }
     };
     match result {
-        Ok(Ok(r)) => {
-            db::bind_resource(&state.pool, acc.id, &r.id, &r.name, &r.owner, &target).await?
-        }
+        Ok(Ok(r)) => bind(&state, &acc, &r, &target).await?,
         Ok(Err(code)) => {
             let access = bound.as_ref().map(|_| "forbidden");
             db::note_check(&state.pool, acc.id, access, Some(code)).await?
@@ -915,6 +1043,44 @@ pub async fn disconnect_yandex_source(
         );
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = YandexDirectAdvertiserInput)]
+pub struct AdvertiserInput {
+    /// The advertiser login in Direct (an agency sub-client or the advertiser this login manages); empty = the
+    /// authorized account itself.
+    pub login: String,
+}
+
+/// «Логин рекламодателя» of the Direct card: stores the advertiser the project's campaigns belong to and finds
+/// the project resource for it again (`Client-Login` for another advertiser).
+#[utoipa::path(put, path = "/api/projects/{id}/yandex/direct/advertiser", tag = "starting-point",
+    request_body = AdvertiserInput,
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = Discovery), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody),
+        (status = 502, body = ErrorBody), (status = 503, body = ErrorBody)))]
+pub async fn set_direct_advertiser(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<AdvertiserInput>,
+) -> ApiResult<Json<Discovery>> {
+    require_project(&state, &user, id).await?;
+    let raw = input.login.trim();
+    let login = if raw.is_empty() {
+        String::new()
+    } else if raw.bytes().all(|b| b.is_ascii_digit()) && raw.len() <= 20 {
+        raw.to_owned()
+    } else {
+        domain::direct_login(raw).ok_or_else(|| {
+            code_error(StatusCode::UNPROCESSABLE_ENTITY, "advertiser_login_invalid")
+        })?
+    };
+    let acc = account(&state, &user, id, Source::Direct).await?;
+    db::set_direct_advertiser(&state.pool, acc.id, &login).await?;
+    discover_yandex_resource(State(state), user, Path((id, "direct".to_owned()))).await
 }
 
 /// Indexing basics of the bound Webmaster host (SQI, pages in search, excluded pages, problems).

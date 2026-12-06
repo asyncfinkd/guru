@@ -4452,6 +4452,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/yandex/direct/advertiser": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * «Логин рекламодателя» of the Direct card: stores the advertiser the project's campaigns belong to and finds
+         *     the project resource for it again (`Client-Login` for another advertiser).
+         */
+        put: operations["set_direct_advertiser"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/yandex/direct/import": {
         parameters: {
             query?: never;
@@ -13537,6 +13557,13 @@ export interface components {
          * @enum {string}
          */
         YandexConnectionState: "not_configured" | "not_connected" | "reauthorize" | "authorized" | "connected";
+        YandexDirectAdvertiserInput: {
+            /**
+             * @description The advertiser login in Direct (an agency sub-client or the advertiser this login manages); empty = the
+             *     authorized account itself.
+             */
+            login: string;
+        };
         YandexDiscovery: {
             /** @description Why nothing was bound (`host_not_found`, `resource_mismatch`, `direct_cabinet_empty`, …). */
             error?: string | null;
@@ -13567,6 +13594,10 @@ export interface components {
             sqi?: number | null;
         };
         YandexResource: {
+            /** @description Direct: the project campaigns proven by their ad URLs. */
+            campaigns: string[];
+            /** @description Direct: the `Client-Login` the API calls send for this advertiser; empty for the token's own account. */
+            client_login: string;
             /** @description Webmaster host id, Metrika counter id or Direct ClientId (int64 as a string). */
             id: string;
             name: string;
@@ -13583,6 +13614,8 @@ export interface components {
             /** @description `available` / `forbidden` from the last check of the bound resource. */
             access?: string | null;
             account?: null | components["schemas"]["YandexAccount"];
+            /** @description Direct: the advertiser login the user named («Логин рекламодателя»); empty when none. */
+            advertiser: string;
             /** Format: date-time */
             checked_at?: string | null;
             /** @description The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика». */
@@ -26400,6 +26433,87 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_direct_advertiser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YandexDirectAdvertiserInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexDiscovery"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

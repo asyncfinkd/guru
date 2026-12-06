@@ -106,6 +106,17 @@ struct CampaignRow {
     kind: Option<String>,
 }
 
+/// An int64 id as a string (number or string in the JSON).
+fn id_of(v: &serde_json::Value) -> Option<String> {
+    let s = match v {
+        serde_json::Value::Number(n) if n.is_u64() => n.to_string(),
+        serde_json::Value::String(s) => s.clone(),
+        _ => return None,
+    };
+    (!s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0'))
+        .then_some(s)
+}
+
 fn login(raw: &str) -> Option<String> {
     let ok = !raw.is_empty()
         && raw.len() <= 100
@@ -149,15 +160,45 @@ fn advertiser(row: ClientRow) -> YandexResult<Advertiser> {
     })
 }
 
-/// `campaigns`, `reports` and `changes` go to API v501 (legacy `DIRECT_EXTENDED`): v5 does not return «Единая
-/// перфоманс-кампания» (UNIFIED_CAMPAIGN), the default campaign type of new Direct accounts, so a v5 inventory or
-/// report of such a cabinet misses it. Other services stay on v5.
-fn api_version(service: &str) -> &'static str {
-    if matches!(service, "campaigns" | "reports" | "changes") {
-        "v501"
-    } else {
-        "v5"
+/// `campaigns`, `reports`, `changes` and `ads` go to API v501 (legacy `DIRECT_EXTENDED`): v5 does not return «Единая
+/// перфоманс-кампания» (UNIFIED_CAMPAIGN), the default campaign type of new Direct accounts, nor its ads or reports.
+/// `clients` with `Client-Login` (a managed advertiser) is v501 too; the token's own `clients` and `agencyclients`
+/// stay on v5.
+fn api_version(service: &str, client_login: Option<&str>) -> &'static str {
+    match service {
+        "campaigns" | "reports" | "changes" | "ads" => "v501",
+        "clients" if client_login.is_some() => "v501",
+        _ => "v5",
     }
+}
+
+/// Ad types whose `Href` is read for the ad-URL proof (legacy `DIRECT_HREF_TYPES`).
+const HREF_TYPES: [&str; 7] = [
+    "TextAd",
+    "TextImageAd",
+    "TextAdBuilderAd",
+    "CpcVideoAdBuilderAd",
+    "CpmBannerAdBuilderAd",
+    "CpmVideoAdBuilderAd",
+    "ResponsiveAd",
+];
+
+const CLIENT_FIELDS: [&str; 5] = ["ClientId", "Login", "Currency", "Type", "Representatives"];
+
+/// An ad of a campaign with its single link (empty when it has none or several).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdLink {
+    pub id: String,
+    pub campaign: String,
+    pub href: String,
+}
+
+/// Int64 ids as JSON numbers (they fit `u64`).
+fn id_json(ids: &[String]) -> Vec<serde_json::Value> {
+    ids.iter()
+        .filter_map(|i| i.parse::<u64>().ok())
+        .map(serde_json::Value::from)
+        .collect()
 }
 
 impl Yandex {
@@ -172,7 +213,7 @@ impl Yandex {
             .http()
             .post(self.url(
                 Provider::Direct,
-                &format!("/json/{}/{service}", api_version(service)),
+                &format!("/json/{}/{service}", api_version(service, client_login)),
             ))
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept-Language", "ru")
@@ -204,6 +245,175 @@ impl Yandex {
             return Err(YandexError::AccountRequired);
         }
         advertiser(rows.remove(0))
+    }
+
+    /// `Clients.get` with `Client-Login`: the advertiser that invited this login to manage it (legacy `directDiscover`
+    /// managed path). It must answer for exactly that login, be another client and not an agency.
+    pub async fn direct_managed_client(
+        &self,
+        token: &str,
+        own_client_id: &str,
+        login: &str,
+    ) -> YandexResult<Advertiser> {
+        let r = self
+            .direct_call(
+                token,
+                "clients",
+                json!({ "FieldNames": CLIENT_FIELDS }),
+                Some(login),
+            )
+            .await
+            .map_err(|e| match e {
+                YandexError::AdvertiserOutsideAccount | YandexError::DirectAccessRequired => {
+                    YandexError::AdvertiserNotDelegated
+                }
+                e => e,
+            })?;
+        let mut rows: Vec<ClientRow> =
+            serde_json::from_value(r["Clients"].clone()).map_err(|_| YandexError::ApiSchema)?;
+        if rows.len() != 1 {
+            return Err(YandexError::AdvertiserNotDelegated);
+        }
+        let client = advertiser(rows.remove(0))?;
+        if client.login != login || client.client_id == own_client_id || client.role == "AGENCY" {
+            return Err(YandexError::AdvertiserNotDelegated);
+        }
+        Ok(client)
+    }
+
+    /// `AgencyClients.get`: the sub-client named by login or ClientId (at most 4 pages of 100; legacy
+    /// `directDiscover` agency path). `None` when the agency has no such sub-client.
+    pub async fn direct_agency_client(
+        &self,
+        token: &str,
+        account: &str,
+    ) -> YandexResult<Option<Advertiser>> {
+        let numeric = account.bytes().all(|b| b.is_ascii_digit());
+        let criteria = if numeric {
+            json!({})
+        } else {
+            json!({ "Logins": [account] })
+        };
+        let mut found: Vec<Advertiser> = Vec::new();
+        let mut offset = 0u64;
+        for page in 0..4 {
+            let r = self
+                .direct_call(
+                    token,
+                    "agencyclients",
+                    json!({"SelectionCriteria": criteria, "FieldNames": CLIENT_FIELDS,
+                           "Page": {"Limit": 100, "Offset": offset}}),
+                    None,
+                )
+                .await?;
+            let rows: Vec<ClientRow> =
+                serde_json::from_value(r["Clients"].clone()).map_err(|_| YandexError::ApiSchema)?;
+            for row in rows {
+                let a = advertiser(row)?;
+                if a.role == "SUBCLIENT"
+                    && (a.client_id == account || a.login == account)
+                    && !found.iter().any(|f| f.client_id == a.client_id)
+                {
+                    found.push(a);
+                }
+            }
+            if r["LimitedBy"].is_null() {
+                break;
+            }
+            match r["LimitedBy"].as_u64() {
+                Some(next) if next > offset && page < 3 => offset = next,
+                _ => return Err(YandexError::InventoryPartial),
+            }
+        }
+        Ok(if found.len() == 1 { found.pop() } else { None })
+    }
+
+    /// The ads of the campaigns with their links (`Ads.get` v501, 10 campaigns per request, at most 4 pages of
+    /// 250; legacy `directProjectAds`).
+    pub async fn direct_ads(
+        &self,
+        token: &str,
+        campaign_ids: &[String],
+        client_login: Option<&str>,
+    ) -> YandexResult<Vec<AdLink>> {
+        let mut out: Vec<AdLink> = Vec::new();
+        for members in campaign_ids.chunks(10) {
+            let mut offset = 0u64;
+            for page in 0..4 {
+                let mut params = json!({
+                    "SelectionCriteria": {"CampaignIds": id_json(members)},
+                    "FieldNames": ["Id", "CampaignId", "AdGroupId", "Type"],
+                    "Page": {"Limit": 250, "Offset": offset}
+                });
+                for t in HREF_TYPES {
+                    params[format!("{t}FieldNames")] = json!(["Href"]);
+                }
+                let r = self.direct_call(token, "ads", params, client_login).await?;
+                let rows = r["Ads"].as_array().ok_or(YandexError::ApiSchema)?;
+                for row in rows {
+                    let id = id_of(&row["Id"]).ok_or(YandexError::ApiSchema)?;
+                    let campaign = id_of(&row["CampaignId"]).ok_or(YandexError::ApiSchema)?;
+                    id_of(&row["AdGroupId"]).ok_or(YandexError::ApiSchema)?;
+                    if !members.contains(&campaign) || out.iter().any(|a| a.id == id) {
+                        return Err(YandexError::ApiSchema);
+                    }
+                    let mut hrefs: Vec<&str> = HREF_TYPES
+                        .iter()
+                        .filter_map(|t| row[*t]["Href"].as_str())
+                        .filter(|h| !h.is_empty())
+                        .collect();
+                    hrefs.sort_unstable();
+                    hrefs.dedup();
+                    let href = match hrefs.as_slice() {
+                        [one] => (*one).to_owned(),
+                        _ => String::new(),
+                    };
+                    out.push(AdLink { id, campaign, href });
+                }
+                if r["LimitedBy"].is_null() {
+                    break;
+                }
+                match r["LimitedBy"].as_u64() {
+                    Some(next) if next > offset && page < 3 => offset = next,
+                    _ => return Err(YandexError::InventoryPartial),
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The named campaigns (`Campaigns.get` v501 by ids); only the ones this account can see come back.
+    pub async fn direct_campaigns_by_ids(
+        &self,
+        token: &str,
+        ids: &[String],
+        client_login: Option<&str>,
+    ) -> YandexResult<Vec<Campaign>> {
+        let r = self
+            .direct_call(
+                token,
+                "campaigns",
+                json!({"SelectionCriteria": {"Ids": id_json(ids)},
+                       "FieldNames": ["Id", "Name", "State", "Status", "Type"]}),
+                client_login,
+            )
+            .await?;
+        let rows: Vec<CampaignRow> =
+            serde_json::from_value(r["Campaigns"].clone()).map_err(|_| YandexError::ApiSchema)?;
+        let mut out: Vec<Campaign> = Vec::new();
+        for c in rows {
+            if !ids.contains(&c.id) || out.iter().any(|o| o.id == c.id) {
+                return Err(YandexError::ApiSchema);
+            }
+            out.push(Campaign {
+                id: c.id,
+                name: bounded(c.name, 256),
+                state: bounded(c.state, 40),
+                status: bounded(c.status, 40),
+                kind: bounded(c.kind, 64),
+            });
+        }
+        Ok(out)
     }
 
     /// The campaigns of the account (at most 500; more is a partial inventory).
@@ -253,7 +463,10 @@ impl Yandex {
             .http()
             .post(self.url(
                 Provider::Direct,
-                &format!("/json/{}/reports", api_version("reports")),
+                &format!(
+                    "/json/{}/reports",
+                    api_version("reports", r.client_login.as_deref())
+                ),
             ))
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept-Language", "en")
@@ -351,6 +564,51 @@ mod tests {
         let c = y.direct_campaigns("tok", None).await.unwrap();
         assert_eq!(c[0].id, "72057594037927937");
         assert_eq!(c[0].name, "Поиск");
+    }
+
+    #[tokio::test]
+    async fn agency_sub_client_and_ad_links() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/json/v5/agencyclients"))
+            .and(body_partial_json(
+                json!({"params": {"SelectionCriteria": {"Logins": ["sub-one"]}}}),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                r#"{"result":{"Clients":[{"ClientId":5,"Login":"sub-one","Currency":"RUB","Type":"SUBCLIENT"}]}}"#,
+            ))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/json/v501/ads"))
+            .and(header("Client-Login", "sub-one"))
+            .and(body_partial_json(
+                json!({"params": {"SelectionCriteria": {"CampaignIds": [71]}}}),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                r#"{"result":{"Ads":[
+                    {"Id":1,"CampaignId":71,"AdGroupId":5,"TextAd":{"Href":"https://shop.ru/a"}},
+                    {"Id":2,"CampaignId":71,"AdGroupId":5,"TextAd":{"Href":"https://shop.ru/a"},
+                     "ResponsiveAd":{"Href":"https://shop.ru/b"}}]}}"#,
+            ))
+            .mount(&server)
+            .await;
+        let y = client(&server.uri());
+        let sub = y
+            .direct_agency_client("tok", "sub-one")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (sub.client_id.as_str(), sub.role.as_str()),
+            ("5", "SUBCLIENT")
+        );
+        let ads = y
+            .direct_ads("tok", &["71".into()], Some("sub-one"))
+            .await
+            .unwrap();
+        assert_eq!(ads[0].href, "https://shop.ru/a");
+        assert_eq!(ads[1].href, "", "two different links prove nothing");
     }
 
     #[tokio::test]

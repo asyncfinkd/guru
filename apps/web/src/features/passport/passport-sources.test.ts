@@ -13,6 +13,7 @@ const view = (over: Partial<YandexSourceView>): YandexSourceView => ({
   checked_at: null,
   error: null,
   note: "needs_account",
+  advertiser: "",
   ...over,
 });
 
@@ -22,6 +23,9 @@ describe("passport sources (docs/integrations/yandex.md «Passport cards»)", ()
       "Пиццерия · https://pizza.ru/ · owner · №98765432",
     );
     expect(resourceLabel({ id: "1", name: "", owner: "", site: "" })).toBe("№1");
+    expect(resourceLabel({ id: "316033729", name: "", owner: "k-apple-ru", site: "https://k-apple.ru/" })).toBe(
+      "https://k-apple.ru/ · k-apple-ru · №316033729",
+    );
   });
 
   it("shows the explicit feedback first, then the grant state, then the last error", () => {
@@ -42,7 +46,7 @@ describe("passport sources (docs/integrations/yandex.md «Passport cards»)", ()
       error: true,
     });
     expect(cardLine(view({ state: "connected", error: "rate_limit" }), undefined, undefined)).toBeNull();
-    const options = [{ id: "1", name: "", owner: "", site: "" }];
+    const options = [{ id: "1", name: "", owner: "", site: "", client_login: "", campaigns: [] }];
     expect(cardLine(view({ state: "authorized" }), undefined, { options, selected: "" })?.f).toEqual({
       key: "feedback.choose",
     });

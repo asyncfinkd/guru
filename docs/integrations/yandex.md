@@ -46,9 +46,23 @@ The API starts without any of these variables. In that case the cards read «Н�
 3. **Discover** `POST …/{source}/discover` finds the project resource. It reads no statistics.
    - **Webmaster:** the host whose `exact_site` equals the project target. The host must be verified (`host_not_verified`) and its main mirror must be the target (`main_mirror_mismatch`). Owner = the Yandex uid.
    - **Metrika:** if Gate 2 has «ID счётчика», that counter, which must match the site (`resource_mismatch`). Otherwise the counters whose site matches the target. Owner = the counter owner login.
-   - **Direct:** agency logins get `confirm_direct_binding`. A cabinet with no campaigns gets `direct_cabinet_empty`. Otherwise the advertiser itself (ClientId as a string, owner = login).
+   - **Direct:** see «Direct advertiser» below. The bound resource is the advertiser (ClientId as a string, owner = its login, label «<site> · <login> · №<ClientId>»), with the `Client-Login` to send and the proven project campaigns.
 
    One match is bound at once. Several matches are returned for «Выберите ресурс проекта» and bound with `PUT …/{source}/resource`. No match leaves the reason code.
+### Direct advertiser
+
+Legacy `directDiscover` / `discoverDirectProject` (`yandex-passport.cjs`), ported 2026-12-06. Code: `domain::yandex::{direct_route, direct_project_href}`, `routes::yandex::direct_project`, `integrations::yandex::direct`.
+
+1. **Which advertiser.** The login named in «Подробности» → «Логин рекламодателя в Директе» (`PUT …/yandex/direct/advertiser`, stored on the grant as `direct_advertiser` and kept when the source is authorized again). Without it, the one account of the Gate 4 campaign registry (`evaluation_campaigns`, family `yandex_direct`, numeric ids), as legacy `guruPassportDirectInputs`. Legacy only had the registry; the field is a rewrite addition so a representative can connect before any import. The card opens «Подробности» after a Direct discovery that found nothing.
+2. **Route** (`direct_route`), after `Clients.get` of the token (v5; another ClientId than the grant → `account_mismatch`):
+   - no name, or the token's own login / ClientId → the token's own account; an agency without a name → `confirm_direct_binding`;
+   - an agency → `AgencyClients.get` (v5, at most 4 pages of 100) for exactly that `SUBCLIENT`; none → `advertiser_not_delegated`;
+   - a `CLIENT` whose representative role is `CHIEF` → `Clients.get` **v501 with `Client-Login: <login>`**; it must answer one client with exactly that login, another ClientId, not an agency, else `advertiser_not_delegated`;
+   - anyone else → `advertiser_outside_account`.
+3. **Campaigns** (v501, with the `Client-Login` of another advertiser): the registry ids of that account by `Ids` (a missing one → `campaign_access_missing`), else the whole inventory (none → `direct_cabinet_empty`; more than 50 → `inventory_partial`).
+4. **Ad-URL proof** (`Ads.get` v501, 10 campaigns per call, 4 pages of 250, `Href` of the seven legacy ad types): an ad with one link on exactly the project origin (`direct_project_href`: same scheme and host, no credentials or fragment; tracking parameters allowed) proves its campaign. Registry campaigns must all be proven; inventory campaigns keep the proven ones. None → `direct_project_campaigns_not_found`.
+5. The bound resource stores `resource_client_login` (null = own account) and `resource_campaigns` (migration `20270147000000_yandex_direct_advertiser.sql`). «Проверить права» runs the same discovery; a report import must send `resource_client_login` as `Client-Login` and read only `resource_campaigns`.
+
 4. **«Проверить права»** `POST …/{source}/check` re-reads the bound resource.
    - Denials (`authorization_revoked`, `permission_missing`, `host_not_found`, `resource_mismatch`, …) set access to `forbidden`.
    - Outages (`api_unavailable`, `network_unavailable`, `rate_limit`) only record the code.
@@ -108,7 +122,7 @@ Int64 ids (counters, ClientId, campaign ids) are kept as strings.
 | `oauth` | `authorize_url`, `exchange_code`, `refresh`, `revoke`, `identity` |
 | `webmaster` | `webmaster_user`, `webmaster_discover`, `webmaster_verification`, `webmaster_summary` |
 | `metrika` | `metrika_discover`, `metrika_goals`, `metrika_totals` |
-| `direct` | `direct_principal`, `direct_campaigns` and `direct_report` (API **v501**, legacy `DIRECT_EXTENDED`: v5 does not return «Единая перфоманс-кампания», the default type of new cabinets; `direct_report` 201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
+| `direct` | `direct_principal`, `direct_managed_client` (v501, `Client-Login`), `direct_agency_client`, `direct_campaigns_by_ids`, `direct_ads` (v501), `direct_campaigns` and `direct_report` (API **v501**, legacy `DIRECT_EXTENDED`: v5 does not return «Единая перфоманс-кампания», the default type of new cabinets; `direct_report` 201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
 | `wordstat` | `wordstat_dynamics` (Search API, behind the Cloud config) |
 
 Direct error mapping:
@@ -136,7 +150,7 @@ The passport Direct card «Обновить» (connected and bound) starts the i
 ## Gaps against legacy
 
 - Legacy shares one Yandex account across projects. Here a grant belongs to a project and source, so a second project connects again.
-- Direct: the ad-URL proof of the advertiser (Ads service) and the agency sub-client choice are not ported. Agencies get `confirm_direct_binding`.
+- Direct: legacy took the advertiser only from imported reports (the campaign registry); the rewrite also accepts a typed login. Without registry campaigns the whole inventory of the advertiser is checked by the ad-URL proof (legacy asked for registry campaigns when a login was named).
 - Webmaster asks for `webmaster:hostinfo webmaster:verify`, as the legacy central flow (a token with only `hostinfo` got `403 ACCESS_FORBIDDEN` in production, 2026-12-06).
 - Wordstat: the budget and consent screen and the passport check are not built (client only).
 - Same-tab redirect instead of the legacy new tab with polling.

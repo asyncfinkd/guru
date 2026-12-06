@@ -35,7 +35,7 @@ const LINKS: Record<YandexSource, { home: string; docs: string[] }> = {
 };
 
 /** Legacy resource label: name · site · account · №id. */
-export const resourceLabel = (r: YandexResource) =>
+export const resourceLabel = (r: Pick<YandexResource, "id" | "name" | "owner" | "site">) =>
   [r.name, r.site, r.owner, r.id ? `№${r.id}` : ""].filter(Boolean).join(" · ");
 
 /** «Как предоставить доступ» (legacy `guruPassportSourceGuide`). */
@@ -156,6 +156,8 @@ type DetailsProps = {
   onCheck: () => void;
   onReauthorize: () => void;
   onDisconnect: () => void;
+  /** Direct: «Найти кампании» for the named advertiser login. */
+  onAdvertiser: (login: string) => void;
 };
 
 /** «Подробности» (legacy `guruPassportSourceDetails`) with «Отключить». */
@@ -169,6 +171,7 @@ export function Details({
   onCheck,
   onReauthorize,
   onDisconnect,
+  onAdvertiser,
 }: DetailsProps) {
   const { t, i18n } = useTranslation();
   const s = view.source;
@@ -198,6 +201,8 @@ export function Details({
     ["checked", checked],
     ["updated", updatedText(updated, t, i18n.language) ?? t(`${k}.facts.updatedValue`)],
   ];
+  if (s === "direct" && view.resource?.campaigns?.length)
+    facts.splice(2, 0, ["campaigns", view.resource.campaigns.join(", ")]);
   if (view.error) facts.push(["diagnostics", view.error]);
   const button = "rounded-lg border border-line bg-surface px-3 py-1 text-sm disabled:opacity-50";
   return (
@@ -205,7 +210,9 @@ export function Details({
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         {facts.map(([f, value]) => (
           <div key={f} className="contents">
-            <dt className="text-ink-muted">{t(`${k}.facts.${f}`)}</dt>
+            <dt className="text-ink-muted">
+              {f === "campaigns" ? t(`${k}.advertiser.campaigns`) : t(`${k}.facts.${f}`)}
+            </dt>
             <dd>{value}</dd>
           </div>
         ))}
@@ -228,6 +235,7 @@ export function Details({
           </select>
         </label>
       )}
+      {s === "direct" && authorized && <AdvertiserForm view={view} busy={busy} onSubmit={onAdvertiser} />}
       {!wordstat && (authorized || view.state === "reauthorize") && (
         <div className="flex flex-wrap gap-2">
           {authorized && (
@@ -244,5 +252,50 @@ export function Details({
         </div>
       )}
     </div>
+  );
+}
+
+/** Direct «Логин рекламодателя»: the advertiser whose campaigns belong to the project (a managed advertiser or an
+ * agency sub-client); the API calls then send its `Client-Login`. */
+function AdvertiserForm({
+  view,
+  busy,
+  onSubmit,
+}: {
+  view: YandexSourceView;
+  busy: boolean;
+  onSubmit: (login: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [login, setLogin] = useState(view.advertiser);
+  return (
+    <form
+      className="flex flex-col gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(login.trim());
+      }}
+    >
+      <label htmlFor="passport-direct-advertiser">{t(`${k}.advertiser.label`)}</label>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id="passport-direct-advertiser"
+          className="rounded-lg border border-line bg-surface px-2 py-1"
+          value={login}
+          maxLength={100}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setLogin(e.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-lg border border-line bg-surface px-3 py-1 text-sm disabled:opacity-50"
+        >
+          {t(`${k}.advertiser.find`)}
+        </button>
+      </div>
+      <p className="text-ink-muted">{t(`${k}.advertiser.hint`)}</p>
+    </form>
   );
 }

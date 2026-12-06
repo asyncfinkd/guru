@@ -20221,6 +20221,118 @@
         }
       }
     },
+    "/api/projects/{id}/yandex/direct/advertiser": {
+      "put": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«Логин рекламодателя» of the Direct card: stores the advertiser the project's campaigns belong to and finds\nthe project resource for it again (`Client-Login` for another advertiser).",
+        "operationId": "set_direct_advertiser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/YandexDirectAdvertiserInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YandexDiscovery"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/yandex/direct/import": {
       "get": {
         "tags": [
@@ -50695,6 +50807,18 @@
           "connected"
         ]
       },
+      "YandexDirectAdvertiserInput": {
+        "type": "object",
+        "required": [
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "The advertiser login in Direct (an agency sub-client or the advertiser this login manages); empty = the\nauthorized account itself."
+          }
+        }
+      },
       "YandexDiscovery": {
         "type": "object",
         "required": [
@@ -50799,9 +50923,22 @@
           "id",
           "name",
           "owner",
-          "site"
+          "site",
+          "client_login",
+          "campaigns"
         ],
         "properties": {
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Direct: the project campaigns proven by their ad URLs."
+          },
+          "client_login": {
+            "type": "string",
+            "description": "Direct: the `Client-Login` the API calls send for this advertiser; empty for the token's own account."
+          },
           "id": {
             "type": "string",
             "description": "Webmaster host id, Metrika counter id or Direct ClientId (int64 as a string)."
@@ -50833,7 +50970,8 @@
         "required": [
           "source",
           "state",
-          "note"
+          "note",
+          "advertiser"
         ],
         "properties": {
           "access": {
@@ -50852,6 +50990,10 @@
                 "$ref": "#/components/schemas/YandexAccount"
               }
             ]
+          },
+          "advertiser": {
+            "type": "string",
+            "description": "Direct: the advertiser login the user named («Логин рекламодателя»); empty when none."
           },
           "checked_at": {
             "type": [

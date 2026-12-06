@@ -14125,6 +14125,150 @@ async fn yandex_scope_refusal_webmaster_host_and_direct(pool: PgPool) {
     assert_eq!(d.body["view"]["account"]["id"], "9007199254740993");
     assert_eq!(d.body["view"]["account"]["role"], "CLIENT");
     assert_eq!(d.body["view"]["error"], "direct_cabinet_empty");
+
+    // «Логин рекламодателя»: a CLIENT that is not CHIEF cannot reach another advertiser.
+    let adv = format!("{sources}/direct/advertiser");
+    let r = call(
+        &app,
+        "PUT",
+        &adv,
+        Some(&cookie),
+        Some(json!({"login": "bad login"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.body["error"]["code"], "advertiser_login_invalid");
+    let r = call(
+        &app,
+        "PUT",
+        &adv,
+        Some(&cookie),
+        Some(json!({"login": "Shop-Owner"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["error"], "advertiser_outside_account");
+    assert_eq!(r.body["view"]["advertiser"], "shop-owner");
+}
+
+/// Direct advertiser (docs/integrations/yandex.md «Direct advertiser»): the CHIEF representative names the
+/// advertiser it manages; `Client-Login` goes on clients, campaigns and ads; only campaigns whose ads link to the
+/// project site are bound; the check keeps the advertiser.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn yandex_direct_managed_advertiser(pool: PgPool) {
+    use wiremock::matchers::{body_string_contains, header as h, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let stub = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({"access_token": "dr-token", "refresh_token": "dr-ref", "expires_in": 3600, "token_type": "bearer"}),
+        ))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v5/clients"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Clients":[{"ClientId":1001,"Login":"rep-login","Currency":"RUB","Type":"CLIENT",
+                "Representatives":[{"Login":"rep-login","Role":"CHIEF"}]}]}}"#,
+        ))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v501/clients"))
+        .and(h("Client-Login", "k-apple-ru"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Clients":[{"ClientId":316033729,"Login":"k-apple-ru","Currency":"RUB","Type":"CLIENT"}]}}"#,
+        ))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v501/campaigns"))
+        .and(h("Client-Login", "k-apple-ru"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Campaigns":[{"Id":71,"Name":"Поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
+                {"Id":72,"Name":"Другой сайт","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}]}}"#,
+        ))
+        .with_priority(1)
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v501/campaigns"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"result":{"Campaigns":[]}}"#))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v501/ads"))
+        .and(h("Client-Login", "k-apple-ru"))
+        .and(body_string_contains("TextAdFieldNames"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Ads":[
+                {"Id":1,"CampaignId":71,"AdGroupId":5,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/menu?utm_source=y"}},
+                {"Id":2,"CampaignId":72,"AdGroupId":6,"Type":"TEXT_AD","TextAd":{"Href":"https://other.ru/"}}]}}"#,
+        ))
+        .mount(&stub)
+        .await;
+
+    let app = yandex_app(pool, &stub.uri());
+    let (cookie, project) = yandex_project(&app, "ya-dr@example.com", "pizza.ru").await;
+    let sources = format!("/api/projects/{project}/yandex");
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "direct").await;
+    let query = format!("state={}&code=dr&cid=1", yandex_query(&url)["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    assert!(location.ends_with("result=authorized"), "{location}");
+    let d = call(
+        &app,
+        "POST",
+        &format!("{sources}/direct/discover"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(d.body["error"], "direct_cabinet_empty");
+
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{sources}/direct/advertiser"),
+        Some(&cookie),
+        Some(json!({"login": "K-Apple-RU"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(r.body["error"].is_null(), "{:?}", r.body);
+    let v = &r.body["view"];
+    assert_eq!(v["state"], "connected");
+    assert_eq!(v["advertiser"], "k-apple-ru");
+    assert_eq!(v["account"]["login"], "rep-login");
+    assert_eq!(
+        v["resource"],
+        json!({"id": "316033729", "name": "", "owner": "k-apple-ru", "site": "https://pizza.ru/",
+               "client_login": "k-apple-ru", "campaigns": ["71"]})
+    );
+    // «Проверить права» finds the same advertiser through Client-Login.
+    let c = call(
+        &app,
+        "POST",
+        &format!("{sources}/direct/check"),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    assert_eq!(c.body["state"], "connected");
+    assert_eq!(c.body["resource"]["client_login"], "k-apple-ru");
+    // A new authorization keeps the named advertiser.
+    let (url, binding) = yandex_connect(&app, &cookie, &project, "direct").await;
+    let query = format!("state={}&code=dr&cid=1", yandex_query(&url)["state"]);
+    yandex_callback(&app, &query, &[&cookie, &binding]).await;
+    let s = call(&app, "GET", &sources, Some(&cookie), None, None).await;
+    assert_eq!(s.body["sources"][3]["advertiser"], "k-apple-ru");
+    assert_eq!(s.body["sources"][3]["state"], "authorized");
 }
 // ---------- Gate 4 · report import (docs/domain/02-gates-3-5.md «Import pipeline») ----------
 
