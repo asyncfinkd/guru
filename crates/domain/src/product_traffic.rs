@@ -1,4 +1,4 @@
-//! Gate 2 «Готовность к трафику» · Продукт/Услуга: «Посадочная товара» and «Сквозная проверка заявки» for the
+//! Gate 2 «Готовность к трафику» · Продукт/Услуга: «Посадочная товара», «События VK Рекламы» and «Сквозная проверка заявки» for the
 //! chosen catalog product (legacy `gate2-product-services-step4.js` with `g2wStatus`, `gate2-technical-seo.js`).
 //! Rules: docs/domain/01-gates-0-2.md «Gate 2 · Product services».
 //!
@@ -11,6 +11,8 @@ use crate::traffic_services::ServiceStatus;
 
 pub const LANDING_ID: &str = "product-landing";
 pub const LEAD_ID: &str = "product-lead";
+pub const VK_ID: &str = "product-vk";
+pub const EVENT_MAX_CHARS: usize = 200;
 /// «Готовность выбранного продукта · N из 6 готово»: landing, Метрика / Вебмастер / Директ · Продукт, События VK
 /// Рекламы and the lead test (legacy `G2S4_PRODUCT_UNITS` + the Yandex product services).
 pub const READINESS_UNITS: usize = 6;
@@ -72,6 +74,8 @@ pub enum Needs {
     Url,
     /// The receiving system named in Gate 0 (the «CRM» row comment).
     Crm,
+    /// The saved «Событие VK».
+    Event,
 }
 
 /// What the step shows beside its text.
@@ -85,6 +89,10 @@ pub enum Extra {
     Url,
     /// «Сервис заявок из Gate 0».
     Crm,
+    /// «ID пикселя компании» from the «VK» group.
+    Pixel,
+    /// The «Событие VK» field.
+    Event,
 }
 
 /// A link of a technical step.
@@ -109,6 +117,8 @@ pub struct Technical {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Step {
     pub id: &'static str,
+    /// The step heading on live («Сверьте пиксель компании»); empty = none.
+    pub title: &'static str,
     pub what: &'static str,
     pub where_: &'static str,
     pub how: &'static str,
@@ -127,6 +137,9 @@ pub struct Service {
     pub steps: &'static [Step],
     /// «Проверка результата» with «Работает» / «Не работает».
     pub outcome: bool,
+    /// Ready only with «Работает» for the current inputs and the company block ready (legacy `g2wStatus` for the
+    /// wizard units without a checklist); otherwise the finished checklist is enough.
+    pub verified: bool,
 }
 
 pub const MISSING_URL: &str =
@@ -140,6 +153,7 @@ const fn check(
 ) -> Step {
     Step {
         id,
+        title: "",
         what,
         where_,
         how,
@@ -159,6 +173,7 @@ const fn technical(
 ) -> Step {
     Step {
         id,
+        title: "",
         what,
         where_: "",
         how,
@@ -287,6 +302,7 @@ pub const LANDING: Service = Service {
         ),
     ],
     outcome: false,
+    verified: false,
 };
 
 pub const LEAD: Service = Service {
@@ -341,9 +357,83 @@ pub const LEAD: Service = Service {
         },
     ],
     outcome: true,
+    verified: false,
 };
 
-pub const SERVICES: [&Service; 2] = [&LANDING, &LEAD];
+const VK_GUIDE: &str = "https://object2-ac.vk-apps.com/vk-education-0554ff56-27eb-4093-a702-685722cef6d9/media/ad/79ad8eafc5324d46a3c153cd5e9a2a32.pdf";
+const VK_COUNTER: &str = "https://help-ru.tilda.cc/statistics/mail-ru";
+
+/// «События VK Рекламы» (legacy `g2ServiceBlockRegister({ id: "product-vk" })`, wizard unit `productVk`).
+pub const VK: Service = Service {
+    id: VK_ID,
+    title: "События VK Рекламы",
+    groups: &[
+        ("1. Общий пиксель компании", &["inherit"]),
+        ("2. Событие продукта", &["event", "install"]),
+        ("3. Контрольное действие", &["test"]),
+        ("4. Подтверждение конверсии", &["report"]),
+    ],
+    steps: &[
+        Step {
+            title: "Сверьте пиксель компании",
+            source_url: VK_GUIDE,
+            extra: Extra::Pixel,
+            ..check(
+                "inherit",
+                "Сверьте пиксель с блоком «VK Реклама и пиксель».",
+                "Gate 2 → Компания → «VK Реклама и пиксель» → шаг «ID пикселя»; VK Реклама → «Конверсии» → «Пиксели» → выбранный пиксель.",
+                "ID в карточке продукта совпадает с ID пикселя компании и выбранного пикселя в VK.",
+            )
+        },
+        Step {
+            title: "Выберите целевое событие",
+            source_url: VK_GUIDE,
+            needs: Needs::Event,
+            extra: Extra::Event,
+            ..check(
+                "event",
+                "Выберите целевое событие продукта: отправка формы, покупка или другое действие.",
+                "VK Реклама → «Конверсии» → «Пиксели» → выбранный пиксель → «События»; название сохраните в поле ниже.",
+                "Событие есть в списке выбранного пикселя и соответствует действию продукта.",
+            )
+        },
+        Step {
+            title: "Настройте передачу события",
+            source_url: VK_COUNTER,
+            ..check(
+                "install",
+                "Настройте передачу события. Для форм и корзины на Tilda используйте события установленного счётчика; для другого действия настройте событие в пикселе VK.",
+                "Tilda → «Настройки сайта» → «Аналитика» → «MAIL.RU COUNTER ID (VK PIXEL)»; затем VK Реклама → «Конверсии» → «Пиксели» → выбранный пиксель → «События».",
+                "Счётчик установлен на опубликованной странице продукта, условие события соответствует действию.",
+            )
+        },
+        Step {
+            title: "Выполните контрольное действие",
+            source_url: VK_COUNTER,
+            extra: Extra::Url,
+            ..check(
+                "test",
+                "На опубликованной странице продукта выполните целевое действие.",
+                "Gate 0 → Платформа → ссылка продукта → форма, корзина или нужная кнопка.",
+                "Действие завершилось успешно; зафиксируйте время теста.",
+            )
+        },
+        Step {
+            title: "Проверьте регистрацию события",
+            source_url: VK_COUNTER,
+            ..check(
+                "report",
+                "Проверьте регистрацию события в кабинете VK.",
+                "VK Реклама → «Конверсии» → «Пиксели» → выбранный пиксель → «События»; для данных счётчика: top.mail.ru → «Мои счётчики» → Real-Time → «Обзор».",
+                "После теста есть срабатывание нужного события; одно лишь введённое название или отметка шага не подтверждает передачу.",
+            )
+        },
+    ],
+    outcome: true,
+    verified: true,
+};
+
+pub const SERVICES: [&Service; 3] = [&LANDING, &VK, &LEAD];
 
 pub fn service(id: &str) -> Option<&'static Service> {
     SERVICES.into_iter().find(|s| s.id == id)
@@ -356,6 +446,10 @@ pub struct Inputs<'a> {
     /// The product URL from Gate 0 «Платформа» (trimmed; empty = «URL не указан»).
     pub url: &'a str,
     pub crm: &'a str,
+    /// The saved «Событие VK» (trimmed).
+    pub vk_event: &'a str,
+    /// «ID пикселя / Top.Mail.ru» of the «VK» group.
+    pub pixel_id: &'a str,
 }
 
 /// An absolute https URL (legacy `g2wFieldValid` for `productUrl`).
@@ -378,6 +472,10 @@ pub fn context(service: &Service, step: &Step, i: &Inputs) -> String {
             json(&[i.url, "not_started"])
         };
     }
+    if service.id == VK_ID {
+        // The VK steps are plain marks (no `checklistContext` in legacy).
+        return json(&[]);
+    }
     if service.id == LEAD_ID {
         // Legacy also carries the chosen Metrika goal (reference and ID), empty until product goals are ported.
         json(&[i.route.key(), i.url, i.crm, "", ""])
@@ -397,6 +495,7 @@ pub fn step_valid(step: &Step, i: &Inputs) -> bool {
         Needs::Nothing => true,
         Needs::Url => is_https(i.url),
         Needs::Crm => !i.crm.is_empty(),
+        Needs::Event => !i.vk_event.is_empty(),
     }
 }
 
@@ -447,7 +546,7 @@ pub fn evaluate(
     let complete = ready.iter().all(|r| *r) && fields_valid;
     let outcome_current = saved
         .outcome
-        .is_some_and(|(_, c)| c == context(service, &service.steps[0], i));
+        .is_some_and(|(_, c)| c == outcome_context(service, i));
     let status = if !needed {
         ServiceStatus::NotNeeded
     } else if service.outcome
@@ -469,6 +568,56 @@ pub fn evaluate(
         } else {
             ServiceStatus::NotStarted
         }
+    };
+    Evaluation {
+        status,
+        ready,
+        complete,
+        outcome_current,
+    }
+}
+
+/// What «Работает» / «Не работает» is saved for: the lead test — its first step's context; «События VK Рекламы» —
+/// the event, the company pixel, the product URL and the route (legacy `g2wInputs`).
+pub fn outcome_context(service: &Service, i: &Inputs) -> String {
+    if service.id == VK_ID {
+        json(&[i.vk_event, i.pixel_id, i.url, i.route.key()])
+    } else {
+        context(service, &service.steps[0], i)
+    }
+}
+
+/// Status of a verified product service (legacy `g2wStatus` without a checklist; «События VK Рекламы»): ready with
+/// every step done and valid, «Работает» for the current inputs and the company block ready (`upstream_ready`);
+/// «Не работает» for the current inputs → «Проблема»; any mark, outcome or value → «В работе».
+pub fn evaluate_verified(
+    service: &Service,
+    i: &Inputs,
+    saved: &Saved,
+    needed: bool,
+    upstream_ready: bool,
+) -> Evaluation {
+    let mark = |id: &str| saved.marks.iter().find(|(s, _)| *s == id).map(|(_, c)| *c);
+    let ready: Vec<bool> = service
+        .steps
+        .iter()
+        .map(|st| step_done(service, st, mark(st.id), i) && step_valid(st, i))
+        .collect();
+    let complete = ready.iter().all(|r| *r) && upstream_ready;
+    let outcome_current = saved
+        .outcome
+        .is_some_and(|(_, c)| c == outcome_context(service, i));
+    let current = |o: Outcome| outcome_current && saved.outcome.is_some_and(|(x, _)| x == o);
+    let status = if !needed {
+        ServiceStatus::NotNeeded
+    } else if complete && current(Outcome::Passed) {
+        ServiceStatus::Ready
+    } else if current(Outcome::Failed) {
+        ServiceStatus::Problem
+    } else if !saved.marks.is_empty() || saved.outcome.is_some() || !i.vk_event.is_empty() {
+        ServiceStatus::InProgress
+    } else {
+        ServiceStatus::NotStarted
     };
     Evaluation {
         status,
@@ -513,6 +662,8 @@ mod tests {
             route: Route::Website,
             url,
             crm,
+            vk_event: "",
+            pixel_id: "",
         }
     }
 
@@ -628,6 +779,56 @@ mod tests {
         );
         assert_eq!(
             evaluate(&LEAD, &i, &saved, false, true).status,
+            ServiceStatus::NotNeeded
+        );
+    }
+
+    /// docs/domain/01-gates-0-2.md «Gate 2 · Product services» — «События VK Рекламы».
+    #[test]
+    fn product_services_vk_events() {
+        let i = Inputs {
+            vk_event: "Lead",
+            pixel_id: "123",
+            ..inputs(URL, "")
+        };
+        let marks = all_marks(&VK, &i);
+        let refs: Vec<(&str, &str)> = marks.iter().map(|(a, b)| (*a, b.as_str())).collect();
+        let ctx = outcome_context(&VK, &i);
+        let with = |o: Option<Outcome>| Saved {
+            route_saved: false,
+            marks: &refs,
+            outcome: o.map(|o| (o, ctx.as_str())),
+        };
+        // The checklist alone is not enough: «Работает» and the company block are.
+        let e = evaluate_verified(&VK, &i, &with(None), true, true);
+        assert_eq!((e.status, e.complete), (ServiceStatus::InProgress, true));
+        let e = evaluate_verified(&VK, &i, &with(Some(Outcome::Passed)), true, true);
+        assert_eq!(e.status, ServiceStatus::Ready);
+        let e = evaluate_verified(&VK, &i, &with(Some(Outcome::Passed)), true, false);
+        assert_eq!((e.status, e.complete), (ServiceStatus::InProgress, false));
+        assert_eq!(
+            check_outcome(&VK, Outcome::Passed, &e),
+            Err(OutcomeError::Incomplete)
+        );
+        // Another event: the result belongs to the old one.
+        let other = Inputs {
+            vk_event: "Purchase",
+            ..i
+        };
+        let e = evaluate_verified(&VK, &other, &with(Some(Outcome::Failed)), true, true);
+        assert_eq!(
+            (e.status, e.outcome_current),
+            (ServiceStatus::InProgress, false)
+        );
+        assert_eq!(
+            evaluate_verified(&VK, &i, &with(Some(Outcome::Failed)), true, true).status,
+            ServiceStatus::Problem
+        );
+        // Without the event the event step does not count.
+        let none = Inputs { vk_event: "", ..i };
+        assert!(!evaluate_verified(&VK, &none, &with(None), true, true).ready[1]);
+        assert_eq!(
+            evaluate_verified(&VK, &i, &with(None), false, true).status,
             ServiceStatus::NotNeeded
         );
     }

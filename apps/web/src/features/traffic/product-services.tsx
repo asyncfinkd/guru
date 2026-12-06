@@ -8,6 +8,7 @@ import {
 } from "@guru/api-client";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Card, Skeleton } from "../../components/ui";
@@ -50,6 +51,7 @@ export function ProductServices({
   const byId = (id: string) => data.services.find((s) => s.id === id);
   const landing = byId("product-landing");
   const lead = byId("product-lead");
+  const vk = byId("product-vk");
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-2 px-1">
@@ -60,6 +62,7 @@ export function ProductServices({
         <ProductService projectId={projectId} productId={productId} name={name} data={data} service={landing} />
       )}
       <ProductYandexGroup projectId={projectId} productId={productId} data={data} />
+      {vk && <ProductService projectId={projectId} productId={productId} name={name} data={data} service={vk} />}
       {lead && <ProductService projectId={projectId} productId={productId} name={name} data={data} service={lead} />}
       <Card className="px-6 py-6">
         <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
@@ -116,10 +119,22 @@ function ProductService({
       ),
     onSuccess: save,
   });
-  const busy = mark.isPending || route.isPending || outcome.isPending;
-  const error = mark.error ?? route.error ?? outcome.error;
+  const event = useMutation({
+    mutationFn: (value: string) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/event", {
+          params: { path },
+          body: { event: value },
+        }),
+      ),
+    onSuccess: save,
+  });
+  const busy = mark.isPending || route.isPending || outcome.isPending || event.isPending;
+  const error = mark.error ?? route.error ?? outcome.error ?? event.error;
   const notNeeded = service.status === "not_needed";
-  const hint = service.has_outcome ? productHint(service) : null;
+  // The lead test reports its checklist (legacy `reportChecklistOutcome`): the hint and the status note.
+  const lead = service.id === "product-lead";
+  const hint = lead ? productHint(service) : null;
   const numbers = productNumbers(service);
 
   return (
@@ -168,6 +183,7 @@ function ProductService({
                   disabled={busy || notNeeded}
                   onMark={(done) => mark.mutate({ step: step.id, done })}
                   onRoute={(r) => route.mutate(r)}
+                  onEvent={(value) => event.mutate(value)}
                 />
               ))}
             </ol>
@@ -175,6 +191,7 @@ function ProductService({
         ))}
         {service.has_outcome && (
           <Outcome
+            variant={lead ? "lead" : "vk"}
             service={service}
             name={name}
             productId={productId}
@@ -191,7 +208,7 @@ function ProductService({
             </a>
           </p>
         )}
-        {service.has_outcome && <p className="text-xs text-ink-muted">{t(`${k}.statusNote`)}</p>}
+        {lead && <p className="text-xs text-ink-muted">{t(`${k}.statusNote`)}</p>}
       </div>
     </details>
   );
@@ -219,6 +236,7 @@ function ProductStep({
   disabled,
   onMark,
   onRoute,
+  onEvent,
 }: {
   projectId: string;
   serviceId: string;
@@ -229,8 +247,10 @@ function ProductStep({
   disabled: boolean;
   onMark: (done: boolean) => void;
   onRoute: (r: ProductTrafficRoute) => void;
+  onEvent: (value: string) => void;
 }) {
   const { t } = useTranslation();
+  const [draft, setDraft] = useState<string | null>(null);
   const tech = step.technical;
   const label = tech
     ? t(`${k}.manualLabel`, { n: Number(number), what: step.what })
@@ -248,8 +268,17 @@ function ProductStep({
         />
         <span className="w-8 shrink-0 text-xs font-semibold text-ink-muted">{number}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {!tech && <p className="text-xs font-medium text-ink-muted">{t(`${k}.what`)}</p>}
-          <p className="text-sm font-medium">{step.what}</p>
+          {step.title ? (
+            <>
+              <p className="text-sm font-medium">{step.title}</p>
+              <p className="text-sm text-ink-muted">{step.what}</p>
+            </>
+          ) : (
+            <>
+              {!tech && <p className="text-xs font-medium text-ink-muted">{t(`${k}.what`)}</p>}
+              <p className="text-sm font-medium">{step.what}</p>
+            </>
+          )}
           {step.stale && <p className="text-xs text-status-work">{t(`${k}.stale`)}</p>}
           {step.marked && !step.ready && <p className="text-xs text-status-work">{t(`${k}.invalid`)}</p>}
           {tech && (
@@ -290,6 +319,30 @@ function ProductStep({
                 </>
               )}
             </p>
+          )}
+          {step.extra === "pixel" && (
+            <p className="text-xs text-ink-muted">
+              {t(`${k}.pixelContext`)}{" "}
+              <a href="#g2-company-vk-ads" className="text-ink underline underline-offset-2">
+                {data.pixel_id || t(`${k}.pixelNone`)} ↗
+              </a>
+            </p>
+          )}
+          {step.extra === "event" && (
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="text-ink-muted">{t(`${k}.event`)}</span>
+              <input
+                type="text"
+                className="w-72 rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+                value={draft ?? data.vk_event}
+                disabled={disabled}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={(e) => {
+                  if (e.currentTarget.value.trim() !== data.vk_event) onEvent(e.currentTarget.value);
+                  setDraft(null);
+                }}
+              />
+            </label>
           )}
           {step.extra === "crm" && (
             <p className="text-xs text-ink-muted">
@@ -340,8 +393,10 @@ function External({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** «Проверка результата» of «Сквозная проверка заявки» (legacy checklist outcome). */
+/** «Проверка результата»: the lead test reports its checklist; «События VK Рекламы» confirms the configured event
+ * (legacy `g2ResultVerificationParts`). */
 function Outcome({
+  variant,
   service,
   name,
   productId,
@@ -349,6 +404,7 @@ function Outcome({
   disabled,
   onOutcome,
 }: {
+  variant: "lead" | "vk";
   service: ProductTrafficService;
   name: string;
   productId: string;
@@ -362,7 +418,7 @@ function Outcome({
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3">
       <h4 className="text-sm font-semibold">{t(`${k}.outcome.title`)}</h4>
-      <p className="text-sm">{t(`${k}.outcome.lead`)}</p>
+      <p className="text-sm">{variant === "vk" ? t(`${k}.vkOutcome.lead`) : t(`${k}.outcome.lead`)}</p>
       <p className="text-xs text-ink-muted">
         {t(`${k}.outcome.context`, { name, id: productId, route, url: data.url || t(`${k}.outcome.noUrl`) })}
       </p>
@@ -370,22 +426,26 @@ function Outcome({
         <summary className="cursor-pointer text-xs font-medium text-ink-muted">
           {t(`${k}.outcome.instructions`)}
         </summary>
-        <div className="mt-2 flex flex-col gap-2">
-          <p className="text-sm">{t(`${k}.outcome.caution`)}</p>
-          <ul className="list-disc pl-5 text-sm">
-            <li>{t(`${k}.outcome.open`)}</li>
-            <li>{t(`${k}.outcome.send`)}</li>
-            <li>{t(`${k}.outcome.receiver`, { crm: data.crm || t(`${k}.outcome.noCrm`) })}</li>
-            <li>{t(`${k}.outcome.compare`)}</li>
-          </ul>
-          <p className="text-sm">{t(`${k}.outcome.expected`)}</p>
-          <ul className="list-disc pl-5 text-sm">
-            {(["works", "broken", "unknown", "stale"] as const).map((x) => (
-              <li key={x}>{t(`${k}.outcome.rules.${x}`)}</li>
-            ))}
-          </ul>
-          <p className="text-xs text-ink-muted">{t(`${k}.outcome.safety`)}</p>
-        </div>
+        {variant === "vk" ? (
+          <VkInstructions service={service} data={data} />
+        ) : (
+          <div className="mt-2 flex flex-col gap-2">
+            <p className="text-sm">{t(`${k}.outcome.caution`)}</p>
+            <ul className="list-disc pl-5 text-sm">
+              <li>{t(`${k}.outcome.open`)}</li>
+              <li>{t(`${k}.outcome.send`)}</li>
+              <li>{t(`${k}.outcome.receiver`, { crm: data.crm || t(`${k}.outcome.noCrm`) })}</li>
+              <li>{t(`${k}.outcome.compare`)}</li>
+            </ul>
+            <p className="text-sm">{t(`${k}.outcome.expected`)}</p>
+            <ul className="list-disc pl-5 text-sm">
+              {(["works", "broken", "unknown", "stale"] as const).map((x) => (
+                <li key={x}>{t(`${k}.outcome.rules.${x}`)}</li>
+              ))}
+            </ul>
+            <p className="text-xs text-ink-muted">{t(`${k}.outcome.safety`)}</p>
+          </div>
+        )}
       </details>
       <div className="flex flex-wrap gap-2">
         {(["passed", "failed"] as const).map((o) => {
@@ -414,12 +474,67 @@ function Outcome({
         {!saved
           ? t(`${k}.outcome.never`)
           : !saved.current
-            ? t(`${k}.outcome.stale`)
+            ? t(`${k}.${variant === "vk" ? "vkOutcome" : "outcome"}.stale`)
             : t(`${k}.outcome.saved`, {
                 result: t(`${k}.outcome.${saved.outcome}`),
                 at: saved.at ? new Date(saved.at).toLocaleString(i18n.language) : "",
               })}
       </p>
     </section>
+  );
+}
+
+/** The «Где нажать / Как проверить» of the VK result (legacy `g2ResultVerificationParts` for `productVk`). */
+function VkInstructions({ service, data }: { service: ProductTrafficService; data: ProductTrafficReadiness }) {
+  const { t } = useTranslation();
+  const o = `${k}.vkOutcome`;
+  const website = service.route === "website";
+  const steps = service.sections.flatMap((s) => s.steps);
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <p className="text-sm">{t(`${o}.caution`)}</p>
+      <ol className="list-decimal pl-5 text-sm">
+        <li>{t(`${o}.open`)}</li>
+        <li>
+          {t(`${o}.cabinet`, {
+            account: data.vk_account || t(`${o}.unset`),
+            project: data.project_name || t(`${o}.noName`),
+          })}
+        </li>
+        {website ? (
+          <>
+            <li>{t(`${o}.domain`, { site: data.site || t(`${o}.unset`) })}</li>
+            <li>{t(`${o}.pixel`, { pixel: data.pixel_id || t(`${k}.pixelNone`) })}</li>
+            <li>{t(`${o}.visit`)}</li>
+          </>
+        ) : (
+          <li>{t(`${o}.noSite`)}</li>
+        )}
+        <li>{t(`${o}.guide`)}</li>
+        <li>{t(`${o}.match`)}</li>
+      </ol>
+      <p className="text-sm">{t(`${o}.refs`)}</p>
+      <ul className="list-disc pl-5 text-sm">
+        {steps.map((s) => (
+          <li key={s.id}>
+            <a href={`#product-step-${service.id}-${s.id}`} className="underline underline-offset-2">
+              {s.what}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-ink-muted">{t(`${o}.safety`)}</p>
+      <p className="flex flex-wrap gap-3">
+        <External href="https://help-ru.tilda.cc/vk-pixel" label={t(`${o}.tildaPixel`)} />
+        <External href="https://help-ru.tilda.cc/statistics/mail-ru" label={t(`${o}.topMail`)} />
+      </p>
+      <p className="text-xs font-medium text-ink-muted">{t(`${o}.check`)}</p>
+      <p className="text-sm">{t(`${o}.expected`, { event: data.vk_event || t(`${o}.noEvent`) })}</p>
+      <ul className="list-disc pl-5 text-sm">
+        {(["works", "broken"] as const).map((x) => (
+          <li key={x}>{t(`${k}.outcome.rules.${x}`)}</li>
+        ))}
+      </ul>
+    </div>
   );
 }

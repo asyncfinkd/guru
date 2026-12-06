@@ -580,7 +580,11 @@ fn vk_values(f: &vk::Fields) -> guru_db::vk_company::Values {
 }
 
 /// The site of the company checks: the Gate 0 «Платформа» home page, else the passport website.
-async fn company_site(pool: &sqlx::PgPool, user: &CurrentUser, pid: Uuid) -> ApiResult<String> {
+pub(crate) async fn company_site(
+    pool: &sqlx::PgPool,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<String> {
     let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
     let platform: Platform = marketing
         .as_ref()

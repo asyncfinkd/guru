@@ -6126,6 +6126,95 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/event": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Событие VK» of «События VK Рекламы»; a result saved for another event becomes outdated.",
+        "operationId": "set_product_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductEventInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome": {
       "put": {
         "tags": [
@@ -14947,7 +15036,9 @@
           "none",
           "route",
           "url",
-          "crm"
+          "crm",
+          "pixel",
+          "event"
         ]
       },
       "FeedMethod": {
@@ -19659,6 +19750,18 @@
           }
         }
       },
+      "ProductEventInput": {
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "description": "«Событие VK»; empty clears it."
+          }
+        }
+      },
       "ProductFoundInput": {
         "type": "object",
         "required": [
@@ -20829,7 +20932,8 @@
           "ready",
           "marked",
           "stale",
-          "can_mark"
+          "can_mark",
+          "title"
         ],
         "properties": {
           "can_mark": {
@@ -20870,6 +20974,10 @@
                 "$ref": "#/components/schemas/ProductTechnical"
               }
             ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The step heading («Сверьте пиксель компании»); empty = none."
           },
           "what": {
             "type": "string"
@@ -20929,6 +21037,11 @@
         "type": "object",
         "required": [
           "url",
+          "pixel_id",
+          "vk_event",
+          "vk_account",
+          "site",
+          "project_name",
           "crm",
           "ready",
           "total",
@@ -20939,6 +21052,13 @@
           "crm": {
             "type": "string",
             "description": "The receiving system from Gate 0 (the «CRM» row comment); empty = «Не указан в Gate 0»."
+          },
+          "pixel_id": {
+            "type": "string",
+            "description": "«ID пикселя компании» from the «VK» group; empty = «ID не указан»."
+          },
+          "project_name": {
+            "type": "string"
           },
           "ready": {
             "type": "integer",
@@ -20951,6 +21071,10 @@
               "$ref": "#/components/schemas/ProductService"
             }
           },
+          "site": {
+            "type": "string",
+            "description": "The company site (Gate 0 «Платформа» home page, else the passport website)."
+          },
           "total": {
             "type": "integer",
             "minimum": 0
@@ -20958,6 +21082,14 @@
           "url": {
             "type": "string",
             "description": "The product URL from Gate 0 «Платформа»; empty = «URL не указан»."
+          },
+          "vk_account": {
+            "type": "string",
+            "description": "«Название или ID кабинета» of the «VK» group (for the instructions of «Проверка результата»)."
+          },
+          "vk_event": {
+            "type": "string",
+            "description": "The saved «Событие VK»."
           },
           "yandex": {
             "$ref": "#/components/schemas/ProductYandexGroup",

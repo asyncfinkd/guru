@@ -8311,3 +8311,128 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_product_vk(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let category = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Маргарита", "primary_category_id": category, "additional_category_ids": []})),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    let base = format!("{p}/products/{product}/traffic-readiness");
+    let vk = |body: &Value| {
+        body["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "product-vk")
+            .unwrap()
+            .clone()
+    };
+    let put = |path: String, body: Value| {
+        let app = &app;
+        async move { call(app, "PUT", &path, c, Some(body), None).await }
+    };
+
+    // Four sections, five steps; the pixel comes from the company «VK» group.
+    let r = put(
+        format!("{p}/traffic-readiness/vk"),
+        json!({"pixel_id": "777"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let v = vk(&r.body);
+    assert_eq!(v["status"], "not_started");
+    assert_eq!(v["sections"].as_array().unwrap().len(), 4);
+    assert_eq!(v["sections"][0]["title"], "1. Общий пиксель компании");
+    assert_eq!(
+        v["sections"][0]["steps"][0]["title"],
+        "Сверьте пиксель компании"
+    );
+    assert_eq!(v["sections"][0]["steps"][0]["extra"], "pixel");
+    assert_eq!(r.body["pixel_id"], "777");
+
+    // Every step marked: the event step waits for «Событие VK».
+    for step in ["inherit", "event", "install", "test", "report"] {
+        let r = put(
+            format!("{base}/services/product-vk/steps/{step}"),
+            json!({"done": true}),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let v = vk(&r.body);
+    assert_eq!(
+        (v["status"].as_str(), v["done"].as_u64()),
+        (Some("in_progress"), Some(4))
+    );
+    let r = put(
+        format!("{base}/services/product-vk/event"),
+        json!({"event": " Lead "}),
+    )
+    .await;
+    assert_eq!(r.body["vk_event"], "Lead");
+    let v = vk(&r.body);
+    assert_eq!(v["done"], 5);
+    // «Работает» needs the company «VK Реклама и пиксель» ready.
+    assert_eq!(v["complete"], false);
+    let r = put(
+        format!("{base}/services/product-vk/outcome"),
+        json!({"outcome": "passed"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = put(
+        format!("{base}/services/product-vk/outcome"),
+        json!({"outcome": "failed"}),
+    )
+    .await;
+    assert_eq!(vk(&r.body)["status"], "problem");
+    // Another event: the result belongs to the old one.
+    let r = put(
+        format!("{base}/services/product-vk/event"),
+        json!({"event": "Purchase"}),
+    )
+    .await;
+    let v = vk(&r.body);
+    assert_eq!(
+        (v["status"].as_str(), v["outcome"]["current"].as_bool()),
+        (Some("in_progress"), Some(false))
+    );
+
+    // Gate 0 «VK Ads» not needed.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": {}, "infra": [{"key": "vk-ads", "status": "not_needed"}], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(vk(&r.body)["status"], "not_needed");
+}

@@ -22,6 +22,8 @@ pub struct ServiceState {
     pub outcome: Option<String>,
     pub outcome_context: String,
     pub outcome_at: Option<DateTime<Utc>>,
+    /// «Событие VK» of «События VK Рекламы».
+    pub event: Option<String>,
 }
 
 /// Every mark of the product's services.
@@ -51,7 +53,7 @@ pub async fn states(
     product_id: Uuid,
 ) -> Result<Vec<ServiceState>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select s.service_id, s.route, s.outcome, s.outcome_context, s.outcome_at from product_services s
+        "select s.service_id, s.route, s.outcome, s.outcome_context, s.outcome_at, s.event from product_services s
           where s.project_id = $1 and s.product_id = $2 and {} order by s.service_id",
         project_access("s.project_id", "$3")
     ))
@@ -110,6 +112,27 @@ pub async fn set_route(
     .bind(project_id)
     .bind(service_id)
     .bind(route)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Saves the «Событие VK» (`None` clears it).
+pub async fn set_event(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    service_id: &str,
+    event: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_services (product_id, project_id, service_id, event) values ($1, $2, $3, $4)
+         on conflict (product_id, service_id) do update set event = excluded.event",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .bind(service_id)
+    .bind(event)
     .execute(pool)
     .await?;
     Ok(())

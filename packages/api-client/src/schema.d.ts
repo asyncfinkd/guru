@@ -1240,6 +1240,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Событие VK» of «События VK Рекламы»; a result saved for another event becomes outdated. */
+        put: operations["set_product_event"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome": {
         parameters: {
             query?: never;
@@ -3426,7 +3443,7 @@ export interface components {
          * @description What the step shows beside its text.
          * @enum {string}
          */
-        Extra: "none" | "route" | "url" | "crm";
+        Extra: "none" | "route" | "url" | "crm" | "pixel" | "event";
         /**
          * @description «Способ вывода».
          * @enum {string}
@@ -4756,6 +4773,10 @@ export interface components {
             /** @description The editor text (kept as typed; may be empty). */
             text: string;
         };
+        ProductEventInput: {
+            /** @description «Событие VK»; empty clears it. */
+            event: string;
+        };
         ProductFoundInput: {
             found: boolean;
             key: string;
@@ -5118,6 +5139,8 @@ export interface components {
             /** @description A mark was made for another route, address or receiving system. */
             stale: boolean;
             technical?: null | components["schemas"]["ProductTechnical"];
+            /** @description The step heading («Сверьте пиксель компании»); empty = none. */
+            title: string;
             what: string;
             where_: string;
         };
@@ -5136,12 +5159,21 @@ export interface components {
         ProductTrafficReadiness: {
             /** @description The receiving system from Gate 0 (the «CRM» row comment); empty = «Не указан в Gate 0». */
             crm: string;
+            /** @description «ID пикселя компании» from the «VK» group; empty = «ID не указан». */
+            pixel_id: string;
+            project_name: string;
             /** @description «N из 6 готово». */
             ready: number;
             services: components["schemas"]["ProductService"][];
+            /** @description The company site (Gate 0 «Платформа» home page, else the passport website). */
+            site: string;
             total: number;
             /** @description The product URL from Gate 0 «Платформа»; empty = «URL не указан». */
             url: string;
+            /** @description «Название или ID кабинета» of the «VK» group (for the instructions of «Проверка результата»). */
+            vk_account: string;
+            /** @description The saved «Событие VK». */
+            vk_event: string;
             /** @description «Яндекс · Продукт/Услуга». */
             yandex: components["schemas"]["ProductYandexGroup"];
         };
@@ -10108,6 +10140,57 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductEventInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

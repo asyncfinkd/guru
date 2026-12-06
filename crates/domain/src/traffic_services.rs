@@ -1591,7 +1591,7 @@ impl Service {
     }
 }
 
-fn platform_not_needed(channels: &[ChannelRow], platform: &str) -> bool {
+pub fn platform_not_needed(channels: &[ChannelRow], platform: &str) -> bool {
     let mut rows = channels
         .iter()
         .filter(|c| c.platform == platform)

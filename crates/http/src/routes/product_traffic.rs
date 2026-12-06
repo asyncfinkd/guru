@@ -24,7 +24,7 @@ use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::marketing::entries;
 use crate::routes::product_strategy::require_product;
-use crate::routes::traffic_readiness::{build, metrika_fields};
+use crate::routes::traffic_readiness::{build, company_site, metrika_fields};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -43,6 +43,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome",
             put(set_product_outcome),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/event",
+            put(set_product_event),
         )
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}",
@@ -88,6 +92,8 @@ pub struct ProductStep {
     pub stale: bool,
     /// The checkbox can be used (technical checks need the product URL).
     pub can_mark: bool,
+    /// The step heading («Сверьте пиксель компании»); empty = none.
+    pub title: String,
     pub technical: Option<ProductTechnical>,
 }
 
@@ -125,6 +131,15 @@ pub struct ProductService {
 pub struct ProductTrafficReadiness {
     /// The product URL from Gate 0 «Платформа»; empty = «URL не указан».
     pub url: String,
+    /// «ID пикселя компании» from the «VK» group; empty = «ID не указан».
+    pub pixel_id: String,
+    /// The saved «Событие VK».
+    pub vk_event: String,
+    /// «Название или ID кабинета» of the «VK» group (for the instructions of «Проверка результата»).
+    pub vk_account: String,
+    /// The company site (Gate 0 «Платформа» home page, else the passport website).
+    pub site: String,
+    pub project_name: String,
     /// The receiving system from Gate 0 (the «CRM» row comment); empty = «Не указан в Gate 0».
     pub crm: String,
     /// «N из 6 готово».
@@ -238,9 +253,25 @@ struct Context {
     direct_applicable: bool,
     webmaster_applicable: bool,
     direct_account: &'static str,
+    pixel_id: String,
+    vk_account: String,
+    site: String,
+    project_name: String,
+    /// Gate 0 asks for VK Ads (legacy `g2s3Applicability("VK Ads", "VK Ads")`).
+    vk_needed: bool,
+    /// «VK Реклама и пиксель · Компания» is ready (legacy `g2wUpstreamIds` of `productVk`).
+    vk_ready: bool,
 }
 
 impl Context {
+    fn vk_event(&self) -> &str {
+        self.states
+            .iter()
+            .find(|s| s.service_id == domain::VK_ID)
+            .and_then(|s| s.event.as_deref())
+            .unwrap_or_default()
+    }
+
     /// The route lives on the landing; the lead test follows it (legacy `g2wRoute`).
     fn route(&self) -> (Route, bool) {
         let saved = self
@@ -257,6 +288,8 @@ impl Context {
             route: self.route().0,
             url: &self.url,
             crm: &self.crm,
+            vk_event: self.vk_event(),
+            pixel_id: &self.pixel_id,
         }
     }
 
@@ -279,6 +312,15 @@ impl Context {
             marks: &marks,
             outcome,
         };
+        if s.verified {
+            return domain::evaluate_verified(
+                s,
+                &self.inputs(),
+                &saved,
+                self.vk_needed,
+                self.vk_ready,
+            );
+        }
         let lead = s.id == domain::LEAD_ID;
         domain::evaluate(
             s,
@@ -341,6 +383,12 @@ async fn load(
             .find(|r| r.name == name)
             .is_some_and(|r| r.status == Some(ToolStatus::NotNeeded))
     };
+    let vk_ads = company_state
+        .services
+        .iter()
+        .find(|s| s.id == company::VK_ADS.id)
+        .map(|s| s.status);
+    let vk_needed = !off("VK Ads") && !company::platform_not_needed(&channels, "VK Ads");
     let seo_off = channels
         .iter()
         .find(|c| c.platform == "SEO" && c.kind == "Страницы сайта")
@@ -355,6 +403,15 @@ async fn load(
         direct_applicable: company::needed(&company::YANDEX_DIRECT, &infra, &channels),
         webmaster_applicable: !off("Яндекс Вебмастер") && !seo_off,
         direct_account,
+        pixel_id: company_state.vk.pixel_id.clone().unwrap_or_default(),
+        vk_account: company_state.vk.vk_account.clone().unwrap_or_default(),
+        site: company_site(pool, user, pid).await?,
+        project_name: guru_db::projects::get_for_user(pool, user.id, pid)
+            .await?
+            .map(|p| p.name)
+            .unwrap_or_default(),
+        vk_needed,
+        vk_ready: vk_ads == Some(ServiceStatus::Ready),
         url: platform
             .products
             .get(&product_id)
@@ -402,6 +459,7 @@ fn service_view(c: &Context, s: &domain::Service) -> ProductService {
             marked,
             stale: saved.is_some() && !marked,
             can_mark: domain::can_mark(s, st, &inputs),
+            title: st.title.to_owned(),
             technical: st.technical.map(|t| ProductTechnical {
                 purpose: t.purpose.to_owned(),
                 where_text: if c.url.is_empty() {
@@ -467,6 +525,11 @@ fn view(c: &Context) -> ProductTrafficReadiness {
     let yandex = yandex_view(c, lead_passed);
     ProductTrafficReadiness {
         url: c.url.clone(),
+        pixel_id: c.pixel_id.clone(),
+        vk_event: c.vk_event().to_owned(),
+        vk_account: c.vk_account.clone(),
+        site: c.site.clone(),
+        project_name: c.project_name.clone(),
         crm: c.crm.clone(),
         ready: services
             .iter()
@@ -688,7 +751,7 @@ pub async fn set_product_outcome(
         }
         Ok(()) => {}
     }
-    let context = domain::context(service, &service.steps[0], &c.inputs());
+    let context = domain::outcome_context(service, &c.inputs());
     guru_db::product_services::set_outcome(
         &state.pool,
         project_id,
@@ -696,6 +759,40 @@ pub async fn set_product_outcome(
         service.id,
         input.outcome.key(),
         &context,
+    )
+    .await?;
+    respond(&state, &user, project_id, product_id).await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProductEventInput {
+    /// «Событие VK»; empty clears it.
+    pub event: String,
+}
+
+/// «Событие VK» of «События VK Рекламы»; a result saved for another event becomes outdated.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/event", tag = "traffic-readiness",
+    request_body = ProductEventInput,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("service_id" = String, Path)),
+    responses((status = 200, body = ProductTrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_event(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id, service_id)): Path<(Uuid, Uuid, String)>,
+    Json(input): Json<ProductEventInput>,
+) -> ApiResult<Json<ProductTrafficReadiness>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    if service_id != domain::VK_ID {
+        return Err(ApiError::NotFound);
+    }
+    let event = guru_domain::text::optional_text(Some(&input.event), domain::EVENT_MAX_CHARS)
+        .map_err(|e| ApiError::validation("event", e.to_string()))?;
+    guru_db::product_services::set_event(
+        &state.pool,
+        project_id,
+        product_id,
+        domain::VK_ID,
+        event.as_deref(),
     )
     .await?;
     respond(&state, &user, project_id, product_id).await

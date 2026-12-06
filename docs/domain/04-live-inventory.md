@@ -82,10 +82,10 @@ Header «Техническая основа компании · N из 14 бл�
 | Company | Юридическая защита · Компания («Проверено N из 17 шагов», «URL политики не указан») | 17 | 🟡 jurisdictions, 5 sections, requirements, document verdicts, manual confirmations, «Проверить страницы» (page HTML markers), «Страница в GURU» card links ✅; AI review, cookie plan/audit, verification summary ⬜ | 01 |
 | Company | Ранее сохранённые разделы · 16 карточек | | ⬜ | gap |
 | Company | «Технический SEO» (in older docs) | | — | **Not a company block on live** — check where it lives (site-check / Webmaster?) before porting. |
-| Product | «Готовность выбранного продукта · N из 6 готово» | | ✅ (Яндекс services count; «События VK Рекламы» counts as not ready) | 01 «Gate 2 · Product services» |
+| Product | «Готовность выбранного продукта · N из 6 готово» | | ✅ | 01 «Gate 2 · Product services» |
 | Product | Посадочная товара · Продукт/Услуга | 9 | ✅ route, 9 checkboxes with context-bound marks, technical guides; the audit editor of 07–09 ⬜ | 01 «Gate 2 · Product services» |
 | Product | Яндекс · Продукт/Услуга «Аналитика, поиск и реклама выбранного продукта · N из 3 разделов»: Яндекс Метрика · Продукт; Яндекс Вебмастер · Продукт; Яндекс Директ · Продукт | 5 | ✅ source lines, «Подтвердить сверку» / «Проблема» with fingerprint recheck, main action, index; the goal registry ⬜ (goal steps cannot be confirmed) | 01 «Gate 2 · Product services» |
-| Product | События VK Рекламы · Продукт/Услуга | 5 | ⬜ | 01 |
+| Product | События VK Рекламы · Продукт/Услуга | 5 | ✅ four sections, «Событие VK», company pixel, «Проверка результата» with the VK instructions; the platform line ⬜ | 01 «Gate 2 · Product services» |
 | Product | Сквозная проверка заявки · Продукт/Услуга | 5 | ✅ steps, «Проверка результата» Работает / Не работает, Gate 0 CRM rules | 01 «Gate 2 · Product services» |
 | Product | Ранее сохранённые разделы · 6 карточек | | ⬜ | gap |
 
