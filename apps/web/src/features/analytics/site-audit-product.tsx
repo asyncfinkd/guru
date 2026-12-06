@@ -22,9 +22,9 @@ import {
   SiteCaption,
   Text,
 } from "./site-audit-parts";
-import { Conditions, CopyFromCard, Gallery, Reviews, SinglePhoto } from "./site-audit-product-parts";
+import { Conditions, CopyFromCard, Gallery, MeaningPhoto, Reviews } from "./site-audit-product-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
-import { SiteButton, SiteCtaField, SiteFrame, SitePlaceholder, SitePreview } from "./site-audit-site";
+import { SiteCtaField, SiteFrame, SiteHint, SitePhoto } from "./site-audit-site";
 import { phoneMask } from "./site-audit-view";
 
 const pk = `${k}.product`;
@@ -119,7 +119,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
     );
   const field = (
     key: string,
-    opts: { multiline?: boolean; rows?: number; placeholder?: string; base?: string } = {},
+    opts: { multiline?: boolean; rows?: number; placeholder?: string; base?: string; inputClassName?: string } = {},
   ) => {
     const base = opts.base ?? `${pk}.fields`;
     return (
@@ -128,9 +128,11 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         label={t(`${base}.${key}.label`)}
         hint={t(`${base}.${key}.hint`)}
         value={value(key)}
-        placeholder={opts.placeholder ?? " "}
+        placeholder={opts.placeholder ?? (page.defaults[key] || " ")}
         multiline={opts.multiline}
         rows={opts.rows}
+        inputClassName={opts.inputClassName}
+        site
         pickCta={isCtaKey(key)}
         onSave={(v) => setField(key, v)}
       />
@@ -174,7 +176,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
       ),
     );
   const decisions = (s: ProductPageSection, title: string) => (
-    <Decisions title={title} decision={state(s)?.decision ?? null} onChange={(next) => decide(s, next)} />
+    <Decisions site title={title} decision={state(s)?.decision ?? null} onChange={(next) => decide(s, next)} />
   );
   const section = (s: ProductPageSection, n: number | null, title: string, body: ReactNode, tilda?: string) => {
     const st = state(s);
@@ -189,6 +191,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         label={status === "not_required" ? t(`${k}.notCounted`) : undefined}
         block={`product:${s}`}
         site
+        caps={n !== null}
       >
         {body}
         {decisions(s, title)}
@@ -200,7 +203,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
   const semantics = state("page_semantics");
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3.5">
       {section(
         "hero",
         1,
@@ -210,7 +213,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
             <SiteCaption label={t(`${pk}.path.title`)} hint={t(`${pk}.path.hint`)} />
             <nav
               aria-label={t(`${pk}.path.label`)}
-              className="mt-[5px] flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-[11px] py-[9px] font-semibold"
+              className="mt-[5px] flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-[11px] py-[9px] text-sm leading-[1.45] font-extrabold"
             >
               {page.path.map((crumb, i) => {
                 const label = crumb.name ?? (i === 2 ? t(`${pk}.path.noCategory`) : t(`${pk}.path.noProduct`));
@@ -242,12 +245,13 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
                 hint={t(`${pk}.fields.h1.hint`)}
                 value={value("h1")}
                 placeholder=" "
-                inputClassName="py-0.5 text-[clamp(24px,2.4vw,32px)] leading-tight font-bold tracking-tight"
+                inputClassName={siteHeading.h1}
+                site
                 onSave={(v) => setField("h1", v)}
               />
               {field("price")}
               <div className="flex flex-col gap-[7px]">
-                <span className="text-[11px] font-bold text-ink-muted">{t(`${pk}.heroCta`)}</span>
+                <SiteHint>{t(`${pk}.heroCta`)}</SiteHint>
                 <div className="flex flex-wrap gap-[9px]">
                   {(["button_primary", "button_secondary"] as const).map((key) => (
                     <SiteCtaField
@@ -261,7 +265,9 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
                   ))}
                 </div>
               </div>
-              {field("short_description", { multiline: true, rows: 4 })}
+              <div className="relative pl-[18px] before:absolute before:top-[7px] before:left-[3px] before:content-['•']">
+                {field("short_description", { multiline: true, rows: 4 })}
+              </div>
             </div>
           </div>
         </SiteFrame>,
@@ -270,74 +276,91 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
         "gallery",
         2,
         sec("gallery"),
-        <>
-          <span className="text-xs text-ink-muted">{t(`${pk}.photos.galleryCaption`)}</span>
+        <SiteFrame>
+          <SiteHint>{t(`${pk}.photos.galleryCaption`)}</SiteHint>
           <Gallery page={page} onAdd={photos.add} onRemove={photos.remove} onMain={photos.main} />
-        </>,
+        </SiteFrame>,
       )}
       {section(
         "delivery",
         3,
         sec("delivery"),
-        <>
-          <CopyFromCard
-            sources={page.delivery_sources}
-            block="delivery"
-            filled={page.delivery_filled}
-            onCopy={(from) => copy("delivery", from)}
-          />
-          {field("delivery_title")}
-          {field("delivery_description", { multiline: true })}
-          <Conditions page={page} onAdd={conditions.add} onChange={conditions.change} onRemove={conditions.remove} />
-        </>,
+        <SiteFrame>
+          <section className="flex min-w-0 flex-col gap-4">
+            <CopyFromCard
+              sources={page.delivery_sources}
+              block="delivery"
+              filled={page.delivery_filled}
+              onCopy={(from) => copy("delivery", from)}
+            />
+            <h2>{field("delivery_title", { placeholder: t(`${pk}.titleEmpty`), inputClassName: siteHeading.h2 })}</h2>
+            {field("delivery_description", { multiline: true })}
+            <Conditions page={page} onAdd={conditions.add} onChange={conditions.change} onRemove={conditions.remove} />
+          </section>
+        </SiteFrame>,
       )}
       {section(
         "meaning",
         4,
         sec("meaning"),
-        <>
-          <CopyFromCard
-            sources={page.meaning_sources}
-            block="meaning"
-            filled={page.meaning_filled}
-            onCopy={(from) => copy("meaning", from)}
-          />
-          {field("meaning_title")}
-          {field("meaning_text", { multiline: true })}
-          <SinglePhoto
-            value={value("meaning_photo")}
-            label={t(`${pk}.photos.meaning`)}
-            empty={`▧ ${t(`${pk}.photos.meaningEmpty`)}`}
-            removeLabel={t(`${pk}.photos.meaningRemove`)}
-            onChange={(v) => setField("meaning_photo", v)}
-          />
-          {field("meaning_button")}
-        </>,
+        <SiteFrame>
+          <div className="flex min-w-0 flex-col gap-3">
+            <CopyFromCard
+              sources={page.meaning_sources}
+              block="meaning"
+              filled={page.meaning_filled}
+              onCopy={(from) => copy("meaning", from)}
+            />
+            {field("meaning_title", { placeholder: t(`${pk}.titleEmpty`) })}
+            {field("meaning_text", { multiline: true })}
+            <MeaningPhoto
+              value={value("meaning_photo")}
+              label={t(`${pk}.photos.meaning`)}
+              empty={t(`${pk}.photos.meaningEmpty`)}
+              removeLabel={t(`${pk}.photos.meaningRemove`)}
+              onChange={(v) => setField("meaning_photo", v)}
+            />
+            {field("meaning_button")}
+          </div>
+        </SiteFrame>,
       )}
-      {section("creation", 5, sec("creation"), field("creation", { multiline: true }))}
+      {section("creation", 5, sec("creation"), <SiteFrame>{field("creation", { multiline: true })}</SiteFrame>)}
       {section(
         "reviews",
         6,
         sec("reviews"),
         <>
-          {field("reviews_title", { placeholder: t(`${pk}.reviewsTitlePlaceholder`) })}
-          <Reviews page={page} setField={setField} />
+          <SiteFrame>
+            <div className="flex min-w-0 flex-col gap-3">
+              {field("reviews_title", { placeholder: t(`${pk}.titleEmpty`) })}
+              <Reviews page={page} setField={setField} />
+            </div>
+          </SiteFrame>
           <HasCases value={value("reviews_has_cases")} onChange={(v) => setField("reviews_has_cases", v)} />
         </>,
       )}
-      {section("final_cta", 7, sec("final_cta"), <FinalCta page={page} shown={shown} field={field} />)}
+      {section(
+        "final_cta",
+        7,
+        sec("final_cta"),
+        <SiteFrame>
+          <FinalCta page={page} shown={shown} field={field} />
+        </SiteFrame>,
+      )}
       {section(
         "related",
         8,
         sec("related"),
-        <>
-          <span className="text-xs text-ink-muted">{t(`${pk}.related.caption`)}</span>
-          <div className="grid grid-cols-3 gap-2">
-            {[0, 1, 2].map((i) => (
-              <SitePlaceholder key={i} title={t(`${pk}.related.image`)} />
-            ))}
+        <SiteFrame>
+          <div className="flex min-w-0 flex-col">
+            <SiteHint>{t(`${pk}.related.caption`)}</SiteHint>
+            <div className="grid gap-3 @md:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <SitePhoto key={i} title={t(`${pk}.related.image`)} className="min-h-[130px]" />
+              ))}
+            </div>
           </div>
-        </>,
+        </SiteFrame>,
       )}
       <PageSemanticsSection
         page={`product:${page.product_id}`}
@@ -371,30 +394,41 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
   );
 }
 
-/** «Есть отзывы/кейсы»: Да / Нет, «Не указано» while unanswered. */
+/** Sizes of the page headings typed in place (legacy `guru-site-editor-canvas-v543 :is(h1, h2) > field > input`). */
+const siteHeading = {
+  h1: "min-h-11 px-1 py-0.5 text-[clamp(28px,3vw,40px)] leading-[1.2] font-bold tracking-[-0.025em]",
+  h2: "min-h-11 px-1 py-0.5 text-[clamp(24px,2.2vw,32px)] leading-[1.2] font-bold tracking-[-0.025em]",
+};
+
+/** «Есть отзывы/кейсы» under the reviews page (legacy `goat-product-compact-row-v515`): Да / Нет pills, «Не указано»
+ * while unanswered. */
 function HasCases({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { t } = useTranslation();
   return (
-    <div role="group" aria-label={t(`${pk}.hasCases`)} className="flex flex-wrap items-center gap-2">
-      <strong className="text-xs">{t(`${pk}.hasCases`)}</strong>
+    <div
+      role="group"
+      aria-label={t(`${pk}.hasCases`)}
+      className="flex flex-wrap items-center gap-1.5 border-t border-line px-0.5 pt-3 text-[11px] font-extrabold text-ink-muted"
+    >
+      <strong className="mr-[3px] font-black">{t(`${pk}.hasCases`)}</strong>
       {(["yes", "no"] as const).map((v) => (
         <button
           key={v}
           type="button"
           aria-pressed={value === v}
           onClick={() => onChange(v)}
-          className="rounded-full border border-line px-3 py-0.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand"
+          className="min-h-7 rounded-full border border-ink-faint/60 bg-surface px-2.5 py-1 aria-pressed:border-ink-faint aria-pressed:bg-ink/[0.08] aria-pressed:text-ink"
         >
           {t(`${pk}.${v}`)}
         </button>
       ))}
-      {value === "" && <span className="text-xs text-ink-faint">{t(`${pk}.unset`)}</span>}
+      {value === "" && <span className="text-ink-faint">{t(`${pk}.unset`)}</span>}
     </div>
   );
 }
 
-/** «7. Финальный CTA» (`goatProductCardFinalCtaFormV552`): the form as the visitor sees it, then «Редактировать
- * тексты и CTA». */
+/** «7. Финальный CTA» (`goatProductCardFinalCtaFormV552`): the centred form as the visitor sees it (large heading,
+ * muted lead, boxed fields, consent, dark submit), then «Редактировать тексты и CTA». */
 function FinalCta({
   page,
   shown,
@@ -402,65 +436,80 @@ function FinalCta({
 }: {
   page: ProductPageAudit;
   shown: (key: string) => string;
-  field: (key: string, opts?: { multiline?: boolean }) => ReactNode;
+  field: (key: string, opts?: { multiline?: boolean; placeholder?: string }) => ReactNode;
 }) {
   const { t } = useTranslation();
   const [phone, setPhone] = useState("");
   const f = `${pk}.final`;
+  const input =
+    "min-h-[42px] w-full min-w-0 rounded-lg border border-line bg-surface px-[11px] py-[9px] text-sm leading-[1.45] font-extrabold text-ink placeholder:text-ink-muted";
   return (
-    <div className="flex flex-col gap-3">
-      <SitePreview label={t(`${k}.site.preview`)}>
-        <h2 className="text-base font-semibold">{shown("final_heading")}</h2>
-        <p className="text-ink-muted">{shown("final_cta_description")}</p>
-        <label className="flex flex-col">
-          <span className="sr-only">{t(`${f}.name`)}</span>
-          <input
-            type="text"
-            autoComplete="off"
-            className="rounded-lg border border-line px-2 py-1.5"
-            placeholder={shown("final_cta_name")}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs">{shown("final_cta_phone")}</span>
-          <input
-            type="tel"
-            inputMode="tel"
-            autoComplete="off"
-            maxLength={18}
-            className="rounded-lg border border-line px-2 py-1.5"
-            placeholder={t(`${f}.phonePlaceholder`)}
-            value={phone}
-            onChange={(e) => setPhone(phoneMask(e.target.value))}
-          />
-        </label>
-        <label className="flex flex-col">
-          <span className="sr-only">{t(`${f}.topic`)}</span>
-          <textarea
-            rows={3}
-            className="rounded-lg border border-line px-2 py-1.5"
-            placeholder={shown("final_cta_topic")}
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" />
-            <span>{shown("final_cta_consent")}</span>
+    <section className="flex min-w-0 flex-col gap-5">
+      <div
+        role="group"
+        aria-label={t(`${k}.site.preview`)}
+        className="mx-auto flex w-full max-w-[900px] flex-col items-center gap-[clamp(20px,3vw,36px)] py-[clamp(24px,4vw,56px)]"
+      >
+        <h2 className="max-w-full text-center text-[clamp(24px,2.2vw,32px)] leading-[1.2] font-bold tracking-[-0.025em] [overflow-wrap:anywhere]">
+          {shown("final_heading")}
+        </h2>
+        <p className="max-w-[760px] text-center text-[clamp(16px,1.5vw,20px)] leading-normal font-extrabold text-ink-muted">
+          {shown("final_cta_description")}
+        </p>
+        <div className="mt-3 flex w-full max-w-[680px] flex-col gap-6">
+          <label className="flex min-w-0 flex-col">
+            <span className="sr-only">{t(`${f}.name`)}</span>
+            <input type="text" autoComplete="off" className={input} placeholder={shown("final_cta_name")} />
           </label>
-          {page.consent_url ? (
-            <a href={page.consent_url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
-              {shown("final_cta_consent_link")}
-            </a>
-          ) : (
-            <span className="text-ink-faint">{t(`${f}.noConsentUrl`)}</span>
-          )}
+          <label className="flex min-w-0 flex-col gap-[5px]">
+            <span className="text-[11px] leading-snug font-semibold">{shown("final_cta_phone")}</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              maxLength={18}
+              className={input}
+              placeholder={t(`${f}.phonePlaceholder`)}
+              value={phone}
+              onChange={(e) => setPhone(phoneMask(e.target.value))}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col">
+            <span className="sr-only">{t(`${f}.topic`)}</span>
+            <textarea rows={1} className={`${input} min-h-[52px] resize-y`} placeholder={shown("final_cta_topic")} />
+          </label>
+          <div className="flex flex-col gap-1.5 text-[13px] leading-[1.45] font-extrabold">
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input type="checkbox" className="size-[18px] flex-none accent-ink" />
+              <span>{shown("final_cta_consent")}</span>
+            </label>
+            {page.consent_url ? (
+              <a
+                href={page.consent_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-7 self-start text-xs text-ink-muted hover:underline"
+              >
+                {shown("final_cta_consent_link")}
+              </a>
+            ) : (
+              <span className="ml-7 text-xs text-ink-muted">{t(`${f}.noConsentUrl`)}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="mt-2 min-h-12 min-w-[210px] cursor-default self-center rounded-lg border border-ink bg-ink px-6 py-3 text-[15px] font-bold text-surface"
+          >
+            {shown("final_cta_button")}
+          </button>
         </div>
-        <SiteButton text={shown("final_cta_button")} />
-      </SitePreview>
-      <details className="rounded-lg border border-line">
-        <summary className="cursor-pointer px-3 py-2 text-xs font-medium">{t(`${f}.edit`)}</summary>
-        <div className="flex flex-col gap-3 border-t border-line p-3">
-          {field("final_heading")}
+      </div>
+      <details className="w-full border-t border-line">
+        <summary className="w-max max-w-full cursor-pointer list-none py-3 text-xs font-bold text-ink-muted [&::-webkit-details-marker]:hidden">
+          {t(`${f}.edit`)}
+        </summary>
+        <div className="grid gap-3 pt-2 pb-4 min-[651px]:grid-cols-2 [&>*:first-child]:col-span-full [&>*:last-child]:col-span-full [&>*:nth-child(2)]:col-span-full">
+          {field("final_heading", { placeholder: t(`${pk}.titleEmpty`) })}
           {field("final_cta_description", { multiline: true })}
           {field("final_cta_name")}
           {field("final_cta_phone")}
@@ -471,6 +520,6 @@ function FinalCta({
           {field("final_cta_destination")}
         </div>
       </details>
-    </div>
+    </section>
   );
 }

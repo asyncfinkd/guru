@@ -107,6 +107,7 @@ export function SectionFrame({
   open = false,
   block,
   site = false,
+  caps = site,
   children,
 }: {
   title: string;
@@ -116,6 +117,8 @@ export function SectionFrame({
   open?: boolean;
   /** A block of a site-like page card (legacy `goat-product-section-head-v515`): bold uppercase title, Tilda pill. */
   site?: boolean;
+  /** The title in capitals (the numbered page blocks; not the page settings). */
+  caps?: boolean;
   /** `<card>:<section>` of a site block: shows «✎» («Изменить коды Tilda»). */
   block?: string;
   children: ReactNode;
@@ -131,16 +134,33 @@ export function SectionFrame({
       : t(`${k}.tildaEditor.none`)
     : tilda;
   return (
-    <details open={open} className="rounded-lg border border-line">
-      <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-        <span className={site ? "text-[13px] font-extrabold uppercase" : "font-medium"}>{title}</span>
+    <details
+      open={open}
+      className={site ? "min-w-0 rounded-[11px] border border-line" : "rounded-lg border border-line"}
+    >
+      <summary
+        className={
+          site
+            ? "flex min-h-[50px] cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3"
+            : "flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+        }
+      >
+        <span
+          className={
+            site ? `text-sm leading-[1.35] font-[650] tracking-[-0.01em] ${caps ? "uppercase" : ""}` : "font-medium"
+          }
+        >
+          {title}
+        </span>
         <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {shown && (
             <small
               className={
-                site
+                site && caps
                   ? "rounded-full border border-line px-[9px] py-1 text-[11px] font-semibold text-ink-muted"
-                  : "text-xs text-ink-faint"
+                  : site
+                    ? "text-[11px] font-semibold text-ink-muted"
+                    : "text-xs text-ink-faint"
               }
             >
               {shown}
@@ -181,7 +201,15 @@ export function SectionFrame({
           />,
           document.body,
         )}
-      <div className="flex flex-col gap-3 border-t border-line p-3">{children}</div>
+      <div
+        className={
+          site
+            ? "flex min-w-0 flex-col gap-4 border-t border-line px-5 pt-[18px] pb-5 max-[700px]:p-3.5"
+            : "flex flex-col gap-3 border-t border-line p-3"
+        }
+      >
+        {children}
+      </div>
     </details>
   );
 }
@@ -407,19 +435,26 @@ export function Decisions({
   decision,
   onChange,
   lockExclusion = false,
+  site = false,
 }: {
   title: string;
   decision: SiteDecision | null;
   onChange: (next: SiteDecision | null) => void;
   /** A required or unknown legal rule disables «Не учитывать». */
   lockExclusion?: boolean;
+  /** Under a site-like page block (legacy `goat-product-decisions-v554`): bold labels, larger boxes. */
+  site?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <div
       role="group"
       aria-label={t(`${k}.decisionGroup`, { title })}
-      className="flex flex-wrap gap-4 border-t border-line pt-3"
+      className={
+        site
+          ? "flex flex-wrap gap-x-6 gap-y-3 border-t border-line px-0.5 pt-3.5 text-[13px] font-extrabold [&_input]:size-5 [&_input]:accent-status-ready"
+          : "flex flex-wrap gap-4 border-t border-line pt-3"
+      }
     >
       {(
         [
@@ -474,6 +509,7 @@ export function Text({
   rows = 2,
   pickCta = false,
   inputClassName = "",
+  site = false,
   onSave,
 }: {
   label: string;
@@ -487,22 +523,25 @@ export function Text({
   pickCta?: boolean;
   /** Extra classes of the input, e.g. the large H1 of a page hero. */
   inputClassName?: string;
+  /** A field of a site-like product page (legacy `goat-product-field-v514`): larger caption, 15 px text. */
+  site?: boolean;
   onSave: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const cls = `min-h-[42px] w-full rounded-lg border border-line bg-surface px-[11px] py-[9px] ${inputClassName}`;
+  const look = site ? "min-w-0 text-[15px] leading-normal placeholder:text-ink-muted" : "";
+  const cls = `min-h-[42px] w-full rounded-lg border border-line bg-surface px-[11px] py-[9px] ${look} ${inputClassName}`;
   const blur = (next: string) => {
     if (next !== value) onSave(next);
   };
   return (
-    <label className="flex flex-col gap-1" title={title}>
-      <SiteCaption label={label} hint={hint} />
+    <label className={site ? "flex min-w-0 flex-col gap-[5px]" : "flex flex-col gap-1"} title={title}>
+      <SiteCaption label={label} hint={hint} large={site} />
       <span className={pickCta ? "relative flex items-start gap-1" : "contents"}>
         {multiline ? (
           <textarea
             key={value}
-            className={cls}
-            rows={rows}
+            className={site ? `${cls} min-h-[52px] resize-y` : cls}
+            rows={site ? 1 : rows}
             aria-label={label}
             placeholder={placeholder || label}
             defaultValue={value}
@@ -532,9 +571,13 @@ export function Text({
 
 /** Uploads a picked image file; resolves to the value its image field keeps (docs «Image upload»). */
 /** The caption of a page field (legacy `guru-site-field-caption-v542`): the label in bold, its hint muted. */
-export function SiteCaption({ label, hint }: { label: string; hint?: string }) {
+export function SiteCaption({ label, hint, large = false }: { label: string; hint?: string; large?: boolean }) {
   return (
-    <span className="flex flex-wrap items-baseline gap-x-[7px] gap-y-0.5 text-[11px] leading-snug font-semibold text-ink">
+    <span
+      className={`flex flex-wrap items-baseline gap-x-[7px] gap-y-0.5 font-semibold text-ink ${
+        large ? "text-[14.5px] leading-[1.4]" : "text-[11px] leading-snug"
+      }`}
+    >
       <span>{label}</span>
       {hint && <small className="text-[11px] font-normal text-ink-muted">{hint}</small>}
     </span>

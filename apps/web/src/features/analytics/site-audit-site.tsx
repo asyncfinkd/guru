@@ -120,6 +120,27 @@ export function SiteFrame({ children }: { children: ReactNode }) {
   );
 }
 
+/** A muted bold caption of a page area (legacy `goat-product-field-hint-v515`: «Главное фото», «CTA · …»). */
+export function SiteHint({ children }: { children: ReactNode }) {
+  return <span className="block text-[11px] leading-snug font-bold text-ink-muted">{children}</span>;
+}
+
+/** A grey 4:3 photo stand-in of the page (legacy `goat-product-photo-placeholder-v515`). */
+export function SitePhoto({ title, hint, className = "" }: { title: string; hint?: string; className?: string }) {
+  return (
+    <span
+      className={`grid aspect-[4/3] min-w-0 place-content-center gap-2 overflow-hidden rounded-[10px] border border-line bg-ink/[0.07] text-center text-ink-muted ${className}`}
+    >
+      <b className="text-xs font-black">{title}</b>
+      {hint && <small className="text-[11px]">{hint}</small>}
+    </span>
+  );
+}
+
+/** A small white action inside the page editor (legacy `small-btn` of the product card). */
+export const siteSmallButton =
+  "inline-flex min-h-8 items-center justify-center gap-1 self-start rounded-full border border-ink-faint/60 bg-surface px-3 py-1 text-[13px] font-semibold text-ink hover:bg-canvas disabled:cursor-default disabled:opacity-50";
+
 /** A CTA of the page drawn as its button with the text typed in it, «⌄» (CTA from the strategic foundation) and «→»
  * (legacy `guru-site-editor-cta-v543`). Saves on blur when changed. */
 export function SiteCtaField({

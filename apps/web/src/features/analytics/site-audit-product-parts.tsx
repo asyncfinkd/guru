@@ -4,12 +4,15 @@ import { useTranslation } from "react-i18next";
 
 import { apiUrl } from "../../lib/api";
 import { ImageUpload, k, Text } from "./site-audit-parts";
-import { SitePlaceholder } from "./site-audit-site";
+import { SiteHint, SitePhoto, siteSmallButton } from "./site-audit-site";
 import { imageSrc, uploadedName } from "./site-audit-view";
 
 const pk = `${k}.product`;
 const ACCEPT = "image/jpeg,image/png,image/webp";
 export const MAX_PHOTOS = 4;
+/** «×» on a photo or a card of the page editor. */
+const removeButton =
+  "grid size-5 place-items-center rounded-[5px] border border-line bg-surface text-xs leading-none text-ink hover:bg-canvas";
 
 /** Uploads picked files with the block's image upload; resolves to their values (failures reported by `onError`). */
 function useUpload(onError: (message: string) => void) {
@@ -36,6 +39,7 @@ function useUpload(onError: (message: string) => void) {
   };
 }
 
+/** «+ Добавить фото» (legacy `v22-product-photo-add` of the product card): a small white button. */
 function AddPhoto({
   multiple = false,
   label,
@@ -49,10 +53,10 @@ function AddPhoto({
 }) {
   const { t } = useTranslation();
   return (
-    <label className="inline-flex min-h-8 cursor-pointer items-center self-start rounded-[7px] border border-line bg-surface px-2.5 py-1.5 text-[11px] hover:bg-canvas">
+    <label className="inline-flex min-h-8 w-max cursor-pointer items-center self-start rounded-[7px] border border-line bg-surface px-2.5 py-1.5 text-[11px] font-extrabold text-ink hover:bg-canvas focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
       <input
         type="file"
-        hidden
+        className="sr-only"
         accept={ACCEPT}
         multiple={multiple}
         disabled={busy}
@@ -67,8 +71,17 @@ function AddPhoto({
   );
 }
 
+function ErrorText({ error }: { error: string }) {
+  if (!error) return null;
+  return (
+    <span role="alert" className="whitespace-pre-line text-xs text-danger">
+      {error}
+    </span>
+  );
+}
+
 /** Photos of «Галерея изделия», also the hero's main photo and thumbnails (`goatProductCardPhotoGridV515`): click a
- * thumbnail to make it the main one, × removes it, «+ Добавить фото» (up to four). */
+ * photo to make it the main one, × removes it, «+ Добавить фото» (up to four). */
 export function Gallery({
   page,
   hero = false,
@@ -89,7 +102,7 @@ export function Gallery({
   const main = page.main_photo ?? "";
   const add =
     photos.length >= MAX_PHOTOS ? (
-      <span className="text-xs text-ink-faint">{t(`${pk}.photos.limit`, { count: MAX_PHOTOS })}</span>
+      <span className="self-center text-xs text-ink-faint">{t(`${pk}.photos.limit`, { count: MAX_PHOTOS })}</span>
     ) : (
       <AddPhoto
         multiple
@@ -105,43 +118,44 @@ export function Gallery({
         }}
       />
     );
+  // One photo of the grid (legacy `goat-product-photo-tile-v515`): 60 px thumbnails in the hero, 4:3 in the gallery.
   const tiles = photos.map((value, i) => {
     const name = uploadedName(value);
     return (
-      <div key={value} className="relative">
+      <div
+        key={value}
+        className={`relative overflow-hidden border border-line bg-ink/[0.07] ${
+          hero ? "size-[60px] rounded-[7px]" : "aspect-[4/3] w-full rounded-lg"
+        } ${value === main ? "outline-2 outline-offset-1 outline-ink-muted" : ""}`}
+      >
         <button
           type="button"
           aria-label={t(`${pk}.photos.makeMain`, { n: i + 1 })}
           aria-pressed={value === main}
           onClick={() => onMain(value)}
-          className="block size-[60px] overflow-hidden rounded-[7px] border border-line bg-ink/[0.07] aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-ink-muted"
+          className="block size-full cursor-pointer"
         >
           <img
             src={imageSrc(value, apiUrl)}
             alt={name || t(`${pk}.photos.photo`, { n: i + 1 })}
-            className="h-full w-full object-cover"
+            className="size-full object-cover"
           />
         </button>
         <button
           type="button"
           aria-label={t(`${pk}.photos.remove`, { n: i + 1 })}
           onClick={() => onRemove(value)}
-          className="absolute -top-1.5 -right-1.5 rounded-full border border-line bg-surface px-1 text-xs leading-4"
+          className={`absolute top-0.5 right-0.5 ${removeButton}`}
         >
           ×
         </button>
       </div>
     );
   });
-  const status = error && (
-    <span role="alert" className="whitespace-pre-line text-xs text-danger">
-      {error}
-    </span>
-  );
   if (hero)
     return (
       <div className="flex min-w-0 flex-col gap-2.5">
-        <span className="text-[11px] font-bold text-ink-muted">{t(`${pk}.photos.main`)}</span>
+        <SiteHint>{t(`${pk}.photos.main`)}</SiteHint>
         <div className="grid aspect-[4/3] min-w-0 place-items-center overflow-hidden rounded-[10px] border border-line bg-ink/[0.07] text-center text-ink-muted">
           {main ? (
             <img
@@ -150,59 +164,112 @@ export function Gallery({
               className="size-full object-cover"
             />
           ) : (
-            <span className="flex flex-col gap-2">
-              <b className="text-xs">{t(`${pk}.photos.mainEmpty`)}</b>
-              <small className="text-[11px]">{t(`${pk}.photos.mainEmptyHint`)}</small>
-            </span>
+            <SitePhoto
+              title={t(`${pk}.photos.mainEmpty`)}
+              hint={t(`${pk}.photos.mainEmptyHint`)}
+              className="text-xs font-extrabold"
+            />
           )}
         </div>
         <div className="flex flex-wrap items-center gap-[7px]">
           {photos.length ? (
             tiles
           ) : (
-            <span className="grid size-[60px] place-items-center rounded-[7px] border border-dashed border-ink-faint text-center text-[9px] text-ink-muted">
+            <span className="grid size-[60px] place-items-center rounded-[7px] border border-dashed border-ink-faint text-center text-[9px] font-extrabold text-ink-muted">
               {t(`${pk}.photos.thumbs`)}
             </span>
           )}
           {add}
         </div>
-        {status}
+        <ErrorText error={error} />
       </div>
     );
+  // «Галерея изделия» (legacy `goat-product-gallery-v515`): 4:3 photos in columns of at least 180 px, then the button.
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] items-start gap-3">
         {photos.length ? (
           tiles
         ) : (
-          <div className="w-full">
-            <SitePlaceholder title={t(`${pk}.photos.galleryEmpty`)} hint={t(`${pk}.photos.galleryEmptyHint`)} />
-          </div>
+          <SitePhoto
+            title={t(`${pk}.photos.galleryEmpty`)}
+            hint={t(`${pk}.photos.galleryEmptyHint`)}
+            className="rounded-lg"
+          />
         )}
         {add}
       </div>
-      {status}
+      <ErrorText error={error} />
     </div>
   );
 }
 
-/** One uploaded photo kept in a page text («Смысл товара», a review): preview, add / replace, remove. */
-export function SinglePhoto({
+/** «Фото · Иллюстрация смысла товара» of «Смысл товара» (legacy `product-card-meaning-photo-v256`): a tinted panel
+ * with its caption and «+ Добавить фото», the photo (× removes it) or «▧ Фото пока не добавлено». */
+export function MeaningPhoto({
   value,
   label,
   empty,
-  round = false,
   removeLabel,
-  replace = false,
   onChange,
 }: {
   value: string;
   label: string;
   empty: string;
-  round?: boolean;
   removeLabel: string;
-  /** A review offers «Заменить фото» and «Удалить фото»; «Смысл товара» only × until the photo is removed. */
-  replace?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [error, setError] = useState("");
+  const { busy, run } = useUpload(setError);
+  const pick = (files: File[]) => {
+    setError("");
+    void run(files.slice(0, 1)).then(([next]) => next && onChange(next));
+  };
+  const src = value ? imageSrc(value, apiUrl) : "";
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-line bg-canvas p-3">
+      <div className="flex items-center justify-between gap-2.5">
+        <SiteHint>{label}</SiteHint>
+        {!src && <AddPhoto busy={busy} onFiles={pick} />}
+      </div>
+      {src ? (
+        <div className="relative grid min-h-[180px] place-items-center overflow-hidden rounded-[9px] border border-line bg-surface">
+          <img src={src} alt={uploadedName(value) || label} className="block max-h-[420px] w-full object-contain" />
+          <button
+            type="button"
+            aria-label={removeLabel}
+            onClick={() => onChange("")}
+            className={`absolute top-2 right-2 ${removeButton}`}
+          >
+            ×
+          </button>
+        </div>
+      ) : (
+        <div className="grid min-h-[140px] place-content-center justify-items-center gap-1.5 rounded-[9px] border border-line bg-surface p-5 text-center text-ink-muted">
+          <span aria-hidden="true" className="text-[26px] leading-none">
+            ▧
+          </span>
+          <strong className="text-xs font-black">{empty}</strong>
+        </div>
+      )}
+      <ErrorText error={error} />
+    </div>
+  );
+}
+
+/** The round photo of a review card (legacy `goat-product-review-photo-field-v514`): caption, an 84 px circle, then
+ * «+ Добавить фото» / «Заменить фото» and «Удалить фото». */
+function ReviewPhoto({
+  value,
+  label,
+  empty,
+  removeLabel,
+  onChange,
+}: {
+  value: string;
+  label: string;
+  empty: string;
+  removeLabel: string;
   onChange: (value: string) => void;
 }) {
   const { t } = useTranslation();
@@ -214,55 +281,24 @@ export function SinglePhoto({
   };
   const src = value ? imageSrc(value, apiUrl) : "";
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-ink-muted">{label}</span>
-        {!src && !replace && <AddPhoto busy={busy} onFiles={pick} />}
+    <div className="flex flex-col items-start gap-[7px]">
+      <SiteHint>{label}</SiteHint>
+      <div className="grid size-[84px] place-items-center overflow-hidden rounded-full border border-line bg-ink/[0.07] text-center text-[10px] text-ink-muted">
+        {src ? (
+          <img src={src} alt={uploadedName(value) || label} className="size-full object-cover" />
+        ) : (
+          <span>{empty}</span>
+        )}
       </div>
-      {src ? (
-        <div className="relative self-start">
-          <img
-            src={src}
-            alt={uploadedName(value) || label}
-            className={
-              round
-                ? "h-20 w-20 rounded-full border border-line object-cover"
-                : "max-h-48 rounded-lg border border-line"
-            }
-          />
-          {!replace && (
-            <button
-              type="button"
-              aria-label={removeLabel}
-              onClick={() => onChange("")}
-              className="absolute -top-1.5 -right-1.5 rounded-full border border-line bg-surface px-1 text-xs leading-4"
-            >
-              ×
-            </button>
-          )}
-        </div>
-      ) : round ? (
-        <span className="flex h-20 w-20 items-center justify-center rounded-full border border-dashed border-line text-center text-xs text-ink-faint">
-          {empty}
-        </span>
-      ) : (
-        <SitePlaceholder title={empty} />
-      )}
-      {replace && (
-        <div className="flex flex-wrap gap-2">
-          <AddPhoto busy={busy} label={src ? t(`${pk}.photos.replace`) : undefined} onFiles={pick} />
-          {src && (
-            <button type="button" className="rounded border border-line px-2 py-1 text-xs" onClick={() => onChange("")}>
-              {removeLabel}
-            </button>
-          )}
-        </div>
-      )}
-      {error && (
-        <span role="alert" className="whitespace-pre-line text-xs text-danger">
-          {error}
-        </span>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <AddPhoto busy={busy} label={src ? t(`${pk}.photos.replace`) : undefined} onFiles={pick} />
+        {src && (
+          <button type="button" className={siteSmallButton} onClick={() => onChange("")}>
+            {removeLabel}
+          </button>
+        )}
+      </div>
+      <ErrorText error={error} />
     </div>
   );
 }
@@ -285,12 +321,12 @@ export function CopyFromCard({
   const [from, setFrom] = useState("");
   if (!sources.length) return null;
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="flex flex-col gap-1 text-xs">
-        <span className="text-ink-muted">{t(`${pk}.copy.label`)}</span>
+    <div className="flex min-w-0 flex-wrap items-end gap-2.5">
+      <label className="inline-flex max-w-full flex-wrap items-center gap-[7px] text-[11px] font-bold text-ink-muted">
+        <span>{t(`${pk}.copy.label`)}</span>
         <select
           ref={ref}
-          className="rounded-lg border border-line bg-surface px-2 py-1"
+          className="min-h-8 max-w-[min(340px,100%)] min-w-0 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-normal text-ink"
           aria-label={t(`${pk}.copy.${block}Aria`)}
           value={from}
           onChange={(e) => setFrom(e.target.value)}
@@ -306,7 +342,7 @@ export function CopyFromCard({
       <button
         type="button"
         disabled={!from}
-        className="rounded border border-line px-2 py-1 text-xs disabled:opacity-40"
+        className={siteSmallButton}
         onClick={() => {
           const source = sources.find((s) => s.product_id === from);
           if (!source) return;
@@ -321,7 +357,8 @@ export function CopyFromCard({
   );
 }
 
-/** «Условие N» cards of «Доставка / оплата / гарантия» (`goatProductCardDeliveryMockupV515`). */
+/** «Условие N» cards of «Доставка / оплата / гарантия» (`goatProductCardDeliveryMockupV515`): one column of
+ * half-width cards on a wide page, full width when narrow; «+ Добавить условие» under them. */
 export function Conditions({
   page,
   onAdd,
@@ -336,16 +373,19 @@ export function Conditions({
   const { t } = useTranslation();
   const c = `${pk}.conditions`;
   return (
-    <div className="flex flex-col gap-2">
-      <div className="grid gap-2 md:grid-cols-2">
+    <>
+      <div className="grid gap-5 @2xl:grid-cols-[minmax(0,calc(50%-10px))]">
         {page.conditions.map((item, i) => (
-          <article key={item.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
-            <div className="flex items-center justify-between">
-              <strong className="text-xs">{t(`${c}.item`, { n: i + 1 })}</strong>
+          <article
+            key={item.id}
+            className="flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-line p-5 max-[760px]:p-3.5"
+          >
+            <div className="flex items-center justify-between gap-2.5">
+              <strong className="text-sm font-black">{t(`${c}.item`, { n: i + 1 })}</strong>
               <button
                 type="button"
                 aria-label={t(`${c}.remove`, { n: i + 1 })}
-                className="rounded border border-line px-1.5 text-ink-muted hover:text-ink"
+                className={`${siteSmallButton} size-8 self-center px-0 text-[15px]`}
                 onClick={() => window.confirm(t(`${c}.confirmRemove`)) && onRemove(item.id)}
               >
                 ×
@@ -355,9 +395,10 @@ export function Conditions({
               label={t(`${c}.title`)}
               hint={t(`${c}.titleHint`)}
               value={item.title}
-              placeholder=" "
+              placeholder={t(`${pk}.titleEmpty`)}
               multiline
               rows={1}
+              site
               onSave={(v) => onChange(item.id, "title", v)}
             />
             <Text
@@ -367,19 +408,20 @@ export function Conditions({
               placeholder=" "
               multiline
               rows={1}
+              site
               onSave={(v) => onChange(item.id, "description", v)}
             />
           </article>
         ))}
       </div>
-      <button type="button" className="self-start rounded border border-line px-2 py-1 text-xs" onClick={onAdd}>
+      <button type="button" className={siteSmallButton} onClick={onAdd}>
         {t(`${c}.add`)}
       </button>
-    </div>
+    </>
   );
 }
 
-/** The three review cards of «Отзывы» (`goatProductCardReviewsEditorV514`). */
+/** The three review cards of «Отзывы» (`goatProductCardReviewsEditorV514`): two columns on a wide page. */
 export function Reviews({
   page,
   setField,
@@ -391,18 +433,19 @@ export function Reviews({
   const r = `${pk}.review`;
   const value = (key: string) => page.fields[key] ?? "";
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid gap-5 @2xl:grid-cols-2">
       {[1, 2, 3].map((n) => {
         const key = (part: string) => `review_${n}_${part}`;
         return (
-          <article key={n} className="flex flex-col gap-2 rounded-lg border border-line p-3">
-            <SinglePhoto
+          <article
+            key={n}
+            className="flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-line p-5 max-[760px]:p-3.5"
+          >
+            <ReviewPhoto
               value={value(key("photo"))}
               label={t(`${r}.photo`)}
               empty={t(`${r}.photoEmpty`)}
               removeLabel={t(`${r}.photoRemove`)}
-              round
-              replace
               onChange={(v) => setField(key("photo"), v)}
             />
             {(["name", "caption", "text"] as const).map((part) => (
@@ -413,6 +456,8 @@ export function Reviews({
                 value={value(key(part))}
                 placeholder={t(`${r}.${part}Empty`)}
                 multiline={part === "text"}
+                rows={part === "text" ? 2 : undefined}
+                site
                 onSave={(v) => setField(key(part), v)}
               />
             ))}
