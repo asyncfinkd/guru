@@ -3,60 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import { CtaPicker, k } from "./site-audit-parts";
 
-/** Building blocks of the site-like page cards («Карточка товара», «Страница услуги»): each section shows the block
- * as the visitor sees it, with its editors under it. Presentation only. */
-
-/** A dashed stand-in for an image, a video or an empty list on the page. */
-export function SitePlaceholder({ title, hint }: { title: string; hint?: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-line bg-canvas px-3 py-6 text-center">
-      <b className="text-xs">{title}</b>
-      {hint && <small className="text-xs text-ink-faint">{hint}</small>}
-    </div>
-  );
-}
-
-/** The block as the visitor sees it. */
-export function SitePreview({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="@container flex flex-col gap-3 rounded-lg border border-line bg-canvas p-4"
-    >
-      {children}
-    </div>
-  );
-}
-
-/** A button of the page; an empty text shows its field label, dashed. */
-export function SiteButton({
-  text,
-  empty,
-  variant = "primary",
-}: {
-  text: string;
-  empty?: string;
-  variant?: "primary" | "secondary" | "inverse";
-}) {
-  const base = "inline-flex self-start rounded-lg px-3 py-1.5 text-sm font-medium";
-  if (!text) return <span className={`${base} border border-dashed border-line text-ink-faint`}>{empty}</span>;
-  const look = {
-    primary: "bg-brand text-on-brand",
-    secondary: "border border-brand text-brand",
-    inverse: "bg-surface text-ink",
-  }[variant];
-  return (
-    <button type="button" className={`${base} ${look}`}>
-      {text}
-    </button>
-  );
-}
-
-/** A text of the page; empty, it shows its field label in faint italics. */
-export function SiteText({ value, empty, className = "" }: { value: string; empty: string; className?: string }) {
-  return <p className={value ? className : `${className} italic text-ink-faint`}>{value || empty}</p>;
-}
+/** Building blocks of the site-like page cards («Карточка товара», «Страница услуги»): each section is drawn as the
+ * page the visitor sees, with its fields typed in place. Presentation only. */
 
 /** The page inside a browser window with its address (the product URL from «Платформа»). */
 export function SiteWindow({ url, label, children }: { url: string; label: string; children: ReactNode }) {
@@ -75,39 +23,6 @@ export function SiteWindow({ url, label, children }: { url: string; label: strin
       </div>
       <div className="flex flex-col gap-3 p-3">{children}</div>
     </section>
-  );
-}
-
-/** «Тексты и статусы элементов»: the block's editors under its preview. */
-export function SiteEditors({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <section aria-label={t(`${k}.site.editors`)} className="@container flex flex-col gap-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{t(`${k}.site.editors`)}</h3>
-      <div className="grid gap-2 @xl:grid-cols-2">{children}</div>
-    </section>
-  );
-}
-
-const MARKED = new Set(["needs_improvement", "broken", "missing", "not_needed"]);
-
-/** An element of the preview with its «Статус элемента» when it asks for work (not colour only: the label is shown). */
-export function SiteMark({ flag, children }: { flag: string; children: ReactNode }) {
-  const { t } = useTranslation();
-  if (!MARKED.has(flag)) return <>{children}</>;
-  const tone =
-    flag === "needs_improvement"
-      ? "border-status-work text-status-work"
-      : flag === "not_needed"
-        ? "border-line text-ink-faint"
-        : "border-status-problem text-status-problem";
-  return (
-    <div className={`relative flex flex-col gap-1 ${flag === "not_needed" ? "opacity-60" : ""}`}>
-      <span className={`self-start rounded-full border px-2 text-[11px] font-medium ${tone}`}>
-        {t(`${k}.generic.flags.${flag}`)}
-      </span>
-      {children}
-    </div>
   );
 }
 
@@ -153,14 +68,18 @@ export function SiteCtaField({
   label: string;
   value: string;
   placeholder?: string;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "inverse";
   onSave: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const look = variant === "primary" ? "bg-brand text-on-brand" : "bg-surface text-brand";
+  const look = {
+    primary: "border-brand bg-brand text-on-brand",
+    secondary: "border-brand bg-surface text-brand",
+    inverse: "border-on-brand bg-on-brand text-brand",
+  }[variant];
   return (
     <span
-      className={`relative inline-flex min-h-[38px] max-w-full items-center gap-[7px] rounded-[7px] border border-brand px-[14px] py-[9px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${look}`}
+      className={`relative inline-flex min-h-[38px] max-w-full items-center gap-[7px] rounded-[7px] border px-[14px] py-[9px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${look}`}
     >
       <input
         key={value}
@@ -184,5 +103,59 @@ export function SiteCtaField({
         →
       </span>
     </span>
+  );
+}
+
+/** A box of a field typed in place on the page (legacy `goat-product-field-v514` input): sizes and fonts are added by
+ * the place it stands in; the text colour is the page's. */
+export const siteBox =
+  "min-w-0 rounded-lg border border-line bg-surface placeholder:text-ink-muted placeholder:font-normal";
+
+/** The common page field: 15 px text in a 42 px box. */
+export const siteField = `${siteBox} w-full min-h-[42px] px-[11px] py-[9px] text-[15px] leading-normal`;
+
+/** Sizes of the page headings typed in place (legacy `guru-site-editor-canvas-v543 :is(h1, h2) > field > input`). */
+export const siteHeading = {
+  h1: "min-h-11 px-1 py-0.5 text-[clamp(28px,3vw,40px)] leading-[1.2] font-bold tracking-[-0.025em]",
+  h2: "min-h-11 px-1 py-0.5 text-[clamp(24px,2.2vw,32px)] leading-[1.2] font-bold tracking-[-0.025em]",
+};
+
+/** A text of the page typed in place, drawn by `className` (a heading, a lead, a badge…); a multi-line text grows
+ * with its content (add `resize-y` to let it be dragged). Saves on blur when changed. */
+export function SiteInput({
+  label,
+  value,
+  placeholder,
+  multiline = false,
+  className,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  multiline?: boolean;
+  className: string;
+  onSave: (value: string) => void;
+}) {
+  const blur = (next: string) => next !== value && onSave(next);
+  return multiline ? (
+    <textarea
+      key={value}
+      rows={1}
+      aria-label={label}
+      placeholder={placeholder}
+      defaultValue={value}
+      className={`field-sizing-content ${className}`}
+      onBlur={(e) => blur(e.target.value)}
+    />
+  ) : (
+    <input
+      key={value}
+      aria-label={label}
+      placeholder={placeholder}
+      defaultValue={value}
+      className={className}
+      onBlur={(e) => blur(e.target.value)}
+    />
   );
 }

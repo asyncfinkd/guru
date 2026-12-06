@@ -5,40 +5,12 @@ import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
 import { SiteAuditContext, useSiteAudit } from "./site-audit";
-import { Flagged } from "./site-audit-generic";
 import { Decisions, k, LocField, PageTop, type Save, SectionFrame, type SetField } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
-import { ServicePreview } from "./site-audit-service-site";
-import { SiteEditors, SiteWindow } from "./site-audit-site";
+import { ServiceSectionPage } from "./site-audit-service-site";
+import { SiteWindow } from "./site-audit-site";
 
 const sk = `${k}.service`;
-
-/** Single-line texts of the template; the rest are textareas as on the live page. */
-const SINGLE_LINE = new Set([
-  "h1",
-  "service_subhead",
-  "service_social_proof",
-  "service_hero_button",
-  "service_pain_title",
-  "service_pain_button",
-  "service_cases_format",
-  "service_process_title",
-  "service_video",
-  "service_process_buttons",
-  "service_packages_title",
-  "service_packages_subtitle",
-  "service_price_title",
-  "service_bonus",
-  "service_calculator",
-  "service_price_buttons",
-  "service_faq_button",
-  "service_contact_phone",
-  "service_contact_messengers",
-  "service_contact_hours",
-  "service_final_offer",
-  "service_final_trust",
-  "service_final_button",
-]);
 
 /** «Страница услуги · Продукт/Услуга» of the selected service (docs/domain/01-gates-0-2.md «Страница услуги»). */
 export function ServicePageBlock({
@@ -130,6 +102,7 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
       fields={page.fields}
       setField={setField}
       multiline={field !== "page_title"}
+      site
     />
   );
   return (
@@ -170,22 +143,9 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
                   tilda=""
                   status={s.status}
                   block={`service:${s.key}`}
+                  site
                 >
-                  <ServicePreview section={s.key} fields={page.fields} />
-                  <SiteEditors>
-                    {s.fields.map((f) => (
-                      <div key={f} className={SINGLE_LINE.has(f) ? "" : "@xl:col-span-2"}>
-                        <Flagged
-                          name={f}
-                          label={t(`${sk}.fields.${f}.label`)}
-                          hint={t(`${sk}.fields.${f}.hint`)}
-                          multiline={!SINGLE_LINE.has(f)}
-                          fields={page.fields}
-                          setField={setField}
-                        />
-                      </div>
-                    ))}
-                  </SiteEditors>
+                  <ServiceSectionPage section={s.key} name={page.name} fields={page.fields} setField={setField} />
                 </SectionFrame>
               ))}
           </SiteWindow>
@@ -194,6 +154,8 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
             title={t(`${k}.home.sections.page_heading`)}
             tilda={t(`${k}.home.tilda.page_heading`)}
             status={section("page_heading")?.status ?? "not_started"}
+            site
+            caps={false}
           >
             {setting("page_title")}
             {setting("page_description")}
@@ -202,6 +164,8 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
             title={t(`${k}.home.sections.seo`)}
             tilda={t(`${k}.home.tilda.seo`)}
             status={section("seo")?.status ?? "not_started"}
+            site
+            caps={false}
           >
             {setting("seo_title")}
             {setting("seo_description")}

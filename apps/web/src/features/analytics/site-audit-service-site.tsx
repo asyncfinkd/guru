@@ -1,99 +1,145 @@
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { k } from "./site-audit-parts";
-import { SiteButton, SiteMark, SitePlaceholder, SitePreview, SiteText } from "./site-audit-site";
-import { phoneMask, siteButtons, siteItems, type SiteItem } from "./site-audit-view";
+import { SiteFlagged } from "./site-audit-generic";
+import { k, type SetField } from "./site-audit-parts";
+import {
+  siteBox,
+  SiteCtaField,
+  siteField,
+  SiteFrame,
+  siteHeading,
+  SiteInput,
+  SitePhoto,
+  siteSmallButton,
+} from "./site-audit-site";
+import { joinSiteCards, phoneMask, siteCards } from "./site-audit-view";
 
 const sk = `${k}.service`;
 const s = `${sk}.site`;
 
-/** The section of «Страница услуги» as the visitor sees it (docs «Страница услуги · site-like page»), drawn from the
- * page texts; an empty text shows its label. */
-export function ServicePreview({ section, fields }: { section: string; fields: Record<string, string> }) {
+/** A card of a page list (legacy `goat-product-condition-card-v515` look). */
+const card = "flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-line bg-surface p-5 max-[760px]:p-3.5";
+/** A small muted label of a card («Кейс 1», «Шаг 2»…). */
+const eyebrow = "text-[11px] leading-snug font-extrabold tracking-[0.04em] text-ink-muted uppercase";
+/** A list card's text: the boxed page field, growing with its lines. */
+const cardText = `${siteField} min-h-[52px] resize-y`;
+
+/** One section of «Страница услуги» drawn as the service page the visitor sees, every text typed in place under its
+ * caption with its «Статус элемента» (docs «Страница услуги · site-like page»). */
+export function ServiceSectionPage({
+  section,
+  name,
+  fields,
+  setField,
+}: {
+  section: string;
+  /** The catalog name: the H1 placeholder. */
+  name: string;
+  fields: Record<string, string>;
+  setField: SetField;
+}) {
   const { t } = useTranslation();
-  const [phone, setPhone] = useState("");
-  const v = (key: string) => (fields[key] ?? "").trim();
   const label = (key: string) => t(`${sk}.fields.${key}.label`);
   const hint = (key: string) => t(`${sk}.fields.${key}.hint`);
-  const mark = (key: string, node: ReactNode) => <SiteMark flag={fields[`${key}__flag`] ?? ""}>{node}</SiteMark>;
-  const text = (key: string, className: string) =>
-    mark(key, <SiteText value={v(key)} empty={label(key)} className={className} />);
-  const h2 = (key: string) => text(key, "text-lg font-semibold");
-  const buttons = (key: string, variant: "primary" | "inverse" = "primary") => {
-    const list = siteButtons(v(key));
-    return mark(
+  /** A text of the page with its caption and status; `draw` puts it in place. */
+  const at = (
+    key: string,
+    draw: (text: { value: string; save: (value: string) => void }) => ReactNode,
+    opts: { className?: string; inverse?: boolean } = {},
+  ) => (
+    <SiteFlagged
+      key={key}
+      name={key}
+      label={label(key)}
+      hint={hint(key)}
+      fields={fields}
+      setField={setField}
+      className={opts.className}
+      inverse={opts.inverse}
+    >
+      {draw}
+    </SiteFlagged>
+  );
+  /** A text drawn as a page element by `className`. */
+  const text = (key: string, className: string, opts: { multiline?: boolean; placeholder?: string } = {}) =>
+    at(key, ({ value, save }) => (
+      <SiteInput
+        label={label(key)}
+        value={value}
+        placeholder={opts.placeholder ?? hint(key)}
+        multiline={opts.multiline}
+        className={className}
+        onSave={save}
+      />
+    ));
+  const h2 = (key: string) => text(key, `${siteBox} w-full ${siteHeading.h2}`);
+  const lead = (key: string, center = false) =>
+    text(
       key,
-      <div className="flex flex-wrap gap-2">
-        {list.length ? (
-          list.map((b, i) => (
-            <SiteButton key={i} text={b} variant={i === 0 || variant === "inverse" ? variant : "secondary"} />
-          ))
-        ) : (
-          <SiteButton text="" empty={label(key)} />
-        )}
-      </div>,
+      `${siteBox} w-full resize-y min-h-[42px] px-[11px] py-[9px] text-[clamp(16px,1.5vw,20px)] leading-normal font-semibold text-ink-muted ${center ? "text-center" : ""}`,
+      { multiline: true },
     );
-  };
-  /** A list text as cards, or a dashed stand-in while it is empty. */
-  const cards = (key: string, grid: string, card: (item: SiteItem, i: number) => ReactNode) => {
-    const items = siteItems(v(key));
-    return mark(
+  /** A CTA of the page: its text typed in the button. */
+  const button = (key: string, variant: "primary" | "inverse" = "primary", opts: { center?: boolean } = {}) =>
+    at(
       key,
-      items.length ? (
-        <div className={`grid gap-2 ${grid}`}>{items.map(card)}</div>
-      ) : (
-        <SitePlaceholder title={label(key)} hint={hint(key)} />
+      ({ value, save }) => (
+        <span className={`flex ${opts.center ? "justify-center" : ""}`}>
+          <SiteCtaField label={label(key)} value={value} placeholder={hint(key)} variant={variant} onSave={save} />
+        </span>
       ),
+      { inverse: variant === "inverse" },
     );
-  };
-  const box = "flex min-w-0 flex-col gap-1 break-words rounded-lg border border-line bg-surface p-3";
-  const lines = (body: string[], tick = false) =>
-    body.length > 0 && (
-      <ul className="flex flex-col gap-0.5 text-ink-muted">
-        {body.map((line, i) => (
-          <li key={i}>
-            {tick && (
-              <span aria-hidden="true" className="mr-1 text-brand">
-                ✓
-              </span>
-            )}
-            {line}
-          </li>
-        ))}
-      </ul>
-    );
+  /** A list text as cards of the page, each edited in place. */
+  const cards = (key: string, opts: Omit<CardsProps, "label" | "value" | "placeholder" | "onSave">) =>
+    at(key, ({ value, save }) => (
+      <Cards label={label(key)} value={value} placeholder={hint(key)} onSave={save} {...opts} />
+    ));
+  const numbered = (n: number) => (
+    <span className="grid size-8 flex-none place-items-center rounded-full bg-brand text-[13px] font-bold text-on-brand">
+      {n}
+    </span>
+  );
 
   let body: ReactNode;
   switch (section) {
     case "service_hero":
       body = (
-        <div className="flex flex-col items-center gap-3 rounded-lg bg-brand-soft px-4 py-8 text-center @xl:px-10">
-          {mark(
-            "service_social_proof",
-            <span className="rounded-full border border-line bg-surface px-3 py-0.5 text-xs">
-              {v("service_social_proof") || <i className="text-ink-faint">{label("service_social_proof")}</i>}
-            </span>,
-          )}
-          {text("h1", "text-2xl font-semibold leading-tight @xl:text-3xl")}
-          {text("service_subhead", "max-w-xl text-ink-muted")}
-          {buttons("service_hero_button")}
-          {mark(
-            "service_mini_block",
-            <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-ink-muted">
-              {(siteButtons(v("service_mini_block")).length
-                ? siteButtons(v("service_mini_block"))
-                : [label("service_mini_block")]
-              ).map((item, i) => (
-                <li key={i} className={v("service_mini_block") ? "" : "italic text-ink-faint"}>
-                  <span aria-hidden="true" className="mr-1 text-brand">
-                    ✓
-                  </span>
-                  {item}
-                </li>
-              ))}
-            </ul>,
-          )}
+        <div className="flex min-w-0 flex-col items-stretch gap-[18px] rounded-[14px] bg-canvas px-[clamp(14px,4vw,56px)] py-[clamp(20px,4vw,48px)]">
+          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-[18px] text-center">
+            {at("service_social_proof", ({ value, save }) => (
+              <span className="flex justify-center">
+                <SiteInput
+                  label={label("service_social_proof")}
+                  value={value}
+                  placeholder={`★ ${hint("service_social_proof")}`}
+                  className={`${siteBox} field-sizing-content max-w-full min-w-[22ch] rounded-full px-4 py-1.5 text-center text-[13px] font-semibold`}
+                  onSave={save}
+                />
+              </span>
+            ))}
+            {text("h1", `${siteBox} w-full resize-none ${siteHeading.h1} text-center`, {
+              multiline: true,
+              placeholder: name,
+            })}
+            {lead("service_subhead", true)}
+            {button("service_hero_button", "primary", { center: true })}
+            {at("service_mini_block", ({ value, save }) => (
+              <span className="flex items-center justify-center gap-2 text-[13px] font-semibold text-ink-muted">
+                <span aria-hidden="true" className="text-[15px] text-status-ready">
+                  ✓
+                </span>
+                <SiteInput
+                  label={label("service_mini_block")}
+                  value={value}
+                  placeholder={hint("service_mini_block")}
+                  className={`${siteBox} field-sizing-content max-w-full min-w-[24ch] px-2.5 py-1 text-[13px] font-semibold text-ink-muted`}
+                  onSave={save}
+                />
+              </span>
+            ))}
+          </div>
         </div>
       );
       break;
@@ -101,51 +147,54 @@ export function ServicePreview({ section, fields }: { section: string; fields: R
       body = (
         <>
           {h2("service_pain_title")}
-          {cards("service_pain_solutions", "@xl:grid-cols-3", (item, i) => (
-            <div key={i} className={box}>
-              <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">{t(`${s}.pain`)}</span>
-              <b>{item.title}</b>
-              {item.body.length > 0 && (
-                <>
-                  <span className="mt-1 text-xs font-medium uppercase tracking-wide text-brand">
-                    {t(`${s}.solution`)}
-                  </span>
-                  {lines(item.body)}
-                </>
-              )}
-            </div>
-          ))}
-          {buttons("service_pain_button")}
+          {cards("service_pain_solutions", {
+            min: 3,
+            grid: "@2xl:grid-cols-3",
+            head: () => (
+              <span className={eyebrow}>
+                {t(`${s}.pain`)} <span className="text-status-ready">→ {t(`${s}.solution`)}</span>
+              </span>
+            ),
+          })}
+          {button("service_pain_button")}
         </>
       );
       break;
     case "service_cases":
       body = (
         <>
-          {mark(
-            "service_cases_format",
-            <span className="self-start rounded-full border border-line px-2 py-0.5 text-xs text-ink-muted">
-              {t(`${s}.format`, { value: v("service_cases_format") || "—" })}
-            </span>,
-          )}
-          {cards("service_cases", "@md:grid-cols-2", (item, i) => (
-            <div key={i} className={box}>
-              <span className="text-xs text-ink-faint">{t(`${s}.case`, { n: i + 1 })}</span>
-              <b>{item.title}</b>
-              {lines(item.body)}
-            </div>
+          {at("service_cases_format", ({ value, save }) => (
+            <span className="flex">
+              <SiteInput
+                label={label("service_cases_format")}
+                value={value}
+                placeholder={hint("service_cases_format")}
+                className={`${siteBox} field-sizing-content max-w-full min-w-[18ch] rounded-full px-4 py-1.5 text-[13px] font-semibold`}
+                onSave={save}
+              />
+            </span>
           ))}
-          {cards("service_reviews", "@md:grid-cols-2", (item, i) => (
-            <figure key={i} className={`${box} flex-row items-start gap-3`}>
-              <span aria-hidden="true" className="size-9 shrink-0 rounded-full bg-brand-soft" />
-              <span className="flex flex-col gap-1">
-                <blockquote className="italic">«{item.title}»</blockquote>
-                {item.body.length > 0 && (
-                  <figcaption className="text-xs text-ink-muted">{item.body.join(" · ")}</figcaption>
-                )}
+          {cards("service_cases", {
+            min: 2,
+            grid: "@xl:grid-cols-2",
+            head: (i) => (
+              <>
+                <SitePhoto title={t(`${s}.caseImage`)} hint={t(`${s}.beforeAfter`)} className="aspect-[16/9]!" />
+                <span className={eyebrow}>{t(`${s}.case`, { n: i + 1 })}</span>
+              </>
+            ),
+          })}
+          {cards("service_reviews", {
+            min: 2,
+            grid: "@xl:grid-cols-2",
+            head: (i) => (
+              <span className="flex items-center gap-3">
+                <span aria-hidden="true" className="size-12 flex-none rounded-full border border-line bg-ink/[0.07]" />
+                <span className={eyebrow}>{t(`${s}.review`, { n: i + 1 })}</span>
               </span>
-            </figure>
-          ))}
+            ),
+            textClassName: "italic",
+          })}
         </>
       );
       break;
@@ -153,49 +202,52 @@ export function ServicePreview({ section, fields }: { section: string; fields: R
       body = (
         <>
           {h2("service_process_title")}
-          {mark(
-            "service_process_steps",
-            siteItems(v("service_process_steps")).length ? (
-              <ol className="flex flex-col gap-3 border-l-2 border-brand-soft pl-4 @2xl:flex-row @2xl:border-l-0 @2xl:pl-0">
-                {siteItems(v("service_process_steps")).map((item, i) => (
-                  <li key={i} className="flex flex-1 flex-col gap-1">
-                    <span className="flex size-7 items-center justify-center rounded-full bg-brand text-xs font-semibold text-on-brand">
-                      {i + 1}
-                    </span>
-                    <b>{item.title}</b>
-                    {lines(item.body)}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <SitePlaceholder title={label("service_process_steps")} hint={hint("service_process_steps")} />
+          {cards("service_process_steps", {
+            min: 3,
+            grid: "@2xl:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]",
+            head: (i) => (
+              <span className="flex items-center gap-2.5">
+                {numbered(i + 1)}
+                <span className={eyebrow}>{t(`${s}.step`, { n: i + 1 })}</span>
+              </span>
             ),
-          )}
-          {mark(
-            "service_video",
-            <SitePlaceholder
-              title={`▶ ${label("service_video")}`}
-              hint={v("service_video") || hint("service_video")}
-            />,
-          )}
-          {buttons("service_process_buttons")}
+          })}
+          {at("service_video", ({ value, save }) => (
+            <div className="flex w-full max-w-[560px] min-w-0 flex-col gap-2.5">
+              <span className="grid aspect-video w-full place-items-center rounded-[14px] border border-line bg-ink/[0.07]">
+                <span
+                  aria-hidden="true"
+                  className="grid size-14 place-items-center rounded-full bg-surface pl-1 text-xl text-ink shadow-sm"
+                >
+                  ▶
+                </span>
+              </span>
+              <SiteInput
+                label={label("service_video")}
+                value={value}
+                placeholder={hint("service_video")}
+                className={siteField}
+                onSave={save}
+              />
+            </div>
+          ))}
+          {button("service_process_buttons")}
         </>
       );
       break;
     case "service_packages":
       body = (
         <>
-          <div className="flex flex-col items-center gap-1 text-center">
-            {h2("service_packages_title")}
-            {text("service_packages_subtitle", "text-ink-muted")}
-            {text("service_packages", "max-w-2xl text-sm")}
+          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 text-center">
+            {text("service_packages_title", `${siteBox} w-full ${siteHeading.h2} text-center`)}
+            {lead("service_packages_subtitle", true)}
+            {text("service_packages", `${siteField} min-h-[52px] resize-y text-center`, { multiline: true })}
           </div>
-          {cards("service_package_cards", "@xl:grid-cols-3", (item, i) => (
-            <div key={i} className={`${box} gap-2`}>
-              <b className="text-base">{item.title}</b>
-              {lines(item.body, true)}
-            </div>
-          ))}
+          {cards("service_package_cards", {
+            min: 3,
+            grid: "@2xl:grid-cols-3",
+            head: (i) => <span className={eyebrow}>{t(`${s}.package`, { n: i + 1 })}</span>,
+          })}
         </>
       );
       break;
@@ -203,176 +255,303 @@ export function ServicePreview({ section, fields }: { section: string; fields: R
       body = (
         <>
           {h2("service_price_title")}
-          {cards("service_price", "@md:grid-cols-2", (item, i) => (
-            <div key={i} className={`${box} gap-2 ${i === 0 ? "border-brand" : ""}`}>
-              <b className="text-xl">{item.title}</b>
-              {lines(item.body, true)}
+          {cards("service_price", {
+            min: 2,
+            grid: "@xl:grid-cols-2",
+            head: (i) => <span className={eyebrow}>{t(`${s}.option`, { n: i + 1 })}</span>,
+            cardClassName: (i) => (i === 0 ? "border-2 border-brand!" : ""),
+            textClassName: "text-[17px]! font-semibold",
+          })}
+          {at("service_bonus", ({ value, save }) => (
+            <span className="flex min-w-0 items-center gap-2.5 rounded-[11px] border border-status-work/50 bg-status-work/10 px-3 py-2">
+              <span className="flex-none rounded-full border border-status-work/70 bg-surface px-2 py-0.5 text-[11px] font-extrabold text-status-work">
+                {t(`${s}.bonus`)}
+              </span>
+              <SiteInput
+                label={label("service_bonus")}
+                value={value}
+                placeholder={hint("service_bonus")}
+                className={`${siteBox} w-full min-h-9 border-transparent! bg-transparent! px-1.5 py-1 text-[15px] font-semibold`}
+                onSave={save}
+              />
+            </span>
+          ))}
+          {cards("service_payment", {
+            min: 2,
+            grid: "",
+            row: true,
+            add: "addItem",
+            head: () => (
+              <span aria-hidden="true" className="pt-2.5 text-[15px] font-bold text-status-ready">
+                ✓
+              </span>
+            ),
+          })}
+          {at("service_calculator", ({ value, save }) => (
+            <div className="flex min-w-0 flex-col gap-3 rounded-[14px] border border-dashed border-ink-faint/70 bg-canvas p-4">
+              <span aria-hidden="true" className="flex items-center gap-3">
+                <span className="h-1.5 flex-1 rounded-full bg-line">
+                  <span className="block h-full w-2/5 rounded-full bg-brand" />
+                </span>
+                <span className="rounded-md border border-line bg-surface px-2.5 py-1 text-[13px] font-bold">
+                  {t(`${s}.calculator`)}
+                </span>
+              </span>
+              <SiteInput
+                label={label("service_calculator")}
+                value={value}
+                placeholder={hint("service_calculator")}
+                className={siteField}
+                onSave={save}
+              />
             </div>
           ))}
-          {v("service_bonus")
-            ? mark(
-                "service_bonus",
-                <p className="self-start rounded-lg bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand">
-                  {v("service_bonus")}
-                </p>,
-              )
-            : text("service_bonus", "text-sm")}
-          {mark(
-            "service_payment",
-            <div className="text-sm">
-              {siteItems(v("service_payment")).length ? (
-                lines(
-                  siteItems(v("service_payment")).flatMap((item) => [item.title, ...item.body]),
-                  true,
-                )
-              ) : (
-                <SiteText value="" empty={label("service_payment")} />
-              )}
-            </div>,
-          )}
-          {mark(
-            "service_calculator",
-            <SitePlaceholder
-              title={label("service_calculator")}
-              hint={v("service_calculator") || hint("service_calculator")}
-            />,
-          )}
-          {buttons("service_price_buttons")}
+          {button("service_price_buttons")}
         </>
       );
       break;
     case "service_faq":
       body = (
         <>
-          {cards("service_faq", "", (item, i) => (
-            <details key={i} className="rounded-lg border border-line bg-surface">
-              <summary className="cursor-pointer px-3 py-2 font-medium">{item.title}</summary>
-              <div className="border-t border-line px-3 py-2 text-ink-muted">
-                {item.body.length ? item.body.join(" ") : "—"}
-              </div>
-            </details>
-          ))}
-          {buttons("service_faq_button")}
+          {cards("service_faq", {
+            min: 3,
+            grid: "",
+            row: true,
+            add: "addQuestion",
+            head: (i) => (
+              <span className="pt-2.5 text-[13px] font-extrabold text-ink-muted tabular-nums">
+                {t(`${s}.question`, { n: i + 1 })}
+              </span>
+            ),
+            tail: (
+              <span aria-hidden="true" className="pt-2 text-lg leading-none text-ink-muted">
+                +
+              </span>
+            ),
+          })}
+          {button("service_faq_button")}
         </>
       );
       break;
     case "service_contacts":
       body = (
-        <div className="grid gap-4 @xl:grid-cols-2">
-          {mark(
-            "service_contact_form",
-            <form className={`${box} gap-2`} onSubmit={(e) => e.preventDefault()}>
-              <SiteText
-                value={v("service_contact_form")}
-                empty={label("service_contact_form")}
-                className="text-ink-muted"
-              />
-              <label className="flex flex-col">
-                <span className="sr-only">{t(`${s}.name`)}</span>
-                <input
-                  type="text"
-                  autoComplete="off"
-                  className="rounded-lg border border-line px-2 py-1.5"
-                  placeholder={t(`${s}.name`)}
+        <div className="grid min-w-0 items-start gap-[clamp(20px,4vw,48px)] @2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+          <ContactForm form={text("service_contact_form", `${siteField} min-h-[52px] resize-y`, { multiline: true })} />
+          <div className="flex min-w-0 flex-col gap-5">
+            {text(
+              "service_contact_phone",
+              `${siteBox} w-full min-h-11 px-[11px] py-1 text-[clamp(20px,2vw,26px)] font-bold tracking-[-0.01em] text-brand`,
+              { placeholder: t(`${s}.phonePlaceholder`) },
+            )}
+            {at("service_contact_messengers", ({ value, save }) => (
+              <span className="flex">
+                <SiteInput
+                  label={label("service_contact_messengers")}
+                  value={value}
+                  placeholder={hint("service_contact_messengers")}
+                  className={`${siteBox} field-sizing-content max-w-full min-w-[20ch] rounded-full px-4 py-1.5 text-[13px] font-semibold`}
+                  onSave={save}
                 />
-              </label>
-              <label className="flex flex-col">
-                <span className="sr-only">{t(`${s}.phone`)}</span>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  maxLength={18}
-                  className="rounded-lg border border-line px-2 py-1.5"
-                  placeholder={t(`${s}.phonePlaceholder`)}
-                  value={phone}
-                  onChange={(e) => setPhone(phoneMask(e.target.value))}
-                />
-              </label>
-              <label className="flex flex-col">
-                <span className="sr-only">{t(`${s}.message`)}</span>
-                <textarea
-                  rows={2}
-                  className="rounded-lg border border-line px-2 py-1.5"
-                  placeholder={t(`${s}.message`)}
-                />
-              </label>
-              <SiteButton text={t(`${s}.send`)} />
-            </form>,
-          )}
-          <dl className="flex flex-col gap-3">
-            {(
-              [
-                ["service_contact_phone", "text-lg font-semibold"],
-                ["service_contact_messengers", ""],
-                ["service_contact_hours", "text-ink-muted"],
-              ] as const
-            ).map(([key, cls]) => (
-              <div key={key} className="flex flex-col">
-                <dt className="text-xs uppercase tracking-wide text-ink-faint">{label(key)}</dt>
-                <dd>
-                  {key === "service_contact_phone" && v(key)
-                    ? mark(
-                        key,
-                        <a
-                          href={`tel:${v(key).replace(/[^\d+]/g, "")}`}
-                          className={`${cls} text-brand hover:underline`}
-                        >
-                          {v(key)}
-                        </a>,
-                      )
-                    : key === "service_contact_messengers" && v(key)
-                      ? mark(
-                          key,
-                          <span className="flex flex-wrap gap-2">
-                            {siteButtons(v(key)).map((m, i) => (
-                              <span key={i} className="rounded-full border border-line bg-surface px-3 py-0.5 text-xs">
-                                {m}
-                              </span>
-                            ))}
-                          </span>,
-                        )
-                      : text(key, cls)}
-                </dd>
-              </div>
+              </span>
             ))}
-          </dl>
+            {text("service_contact_hours", `${siteField} text-ink-muted`)}
+          </div>
         </div>
       );
       break;
     case "service_cross":
       body = (
         <>
-          <div className="flex flex-col items-center gap-2 rounded-lg bg-brand px-4 py-8 text-center text-on-brand">
-            {mark(
-              "service_final_offer",
-              <p className={`text-xl font-semibold ${v("service_final_offer") ? "" : "italic opacity-70"}`}>
-                {v("service_final_offer") || label("service_final_offer")}
-              </p>,
-            )}
-            {mark(
-              "service_final_trust",
-              <p className={`text-sm ${v("service_final_trust") ? "opacity-90" : "italic opacity-70"}`}>
-                {v("service_final_trust") || label("service_final_trust")}
-              </p>,
-            )}
-            {buttons("service_final_button", "inverse")}
-          </div>
-          <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-            {t(`${s}.otherServices`)}
-          </span>
-          {cards("service_other_services", "@sm:grid-cols-2 @xl:grid-cols-3", (item, i) => (
-            <div key={i} className={box}>
-              <span aria-hidden="true" className="mb-1 h-12 rounded-md bg-brand-soft" />
-              <b>{item.title}</b>
-              {lines(item.body)}
+          <div className="flex min-w-0 flex-col items-stretch rounded-[14px] bg-brand px-[clamp(14px,4vw,56px)] py-[clamp(24px,4vw,52px)] text-on-brand">
+            <div className="mx-auto flex w-full max-w-[760px] flex-col gap-[18px] text-center">
+              {at(
+                "service_final_offer",
+                ({ value, save }) => (
+                  <SiteInput
+                    label={label("service_final_offer")}
+                    value={value}
+                    placeholder={hint("service_final_offer")}
+                    multiline
+                    className={`${onBrand} resize-none ${siteHeading.h2} text-center`}
+                    onSave={save}
+                  />
+                ),
+                { inverse: true },
+              )}
+              {at(
+                "service_final_trust",
+                ({ value, save }) => (
+                  <SiteInput
+                    label={label("service_final_trust")}
+                    value={value}
+                    placeholder={hint("service_final_trust")}
+                    className={`${onBrand} min-h-[42px] px-[11px] py-[9px] text-center text-[15px] font-semibold`}
+                    onSave={save}
+                  />
+                ),
+                { inverse: true },
+              )}
+              {button("service_final_button", "inverse", { center: true })}
             </div>
-          ))}
+          </div>
+          <h3 className="text-[clamp(20px,1.8vw,24px)] leading-[1.2] font-bold tracking-[-0.02em]">
+            {t(`${s}.otherServices`)}
+          </h3>
+          {cards("service_other_services", {
+            min: 3,
+            grid: "@xl:grid-cols-2 @3xl:grid-cols-3",
+            head: () => <SitePhoto title={t(`${s}.serviceImage`)} className="aspect-[16/9]!" />,
+          })}
         </>
       );
       break;
     default:
       return null;
   }
-  return <SitePreview label={t(`${k}.site.preview`)}>{body}</SitePreview>;
+  return <SiteFrame>{body}</SiteFrame>;
+}
+
+/** A field typed on the brand-coloured final band. */
+const onBrand =
+  "w-full min-w-0 rounded-lg border border-on-brand/40 bg-transparent text-on-brand placeholder:text-on-brand/70 placeholder:font-normal";
+
+/** «Форма» of «Контакты / Связаться»: its text, then the form as the visitor fills it (Имя, Телефон with the mask,
+ * Сообщение, «Отправить»). */
+function ContactForm({ form }: { form: ReactNode }) {
+  const { t } = useTranslation();
+  const [phone, setPhone] = useState("");
+  return (
+    <div className={`${card} gap-4`}>
+      {form}
+      <div role="group" aria-label={t(`${k}.site.preview`)} className="flex flex-col gap-3">
+        <label className="flex min-w-0 flex-col">
+          <span className="sr-only">{t(`${s}.name`)}</span>
+          <input type="text" autoComplete="off" className={siteField} placeholder={t(`${s}.name`)} />
+        </label>
+        <label className="flex min-w-0 flex-col">
+          <span className="sr-only">{t(`${s}.phone`)}</span>
+          <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            maxLength={18}
+            className={siteField}
+            placeholder={t(`${s}.phonePlaceholder`)}
+            value={phone}
+            onChange={(e) => setPhone(phoneMask(e.target.value))}
+          />
+        </label>
+        <label className="flex min-w-0 flex-col">
+          <span className="sr-only">{t(`${s}.message`)}</span>
+          <textarea rows={2} className={`${siteField} resize-y`} placeholder={t(`${s}.message`)} />
+        </label>
+        <button
+          type="button"
+          className="min-h-11 cursor-default self-start rounded-lg border border-brand bg-brand px-6 py-2.5 text-[15px] font-bold text-on-brand"
+        >
+          {t(`${s}.send`)}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface CardsProps {
+  label: string;
+  value: string;
+  placeholder: string;
+  onSave: (value: string) => void;
+  /** Empty cards shown while the list is shorter (the template's «2–3», «3–5»…). */
+  min: number;
+  /** Container classes of the card grid. */
+  grid: string;
+  /** What stands above the text in the card (or before it in a row). */
+  head: (i: number) => ReactNode;
+  /** What stands after the text in a row. */
+  tail?: ReactNode;
+  /** Rows of a list (checklist, FAQ) instead of cards. */
+  row?: boolean;
+  /** The «+ Добавить …» text (`site.<add>`). */
+  add?: "add" | "addItem" | "addQuestion";
+  cardClassName?: (i: number) => string;
+  textClassName?: string;
+}
+
+/** A list text drawn as the page's cards (`siteCards`): each card typed in place, × removes it, «+ Добавить карточку»
+ * adds an empty one; an Enter inside a card adds its next line. The list stays one text. */
+function Cards({
+  label,
+  value,
+  placeholder,
+  onSave,
+  min,
+  grid,
+  head,
+  tail,
+  row = false,
+  add = "add",
+  cardClassName,
+  textClassName = "",
+}: CardsProps) {
+  const { t } = useTranslation();
+  const [extra, setExtra] = useState(0);
+  const items = siteCards(value);
+  const shown = [...items, ...Array<string>(Math.max(min - items.length, 0) + extra).fill("")];
+  const commit = (next: string[]) => {
+    setExtra(0);
+    const joined = joinSiteCards(next);
+    if (joined !== joinSiteCards(items)) onSave(joined);
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className={row ? "flex min-w-0 flex-col gap-2.5" : `grid min-w-0 items-start gap-5 ${grid}`}>
+        {shown.map((item, i) => {
+          const remove =
+            i < items.length || i >= Math.max(items.length, min) ? (
+              <button
+                type="button"
+                aria-label={t(`${s}.remove`, { label, n: i + 1 })}
+                className={`${siteSmallButton} size-7 flex-none self-start px-0 text-[15px]`}
+                onClick={() => {
+                  if (i < items.length) commit(shown.filter((_, j) => j !== i));
+                  else setExtra((e) => Math.max(0, e - 1));
+                }}
+              >
+                ×
+              </button>
+            ) : null;
+          const editor = (
+            <SiteInput
+              label={`${label} · ${i + 1}`}
+              value={item}
+              placeholder={placeholder}
+              multiline
+              className={`${cardText} ${textClassName}`}
+              onSave={(next) => commit(shown.map((old, j) => (j === i ? next : old)))}
+            />
+          );
+          return row ? (
+            <div
+              key={`${i}:${item}`}
+              className={`flex min-w-0 items-start gap-3 rounded-[11px] border border-line bg-surface p-2.5 ${cardClassName?.(i) ?? ""}`}
+            >
+              {head(i)}
+              <span className="min-w-0 flex-1">{editor}</span>
+              {tail}
+              {remove}
+            </div>
+          ) : (
+            <article key={`${i}:${item}`} className={`${card} relative ${cardClassName?.(i) ?? ""}`}>
+              {head(i)}
+              {remove && <span className="absolute top-3 right-3 max-[760px]:top-2 max-[760px]:right-2">{remove}</span>}
+              {editor}
+            </article>
+          );
+        })}
+      </div>
+      <button type="button" className={siteSmallButton} onClick={() => setExtra((e) => e + 1)}>
+        {t(`${s}.${add}`)}
+      </button>
+    </div>
+  );
 }

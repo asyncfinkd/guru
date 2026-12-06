@@ -99,38 +99,21 @@ export function phoneMask(raw: string): string {
   return out;
 }
 
-/** One card of a site-like page section: a heading and its lines. */
-export interface SiteItem {
-  title: string;
-  body: string[];
-}
-
-/** The cards of a list text on a site-like page (pains, cases, steps, packages, FAQ, other services): blocks separated
- * by an empty line, else one card per line. A card's first line is its heading; a one-line card is split at its
- * first « → », « — » or «? » (question / answer). Presentation only, nothing is stored. */
-export function siteItems(raw: string): SiteItem[] {
+/** The cards of a list text on «Страница услуги» (pains, cases, reviews, steps, packages, prices, FAQ, other
+ * services), each edited in its own card: blocks separated by an empty line, else one card per line. Presentation
+ * only, the text stays one stored value. */
+export function siteCards(raw: string): string[] {
   const text = raw.replace(/\r\n?/g, "\n").trim();
   if (!text) return [];
-  const blocks = /\n\s*\n/.test(text) ? text.split(/\n\s*\n/) : text.split("\n");
-  return blocks
-    .map((block) =>
-      block
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean),
-    )
-    .filter((lines) => lines.length > 0)
-    .map(([first, ...rest]) => {
-      if (rest.length) return { title: first!, body: rest };
-      const split = /^(.+?\?)\s+(.+)$/.exec(first!) ?? /^(.+?)\s+(?:→|—|->)\s+(.+)$/.exec(first!);
-      return split ? { title: split[1]!.trim(), body: [split[2]!.trim()] } : { title: first!, body: [] };
-    });
+  return text
+    .split(/\n[ \t]*\n/.test(text) ? /\n[ \t]*\n\s*/ : "\n")
+    .map((card) => card.trim())
+    .filter(Boolean);
 }
 
-/** Button texts of a «Кнопки» text: split at « / », «;» or a line break («Оформить заявку / Консультация»). */
-export function siteButtons(raw: string): string[] {
-  return raw
-    .split(/\s+\/\s+|;|\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+/** The list text of edited cards (inverse of `siteCards`): empty cards dropped; one card per line, or blocks split by
+ * an empty line once a card has several lines. */
+export function joinSiteCards(cards: readonly string[]): string {
+  const kept = cards.map((card) => card.replace(/\r\n?/g, "\n").trim()).filter(Boolean);
+  return kept.join(kept.some((card) => card.includes("\n")) ? "\n\n" : "\n");
 }

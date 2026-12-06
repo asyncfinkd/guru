@@ -402,6 +402,7 @@ export function LocField({
   multiline,
   cta = false,
   rows,
+  site = false,
 }: {
   base: string;
   name: string;
@@ -410,6 +411,8 @@ export function LocField({
   multiline?: boolean;
   cta?: boolean;
   rows?: number;
+  /** A setting of a site-like page card (as `Text` `site`). */
+  site?: boolean;
 }) {
   const { t } = useTranslation();
   const f = `${base}.${name}`;
@@ -425,6 +428,7 @@ export function LocField({
       multiline={multiline}
       rows={rows}
       pickCta={isCtaKey(name)}
+      site={site}
       onSave={(v) => setField(name, v)}
     />
   );
@@ -571,15 +575,28 @@ export function Text({
 
 /** Uploads a picked image file; resolves to the value its image field keeps (docs «Image upload»). */
 /** The caption of a page field (legacy `guru-site-field-caption-v542`): the label in bold, its hint muted. */
-export function SiteCaption({ label, hint, large = false }: { label: string; hint?: string; large?: boolean }) {
+export function SiteCaption({
+  label,
+  hint,
+  large = false,
+  inverse = false,
+}: {
+  label: string;
+  hint?: string;
+  large?: boolean;
+  /** On a brand-coloured band of the page. */
+  inverse?: boolean;
+}) {
   return (
     <span
-      className={`flex flex-wrap items-baseline gap-x-[7px] gap-y-0.5 font-semibold text-ink ${
-        large ? "text-[14.5px] leading-[1.4]" : "text-[11px] leading-snug"
-      }`}
+      className={`flex min-w-0 flex-wrap items-baseline gap-x-[7px] gap-y-0.5 font-semibold ${
+        inverse ? "text-on-brand" : "text-ink"
+      } ${large ? "text-[14.5px] leading-[1.4]" : "text-[11px] leading-snug"}`}
     >
       <span>{label}</span>
-      {hint && <small className="text-[11px] font-normal text-ink-muted">{hint}</small>}
+      {hint && (
+        <small className={`text-[11px] font-normal ${inverse ? "text-on-brand/80" : "text-ink-muted"}`}>{hint}</small>
+      )}
     </span>
   );
 }

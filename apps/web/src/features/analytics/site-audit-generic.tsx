@@ -1,5 +1,5 @@
 import { type BlockStatus, type GenericPageAudit, type SiteDecision, unwrap } from "@guru/api-client";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
@@ -15,9 +15,11 @@ import {
   type Save,
   SectionFrame,
   type SetField,
+  SiteCaption,
   Text,
 } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
+import { siteBox, siteField, SiteInput } from "./site-audit-site";
 
 const g = `${k}.generic`;
 const lg = `${g}.legal`;
@@ -467,18 +469,122 @@ export function Flagged({
           onSave={(v) => setField(`${name}__flagNote`, v)}
         />
       )}
-      <select
-        aria-label={`${t(`${g}.flag`)} · ${label}`}
+      <FlagSelect
+        label={label}
+        flag={flag}
         className="self-start rounded-lg border border-line bg-surface px-2 py-1 text-xs"
-        value={flag}
-        onChange={(e) => setField(`${name}__flag`, e.target.value)}
-      >
-        {FLAGS.map((f) => (
-          <option key={f} value={f}>
-            {t(`${g}.flags.${f || "none"}`)}
-          </option>
-        ))}
-      </select>
+        onChange={(next) => setField(`${name}__flag`, next)}
+      />
+    </div>
+  );
+}
+
+/** «Статус элемента» of a page text: «Выбрать», «Работает», «Требует улучшения», «Не работает», «Отсутствует»,
+ * «Не требуется». */
+function FlagSelect({
+  label,
+  flag,
+  className,
+  onChange,
+}: {
+  label: string;
+  flag: string;
+  className: string;
+  onChange: (flag: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <select
+      aria-label={`${t(`${g}.flag`)} · ${label}`}
+      title={t(`${g}.flag`)}
+      className={className}
+      value={flag}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {FLAGS.map((f) => (
+        <option key={f} value={f} className="bg-surface text-ink">
+          {t(`${g}.flags.${f || "none"}`)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** The compact status pill of a field on a site-like page, toned by its value (the label is shown, not colour only). */
+const FLAG_TONE: Record<string, string> = {
+  works: "border-status-ready/60 text-status-ready",
+  needs_improvement: "border-status-work/70 text-status-work",
+  broken: "border-status-problem/70 text-status-problem",
+  missing: "border-status-problem/70 text-status-problem",
+};
+
+/** A text of a site-like page with «Статус элемента» (as `Flagged`): the caption (bold label, muted hint) with a
+ * compact status pill on its right, then the text typed in place, drawn by `children`. «Требует улучшения» adds the
+ * note under it; «Не работает» / «Отсутствует» edit the note in its place; «Не требуется» dims it. */
+export function SiteFlagged({
+  name,
+  label,
+  hint,
+  fields,
+  setField,
+  inverse = false,
+  className = "",
+  children,
+}: {
+  name: string;
+  label: string;
+  hint: string;
+  fields: Record<string, string>;
+  setField: SetField;
+  /** On a brand-coloured band of the page. */
+  inverse?: boolean;
+  className?: string;
+  children: (text: { value: string; save: (value: string) => void }) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const value = (key: string) => fields[key] ?? "";
+  const flag = value(`${name}__flag`);
+  const note = `${name}__flagNote`;
+  const inline = flag === "broken" || flag === "missing";
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={`flex min-w-0 flex-col gap-[5px] ${flag === "not_needed" ? "opacity-60" : ""} ${className}`}
+    >
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-left">
+        <SiteCaption label={label} hint={hint} large inverse={inverse} />
+        <FlagSelect
+          label={label}
+          flag={flag}
+          className={`h-6 max-w-full shrink-0 cursor-pointer rounded-full border bg-surface px-2 text-[11px] leading-none font-semibold ${
+            FLAG_TONE[flag] ?? "border-line text-ink-muted"
+          }`}
+          onChange={(next) => setField(`${name}__flag`, next)}
+        />
+      </div>
+      {inline ? (
+        <SiteInput
+          label={label}
+          value={value(note)}
+          placeholder={label}
+          multiline
+          className={`${siteField} min-h-[52px] resize-y text-left`}
+          onSave={(v) => setField(note, v)}
+        />
+      ) : (
+        children({ value: value(name), save: (v) => setField(name, v) })
+      )}
+      {flag === "needs_improvement" && (
+        <SiteInput
+          label={t(`${g}.improvement`)}
+          value={value(note)}
+          placeholder={t(`${g}.improvementPlaceholder`)}
+          multiline
+          className={`${siteBox} w-full min-h-9 resize-y border-dashed border-status-work/70! px-[11px] py-1.5 text-[13px] text-left`}
+          onSave={(v) => setField(note, v)}
+        />
+      )}
     </div>
   );
 }

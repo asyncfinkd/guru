@@ -24,7 +24,7 @@ import {
 } from "./site-audit-parts";
 import { Conditions, CopyFromCard, Gallery, MeaningPhoto, Reviews } from "./site-audit-product-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
-import { SiteCtaField, SiteFrame, SiteHint, SitePhoto } from "./site-audit-site";
+import { SiteCtaField, SiteFrame, siteHeading, SiteHint, SitePhoto } from "./site-audit-site";
 import { phoneMask } from "./site-audit-view";
 
 const pk = `${k}.product`;
@@ -393,12 +393,6 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
     </div>
   );
 }
-
-/** Sizes of the page headings typed in place (legacy `guru-site-editor-canvas-v543 :is(h1, h2) > field > input`). */
-const siteHeading = {
-  h1: "min-h-11 px-1 py-0.5 text-[clamp(28px,3vw,40px)] leading-[1.2] font-bold tracking-[-0.025em]",
-  h2: "min-h-11 px-1 py-0.5 text-[clamp(24px,2.2vw,32px)] leading-[1.2] font-bold tracking-[-0.025em]",
-};
 
 /** «Есть отзывы/кейсы» under the reviews page (legacy `goat-product-compact-row-v515`): Да / Нет pills, «Не указано»
  * while unanswered. */

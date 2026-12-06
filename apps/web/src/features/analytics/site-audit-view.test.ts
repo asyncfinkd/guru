@@ -9,8 +9,8 @@ import {
   pagination,
   imageSrc,
   semanticsFileName,
-  siteButtons,
-  siteItems,
+  joinSiteCards,
+  siteCards,
   tildaCodes,
   uploadedName,
 } from "./site-audit-view";
@@ -89,27 +89,17 @@ describe("Карточка товара · Финальный CTA · phone mask"
 });
 
 describe("Страница услуги · Продукт/Услуга «site-like page» cards", () => {
-  it("splits blocks by empty lines, else lines; first line is the heading", () => {
-    expect(siteItems("")).toEqual([]);
-    expect(siteItems("Старт\nАудит\n2 дня\n\nРост\nЗапуск")).toEqual([
-      { title: "Старт", body: ["Аудит", "2 дня"] },
-      { title: "Рост", body: ["Запуск"] },
-    ]);
-    expect(siteItems("Аудит\nЗапуск")).toEqual([
-      { title: "Аудит", body: [] },
-      { title: "Запуск", body: [] },
-    ]);
+  it("splits blocks by empty lines, else lines", () => {
+    expect(siteCards(" \n")).toEqual([]);
+    expect(siteCards("Старт\nАудит\n2 дня\n\n\nРост\nЗапуск")).toEqual(["Старт\nАудит\n2 дня", "Рост\nЗапуск"]);
+    expect(siteCards("Аудит\r\n Запуск \n")).toEqual(["Аудит", "Запуск"]);
   });
 
-  it("splits a one-line card into pain → solution or question / answer", () => {
-    expect(siteItems("Долго → Сделаем за 3 дня\nСколько стоит? От 10 000 ₽")).toEqual([
-      { title: "Долго", body: ["Сделаем за 3 дня"] },
-      { title: "Сколько стоит?", body: ["От 10 000 ₽"] },
-    ]);
-  });
-
-  it("splits button texts", () => {
-    expect(siteButtons("Оформить заявку / Консультация")).toEqual(["Оформить заявку", "Консультация"]);
-    expect(siteButtons(" ")).toEqual([]);
+  it("joins edited cards back, dropping empty ones", () => {
+    expect(joinSiteCards(["Аудит", " ", "Запуск"])).toBe("Аудит\nЗапуск");
+    expect(joinSiteCards(["Аудит", "Запуск\n3 дня"])).toBe("Аудит\n\nЗапуск\n3 дня");
+    expect(joinSiteCards(["", ""])).toBe("");
+    const raw = "Старт\nАудит\n\nРост\nЗапуск";
+    expect(joinSiteCards(siteCards(raw))).toBe(raw);
   });
 });
