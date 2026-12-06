@@ -12,6 +12,9 @@ import { QuickTask } from "../features/reports/quick-task";
 import { errorMessage, gatesQuery, projectQuery, sidebarQuery } from "../lib/api";
 import { AppHeader } from "./app-header";
 
+// The navigator is hidden until the end of the project (product owner, 2026-12-06); its code stays.
+const SHOW_NAVIGATOR = false;
+
 export function ProjectLayout() {
   const { t } = useTranslation();
   const { projectId } = useParams({ from: "/authed/projects/$projectId" });
@@ -50,7 +53,7 @@ export function ProjectLayout() {
             >
               {t("startingPoint.passport.nav")}
             </Link>
-            <NavigatorPanel projectId={projectId} />
+            {SHOW_NAVIGATOR && <NavigatorPanel projectId={projectId} />}
             <p className="mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase">
               {t("gates.navTitle")}
             </p>
@@ -166,7 +169,7 @@ function GateLink({
                   params={{ projectId, gateSlug: gate.slug }}
                   onClick={() => {
                     // A sidebar step becomes the navigator's current step (docs/domain/00 «Sidebar block lists»).
-                    rememberCompanyStep(projectId, gate.slug, step.key);
+                    if (SHOW_NAVIGATOR) rememberCompanyStep(projectId, gate.slug, step.key);
                     if (anchor) reveal(anchor);
                   }}
                   title={title}
