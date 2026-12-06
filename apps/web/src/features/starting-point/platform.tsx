@@ -30,12 +30,18 @@ type Props = {
   onCommit: () => void;
 };
 
-const QUESTIONS: Record<Question, { group: "personal" | "business" | "sale" | "usage"; options: (string | boolean)[] }> = {
+const QUESTIONS: Record<
+  Question,
+  { group: "personal" | "business" | "sale" | "usage"; options: (string | boolean)[] }
+> = {
   processes_personal_data: { group: "personal", options: [true, false] },
   data_basis: { group: "personal", options: ["consent", "contract", "other"] },
   tracking_consent: { group: "personal", options: [true, false] },
   audience: { group: "business", options: ["b2c", "b2b", "mixed", "none"] },
-  sale_type: { group: "sale", options: ["shipped_goods", "goods", "services", "shipped_goods_services", "goods_services"] },
+  sale_type: {
+    group: "sale",
+    options: ["shipped_goods", "goods", "services", "shipped_goods_services", "goods_services"],
+  },
   distance_goods: { group: "sale", options: [true, false] },
   contract: { group: "sale", options: ["public", "individual"] },
   site_functions: {
@@ -106,7 +112,11 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
   const fixedUrl = (key: string, name: string, fallback = "") =>
     url(name, key in value.fixed ? (value.fixed[key] ?? "") : fallback, (v, save) => setMap("fixed", key, v, save));
   const fromCatalog = (name: string) => (
-    <Link to="/projects/$projectId/passport" params={{ projectId }} className="text-sm underline-offset-2 hover:underline">
+    <Link
+      to="/projects/$projectId/passport"
+      params={{ projectId }}
+      className="text-sm underline-offset-2 hover:underline"
+    >
       {name} ↗
     </Link>
   );
@@ -115,8 +125,12 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
     <tr key={key}>
       <td className={`${cell} pl-6`}>{fromCatalog(p.name)}</td>
       <td className={`${cell} text-xs text-ink-muted`}>{t("startingPoint.platform.types.product")}</td>
-      <td className={`${cell} text-xs text-ink-muted`}>{p.continuum ? t(`startingPoint.continuum.${p.continuum}`) : ""}</td>
-      <td className={cell}>{url(p.name, value.products[p.id] ?? "", (v, save) => setMap("products", p.id, v, save))}</td>
+      <td className={`${cell} text-xs text-ink-muted`}>
+        {p.continuum ? t(`startingPoint.continuum.${p.continuum}`) : ""}
+      </td>
+      <td className={cell}>
+        {url(p.name, value.products[p.id] ?? "", (v, save) => setMap("products", p.id, v, save))}
+      </td>
       {intent(`product:${p.id}`, p.name)}
       {audit}
       <td className={cell} />
@@ -127,7 +141,7 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
   const uncategorized = products.filter((p) => !p.primary_category_id && !p.additional_category_ids.length);
   const customCommercial = value.pages.filter((p) => p.group === "commercial");
   const customRow = (page: CustomPage) => (
-    <tr key={page.id}>
+    <tr key={page.id} data-platform-page={page.name?.trim() ?? ""}>
       <td className={cell}>
         <div className="flex flex-col gap-1">
           <input
@@ -220,7 +234,9 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
       </div>
 
       <Sub title={t("startingPoint.platform.fundamental")}>
-        <PageTable columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}>
+        <PageTable
+          columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}
+        >
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.home")}</td>
             <td className={cell}>
@@ -315,7 +331,9 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
       </Sub>
 
       <Sub title={t("startingPoint.platform.conversion")}>
-        <PageTable columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}>
+        <PageTable
+          columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}
+        >
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.about")}</td>
             <td className={cell}>{fixedUrl("about", t("startingPoint.platform.about"))}</td>
@@ -331,7 +349,7 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
           {value.pages
             .filter((p) => p.group === "conversion")
             .map((page) => (
-              <tr key={page.id}>
+              <tr key={page.id} data-platform-page={page.name?.trim() ?? ""}>
                 <td className={cell}>
                   <div className="flex items-center gap-1">
                     <input
@@ -345,7 +363,9 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
                     {remove(() => removePage(page.id))}
                   </div>
                 </td>
-                <td className={cell}>{url(page.name ?? "", page.url ?? "", (v, save) => setPage(page.id, { url: v }, save))}</td>
+                <td className={cell}>
+                  {url(page.name ?? "", page.url ?? "", (v, save) => setPage(page.id, { url: v }, save))}
+                </td>
                 {intent(`custom:${page.id}`, page.name ?? "")}
                 <td className={`${cell} text-xs text-ink-muted`}>{t("startingPoint.platform.manual")}</td>
               </tr>
@@ -359,7 +379,9 @@ export function PlatformSection({ projectId, value, model, intents, onChange, on
       </Sub>
 
       <Sub title={t("startingPoint.platform.service")}>
-        <PageTable columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}>
+        <PageTable
+          columns={[t("startingPoint.platform.page"), t("startingPoint.platform.url"), intentColumn, sourceColumn]}
+        >
           <tr>
             <td className={`${cell} font-medium`}>{t("startingPoint.platform.notFound")}</td>
             <td className={cell}>{fixedUrl("not_found", t("startingPoint.platform.notFound"))}</td>
@@ -415,7 +437,9 @@ function LegalSection({
         <p className="mt-2 text-xs text-ink-muted">{t("startingPoint.platform.legalIntro")}</p>
         {groups.map((group) => (
           <fieldset key={group} className="mt-3 flex flex-col gap-3">
-            <legend className="text-xs font-semibold text-ink-muted">{t(`startingPoint.platform.groups.${group}`)}</legend>
+            <legend className="text-xs font-semibold text-ink-muted">
+              {t(`startingPoint.platform.groups.${group}`)}
+            </legend>
             {model.questions
               .filter((q) => QUESTIONS[q.question].group === group)
               .map(({ question }) => {
@@ -541,6 +565,7 @@ function UrlField({
         </Button>
       )}
       <input
+        data-platform-url
         aria-label={t("startingPoint.platform.urlLabel", { name })}
         inputMode="url"
         autoCapitalize="none"

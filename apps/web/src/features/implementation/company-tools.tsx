@@ -15,8 +15,8 @@ import { useTranslation } from "react-i18next";
 import { Alert, Skeleton, TextField } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { orNull } from "../../lib/autosave";
-import { blockAnchor } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
+import { revealExecutor } from "./executor-reveal";
 
 const k = "implementation.tools";
 const STAGES = ["aware", "appeal", "ask", "act", "advocate"] as const;
@@ -133,7 +133,7 @@ function ToolCard({ projectId, tool }: { projectId: string; tool: Implementation
         <Link
           to="/projects/$projectId/gates/$gateSlug"
           params={{ projectId, gateSlug: "starting-point" }}
-          hash={blockAnchor("marketing-system")}
+          onClick={() => revealExecutor(t(`${k}.portfolioPage`))}
           className="mt-3 inline-block rounded-md border border-line px-3 py-1 text-xs font-medium"
         >
           {t(`${k}.openExecutor`)}
