@@ -27,7 +27,7 @@ pub struct ProjectRow {
 const COLUMNS: &str =
     "p.id, p.organization_id, p.name, p.lifecycle_status, p.version, p.created_at, p.updated_at";
 
-/// Projects visible to the user (member of the owning organization).
+/// Projects visible to the user: an admin sees all, a user those of their organizations.
 pub async fn list_for_user(
     pool: &PgPool,
     user_id: Uuid,
@@ -35,9 +35,9 @@ pub async fn list_for_user(
 ) -> Result<Vec<ProjectRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "select {COLUMNS} from projects p
-         join memberships m on m.organization_id = p.organization_id and m.user_id = $1
-         where ($2 or p.lifecycle_status = 'active')
-         order by p.updated_at desc, p.id"
+         where {visible} and ($2 or p.lifecycle_status = 'active')
+         order by p.updated_at desc, p.id",
+        visible = crate::project_visible("$1")
     ))
     .bind(user_id)
     .bind(include_archived)
@@ -52,8 +52,8 @@ pub async fn get_for_user(
 ) -> Result<Option<ProjectRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "select {COLUMNS} from projects p
-         join memberships m on m.organization_id = p.organization_id and m.user_id = $1
-         where p.id = $2"
+         where p.id = $2 and {visible}",
+        visible = crate::project_visible("$1")
     ))
     .bind(user_id)
     .bind(project_id)
@@ -91,7 +91,7 @@ pub enum UpdateOutcome {
     NotFound,
 }
 
-/// Compare-and-swap update scoped to the user's memberships.
+/// Compare-and-swap update scoped to the projects the user may see.
 pub async fn update_for_user(
     pool: &PgPool,
     user_id: Uuid,
@@ -105,10 +105,9 @@ pub async fn update_for_user(
             lifecycle_status = coalesce($5, p.lifecycle_status),
             version = p.version + 1,
             updated_at = now()
-         from memberships m
-         where p.id = $2 and p.version = $3
-           and m.organization_id = p.organization_id and m.user_id = $1
-         returning {COLUMNS}"
+         where p.id = $2 and p.version = $3 and {visible}
+         returning {COLUMNS}",
+        visible = crate::project_visible("$1")
     ))
     .bind(user_id)
     .bind(project_id)

@@ -81,11 +81,25 @@ pub fn is_unique_violation(err: &sqlx::Error, constraint: &str) -> bool {
     matches!(err, sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") && db.constraint() == Some(constraint))
 }
 
-/// SQL predicate: the user `$user` is a member of the organization owning project `$project`.
+/// SQL predicate: the user `$user` is an admin, or a member of the organization owning project `$project`.
 pub(crate) fn project_access(project: &str, user: &str) -> String {
     format!(
-        "exists (select 1 from projects ap join memberships am on am.organization_id = ap.organization_id
-                  where ap.id = {project} and am.user_id = {user})"
+        "({admin} or exists (select 1 from projects ap join memberships am on am.organization_id = ap.organization_id
+                  where ap.id = {project} and am.user_id = {user}))",
+        admin = is_admin(user)
+    )
+}
+
+/// SQL predicate: the user `$user` has the `admin` role (sees every project).
+pub(crate) fn is_admin(user: &str) -> String {
+    format!("exists (select 1 from users au where au.id = {user} and au.role = 'admin')")
+}
+
+/// SQL predicate: project `p` is visible to `$user` (admin, or member of its organization).
+pub(crate) fn project_visible(user: &str) -> String {
+    format!(
+        "({admin} or exists (select 1 from memberships vm where vm.organization_id = p.organization_id and vm.user_id = {user}))",
+        admin = is_admin(user)
     )
 }
 

@@ -14392,3 +14392,99 @@ async fn evaluation_import_structure_and_delete(pool: PgPool) {
     assert_eq!(data.body["setup"]["rows"][0]["title"], "Кофе");
     assert_eq!(data.body["journal"].as_array().unwrap().len(), 5);
 }
+
+// ---------- Account roles (docs/TECH.md «Roles») ----------
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn account_roles_admin_sees_every_project(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let owner = register(&app, "owner@example.com").await;
+    let pid = new_project(&app, &owner).await;
+    let stranger = register(&app, "user@example.com").await;
+    let boss = register(&app, "admin@example.com").await;
+
+    // A new account is a `user`: it sees only its own projects.
+    let me = call(&app, "GET", "/api/auth/me", Some(boss.as_str()), None, None).await;
+    assert_eq!(me.body["role"], "user");
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{pid}"),
+        Some(stranger.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "GET",
+        "/api/projects",
+        Some(stranger.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body.as_array().unwrap().len(), 0);
+
+    // An admin sees, opens and edits every project.
+    assert!(
+        guru_db::users::set_role(&pool, "ADMIN@example.com", "admin")
+            .await
+            .unwrap()
+    );
+    let me = call(&app, "GET", "/api/auth/me", Some(boss.as_str()), None, None).await;
+    assert_eq!(me.body["role"], "admin");
+    let r = call(
+        &app,
+        "GET",
+        "/api/projects",
+        Some(boss.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body.as_array().unwrap().len(), 1);
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{pid}"),
+        Some(boss.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{pid}/profile"),
+        Some(boss.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    // Back to `user`: access is gone; an unknown email changes nothing.
+    assert!(
+        guru_db::users::set_role(&pool, "admin@example.com", "user")
+            .await
+            .unwrap()
+    );
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{pid}"),
+        Some(boss.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert!(
+        !guru_db::users::set_role(&pool, "nobody@example.com", "admin")
+            .await
+            .unwrap()
+    );
+}

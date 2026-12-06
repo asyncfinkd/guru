@@ -51,6 +51,7 @@ guru/
 | Validation | `validator` + hand-written domain invariants | |
 | OpenAPI | `utoipa` + `utoipa-axum` + `utoipa-swagger-ui` (vendored; `/docs` + `/openapi.json`, only when `GURU_SWAGGER=true`) | single source for TS client |
 | Auth | `argon2` (password), own `sessions` table storing SHA-256 of a random token (ADR 0001) | cookie sessions, SameSite=Lax, HttpOnly, Secure; no JWT in browsers |
+| Roles | `users.role`: `admin` / `user` (migration 20270142) | `admin` sees and edits every project; `user` only the projects of its own organizations (`guru_db::project_access` / `project_visible`). New accounts are `user`; set with `guru-api set-role --email … --role admin`. `GET /api/auth/me` returns `role`. |
 | Secrets at rest | `aes-gcm` + `hkdf`; master key from env/KMS | OAuth tokens encrypted per row with AAD = account id |
 | HTTP client | `reqwest` (rustls, json, stream) | Yandex; site-check pages (`diagnose`) |
 | Site-check `probe` (TLS/redirects) and the legal page check (`legal_pages`: body ≤ 1 MiB, chunked, `encoding_rs` charsets) | `tokio` `lookup_host` (the system resolver, as legacy `dns.lookup`) + `tokio-rustls` (ring, Mozilla roots via `webpki-roots`) + `httparse`, pinned per hop | reqwest cannot describe a certificate it rejects nor hold the request until the certificate passes, which legacy does; the connection goes to the resolved, checked address itself, so no resolver override is needed |

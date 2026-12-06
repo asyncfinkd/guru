@@ -60,6 +60,18 @@ pub async fn find_by_email(pool: &PgPool, email: &str) -> Result<Option<UserRow>
     .await
 }
 
+/// Sets the account role (`admin` sees every project, `user` only its own). Returns false when no such email.
+pub async fn set_role(pool: &PgPool, email: &str, role: &str) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "update users set role = $2, updated_at = now() where lower(email) = lower($1)",
+    )
+    .bind(email)
+    .bind(role)
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
 /// The organization new projects go to: the user's oldest membership.
 pub async fn default_organization(
     pool: &PgPool,

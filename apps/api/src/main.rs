@@ -30,6 +30,15 @@ enum Command {
         #[arg(long)]
         name: String,
     },
+    /// Set an account role: `admin` sees every project, `user` only its own.
+    SetRole {
+        #[command(flatten)]
+        db: DbArgs,
+        #[arg(long)]
+        email: String,
+        #[arg(long, value_parser = ["admin", "user"])]
+        role: String,
+    },
 }
 
 #[derive(clap::Args, Clone)]
@@ -171,6 +180,16 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("migrations applied");
         }
         Command::CreateUser { db, email, name } => create_user(db, &email, &name).await?,
+        Command::SetRole { db, email, role } => {
+            let pool = guru_db::connect(&db.database_url)
+                .await
+                .context("connect to database")?;
+            guru_db::migrate(&pool).await.context("run migrations")?;
+            if !guru_db::users::set_role(&pool, &email, &role).await? {
+                anyhow::bail!("no user with this email");
+            }
+            println!("role set to {role}");
+        }
         Command::Serve(args) => serve(*args).await?,
     }
     Ok(())

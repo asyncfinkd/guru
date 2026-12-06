@@ -15,6 +15,8 @@ pub struct CurrentUser {
     pub id: Uuid,
     pub email: String,
     pub name: String,
+    /// `admin` (every project) or `user` (own organizations only).
+    pub role: String,
 }
 
 impl FromRequestParts<AppState> for CurrentUser {
@@ -38,6 +40,7 @@ impl FromRequestParts<AppState> for CurrentUser {
             id: user.user_id,
             email: user.email,
             name: user.name,
+            role: user.role,
         };
         // Tell the request log who made this request.
         if let Some(slot) = parts.extensions.get::<crate::request_log::UserSlot>() {

@@ -38,6 +38,8 @@ pub struct Me {
     pub id: Uuid,
     pub email: String,
     pub name: String,
+    /// `admin` sees and edits every project; `user` only the projects of their own organizations.
+    pub role: String,
 }
 
 fn credential_error(err: guru_auth::CredentialError) -> ApiError {
@@ -169,5 +171,6 @@ pub async fn me(user: CurrentUser) -> Json<Me> {
         id: user.id,
         email: user.email,
         name: user.name,
+        role: user.role,
     })
 }

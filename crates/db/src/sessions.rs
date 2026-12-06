@@ -11,6 +11,8 @@ pub struct SessionUser {
     pub user_id: Uuid,
     pub email: String,
     pub name: String,
+    /// `admin` or `user` (migration 20270142).
+    pub role: String,
 }
 
 pub async fn create(
@@ -42,7 +44,7 @@ pub async fn touch(
         "update sessions s set last_seen_at = now(), expires_at = greatest(s.expires_at, $2)
          from users u
          where s.token_hash = $1 and s.expires_at > now() and u.id = s.user_id
-         returning s.id as session_id, u.id as user_id, u.email, u.name",
+         returning s.id as session_id, u.id as user_id, u.email, u.name, u.role",
     )
     .bind(token_hash)
     .bind(new_expires_at)
