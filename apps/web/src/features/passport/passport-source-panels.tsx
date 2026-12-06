@@ -1,4 +1,10 @@
-import type { YandexResource, YandexSource, YandexSources, YandexSourceView } from "@guru/api-client";
+import type {
+  DirectImportStatus,
+  YandexResource,
+  YandexSource,
+  YandexSources,
+  YandexSourceView,
+} from "@guru/api-client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -127,8 +133,22 @@ function noteText(t: (key: string, o?: Record<string, unknown>) => string, v: Ya
   return t(`${k}.note.${v.note}`);
 }
 
+/** «Последнее обновление»: the time of the newest API import and «данные по <дата>» (legacy `lastSuccess`,
+ * `observedThrough`); null = «Не выполнялось». */
+export function updatedText(
+  s: DirectImportStatus | undefined,
+  t: (key: string, o?: Record<string, unknown>) => string,
+  language: string,
+) {
+  if (!s?.updated_at) return null;
+  const at = new Date(s.updated_at).toLocaleString(language, { dateStyle: "short", timeStyle: "short" });
+  return s.data_through ? t(`${k}.directImport.through`, { at, date: s.data_through }) : at;
+}
+
 type DetailsProps = {
   view: YandexSourceView;
+  /** Direct: the API import, for «Последнее обновление». */
+  updated?: DirectImportStatus;
   pending: Pending | undefined;
   busy: boolean;
   checking: boolean;
@@ -141,6 +161,7 @@ type DetailsProps = {
 /** «Подробности» (legacy `guruPassportSourceDetails`) with «Отключить». */
 export function Details({
   view,
+  updated,
   pending,
   busy,
   checking,
@@ -175,7 +196,7 @@ export function Details({
     ["resource", view.resource ? resourceLabel(view.resource) : t(`${k}.facts.resourceValue`)],
     ["api", api],
     ["checked", checked],
-    ["updated", t(`${k}.facts.updatedValue`)],
+    ["updated", updatedText(updated, t, i18n.language) ?? t(`${k}.facts.updatedValue`)],
   ];
   if (view.error) facts.push(["diagnostics", view.error]);
   const button = "rounded-lg border border-line bg-surface px-3 py-1 text-sm disabled:opacity-50";

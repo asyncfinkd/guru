@@ -149,10 +149,15 @@ fn advertiser(row: ClientRow) -> YandexResult<Advertiser> {
     })
 }
 
-/// `campaigns` goes to API v501: v5 does not return «Единая перфоманс-кампания» (UNIFIED_CAMPAIGN), the default
-/// campaign type of new Direct accounts, so a v5 inventory of such a cabinet is empty. Other services stay on v5.
+/// `campaigns`, `reports` and `changes` go to API v501 (legacy `DIRECT_EXTENDED`): v5 does not return «Единая
+/// перфоманс-кампания» (UNIFIED_CAMPAIGN), the default campaign type of new Direct accounts, so a v5 inventory or
+/// report of such a cabinet misses it. Other services stay on v5.
 fn api_version(service: &str) -> &'static str {
-    if service == "campaigns" { "v501" } else { "v5" }
+    if matches!(service, "campaigns" | "reports" | "changes") {
+        "v501"
+    } else {
+        "v5"
+    }
 }
 
 impl Yandex {
@@ -246,7 +251,10 @@ impl Yandex {
     ) -> YandexResult<ReportOutcome> {
         let mut req = self
             .http()
-            .post(self.url(Provider::Direct, "/json/v5/reports"))
+            .post(self.url(
+                Provider::Direct,
+                &format!("/json/{}/reports", api_version("reports")),
+            ))
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept-Language", "en")
             .header("processingMode", "auto")
@@ -398,7 +406,7 @@ mod tests {
     async fn reports_poll_201_202_until_ready() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/json/v5/reports"))
+            .and(path("/json/v501/reports"))
             .and(header("processingMode", "auto"))
             .and(header("Client-Login", "sub-client"))
             .respond_with(ResponseTemplate::new(201).insert_header("retryIn", "5"))
@@ -406,13 +414,13 @@ mod tests {
             .mount(&server)
             .await;
         Mock::given(method("POST"))
-            .and(path("/json/v5/reports"))
+            .and(path("/json/v501/reports"))
             .respond_with(ResponseTemplate::new(202).insert_header("retryIn", "2000"))
             .up_to_n_times(1)
             .mount(&server)
             .await;
         Mock::given(method("POST"))
-            .and(path("/json/v5/reports"))
+            .and(path("/json/v501/reports"))
             .respond_with(
                 ResponseTemplate::new(200)
                     .set_body_string("CampaignId\tImpressions\n72057594037927937\t10\n"),
@@ -444,7 +452,7 @@ mod tests {
 
         let pending = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/json/v5/reports"))
+            .and(path("/json/v501/reports"))
             .respond_with(ResponseTemplate::new(202).insert_header("retryIn", "60"))
             .mount(&pending)
             .await;

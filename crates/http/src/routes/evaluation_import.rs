@@ -163,7 +163,7 @@ pub(crate) fn tool_of(value: &str) -> Option<Tool> {
     serde_json::from_value(Value::String(value.to_owned())).ok()
 }
 
-fn name_of<T: Serialize>(value: &T) -> String {
+pub(crate) fn name_of<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(s)) => s,
         _ => String::new(),
@@ -328,13 +328,9 @@ fn prepare(input: &EvalImportInput, entry: Option<&Entry>, ledger: &Ledger) -> P
     }
 }
 
-async fn products(
-    state: &AppState,
-    user: &CurrentUser,
-    project: Uuid,
-) -> ApiResult<BTreeSet<String>> {
+async fn products(state: &AppState, user_id: Uuid, project: Uuid) -> ApiResult<BTreeSet<String>> {
     Ok(
-        guru_db::catalog::list_products(&state.pool, user.id, project)
+        guru_db::catalog::list_products(&state.pool, user_id, project)
             .await?
             .into_iter()
             .map(|p| p.id.to_string())
@@ -391,7 +387,7 @@ pub async fn preview_evaluation_import(
             let search = input.search_kind.is_some();
             let ctx = Context {
                 entry: entry.as_ref(),
-                products: products(&state, &user, id).await?,
+                products: products(&state, user.id, id).await?,
                 project_id: id.to_string(),
                 ledger: ledger.clone(),
                 search,
@@ -541,162 +537,245 @@ pub async fn commit_evaluation_import(
             }))
         }
         Prepared::Report { report, proof, .. } => {
-            let tool_name = report.meta.tool.map(|t| name_of(&t)).or(entry_tool);
-            if proof == Some(SearchProof::Confirmation) && !input.placement_confirmed {
-                return fail(
-                    EvalImportFailure {
-                        placement_not_confirmed: true,
-                        ..Default::default()
-                    },
-                    tool_name,
-                )
-                .await;
-            }
-            let search = input.search_kind.is_some();
-            let ctx = Context {
+            let options = CommitOptions {
+                source: "file",
                 entry: entry.as_ref(),
-                products: products(&state, &user, id).await?,
-                project_id: id.to_string(),
-                ledger,
-                search,
-            };
-            let commit = search.then_some(SearchCommit {
+                entry_product,
+                entry_tool,
+                search_kind: input.search_kind,
+                mode: input.mode,
                 revision_confirmed: input.revision_confirmed,
-            });
-            let plan = match ledger::commit(&report, &ctx, input.mode, commit) {
-                Ok(plan) => plan,
-                Err(e) => {
-                    return fail(
-                        EvalImportFailure {
-                            commit: Some(e),
-                            ..Default::default()
-                        },
-                        tool_name,
-                    )
-                    .await;
-                }
+                placement_confirmed: input.placement_confirmed,
             };
-            if plan.outcome == Outcome::Skipped {
-                return Ok(Json(EvalImportResult {
-                    import_id: None,
-                    outcome: Some(plan.outcome),
-                    structure: None,
-                    campaigns: 0,
-                    failure: None,
-                }));
-            }
-            let m = &report.meta;
-            let tool = m.tool.unwrap_or(Tool::YandexSearch);
-            let (status, superseded) = match &plan.outcome {
-                Outcome::Updated { superseded } => (
-                    "updated",
-                    superseded.iter().filter_map(|s| s.parse().ok()).collect(),
-                ),
-                Outcome::Unchanged => ("unchanged", Vec::new()),
-                _ => ("imported", Vec::new()),
-            };
-            let distinct = |f: fn(&import::Record) -> &str| {
-                plan.rows
-                    .iter()
-                    .map(f)
-                    .filter(|v| !v.is_empty())
-                    .collect::<BTreeSet<_>>()
-                    .len()
-            };
-            let counts = json!({
-                "rows": plan.rows.len(),
-                "campaigns": plan.campaigns.len(),
-                "groups": distinct(|r| r.group_id.as_str()),
-                "ads": distinct(|r| r.ad_id.as_str()),
-                "phrases": distinct(|r| if r.query.is_empty() { r.condition_name.as_str() } else { r.query.as_str() }),
-            });
-            let new = NewReport {
-                product_id: product_uuid(m),
-                source: "file".into(),
-                tool: name_of(&tool),
-                family: ledger::family(tool).into(),
-                account_id: m.account_id.clone(),
-                report_type: name_of(&report.report_type),
-                search_kind: input.search_kind.map(|k| name_of(&k)),
-                file_name: report.file_name.clone(),
-                status: status.into(),
-                import_key: plan.key.clone(),
-                import_axis: plan.axis.clone(),
-                entity_ids: plan.entity_ids.clone(),
-                digest: plan.digest.clone(),
-                direct_digest: plan.direct_digest.clone(),
-                meta: json!({ "meta": report.meta, "evidence": report.evidence, "search_proof": proof }),
-                direct: report
-                    .direct
-                    .as_ref()
-                    .and_then(|d| serde_json::to_value(d).ok()),
-                source_columns: report.source_columns.clone(),
-                counts,
-                superseded,
-                campaigns: plan
-                    .campaigns
-                    .iter()
-                    .filter(|c| !c.existing)
-                    .map(|c| NewCampaign {
-                        tool: name_of(&c.tool),
-                        family: ledger::family(c.tool).into(),
-                        account_id: c.account_id.clone(),
-                        external_id: c.external_id.clone(),
-                        name: c.name.clone(),
-                        campaign_type: c.campaign_type.clone(),
-                        product_id: c.product_id.parse().ok(),
-                    })
-                    .collect(),
-                records: plan
-                    .rows
-                    .iter()
-                    .map(|r| {
-                        (
-                            report.external_id(r).to_owned(),
-                            serde_json::to_value(r).unwrap_or(Value::Null),
-                        )
-                    })
-                    .collect(),
-                snapshots: plan
-                    .snapshots
-                    .iter()
-                    .map(|s| NewSnapshot {
-                        external_id: s.external_id.clone(),
-                        period_start: s.period_start,
-                        period_end: s.period_end,
-                        report_type: name_of(&s.report_type),
-                        metrics: serde_json::to_value(&s.metrics).unwrap_or(Value::Null),
-                    })
-                    .collect(),
-                links: plan
-                    .links
-                    .iter()
-                    .map(|l| NewLink {
-                        external_id: l.external_id.clone(),
-                        period_start: l.period_start,
-                        period_end: l.period_end,
-                        orders: l.orders,
-                        revenue: l.revenue,
-                        margin: l.margin,
-                        leads: l.leads,
-                    })
-                    .collect(),
-            };
-            let import_id =
-                guru_db::evaluation::insert_report(&state.pool, id, user.id, &new).await?;
-            Ok(Json(EvalImportResult {
-                import_id: Some(import_id),
-                campaigns: if plan.outcome == Outcome::Unchanged {
-                    0
-                } else {
-                    plan.campaigns.len()
-                },
-                outcome: Some(plan.outcome),
-                structure: None,
-                failure: None,
-            }))
+            commit_report(&state, user.id, id, ledger, &report, proof, &options)
+                .await
+                .map(Json)
         }
     }
+}
+
+/// How a parsed report is committed: from the import dialog (`source = 'file'`) or by the Direct API import job
+/// (`source = 'api'`, docs/integrations/yandex.md «Direct report import»).
+pub(crate) struct CommitOptions<'a> {
+    pub source: &'static str,
+    /// The tool card the import starts from.
+    pub entry: Option<&'a Entry>,
+    pub entry_product: Option<Uuid>,
+    pub entry_tool: Option<String>,
+    pub search_kind: Option<SearchKind>,
+    pub mode: Mode,
+    pub revision_confirmed: bool,
+    pub placement_confirmed: bool,
+}
+
+/// «Ошибка импорта»: keeps the refused import in the history with its reason.
+async fn record_failure(
+    state: &AppState,
+    project: Uuid,
+    user_id: Uuid,
+    options: &CommitOptions<'_>,
+    file_name: &str,
+    failure: EvalImportFailure,
+    tool: Option<String>,
+) -> ApiResult<EvalImportResult> {
+    let error = serde_json::to_value(&failure).unwrap_or(Value::Null);
+    let import_id = guru_db::evaluation::insert_failed_from(
+        &state.pool,
+        project,
+        user_id,
+        options.entry_product,
+        tool.as_deref(),
+        file_name,
+        &error,
+        options.source,
+    )
+    .await?;
+    Ok(EvalImportResult {
+        import_id: Some(import_id),
+        outcome: None,
+        structure: None,
+        campaigns: 0,
+        failure: Some(failure),
+    })
+}
+
+/// Validates, plans (`evaluation_ledger::commit`) and writes a parsed statistics / business report: the one commit
+/// path of file uploads and API imports. A refused report is kept as «Ошибка импорта».
+pub(crate) async fn commit_report(
+    state: &AppState,
+    user_id: Uuid,
+    id: Uuid,
+    ledger: Ledger,
+    report: &Report,
+    proof: Option<SearchProof>,
+    options: &CommitOptions<'_>,
+) -> ApiResult<EvalImportResult> {
+    let entry = options.entry;
+    let entry_tool = options.entry_tool.clone();
+    let fail = |failure: EvalImportFailure, tool: Option<String>| {
+        record_failure(
+            state,
+            id,
+            user_id,
+            options,
+            &report.file_name,
+            failure,
+            tool,
+        )
+    };
+    let tool_name = report.meta.tool.map(|t| name_of(&t)).or(entry_tool);
+    if proof == Some(SearchProof::Confirmation) && !options.placement_confirmed {
+        return fail(
+            EvalImportFailure {
+                placement_not_confirmed: true,
+                ..Default::default()
+            },
+            tool_name,
+        )
+        .await;
+    }
+    let search = options.search_kind.is_some();
+    let ctx = Context {
+        entry,
+        products: products(state, user_id, id).await?,
+        project_id: id.to_string(),
+        ledger,
+        search,
+    };
+    let commit = search.then_some(SearchCommit {
+        revision_confirmed: options.revision_confirmed,
+    });
+    let plan = match ledger::commit(report, &ctx, options.mode, commit) {
+        Ok(plan) => plan,
+        Err(e) => {
+            return fail(
+                EvalImportFailure {
+                    commit: Some(e),
+                    ..Default::default()
+                },
+                tool_name,
+            )
+            .await;
+        }
+    };
+    if plan.outcome == Outcome::Skipped {
+        return Ok(EvalImportResult {
+            import_id: None,
+            outcome: Some(plan.outcome),
+            structure: None,
+            campaigns: 0,
+            failure: None,
+        });
+    }
+    let m = &report.meta;
+    let tool = m.tool.unwrap_or(Tool::YandexSearch);
+    let (status, superseded) = match &plan.outcome {
+        Outcome::Updated { superseded } => (
+            "updated",
+            superseded.iter().filter_map(|s| s.parse().ok()).collect(),
+        ),
+        Outcome::Unchanged => ("unchanged", Vec::new()),
+        _ => ("imported", Vec::new()),
+    };
+    let distinct = |f: fn(&import::Record) -> &str| {
+        plan.rows
+            .iter()
+            .map(f)
+            .filter(|v| !v.is_empty())
+            .collect::<BTreeSet<_>>()
+            .len()
+    };
+    let counts = json!({
+        "rows": plan.rows.len(),
+        "campaigns": plan.campaigns.len(),
+        "groups": distinct(|r| r.group_id.as_str()),
+        "ads": distinct(|r| r.ad_id.as_str()),
+        "phrases": distinct(|r| if r.query.is_empty() { r.condition_name.as_str() } else { r.query.as_str() }),
+    });
+    let new = NewReport {
+        product_id: product_uuid(m),
+        source: options.source.into(),
+        tool: name_of(&tool),
+        family: ledger::family(tool).into(),
+        account_id: m.account_id.clone(),
+        report_type: name_of(&report.report_type),
+        search_kind: options.search_kind.map(|k| name_of(&k)),
+        file_name: report.file_name.clone(),
+        status: status.into(),
+        import_key: plan.key.clone(),
+        import_axis: plan.axis.clone(),
+        entity_ids: plan.entity_ids.clone(),
+        digest: plan.digest.clone(),
+        direct_digest: plan.direct_digest.clone(),
+        meta: json!({ "meta": report.meta, "evidence": report.evidence, "search_proof": proof }),
+        direct: report
+            .direct
+            .as_ref()
+            .and_then(|d| serde_json::to_value(d).ok()),
+        source_columns: report.source_columns.clone(),
+        counts,
+        superseded,
+        campaigns: plan
+            .campaigns
+            .iter()
+            .filter(|c| !c.existing)
+            .map(|c| NewCampaign {
+                tool: name_of(&c.tool),
+                family: ledger::family(c.tool).into(),
+                account_id: c.account_id.clone(),
+                external_id: c.external_id.clone(),
+                name: c.name.clone(),
+                campaign_type: c.campaign_type.clone(),
+                product_id: c.product_id.parse().ok(),
+            })
+            .collect(),
+        records: plan
+            .rows
+            .iter()
+            .map(|r| {
+                (
+                    report.external_id(r).to_owned(),
+                    serde_json::to_value(r).unwrap_or(Value::Null),
+                )
+            })
+            .collect(),
+        snapshots: plan
+            .snapshots
+            .iter()
+            .map(|s| NewSnapshot {
+                external_id: s.external_id.clone(),
+                period_start: s.period_start,
+                period_end: s.period_end,
+                report_type: name_of(&s.report_type),
+                metrics: serde_json::to_value(&s.metrics).unwrap_or(Value::Null),
+            })
+            .collect(),
+        links: plan
+            .links
+            .iter()
+            .map(|l| NewLink {
+                external_id: l.external_id.clone(),
+                period_start: l.period_start,
+                period_end: l.period_end,
+                orders: l.orders,
+                revenue: l.revenue,
+                margin: l.margin,
+                leads: l.leads,
+            })
+            .collect(),
+    };
+    let import_id = guru_db::evaluation::insert_report(&state.pool, id, user_id, &new).await?;
+    Ok(EvalImportResult {
+        import_id: Some(import_id),
+        campaigns: if plan.outcome == Outcome::Unchanged {
+            0
+        } else {
+            plan.campaigns.len()
+        },
+        outcome: Some(plan.outcome),
+        structure: None,
+        failure: None,
+    })
 }
 
 /// «Удалить»: the import and the data created from it.

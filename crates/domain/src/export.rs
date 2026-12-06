@@ -214,6 +214,8 @@ pub const NOT_EXPORTED: &[&str] = &[
     // Yandex grants: encrypted tokens and OAuth states are secrets, never exported.
     "oauth_accounts",
     "oauth_states",
+    // Background jobs (TECH.md): runtime state of the worker, not project content.
+    "jobs",
 ];
 
 /// The gates with a header export, in navigation order (the calendar has no page of its own).

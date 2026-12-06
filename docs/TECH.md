@@ -122,6 +122,14 @@ guru/
 - Site-check: port `probe` and `diagnose` with identical budgets and codes; DNS pinning mandatory; never follow redirects off-domain; no headless browser in v1 (cookie-consent replay dropped).
 - Report polling (Direct 201/202, Webmaster exports) is a job, not a request.
 
+## Background jobs (`crates/jobs`, built 2026-12-06)
+
+- Table `jobs` (`db/migrations/20270146000000_jobs.sql`): `kind`, `payload` jsonb, `project_id`, `requested_by`, `dedupe_key`, `status` queued / running / done / failed, `run_at`, `attempts` / `max_attempts` (5), `locked_until`, `last_error` (a code, never a secret), `note`, `result` jsonb. Not exported (`NOT_EXPORTED`).
+- `enqueue`: a `dedupe_key` is unique among unfinished jobs; a repeat returns the existing job. `claim`: `update … where id = (select … where kind = any($1) and (queued and run_at <= now() or running and locked_until < now()) order by run_at limit 1 for update skip locked)`, attempts + 1, lease `locked_until`. An expired lease is reclaimed; `finish` / `again` / `fail` are guarded by `attempts`, so a lost claim writes nothing.
+- A handler returns `Outcome::Done(result)`, `Outcome::Again { after, note }` (poll again; attempts reset) or `JobError::Retry { code, after }` (backoff 30 s · 2ⁿ capped at 1 h, or `after`) / `JobError::Fatal(code)`. A panic is a retry `panic`, a run past the lease a retry `timeout`.
+- `Worker` (poll 2 s, lease 5 min, 2 loops) is spawned by `guru-api serve`; on shutdown the HTTP server drains first, then the worker finishes its running jobs (30 s cap). Handlers that need `AppState` live in `crates/http/src/jobs` (`cleanup`, `direct_report_import`).
+- `cleanup` (hourly, re-queues itself; scheduled once at start with `dedupe_key = cleanup`): expired sessions, expired OAuth states, jobs finished more than 30 days ago.
+
 ## Dev workflow
 
 - `just dev` → docker compose (postgres) + `cargo run -p guru-api -- serve` + `pnpm --filter @guru/web dev`. Without `just`: see root README.

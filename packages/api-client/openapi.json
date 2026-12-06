@@ -20221,6 +20221,128 @@
         }
       }
     },
+    "/api/projects/{id}/yandex/direct/import": {
+      "get": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "The Direct import of the passport card: the newest job and «Последнее обновление».",
+        "operationId": "get_direct_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectImportStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "starting-point"
+        ],
+        "summary": "«Обновить» of a connected Direct card: enqueues the import of the last 30 completed Moscow days (one unfinished\nimport per project: a second click returns the running one). Needs the grant and the advertiser bound to the\nproject site.",
+        "operationId": "start_direct_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectImportStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/yandex/webmaster/summary": {
       "get": {
         "tags": [
@@ -25657,6 +25779,133 @@
           "row": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DirectImportItem": {
+        "type": "object",
+        "description": "One report of a finished import.",
+        "required": [
+          "slice",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "boolean"
+          },
+          "import_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The Gate 4 import written (a refused report is written as «Ошибка импорта»)."
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`imported`, `updated`, `unchanged`; null for a refused report."
+          },
+          "slice": {
+            "type": "string",
+            "description": "`search_perf`, `rsya_perf` or `search_queries`."
+          }
+        }
+      },
+      "DirectImportJob": {
+        "type": "object",
+        "description": "The newest import job of the project.",
+        "required": [
+          "id",
+          "status",
+          "run_at",
+          "exhausted",
+          "requested_at",
+          "imports"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last failure code (`passportSources.actions.<code>`); for a queued job a retry is planned."
+          },
+          "exhausted": {
+            "type": "boolean",
+            "description": "Failed after the automatic retries («автоматические повторы исчерпаны»)."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectImportItem"
+            },
+            "description": "Done: the reports imported; empty with `no_statistics` when Direct had no rows."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a queued job waits: `report_pending` («Директ формирует отчёт, повтор запланирован.»)."
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "run_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a queued job runs next."
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, `running`, `done` or `failed`."
+          }
+        }
+      },
+      "DirectImportStatus": {
+        "type": "object",
+        "properties": {
+          "data_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "«данные по <дата>»: the last day of that import."
+          },
+          "job": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DirectImportJob",
+                "description": "Null when no import was ever started."
+              }
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "«Последнее обновление»: the newest API import of the project; null = «Не выполнялось»."
           }
         }
       },

@@ -108,7 +108,7 @@ Int64 ids (counters, ClientId, campaign ids) are kept as strings.
 | `oauth` | `authorize_url`, `exchange_code`, `refresh`, `revoke`, `identity` |
 | `webmaster` | `webmaster_user`, `webmaster_discover`, `webmaster_verification`, `webmaster_summary` |
 | `metrika` | `metrika_discover`, `metrika_goals`, `metrika_totals` |
-| `direct` | `direct_principal`, `direct_campaigns` (API **v501**: v5 does not return «Единая перфоманс-кампания», the default type of new cabinets), `direct_report` (201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
+| `direct` | `direct_principal`, `direct_campaigns` and `direct_report` (API **v501**, legacy `DIRECT_EXTENDED`: v5 does not return «Единая перфоманс-кампания», the default type of new cabinets; `direct_report` 201/202 → `ReportOutcome::Pending { retry_after }` clamped to 30…900 s), `direct_poll_report` |
 | `wordstat` | `wordstat_dynamics` (Search API, behind the Cloud config) |
 
 Direct error mapping:
@@ -122,12 +122,16 @@ Direct error mapping:
 
 The texts of all codes are the legacy `GURU_PASSPORT_SOURCE_ACTIONS`, in `passportSources.actions`. The HTTP error is `yandex` with the code: 503 not configured, 429 rate limit (`details.retry_after`), 502 outage, 409 otherwise.
 
-## Hooks for the import (not built)
+## Direct report import
 
-- `routes::yandex::fresh_access(state, project, source, force)` returns a usable access token of the project grant: it refreshes, re-seals and marks `reauthorize` on refusal.
-- `direct_poll_report(token, request, attempts, unit)` polls a Direct report.
+The passport Direct card «Обновить» (connected and bound) starts the import of the Direct statistics into Gate 4 (domain/02-gates-3-5.md «API import»). Other connected cards keep «Обновить» = re-check.
 
-Report polling is a job (TECH.md). There is no `jobs` crate yet, so the Gate 4 import should enqueue the report and call these from the runner. «Последнее обновление» stays «Не выполнялось» until then.
+- `POST /api/projects/{id}/yandex/direct/import` → 202 `DirectImportStatus`. Refusals: 503 `not_configured` (no Direct app or no `GURU_TOKEN_KEY`), 409 `authorization_required` (no grant), `authorization_revoked` (grant needs «Авторизовать заново»), `binding_required` (no advertiser bound to the current project site). One unfinished import per project (`dedupe_key = direct_report_import:<project>`): a second click returns the running one.
+- `GET /api/projects/{id}/yandex/direct/import` → `{ job, updated_at, data_through }`: the newest job (`status` queued / running / done / failed, `note` `report_pending`, `error` code, `exhausted`, `imports[] {slice, import_id, outcome, failed}`) and «Последнее обновление» from the newest `source = 'api'` import.
+- The job `direct_report_import` (`crates/http/src/jobs/direct_import.rs`, payload `{from, to}`): checks the grant and binding again, reads `Clients.get` (must be the bound `ClientId`, else `binding_mismatch`; an agency → `confirm_direct_binding`), requests both reports (`/json/v501/reports`, `processingMode=auto`). 201/202 → the job is queued again after `retryIn` (note `report_pending`, «Директ формирует отчёт, повтор запланирован.»), for at most 2 h. 200 → the TSVs are validated and committed per slice. Every token read goes through `with_token` (refresh before expiry, one retry on 401, a refused refresh marks the grant `reauthorize`); the grant is re-read before each call. Tokens are never logged; the job logs row counts only.
+- Retryable codes (legacy `GURU_PASSPORT_RETRYABLE`): `network_unavailable`, `api_unavailable`, `rate_limit` (after `Retry-After`), `report_pending`, `api_schema`, `database`; backoff 30 s doubling to 1 h, 5 attempts, then «Ошибка получения: автоматические повторы исчерпаны. …». Other codes fail at once («Ошибка получения: …»).
+- Web: «Обновляем…» while the job runs (the card polls every 2 s), then «Данные обновлены.» / the error line; «Подробности» «Последнее обновление: <время> · данные по <дата>» or «Не выполнялось».
+- Not built: Metrika and Webmaster imports, the agency sub-client choice, a trigger from the Gate 4 card.
 
 ## Gaps against legacy
 

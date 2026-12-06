@@ -336,7 +336,7 @@ pub(crate) async fn fresh_access(
 }
 
 /// Runs a provider read with the grant; a 401 refreshes once and retries (legacy `authorizedRead`).
-async fn with_token<T, F, Fut>(state: &AppState, acc: &Account, f: F) -> ApiResult<T>
+pub(crate) async fn with_token<T, F, Fut>(state: &AppState, acc: &Account, f: F) -> ApiResult<T>
 where
     F: Fn(String) -> Fut,
     Fut: std::future::Future<Output = YandexResult<T>> + Send,

@@ -6,6 +6,7 @@ pub mod comparison;
 pub mod content_plan;
 pub mod content_plan_calendar;
 pub mod demand;
+pub mod direct_import;
 pub mod evaluation;
 pub mod evaluation_data;
 pub mod evaluation_import;

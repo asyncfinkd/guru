@@ -4452,6 +4452,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/yandex/direct/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Direct import of the passport card: the newest job and «Последнее обновление». */
+        get: operations["get_direct_import"];
+        put?: never;
+        /**
+         * «Обновить» of a connected Direct card: enqueues the import of the last 30 completed Moscow days (one unfinished
+         *     import per project: a second click returns the running one). Needs the grant and the advertiser bound to the
+         *     project site.
+         */
+        post: operations["start_direct_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/yandex/webmaster/summary": {
         parameters: {
             query?: never;
@@ -6095,6 +6117,56 @@ export interface components {
             reason: components["schemas"]["SkipReason"];
             /** Format: int32 */
             row: number;
+        };
+        /** @description One report of a finished import. */
+        DirectImportItem: {
+            failed: boolean;
+            /**
+             * Format: uuid
+             * @description The Gate 4 import written (a refused report is written as «Ошибка импорта»).
+             */
+            import_id?: string | null;
+            /** @description `imported`, `updated`, `unchanged`; null for a refused report. */
+            outcome?: string | null;
+            /** @description `search_perf`, `rsya_perf` or `search_queries`. */
+            slice: string;
+        };
+        /** @description The newest import job of the project. */
+        DirectImportJob: {
+            /** @description The last failure code (`passportSources.actions.<code>`); for a queued job a retry is planned. */
+            error?: string | null;
+            /** @description Failed after the automatic retries («автоматические повторы исчерпаны»). */
+            exhausted: boolean;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Done: the reports imported; empty with `no_statistics` when Direct had no rows. */
+            imports: components["schemas"]["DirectImportItem"][];
+            /** @description Why a queued job waits: `report_pending` («Директ формирует отчёт, повтор запланирован.»). */
+            note?: string | null;
+            /** Format: date-time */
+            requested_at: string;
+            /**
+             * Format: date-time
+             * @description When a queued job runs next.
+             */
+            run_at: string;
+            /** @description `queued`, `running`, `done` or `failed`. */
+            status: string;
+        };
+        DirectImportStatus: {
+            /**
+             * Format: date
+             * @description «данные по <дата>»: the last day of that import.
+             */
+            data_through?: string | null;
+            job?: null | components["schemas"]["DirectImportJob"];
+            /**
+             * Format: date-time
+             * @description «Последнее обновление»: the newest API import of the project; null = «Не выполнялось».
+             */
+            updated_at?: string | null;
         };
         /** @description «Домен и HTTPS · Компания»: the automatic check of the passport website. */
         DomainService: {
@@ -26326,6 +26398,96 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_direct_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectImportStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_direct_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectImportStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

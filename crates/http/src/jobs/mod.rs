@@ -1,0 +1,28 @@
+//! The job handlers of the API (TECH.md «Background jobs», crate `guru-jobs`). `guru-api serve` runs a
+//! [`guru_jobs::Worker`] with [`handlers`] next to the HTTP server and [`schedule_maintenance`] at start.
+
+pub mod cleanup;
+pub mod direct_import;
+
+use std::sync::Arc;
+
+use guru_jobs::Handler;
+
+use crate::AppState;
+
+/// Every handler: the hourly cleanup and the Direct report import.
+pub fn handlers(state: AppState) -> Vec<Arc<dyn Handler>> {
+    vec![
+        Arc::new(cleanup::Cleanup {
+            pool: state.pool.clone(),
+        }),
+        Arc::new(direct_import::DirectImport { state }),
+    ]
+}
+
+/// Queues the recurring maintenance (the hourly cleanup) unless it is already queued.
+pub async fn schedule_maintenance(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    let mut job = guru_jobs::NewJob::new(cleanup::KIND, serde_json::json!({}));
+    job.dedupe_key = Some(cleanup::KIND.into());
+    guru_jobs::enqueue(pool, &job).await.map(|_| ())
+}

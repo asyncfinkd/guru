@@ -10,6 +10,7 @@ pub mod content_plan;
 pub mod content_plan_calendar;
 pub mod demand;
 pub mod description;
+pub mod evaluation_api;
 pub mod evaluation_card;
 pub mod evaluation_import;
 pub mod evaluation_ledger;

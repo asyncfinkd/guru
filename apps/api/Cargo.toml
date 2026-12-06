@@ -11,6 +11,7 @@ guru-auth.workspace = true
 guru-db.workspace = true
 guru-http.workspace = true
 guru-integrations.workspace = true
+guru-jobs.workspace = true
 
 anyhow.workspace = true
 clap.workspace = true

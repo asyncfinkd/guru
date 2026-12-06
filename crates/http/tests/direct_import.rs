@@ -1,0 +1,618 @@
+//! The background jobs of the API end to end (docs/integrations/yandex.md «Direct report import», TECH.md
+//! «Background jobs»): «Обновить» of a connected Direct card queues the import, the worker polls the Direct reports
+//! (201/202 → again later), and the TSVs land in Gate 4 through the file import path with `source = 'api'`; and the
+//! hourly cleanup job. Yandex is a wiremock stub; one fresh database per test (`sqlx::test`).
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use wiremock::matchers::{body_partial_json, body_string_contains, header as h, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const YANDEX_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+struct Res {
+    status: StatusCode,
+    cookie: Option<String>,
+    body: Value,
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> Res {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(c) = cookie {
+        req = req.header(header::COOKIE, c);
+    }
+    if method == "PUT" {
+        req = req.header(header::IF_MATCH, "0");
+    }
+    let req = match body {
+        Some(b) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let cookie = res
+        .headers()
+        .get(header::SET_COOKIE)
+        .map(|v| v.to_str().unwrap().split(';').next().unwrap().to_owned());
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| location.map(Value::from).unwrap_or(Value::Null));
+    Res {
+        status,
+        cookie,
+        body,
+    }
+}
+
+fn state(pool: PgPool, stub: &str) -> guru_http::AppState {
+    use guru_integrations::yandex::{Endpoints, OAuthApp, Yandex, YandexConfig};
+    guru_http::AppState {
+        pool,
+        integrations: guru_http::Integrations {
+            yandex: Yandex::new(YandexConfig {
+                app: Some(OAuthApp {
+                    client_id: "test-client".into(),
+                    client_secret: "test-secret".into(),
+                }),
+                direct_app: None,
+                redirect_uri: "https://api.test/api/integrations/yandex/callback".into(),
+                cloud: None,
+                endpoints: Endpoints::all_at(stub),
+            }),
+            token_cipher: Some(
+                guru_integrations::secrets::TokenCipher::from_base64(YANDEX_KEY).unwrap(),
+            ),
+            web_origin: "https://web.test".into(),
+        },
+        config: guru_http::HttpConfig {
+            allow_signup: true,
+            cookie_secure: false,
+            cors_origins: Vec::new(),
+            swagger: false,
+        },
+    }
+}
+
+async fn register(app: &Router, email: &str) -> String {
+    let r = call(
+        app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({"email": email, "name": "Тест Тестов", "password": "очень-длинный-пароль"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    r.cookie.expect("session cookie")
+}
+
+/// A project with a site and a Direct grant bound to it (through the real OAuth flow and discovery).
+async fn connected_project(app: &Router, email: &str) -> (String, String) {
+    let cookie = register(app, email).await;
+    let r = call(
+        app,
+        "POST",
+        "/api/projects",
+        Some(&cookie),
+        Some(json!({"name": "Пиццерия"})),
+    )
+    .await;
+    let project = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        Some(&cookie),
+        Some(json!({"niche": "пицца", "website": "https://pizza.ru", "geography": "Москва"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let base = format!("/api/projects/{project}/yandex/direct");
+    let r = call(app, "POST", &format!("{base}/connect"), Some(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let binding = r.cookie.unwrap();
+    let url = r.body["url"].as_str().unwrap();
+    let state = url
+        .split(['?', '&'])
+        .find_map(|kv| kv.strip_prefix("state="))
+        .unwrap()
+        .to_owned();
+    let req = Request::builder()
+        .uri(format!(
+            "/api/integrations/yandex/callback?state={state}&code=dr"
+        ))
+        .header(header::COOKIE, format!("{cookie}; {binding}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let location = res.headers()[header::LOCATION].to_str().unwrap().to_owned();
+    assert!(location.ends_with("result=authorized"), "{location}");
+    let d = call(
+        app,
+        "POST",
+        &format!("{base}/discover"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(d.body["view"]["state"], "connected", "{:?}", d.body);
+    (cookie, project)
+}
+
+const PERF: &str = "CampaignId\tCampaignName\tAdGroupId\tAdId\tAdNetworkType\tImpressions\tClicks\tCost\tConversions\n\
+    72057594037927937\tПицца · Поиск\t551\t9001\tSEARCH\t1200\t60\t3000.50\t3\n\
+    72057594037927937\tПицца · Поиск\t552\t9002\tSEARCH\t800\t20\t1500\t--\n\
+    7200\tПицца · ЕПК\t553\t--\tAD_NETWORK\t5000\t25\t700.25\t1\n";
+const QUERIES: &str = "CampaignId\tCampaignName\tAdGroupId\tQuery\tImpressions\tClicks\tCost\tConversions\n\
+    72057594037927937\tПицца · Поиск\t551\tпицца доставка\t900\t50\t2500\t3\n";
+
+/// OAuth, the advertiser and its campaigns.
+async fn mount_account(stub: &MockServer, currency: &str) {
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "dr-token", "refresh_token": "dr-ref", "expires_in": 3600,
+            "token_type": "bearer", "scope": "direct:api"})))
+        .mount(stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v5/clients"))
+        .and(h("Authorization", "Bearer dr-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(format!(
+            r#"{{"result":{{"Clients":[{{"ClientId":9007199254740993,"Login":"pizza-ads","Currency":"{currency}","Type":"CLIENT"}}]}}}}"#
+        )))
+        .mount(stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/json/v501/campaigns"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"result":{"Campaigns":[{"Id":72057594037927937,"Name":"Пицца · Поиск","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}]}}"#,
+        ))
+        .mount(stub)
+        .await;
+}
+
+fn report(kind: &str) -> wiremock::MockBuilder {
+    Mock::given(method("POST"))
+        .and(path("/json/v501/reports"))
+        .and(h("Authorization", "Bearer dr-token"))
+        .and(h("skipReportHeader", "true"))
+        .and(body_partial_json(
+            json!({"params": {"ReportType": kind, "Format": "TSV", "IncludeVAT": "NO", "DateRangeType": "CUSTOM_DATE"}}),
+        ))
+}
+
+async fn make_due(pool: &PgPool) {
+    sqlx::query("update jobs set run_at = now() where status = 'queued'")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn imports(pool: &PgPool) -> Vec<(String, String, String, Option<String>)> {
+    sqlx::query_as(
+        "select source, kind, status, tool from evaluation_imports order by created_at, file_name",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    // Direct builds the perf report first (201 + retryIn), then returns it; the query report is ready at once.
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(201).insert_header("retryIn", "60"))
+        .up_to_n_times(1)
+        .mount(&stub)
+        .await;
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(PERF))
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
+        .mount(&stub)
+        .await;
+
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (cookie, project) = connected_project(&app, "direct-import@example.com").await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/yandex/direct/import");
+
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body["job"].is_null());
+    assert!(r.body["updated_at"].is_null(), "«Не выполнялось»");
+
+    // «Обновить»: one queued job; a second click returns the same one.
+    let r = call(&app, "POST", &uri, c, None).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{:?}", r.body);
+    assert_eq!(r.body["job"]["status"], "queued");
+    let job_id = r.body["job"]["id"].clone();
+    let r = call(&app, "POST", &uri, c, None).await;
+    assert_eq!(
+        r.body["job"]["id"], job_id,
+        "one unfinished import per project"
+    );
+
+    // A stranger sees nothing.
+    let other = register(&app, "direct-import-other@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &uri, Some(&other), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "POST", &uri, Some(&other), None).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // First run: the perf report is pending → queued again after retryIn, not a failure.
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.body["job"]["status"], "queued");
+    assert_eq!(r.body["job"]["note"], "report_pending");
+    assert!(r.body["job"]["error"].is_null());
+    assert!(
+        imports(&pool).await.is_empty(),
+        "nothing written while pending"
+    );
+    assert_eq!(worker.run_due().await.unwrap(), 0, "not before retryIn");
+
+    // Second run: both reports ready → three Gate 4 imports from the API.
+    make_due(&pool).await;
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let r = call(&app, "GET", &uri, c, None).await;
+    let job = &r.body["job"];
+    assert_eq!(job["status"], "done", "{job:?}");
+    let slices: Vec<(&str, &str)> = job["imports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["slice"].as_str().unwrap(),
+                i["outcome"].as_str().unwrap_or("-"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        slices,
+        [
+            ("search_perf", "imported"),
+            ("rsya_perf", "imported"),
+            ("search_queries", "imported")
+        ]
+    );
+    assert!(r.body["updated_at"].is_string(), "«Последнее обновление»");
+    let through = r.body["data_through"].as_str().unwrap().to_owned();
+    let rows = imports(&pool).await;
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter()
+            .all(|r| r.0 == "api" && r.1 == "report" && r.2 == "imported"),
+        "{rows:?}"
+    );
+    let tools: std::collections::BTreeSet<_> = rows.iter().filter_map(|r| r.3.clone()).collect();
+    assert_eq!(
+        tools,
+        ["yandex_rsya".to_owned(), "yandex_search".to_owned()].into()
+    );
+
+    // The registry and the snapshots are the file pipeline's: two campaigns (ids as strings), one snapshot each per
+    // report; the meta says what the API request proved.
+    let campaigns: Vec<(String, String, String)> = sqlx::query_as(
+        "select external_id, account_id, family from evaluation_campaigns order by external_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        campaigns,
+        [
+            ("7200".into(), "pizza-ads".into(), "yandex_direct".into()),
+            (
+                "72057594037927937".into(),
+                "pizza-ads".into(),
+                "yandex_direct".into()
+            )
+        ]
+    );
+    let (meta,): (Value,) = sqlx::query_as(
+        "select meta from evaluation_imports where tool = 'yandex_search' and report_type = 'perf'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(meta["meta"]["currency"], "RUB");
+    assert_eq!(meta["meta"]["time_zone"], "Europe/Moscow");
+    assert_eq!(meta["meta"]["period_end"], through);
+    let snapshots: i64 = sqlx::query_scalar("select count(*) from evaluation_snapshots")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(snapshots, 3);
+    let data = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/evaluation/data"),
+        c,
+        None,
+    )
+    .await;
+    assert_eq!(data.status, StatusCode::OK, "{:?}", data.body);
+
+    // «Обновить» again with the same rows: history entries «Импорт выполнен, изменений нет», nothing replaced.
+    call(&app, "POST", &uri, c, None).await;
+    worker.run_due().await.unwrap();
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert!(
+        r.body["job"]["imports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["outcome"] == "unchanged"),
+        "{:?}",
+        r.body
+    );
+
+    // Direct revised its numbers: the new import replaces the old one with history.
+    stub.reset().await;
+    mount_account(&stub, "RUB").await;
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(PERF.replace("3000.50", "3100")))
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
+        .mount(&stub)
+        .await;
+    call(&app, "POST", &uri, c, None).await;
+    worker.run_due().await.unwrap();
+    let r = call(&app, "GET", &uri, c, None).await;
+    let outcomes: Vec<&str> = r.body["job"]["imports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["outcome"].as_str().unwrap())
+        .collect();
+    assert_eq!(outcomes, ["updated", "unchanged", "unchanged"]);
+    let superseded: i64 =
+        sqlx::query_scalar("select count(*) from evaluation_imports where status = 'superseded'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(superseded, 1);
+
+    // An account without a currency: the reports are refused by the same validation and kept as «Ошибка импорта».
+    stub.reset().await;
+    mount_account(&stub, "").await;
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(PERF.replace("1500", "1600")))
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES.replace("2500", "2600")))
+        .mount(&stub)
+        .await;
+    call(&app, "POST", &uri, c, None).await;
+    worker.run_due().await.unwrap();
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert!(
+        r.body["job"]["imports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["failed"] == true),
+        "{:?}",
+        r.body
+    );
+    let failed: i64 = sqlx::query_scalar(
+        "select count(*) from evaluation_imports where kind = 'failed' and source = 'api'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(failed, 3);
+    let latest = guru_db::evaluation::last_api_import(
+        &pool,
+        sqlx::query_scalar("select id from users where email = 'direct-import@example.com'")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        project.parse().unwrap(),
+    )
+    .await
+    .unwrap();
+    assert!(latest.is_some(), "a failure is not an update");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn direct_import_refusals_and_provider_failures(pool: PgPool) {
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string("Campaign\tOops\n1\t2\n"))
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
+        .mount(&stub)
+        .await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+
+    // Without the OAuth application the import is not configured.
+    let plain = guru_http::router(guru_http::AppState {
+        integrations: Default::default(),
+        ..self::state(pool.clone(), &stub.uri())
+    });
+    let (cookie, project) = connected_project(&app, "direct-refusals@example.com").await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/yandex/direct/import");
+    let r = call(&plain, "POST", &uri, c, None).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(r.body["error"]["code"], "not_configured");
+
+    // A report of the wrong shape: retried (api_schema), never written.
+    call(&app, "POST", &uri, c, None).await;
+    worker.run_due().await.unwrap();
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.body["job"]["status"], "queued");
+    assert_eq!(r.body["job"]["error"], "api_schema");
+    assert!(imports(&pool).await.is_empty());
+    // Retries run out: failed for good, «автоматические повторы исчерпаны».
+    for _ in 0..5 {
+        make_due(&pool).await;
+        worker.run_due().await.unwrap();
+    }
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.body["job"]["status"], "failed");
+    assert_eq!(r.body["job"]["exhausted"], true);
+
+    // A refused grant fails at once (no retry) and the card asks to authorize again.
+    sqlx::query("update oauth_accounts set status = 'reauthorize'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = call(&app, "POST", &uri, c, None).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["code"], "authorization_revoked");
+    sqlx::query("update oauth_accounts set status = 'authorized'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    call(&app, "POST", &uri, c, None).await;
+    sqlx::query("update oauth_accounts set status = 'reauthorize'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    worker.run_due().await.unwrap();
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(
+        (
+            &r.body["job"]["status"],
+            &r.body["job"]["error"],
+            &r.body["job"]["exhausted"]
+        ),
+        (
+            &json!("failed"),
+            &json!("authorization_revoked"),
+            &json!(false)
+        )
+    );
+
+    // A changed site unbinds the advertiser: «Обновить» is refused until it is found again.
+    sqlx::query("update oauth_accounts set status = 'authorized'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"niche": "пицца", "website": "https://other.ru", "geography": "Москва"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "If-Match 0 is stale now");
+    let version = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        None,
+    )
+    .await
+    .body["version"]
+        .to_string();
+    let req = Request::builder()
+        .method("PUT")
+        .uri(format!("/api/projects/{project}/profile"))
+        .header(header::COOKIE, &cookie)
+        .header(header::IF_MATCH, version)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"niche": "пицца", "website": "https://other.ru", "geography": "Москва"})
+                .to_string(),
+        ))
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::OK
+    );
+    let r = call(&app, "POST", &uri, c, None).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert_eq!(r.body["error"]["code"], "binding_required");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn cleanup_job_runs_hourly(pool: PgPool) {
+    let state = state(pool.clone(), "http://127.0.0.1:9");
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    guru_http::jobs::schedule_maintenance(&pool).await.unwrap();
+    guru_http::jobs::schedule_maintenance(&pool).await.unwrap();
+    let n: i64 = sqlx::query_scalar("select count(*) from jobs where kind = 'cleanup'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "scheduled once");
+    // An old finished job goes; the cleanup itself comes back in an hour.
+    let old = guru_jobs::enqueue(&pool, &guru_jobs::NewJob::new("old", json!({})))
+        .await
+        .unwrap()
+        .job;
+    sqlx::query(
+        "update jobs set status = 'done', finished_at = now() - interval '31 days' where id = $1",
+    )
+    .bind(old.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let (status, attempts, minutes): (String, i32, f64) = sqlx::query_as(
+        "select status, attempts, extract(epoch from run_at - now())::float8 / 60 from jobs where kind = 'cleanup'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((status.as_str(), attempts), ("queued", 0));
+    assert!((59.0..=60.5).contains(&minutes), "{minutes}");
+    assert!(guru_jobs::get(&pool, old.id).await.unwrap().is_none());
+}

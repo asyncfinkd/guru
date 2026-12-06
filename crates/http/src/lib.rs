@@ -2,6 +2,7 @@
 
 mod error;
 mod extract;
+pub mod jobs;
 mod openapi;
 mod request_log;
 mod routes;
@@ -133,6 +134,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::forecast_learning::router())
                 .merge(routes::content_plan_calendar::router())
                 .merge(routes::yandex::router())
+                .merge(routes::direct_import::router())
                 .fallback(|| async { ApiError::NotFound })
                 .layer(axum::middleware::from_fn(request_log::log_request)),
         )
@@ -181,12 +183,22 @@ fn cors_layer(origins: &[String]) -> Option<CorsLayer> {
 
 /// Serve until Ctrl-C / SIGTERM, then drain in-flight requests.
 pub async fn serve(listener: tokio::net::TcpListener, app: Router) -> std::io::Result<()> {
+    serve_until(listener, app, shutdown_signal()).await
+}
+
+/// Serve until `shutdown` completes, then drain in-flight requests (`guru-api serve` also stops the job worker).
+pub async fn serve_until(
+    listener: tokio::net::TcpListener,
+    app: Router,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(shutdown)
         .await
 }
 
-async fn shutdown_signal() {
+/// Completes on Ctrl-C or SIGTERM.
+pub async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };

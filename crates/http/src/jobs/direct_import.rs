@@ -1,0 +1,256 @@
+//! The job «direct report import» (docs/integrations/yandex.md «Direct report import», docs/domain/02-gates-3-5.md
+//! «Import pipeline» → «API import»).
+//!
+//! 1. The grant of the project (`oauth_accounts`, source `direct`) must still be bound to the project site; the
+//!    advertiser behind the token (`Clients.get`) must be the bound one and not an agency.
+//! 2. Both reports of the window are requested (`direct_report`): 200 gives the TSV; 201/202 means Direct is still
+//!    building it, so the job is queued again after `retryIn` ([`Outcome::Again`], note `report_pending`) — the job
+//!    is the poller, no request waits. After [`PENDING_LIMIT`] of waiting it fails with `report_pending`.
+//! 3. The TSVs are validated and become the reports of a Direct export
+//!    (`guru_domain::evaluation_api::direct_reports`), each committed through the same Gate 4 path as a file
+//!    upload ([`commit_report`], `source = 'api'`, «Повторный период» = update with history; same rows =
+//!    «Импорт выполнен, изменений нет»).
+//!
+//! Every token read goes through `routes::yandex::with_token` (refresh before expiry, one retry on 401, a refused
+//! refresh marks the grant «Авторизовать заново»). Tokens are never logged.
+
+use std::time::Duration;
+
+use chrono::{NaiveDate, Utc};
+use guru_db::oauth_accounts::Account;
+use guru_domain::evaluation_api::{
+    DirectApiReport, DirectApiSource, attribute_registered, direct_reports, direct_tsv,
+};
+use guru_domain::evaluation_import::MetaScope;
+use guru_domain::evaluation_ledger::{Entry, Mode};
+use guru_domain::yandex::{self as domain, Source};
+use guru_integrations::yandex::direct::{ReportOutcome, ReportRequest};
+use guru_jobs::{BoxFuture, Handler, Job, JobError, Outcome};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::ApiError;
+use crate::extract::CurrentUser;
+use crate::routes::evaluation_import::{CommitOptions, commit_report, ledger_of, name_of};
+use crate::routes::starting_point::require_project;
+use crate::routes::traffic_readiness::company_site;
+use crate::routes::yandex::with_token;
+
+pub const KIND: &str = "direct_report_import";
+/// How long the job keeps asking for a report Direct is building.
+pub const PENDING_LIMIT: chrono::Duration = chrono::Duration::hours(2);
+/// Failures a retry may cure (legacy `GURU_PASSPORT_RETRYABLE`); the rest fail at once.
+pub const RETRYABLE: [&str; 6] = [
+    "network_unavailable",
+    "api_unavailable",
+    "rate_limit",
+    "report_pending",
+    "api_schema",
+    "database",
+];
+
+/// One unfinished import per project.
+pub fn dedupe_key(project: Uuid) -> String {
+    format!("{KIND}:{project}")
+}
+
+/// The window is fixed when the import is requested, so retries read the same days.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DirectImportPayload {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+}
+
+pub struct DirectImport {
+    pub state: AppState,
+}
+
+impl Handler for DirectImport {
+    fn kind(&self) -> &'static str {
+        KIND
+    }
+
+    fn run<'a>(&'a self, job: &'a Job) -> BoxFuture<'a, Result<Outcome, JobError>> {
+        Box::pin(run(&self.state, job))
+    }
+}
+
+/// A route error as a job failure: provider outages, limits and schema surprises are retried, denials are final.
+fn job_error(e: ApiError) -> JobError {
+    match e {
+        ApiError::Yandex {
+            code, retry_after, ..
+        } if RETRYABLE.contains(&code) => JobError::Retry {
+            code: code.into(),
+            after: retry_after.map(Duration::from_secs),
+        },
+        ApiError::Yandex { code, .. } => JobError::fatal(code),
+        ApiError::Database(_) => JobError::retry("database"),
+        ApiError::NotFound => JobError::fatal("not_found"),
+        _ => JobError::fatal("internal"),
+    }
+}
+
+fn db(_: sqlx::Error) -> JobError {
+    JobError::retry("database")
+}
+
+/// The grant as stored now (a refresh by an earlier read re-seals the tokens).
+async fn grant(state: &AppState, user: Uuid, project: Uuid) -> Result<Account, JobError> {
+    guru_db::oauth_accounts::get(&state.pool, user, project, Source::Direct.key())
+        .await
+        .map_err(db)?
+        .ok_or_else(|| JobError::fatal("authorization_required"))
+}
+
+async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
+    let (Some(project), Some(user_id)) = (job.project_id, job.requested_by) else {
+        return Err(JobError::fatal("authorization_required"));
+    };
+    let payload: DirectImportPayload = serde_json::from_value(job.payload.0.clone())
+        .map_err(|_| JobError::fatal("invalid_payload"))?;
+    // The job acts for the member who asked; access is checked again at run time.
+    let user = CurrentUser {
+        id: user_id,
+        email: String::new(),
+        name: String::new(),
+        role: String::new(),
+    };
+    require_project(state, &user, project)
+        .await
+        .map_err(job_error)?;
+    let acc = grant(state, user_id, project).await?;
+    let target = domain::target(
+        &company_site(&state.pool, &user, project)
+            .await
+            .map_err(job_error)?,
+    );
+    let bound = acc
+        .resource_id
+        .clone()
+        .filter(|_| target.is_some() && acc.resource_target == target)
+        .ok_or_else(|| JobError::fatal("binding_required"))?;
+
+    let y = &state.integrations.yandex;
+    let me = with_token(state, &acc, |t| {
+        let y = y.clone();
+        async move { y.direct_principal(&t).await }
+    })
+    .await
+    .map_err(job_error)?;
+    if me.client_id != bound {
+        return Err(JobError::fatal("binding_mismatch"));
+    }
+    if me.role == "AGENCY" {
+        return Err(JobError::fatal("confirm_direct_binding"));
+    }
+
+    let (from, to) = (payload.from, payload.to);
+    let mut ready = Vec::new();
+    let mut pending = 0u64;
+    for kind in DirectApiReport::ALL {
+        let request = ReportRequest {
+            name: kind.name(&me.client_id, from, to),
+            report_type: kind.report_type().into(),
+            fields: kind.fields().iter().map(|f| (*f).to_owned()).collect(),
+            date_from: from.to_string(),
+            date_to: to.to_string(),
+            client_login: None,
+        };
+        let acc = grant(state, user_id, project).await?;
+        let outcome = with_token(state, &acc, |t| {
+            let (y, r) = (y.clone(), request.clone());
+            async move { y.direct_report(&t, &r).await }
+        })
+        .await
+        .map_err(job_error)?;
+        match outcome {
+            ReportOutcome::Ready(text) => ready.push((kind, text)),
+            ReportOutcome::Pending { retry_after } => pending = pending.max(retry_after),
+        }
+    }
+    if pending > 0 {
+        if Utc::now() - job.created_at > PENDING_LIMIT {
+            return Err(JobError::fatal("report_pending"));
+        }
+        return Ok(Outcome::Again {
+            after: Duration::from_secs(pending),
+            note: Some("report_pending".into()),
+        });
+    }
+
+    let rows = |k: DirectApiReport| -> Result<_, JobError> {
+        let text = ready
+            .iter()
+            .find(|(kind, _)| *kind == k)
+            .map(|(_, t)| t.as_str())
+            .unwrap_or_default();
+        direct_tsv(text, k).map_err(|e| JobError::retry(e.code()))
+    };
+    let (perf, queries) = (
+        rows(DirectApiReport::Perf)?,
+        rows(DirectApiReport::Queries)?,
+    );
+    let source = DirectApiSource {
+        login: me.login.clone(),
+        currency: me.currency.clone(),
+        from,
+        to,
+    };
+    let reports =
+        direct_reports(&perf, &queries, &source).map_err(|e| JobError::retry(e.code()))?;
+    // Diagnostics: counts only (no logins, ids or tokens).
+    tracing::info!(
+        perf = perf.len(),
+        queries = queries.len(),
+        reports = reports.len(),
+        "direct report import"
+    );
+    let mut imports = Vec::new();
+    for (slice, mut report) in reports {
+        // Each commit sees the registry the previous one extended.
+        let data = guru_db::evaluation::load(&state.pool, user_id, project)
+            .await
+            .map_err(db)?;
+        let ledger = ledger_of(&data);
+        attribute_registered(&mut report, &ledger);
+        let Some(tool) = report.meta.tool else {
+            return Err(JobError::retry("api_schema"));
+        };
+        let entry = Entry {
+            tool,
+            scope: MetaScope::Company,
+            product_id: String::new(),
+        };
+        let options = CommitOptions {
+            source: "api",
+            entry: Some(&entry),
+            entry_product: None,
+            entry_tool: Some(name_of(&tool)),
+            search_kind: None,
+            mode: Mode::Update,
+            revision_confirmed: false,
+            placement_confirmed: false,
+        };
+        let result = commit_report(state, user_id, project, ledger, &report, None, &options)
+            .await
+            .map_err(job_error)?;
+        imports.push(json!({
+            "slice": slice,
+            "import_id": result.import_id,
+            "outcome": result.outcome,
+            "failure": result.failure,
+        }));
+    }
+    let mut result = json!({ "from": from, "to": to, "imports": imports });
+    if imports_empty(&result) {
+        result["note"] = Value::from("no_statistics");
+    }
+    Ok(Outcome::Done(result))
+}
+
+fn imports_empty(result: &Value) -> bool {
+    result["imports"].as_array().is_none_or(Vec::is_empty)
+}

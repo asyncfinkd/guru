@@ -1,7 +1,6 @@
 use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
-use crate::routes::yandex;
 use crate::routes::{
     audience, auth, brand, calendar, comparison, content_plan, content_plan_calendar, demand,
     evaluation, evaluation_data, evaluation_import, export, forecast_aladdin, forecast_learning,
@@ -13,6 +12,7 @@ use crate::routes::{
     product_traffic, product_vk, projects, report, report_baseline, segments, site_audit,
     site_images, spreadsheet, starting_point as sp, traffic_readiness, unit_economics, usp,
 };
+use crate::routes::{direct_import, yandex};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -65,7 +65,7 @@ use crate::routes::{
         segments::archive_segment, segments::restore_segment,
         yandex::get_yandex_sources, yandex::connect_yandex_source, yandex::discover_yandex_resource,
         yandex::bind_yandex_resource, yandex::check_yandex_access, yandex::disconnect_yandex_source,
-        yandex::get_webmaster_summary,
+        yandex::get_webmaster_summary, direct_import::get_direct_import, direct_import::start_direct_import,
     ),
     components(schemas(
         ErrorBody, ErrorDetail,
@@ -95,7 +95,8 @@ use crate::routes::{
         marketing::Decision, marketing::LegalLabel, marketing::LegalPage, marketing::Question,
         segments::CompanySegment, segments::CompanySegments, segments::SegmentRequest,
         yandex::Sources, yandex::SourceView, yandex::AccountView, yandex::ResourceView, yandex::ConnectStart,
-        yandex::Discovery, yandex::BindInput, yandex::SummaryView, guru_domain::yandex::Source,
+        yandex::Discovery, yandex::BindInput, yandex::SummaryView, direct_import::DirectImportStatus,
+        direct_import::DirectImportJob, direct_import::DirectImportItem, guru_domain::yandex::Source,
         guru_domain::yandex::ConnectionState, guru_domain::yandex::GuideNote,
     )),
     tags((name = "health"), (name = "gates"), (name = "auth"), (name = "projects"), (name = "starting-point"), (name = "analytics"), (name = "traffic-readiness"), (name = "implementation"), (name = "files")),

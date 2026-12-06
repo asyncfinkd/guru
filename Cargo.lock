@@ -1128,6 +1128,7 @@ dependencies = [
  "guru-db",
  "guru-http",
  "guru-integrations",
+ "guru-jobs",
  "rpassword",
  "tokio",
  "tracing",
@@ -1188,6 +1189,7 @@ dependencies = [
  "guru-db",
  "guru-domain",
  "guru-integrations",
+ "guru-jobs",
  "http-body-util",
  "rust_decimal",
  "rust_xlsxwriter",
@@ -1233,6 +1235,20 @@ dependencies = [
  "webpki-roots 1.0.12",
  "wiremock",
  "x509-parser",
+]
+
+[[package]]
+name = "guru-jobs"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "guru-db",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

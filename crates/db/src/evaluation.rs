@@ -549,10 +549,29 @@ pub async fn insert_failed(
     file_name: &str,
     error: &Value,
 ) -> Result<Uuid, sqlx::Error> {
+    insert_failed_from(
+        pool, project_id, user_id, product_id, tool, file_name, error, "file",
+    )
+    .await
+}
+
+/// [`insert_failed`] for a given source: `file` (an upload) or `api` (the Direct API import job).
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_failed_from(
+    pool: &PgPool,
+    project_id: Uuid,
+    user_id: Uuid,
+    product_id: Option<Uuid>,
+    tool: Option<&str>,
+    file_name: &str,
+    error: &Value,
+    source: &str,
+) -> Result<Uuid, sqlx::Error> {
     let id = crate::new_id();
     sqlx::query(
-        "insert into evaluation_imports (id, project_id, product_id, kind, tool, file_name, status, error, created_by)
-         values ($1, $2, $3, 'failed', $4, $5, 'failed', $6, $7)",
+        "insert into evaluation_imports (id, project_id, product_id, kind, source, tool, file_name, status, error,
+                                         created_by)
+         values ($1, $2, $3, 'failed', $8, $4, $5, 'failed', $6, $7)",
     )
     .bind(id)
     .bind(project_id)
@@ -561,9 +580,30 @@ pub async fn insert_failed(
     .bind(file_name)
     .bind(Json(error))
     .bind(user_id)
+    .bind(source)
     .execute(pool)
     .await?;
     Ok(id)
+}
+
+/// The newest API import of the project (any outcome but a failure): when the passport Direct card was last
+/// updated and the last day of its data («Последнее обновление: <время> · данные по <дата>»).
+pub async fn last_api_import(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Option<(DateTime<Utc>, Option<String>)>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select i.created_at, i.meta->'meta'->>'period_end'
+           from evaluation_imports i
+          where i.project_id = $1 and i.source = 'api' and i.kind = 'report' and {}
+          order by i.created_at desc, i.id desc limit 1",
+        project_access("i.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
 }
 
 /// «Удалить»: the import and the rows, snapshots and links created from it. Imports it replaced become active

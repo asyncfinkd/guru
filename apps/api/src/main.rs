@@ -213,22 +213,6 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         .context("connect to database")?;
     guru_db::migrate(&pool).await.context("run migrations")?;
 
-    let cleanup_pool = pool.clone();
-    tokio::spawn(async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
-        loop {
-            tick.tick().await;
-            match guru_db::sessions::delete_expired(&cleanup_pool).await {
-                Ok(n) if n > 0 => tracing::info!(deleted = n, "expired sessions removed"),
-                Ok(_) => {}
-                Err(e) => tracing::warn!(error = %e, "session cleanup failed"),
-            }
-            if let Err(e) = guru_db::oauth_accounts::delete_expired_states(&cleanup_pool).await {
-                tracing::warn!(error = %e, "oauth state cleanup failed");
-            }
-        }
-    });
-
     let cors_origins: Vec<String> = args
         .cors_origins
         .into_iter()
@@ -247,10 +231,34 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(args.bind)
         .await
         .with_context(|| format!("bind {}", args.bind))?;
-    tracing::info!(addr = %args.bind, allow_signup = args.allow_signup, "GURU API listening");
-    guru_http::serve(listener, guru_http::router(state))
+    // Background jobs (TECH.md): the hourly cleanup and the Direct report imports run next to the server.
+    guru_http::jobs::schedule_maintenance(&state.pool)
         .await
-        .context("server error")
+        .context("schedule maintenance jobs")?;
+    let worker = guru_jobs::Worker::new(
+        state.pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state.clone()),
+    );
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let worker = tokio::spawn(worker.run(stopped));
+
+    tracing::info!(addr = %args.bind, allow_signup = args.allow_signup, "GURU API listening");
+    let served = guru_http::serve_until(
+        listener,
+        guru_http::router(state),
+        guru_http::shutdown_signal(),
+    )
+    .await;
+    // The worker finishes the job in hand; a job cut off here is claimed again when its lease passes.
+    let _ = stop.send(true);
+    if tokio::time::timeout(std::time::Duration::from_secs(30), worker)
+        .await
+        .is_err()
+    {
+        tracing::warn!("job worker did not stop in 30 s");
+    }
+    served.context("server error")
 }
 
 async fn create_user(db: DbArgs, email: &str, name: &str) -> anyhow::Result<()> {

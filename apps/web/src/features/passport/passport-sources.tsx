@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Alert, Card } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
+import { directImportLine, directImportQuery, importBusy } from "./passport-direct-import";
 import { Details, Guide, k, type Panel, type Pending } from "./passport-source-panels";
 
 export const yandexSourcesQuery = (projectId: string) =>
@@ -16,7 +17,7 @@ export const yandexSourcesQuery = (projectId: string) =>
 
 /** A line under a card: an i18n key under `passportSources`, or a legacy action code. */
 export type Feedback = { key: string } | { code: string };
-type Busy = { source: YandexSource; label: "preparing" | "checking" } | null;
+type Busy = { source: YandexSource; label: "preparing" | "checking" | "updating" } | null;
 
 const codeOf = (e: unknown) => (e instanceof ApiError && e.code ? e.code : "api_unavailable");
 const isOAuth = (s: YandexSource) => s !== "wordstat";
@@ -29,6 +30,8 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const sources = useQuery(yandexSourcesQuery(projectId));
+  const directImport = useQuery(directImportQuery(projectId));
+  const [requested, setRequested] = useState(false);
   const [open, setOpen] = useState<Partial<Record<YandexSource, Panel>>>({});
   const [busy, setBusy] = useState<Busy>(null);
   const [feedback, setFeedback] = useState<Partial<Record<YandexSource, Feedback>>>({});
@@ -39,7 +42,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ["project", projectId, "yandex"] });
   const say = (s: YandexSource, f?: Feedback) => setFeedback((v) => ({ ...v, [s]: f }));
 
-  const run = async (source: YandexSource, label: "preparing" | "checking", task: () => Promise<void>) => {
+  const run = async (source: YandexSource, label: NonNullable<Busy>["label"], task: () => Promise<void>) => {
     setBusy({ source, label });
     say(source);
     try {
@@ -84,6 +87,18 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       if (v.state !== "connected" && v.error) say(source, { code: v.error });
     });
 
+  /** «Обновить» of a connected Direct card: queues the report import job; its progress comes from the poll. */
+  const startImport = () =>
+    run("direct", "updating", async () => {
+      try {
+        const status = await unwrap(api.POST("/api/projects/{id}/yandex/direct/import", path("direct")));
+        qc.setQueryData(directImportQuery(projectId).queryKey, status);
+        setRequested(true);
+      } catch (e) {
+        say("direct", e instanceof ApiError && e.code ? { code: e.code } : { key: "directImport.notStarted" });
+      }
+    });
+
   const disconnect = (source: YandexSource) =>
     run(source, "checking", async () => {
       await unwrap(api.DELETE("/api/projects/{id}/yandex/{source}", path(source)));
@@ -118,7 +133,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       setOpen((o) => ({ ...o, [s]: "guide" }));
       return;
     }
-    if (v.state === "connected") return void check(s);
+    if (v.state === "connected") return void (s === "direct" ? startImport() : check(s));
     if (v.state === "not_connected" || v.state === "reauthorize") return void connect(s);
     const p = pending[s];
     if (p?.options.length) {
@@ -139,8 +154,11 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
           const s = v.source;
           const connected = v.state === "connected";
           const mine = busy?.source === s;
-          const disabled = !!busy || !target || (isOAuth(s) && v.state === "not_configured");
+          const importing = s === "direct" && connected && importBusy(directImport.data);
+          const disabled = !!busy || importing || !target || (isOAuth(s) && v.state === "not_configured");
           const line = cardLine(v, feedback[s], pending[s]);
+          const importLine =
+            s === "direct" && connected && !feedback[s] ? directImportLine(directImport.data, requested) : null;
           return (
             <article key={s} data-source={s} className="rounded-lg border border-line px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -159,7 +177,11 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                     connected ? "border-line bg-surface" : "border-brand bg-brand text-on-brand"
                   }`}
                 >
-                  {mine ? t(`${k}.${busy.label}`) : t(connected ? `${k}.update` : `${k}.connect`)}
+                  {mine
+                    ? t(`${k}.${busy.label}`)
+                    : importing
+                      ? t(`${k}.updating`)
+                      : t(connected ? `${k}.update` : `${k}.connect`)}
                 </button>
               </div>
               <div className="mt-2 flex gap-4 text-sm">
@@ -181,6 +203,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
               {open[s] === "details" && (
                 <Details
                   view={v}
+                  updated={s === "direct" ? directImport.data : undefined}
                   pending={pending[s]}
                   busy={!!busy || !target}
                   checking={mine && busy.label === "checking"}
@@ -190,7 +213,19 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                   onDisconnect={() => void disconnect(s)}
                 />
               )}
-              {line && (
+              {importLine && (
+                <p
+                  role="status"
+                  className={`mt-2 text-sm ${importLine.error ? "text-status-problem" : "text-ink-muted"}`}
+                >
+                  {t(`${k}.${importLine.key}`, {
+                    text: importLine.code
+                      ? actionText(t, importLine.code, s)
+                      : t(`${k}.directImport.${importLine.key.endsWith("exhausted") ? "pressUpdate" : "notReceived"}`),
+                  })}
+                </p>
+              )}
+              {!importLine && line && (
                 <p role="status" className={`mt-2 text-sm ${line.error ? "text-status-problem" : "text-ink-muted"}`}>
                   {"key" in line.f ? t(`${k}.${line.f.key}`) : actionText(t, line.f.code, s)}
                 </p>

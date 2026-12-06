@@ -11,6 +11,7 @@ guru-auth.workspace = true
 guru-db.workspace = true
 guru-domain.workspace = true
 guru-integrations.workspace = true
+guru-jobs.workspace = true
 
 axum.workspace = true
 axum-extra.workspace = true
