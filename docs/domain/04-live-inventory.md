@@ -19,7 +19,7 @@ Legend for **Rewrite**: ✅ done · 🟡 in progress · ⬜ not started.
 | Gate header: «Экспорт структуры и контента», «Экспорт всего проекта» | ⬜ | 03 Export | |
 | Product selector «Для какой категории…» / «Для какого продукта…», filters Все / Заполнены / Не заполнены, breadcrumb «Проект → Категория → Продукт» (Gates 2, 3) | ✅ Gates 0, 1 (one shared picker; Gate 1 suffix «✓ Заполнен» / «Не заполнен») · ⬜ others | 00 | Gate 4 uses a product-only selector «Для какого продукта / услуги оцениваем трафик?». |
 | «Автосохранение локально» / «Сохранено локально: HH:MM» | n/a | — | Server autosave; we show our own save state. |
-| «Ранее сохранённые разделы · N карточек» (archive of retired cards; Gates 2) | ⬜ | gap | Read-only archive of retired sections. |
+| «Ранее сохранённые разделы · N карточек» (archive of retired cards; Gates 2) | ✅ Gate 2 company | 01 «Gate 2 · Status of the port» | Read-only static archive; see the Gate 2 rows. |
 
 ## Project passport (outside the gates)
 
@@ -80,14 +80,14 @@ Header «Техническая основа компании · N из 14 бл�
 | Company | **Google** group «Готово N из 3 сервисов»: Google Analytics 4; Google Search Console; Google Ads · конверсии | | ✅ sections, steps, «Готово», group summary; «Изменить» and «Связанные настройки» ⬜ | 01 |
 | Company | Приём заявок · Компания («Проверено N из 7 шагов · Укажите систему приёма заявок в Gate 0») | 7 | ✅ 3 sections, 7 steps, «Требует проверки» without the Gate 0 CRM, «Заявка получена» / «Не получена» («Проблема»); «Изменить», «Связанные настройки» ⬜ | 01 |
 | Company | Юридическая защита · Компания («Проверено N из 17 шагов», «URL политики не указан») | 17 | 🟡 jurisdictions, 5 sections, requirements, document verdicts, manual confirmations, «Проверить страницы» (page HTML markers), «Страница в GURU» card links ✅; AI review, cookie plan/audit, verification summary ⬜ | 01 |
-| Company | Ранее сохранённые разделы · 16 карточек | | ⬜ | gap |
+| Company | Ранее сохранённые разделы · 16 карточек | 2 section rows + 10 cards | ✅ static, as live (all «Не начато», titles only) | 01 «Gate 2 · Status of the port» |
 | Company | «Технический SEO» (in older docs) | | — | **Not a company block on live** — check where it lives (site-check / Webmaster?) before porting. |
 | Product | «Готовность выбранного продукта · N из 6 готово» | | ✅ | 01 «Gate 2 · Product services» |
 | Product | Посадочная товара · Продукт/Услуга | 9 | ✅ route, 9 checkboxes with context-bound marks, technical guides; the audit editor of 07–09 ⬜ | 01 «Gate 2 · Product services» |
 | Product | Яндекс · Продукт/Услуга «Аналитика, поиск и реклама выбранного продукта · N из 3 разделов»: Яндекс Метрика · Продукт; Яндекс Вебмастер · Продукт; Яндекс Директ · Продукт | 5 | ✅ source lines, «Подтвердить сверку» / «Проблема» with fingerprint recheck, main action, index; the goal registry ⬜ (goal steps cannot be confirmed) | 01 «Gate 2 · Product services» |
 | Product | События VK Рекламы · Продукт/Услуга | 5 | ✅ four sections, «Событие VK», company pixel, «Проверка результата» with the VK instructions; the platform line ⬜ | 01 «Gate 2 · Product services» |
 | Product | Сквозная проверка заявки · Продукт/Услуга | 5 | ✅ steps, «Проверка результата» Работает / Не работает, Gate 0 CRM rules | 01 «Gate 2 · Product services» |
-| Product | Ранее сохранённые разделы · 6 карточек | | ⬜ | gap |
+| Product | Ранее сохранённые разделы · 6 карточек | | ✅ not rendered: live 2.3.526 shows no product archive once a product is selected (every card moves into its block); 6 cards only without a selected product, where the rewrite shows no product blocks | 01 «Gate 2 · Status of the port» |
 
 ## Gate 3 · Реализация (storage gate-4)
 

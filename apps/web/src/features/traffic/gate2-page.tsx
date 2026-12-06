@@ -24,6 +24,7 @@ import { ProductPicker } from "../starting-point/product-picker";
 import { MetrikaField } from "./metrika-field";
 import { VkCatalogFields, VkField } from "./vk-field";
 import { ProductServices } from "./product-services";
+import { RetiredCards } from "./retired-cards";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
   currentStep,
@@ -98,6 +99,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
             <Card className="px-6 py-6">
               <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
             </Card>
+            <RetiredCards projectId={projectId} />
           </div>
         )}
       </section>
