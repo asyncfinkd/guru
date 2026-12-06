@@ -426,6 +426,15 @@ pub(crate) async fn build(
                 StepResult::from_key(&m.result).map(|r| (m.step_id.clone(), r, m.value.clone()))
             })
             .collect(),
+        checks: guru_db::legal_page_checks::list(pool, user.id, pid)
+            .await?
+            .into_iter()
+            .filter_map(|c| {
+                serde_json::from_value::<guru_domain::legal_check::PageCheck>(c.result.0)
+                    .ok()
+                    .map(|p| (c.url_key, p))
+            })
+            .collect(),
     });
     Ok(TrafficReadiness {
         website,
@@ -485,10 +494,10 @@ fn checks() -> &'static Mutex<HashMap<Uuid, (bool, Instant)>> {
 }
 
 /// Holds the project's check slot; frees it even when the request is dropped.
-struct Slot(Uuid);
+pub(crate) struct Slot(Uuid);
 
 impl Slot {
-    fn take(project: Uuid) -> ApiResult<Slot> {
+    pub(crate) fn take(project: Uuid) -> ApiResult<Slot> {
         let mut map = checks().lock().unwrap_or_else(|p| p.into_inner());
         let busy = map
             .get(&project)

@@ -12,13 +12,17 @@ import { useTranslation } from "react-i18next";
 
 import { Alert } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
-import { jurisdictions, pageAction, pageResultKey, pendingLabel, toggleJurisdiction } from "./legal-view";
+import { checkAnswer, jurisdictions, pageAction, pageResultKey, pendingLabel, toggleJurisdiction } from "./legal-view";
 import { trafficReadinessQuery } from "./traffic-query";
 import { GuideLink, Pill } from "./traffic-ui";
 
 const k = "traffic.legal";
 const btn = "rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50";
 const linkCls = "text-xs font-medium underline underline-offset-2";
+const at = (iso: string) => new Date(iso).toLocaleString("ru-RU");
+
+/** How a step starts «Проверить страницы». */
+type Run = { start: () => void; running: boolean; enabled: boolean; error: string };
 
 function Gate0Link({ projectId, label }: { projectId: string; label: string }) {
   return (
@@ -60,8 +64,19 @@ export function LegalBlock({ projectId, data }: { projectId: string; data: Traff
   });
   const [chips, setChips] = useState<LegalJurisdiction[]>(legal.jurisdictions);
   useEffect(() => setChips(legal.jurisdictions), [legal.jurisdictions]);
-  const busy = scope.isPending || mark.isPending;
+  const check = useMutation({
+    mutationFn: () =>
+      unwrap(api.POST("/api/projects/{id}/traffic-readiness/legal/check", { params: { path: { id: projectId } } })),
+    onSuccess,
+  });
+  const busy = scope.isPending || mark.isPending || check.isPending;
   const error = scope.error ?? mark.error;
+  const run: Run = {
+    start: () => check.mutate(),
+    running: check.isPending,
+    enabled: legal.can_check && !busy,
+    error: check.error ? errorMessage(check.error, t("errors.generic")) : "",
+  };
   const title = t("traffic.companyTitle", { title: t(`${k}.title`) });
 
   const onChip = (j: LegalJurisdiction) => {
@@ -190,6 +205,7 @@ export function LegalBlock({ projectId, data }: { projectId: string; data: Traff
                       projectId={projectId}
                       data={data}
                       disabled={busy}
+                      run={run}
                       onMark={(result) => mark.mutate({ step: step.id, result })}
                     />
                   ))}
@@ -209,6 +225,7 @@ function LegalStepItem({
   projectId,
   data,
   disabled,
+  run,
   onMark,
 }: {
   step: LegalStep;
@@ -216,6 +233,7 @@ function LegalStepItem({
   projectId: string;
   data: TrafficReadiness;
   disabled: boolean;
+  run: Run;
   onMark: (result: TrafficStepResult | null) => void;
 }) {
   const { t } = useTranslation();
@@ -234,6 +252,13 @@ function LegalStepItem({
   );
   const resultKey = pageResultKey(step);
   const action = pageAction(step);
+  const page = step.page;
+  const markerNames = (list: string[]) => list.map((m) => t(`${k}.markers.${m}`)).join(", ");
+  const runButton = (label: string) => (
+    <button type="button" disabled={!run.enabled} onClick={run.start} className={`${btn} border-line`}>
+      {run.running ? t(`${k}.running`) : label}
+    </button>
+  );
 
   return (
     <li id={`g2-company-safety-${step.id}`} className="rounded-lg border border-line px-4 py-3">
@@ -360,7 +385,24 @@ function LegalStepItem({
                 {t(`${k}.address`)}{" "}
                 <Gate0Link projectId={projectId} label={t(`${k}.urlField`, { name: step.page.name })} />
               </p>
-              {resultKey && <p className="text-sm">{t(`${k}.states.${resultKey}`, { name: step.page.name })}</p>}
+              {resultKey && (
+                <p className="text-sm">
+                  {t(`${k}.states.${resultKey}`, {
+                    name: step.page.name,
+                    count: step.page.markers.length,
+                    code: step.page.check?.code ?? "",
+                    found: step.page.found.length,
+                    total: step.page.markers.length,
+                    missing: markerNames(step.page.missing),
+                  })}
+                </p>
+              )}
+              {action === "run" && <div>{runButton(t(`${k}.actions.${step.page.state}`))}</div>}
+              {action === "run" && run.error && (
+                <p role="alert" className="text-xs text-status-problem">
+                  {run.error}
+                </p>
+              )}
               {action === "gate0" && (
                 <div>
                   <Gate0Link projectId={projectId} label={t(`${k}.actions.${step.page.state}`)} />
@@ -397,15 +439,24 @@ function LegalStepItem({
                 {step.kind === "page" && step.page && (
                   <>
                     <h6 className="text-xs font-semibold">{t(`${k}.pageCheck`)}</h6>
-                    <p>{t(`${k}.pageCheckLine`, { url: step.page.url || t(`${k}.noAddress`) })}</p>
-                    {step.requirements.some((r) => r.markers.length > 0) && (
+                    <p>
+                      {t(`${k}.pageCheckLine`, {
+                        url: step.page.url || t(`${k}.noAddress`),
+                        checked: step.page.check ? at(step.page.check.checked_at) : t(`${k}.checkNever`),
+                        answer: t(`${k}.answer.${checkAnswer(step.page)}`, { code: step.page.check?.code ?? "" }),
+                      })}
+                    </p>
+                    {step.page.markers.length > 0 && (
                       <ul className="flex flex-col gap-0.5">
-                        {[...new Set(step.requirements.flatMap((r) => r.markers))].map((m) => (
-                          <li key={m}>— {t(`${k}.markers.${m}`)}</li>
+                        {step.page.markers.map((m) => (
+                          <li key={m} data-found={page?.found.includes(m)}>
+                            {page?.found.includes(m) ? "✓" : "—"} {t(`${k}.markers.${m}`)}
+                          </li>
                         ))}
                       </ul>
                     )}
                     <p className="text-xs text-ink-muted">{t(`${k}.markerNote`)}</p>
+                    {step.page.url && step.page.same_host && <div>{runButton(t(`${k}.rerun`))}</div>}
                     {step.page.can_confirm && (
                       <div>
                         <button

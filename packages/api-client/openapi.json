@@ -10801,6 +10801,78 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/legal/check": {
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "«Проверить страницы»: fetches the published document pages (up to 30 s) and keeps each answer; answers the\nwhole Gate 2 company state.",
+        "operationId": "run_legal_check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/legal/scope": {
       "put": {
         "tags": [
@@ -16389,6 +16461,31 @@
           "payment"
         ]
       },
+      "LegalPageCheckView": {
+        "type": "object",
+        "description": "«Проверка: <время>, ответ получен / не получен (HTTP N)».",
+        "required": [
+          "checked_at",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "LegalPageView": {
         "type": "object",
         "description": "A document item: its Gate 0 URL and verdict.",
@@ -16399,22 +16496,62 @@
           "state",
           "manual",
           "service_contract",
-          "can_confirm"
+          "can_confirm",
+          "same_host",
+          "markers",
+          "found",
+          "missing"
         ],
         "properties": {
           "can_confirm": {
             "type": "boolean",
             "description": "«Сведения есть, подтвердить вручную» is offered."
           },
+          "check": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LegalPageCheckView",
+                "description": "The last check of the current URL."
+              }
+            ]
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Marker"
+            },
+            "description": "The required markers the last check found."
+          },
           "manual": {
             "type": "boolean",
             "description": "Confirmed by hand for the current URL / contract."
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Marker"
+            },
+            "description": "What the page must carry, in order."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Marker"
+            },
+            "description": "The required markers it did not find."
           },
           "name": {
             "type": "string"
           },
           "page": {
             "$ref": "#/components/schemas/LegalPage"
+          },
+          "same_host": {
+            "type": "boolean",
+            "description": "On the site of the passport website: «Повторить проверку» is offered."
           },
           "service_contract": {
             "type": "boolean",
@@ -16588,6 +16725,7 @@
           "jurisdictions",
           "explicit",
           "hidden",
+          "can_check",
           "sections"
         ],
         "properties": {
@@ -16601,6 +16739,18 @@
                 "description": "«Пользовательское соглашение · <label>» when Russia applies."
               }
             ]
+          },
+          "can_check": {
+            "type": "boolean",
+            "description": "«Проверить страницы» can run: the passport website is a usable address."
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the documents were last checked."
           },
           "done": {
             "type": "integer",
@@ -17353,7 +17503,11 @@
           "no_url",
           "not_https",
           "other_host",
-          "unchecked"
+          "unchecked",
+          "no_answer",
+          "unavailable",
+          "incomplete",
+          "manual_review"
         ]
       },
       "PageType": {

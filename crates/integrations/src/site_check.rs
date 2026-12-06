@@ -26,7 +26,7 @@ use tokio_rustls::TlsConnector;
 use url::{Position, Url};
 
 /// The response head is read up to this size (legacy `maxHeaderSize`).
-const MAX_HEAD: usize = 16 * 1024;
+pub(crate) const MAX_HEAD: usize = 16 * 1024;
 
 /// The two network operations of a hop; tests replace them.
 pub trait Fetch: Sync {
@@ -179,6 +179,33 @@ impl Fetch for Net {
 
     async fn request(&self, url: &Url, ip: IpAddr) -> Result<Hop, FailureCode> {
         let host = url.host_str().ok_or(FailureCode::Network)?.to_owned();
+        let (mut hop, conn) = self.connect(url, ip).await?;
+        let (code, location) = match conn {
+            None => return Ok(hop),
+            Some(Conn::Plain(s)) => exchange(s, url, &host).await?,
+            Some(Conn::Tls(s)) => exchange(*s, url, &host).await?,
+        };
+        hop.code = Some(code);
+        hop.location = location;
+        Ok(hop)
+    }
+}
+
+/// An open connection to the pinned address, TLS when the URL is `https`.
+pub(crate) enum Conn {
+    Plain(TcpStream),
+    Tls(Box<tokio_rustls::client::TlsStream<TcpStream>>),
+}
+
+impl Net {
+    /// Connects to `ip` for `url`; a certificate that is not trusted, in date and for the host yields the hop
+    /// with `tls_invalid` and no connection, so nothing is sent.
+    pub(crate) async fn connect(
+        &self,
+        url: &Url,
+        ip: IpAddr,
+    ) -> Result<(Hop, Option<Conn>), FailureCode> {
+        let host = url.host_str().ok_or(FailureCode::Network)?.to_owned();
         let secure = url.scheme() == "https";
         let tcp = TcpStream::connect((ip, if secure { 443 } else { 80 }))
             .await
@@ -195,10 +222,7 @@ impl Fetch for Net {
             error: None,
         };
         if !secure {
-            let (code, location) = exchange(tcp, url, &host).await?;
-            hop.code = Some(code);
-            hop.location = location;
-            return Ok(hop);
+            return Ok((hop, Some(Conn::Plain(tcp))));
         }
         let seen = Arc::new(Mutex::new(None));
         let mut config = ClientConfig::builder_with_provider(self.provider.clone())
@@ -237,13 +261,21 @@ impl Fetch for Net {
         hop.certificate = cert;
         if !ok {
             hop.error = Some(FailureCode::TlsInvalid);
-            return Ok(hop);
+            return Ok((hop, None));
         }
-        let (code, location) = exchange(tls, url, &host).await?;
-        hop.code = Some(code);
-        hop.location = location;
-        Ok(hop)
+        Ok((hop, Some(Conn::Tls(Box::new(tls)))))
     }
+}
+
+/// The GET sent on every hop (legacy `requestOnce` headers).
+pub(crate) fn request_text(url: &Url, host: &str) -> String {
+    let path = &url[Position::BeforePath..Position::AfterQuery];
+    format!(
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: GURU-Site-Check/1\r\n\
+         Cache-Control: no-cache, no-store, max-age=0\r\nPragma: no-cache\r\n\
+         Accept: text/html,application/xml,text/plain,*/*;q=0.1\r\nAccept-Encoding: identity\r\n\
+         Connection: close\r\n\r\n"
+    )
 }
 
 /// Sends the GET and reads the status and `Location` of the response head; the body is never read.
@@ -252,15 +284,8 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     url: &Url,
     host: &str,
 ) -> Result<(u16, String), FailureCode> {
-    let path = &url[Position::BeforePath..Position::AfterQuery];
-    let request = format!(
-        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: GURU-Site-Check/1\r\n\
-         Cache-Control: no-cache, no-store, max-age=0\r\nPragma: no-cache\r\n\
-         Accept: text/html,application/xml,text/plain,*/*;q=0.1\r\nAccept-Encoding: identity\r\n\
-         Connection: close\r\n\r\n"
-    );
     stream
-        .write_all(request.as_bytes())
+        .write_all(request_text(url, host).as_bytes())
         .await
         .map_err(|_| FailureCode::Network)?;
     let mut buf = Vec::with_capacity(4096);

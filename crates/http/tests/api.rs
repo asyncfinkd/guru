@@ -7544,4 +7544,54 @@ async fn traffic_readiness_legal(pool: PgPool) {
     // «Не работает» is a problem of the block.
     let r = mark("test", json!("failed")).await;
     assert_eq!(r.body["legal"]["status"], "problem");
+
+    // «Проверить страницы»: nothing on the site of a passport website yet.
+    let check = format!("{base}/legal/check");
+    let r = call(&app, "POST", &check, c, None, None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"website": "guru-test.example"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/marketing-system"),
+        c,
+        Some(json!({"platform": {"fixed": {"privacy": "https://guru-test.example/privacy#top"}}, "infra": [], "channels": []})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["legal"]["can_check"], true);
+    assert!(r.body["legal"]["checked_at"].is_null());
+    let p = &step(&r.body, "legal_privacy").unwrap()["page"];
+    assert_eq!(p["state"], "unchecked");
+    assert_eq!(p["same_host"], true);
+    assert!(p["check"].is_null());
+    assert!(p["markers"].as_array().unwrap().contains(&json!("pd")));
+    // The reserved name has no answer: the page is kept as «не получен», not as a failure of the request.
+    let r = call(&app, "POST", &check, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(r.body["legal"]["checked_at"].is_string());
+    let p = &step(&r.body, "legal_privacy").unwrap()["page"];
+    assert_eq!(p["state"], "no_answer");
+    assert_eq!(p["check"]["available"], false);
+    assert!(p["check"]["code"].is_null());
+    assert_eq!(p["found"], json!([]));
+    // One check at a time, not more often than every 1.5 s.
+    let r = call(&app, "POST", &check, c, None, None).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "POST", &check, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "POST", &check, None, None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }

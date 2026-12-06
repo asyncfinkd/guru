@@ -70,7 +70,7 @@ pub fn effective(explicit: Option<&[Jurisdiction]>) -> Vec<Jurisdiction> {
 }
 
 /// What the page check looks for in a document (legacy `G2L_MARKERS`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Marker {
     Pd,
@@ -754,6 +754,14 @@ pub enum PageState {
     OtherHost,
     /// «Страница ещё не проверялась.»
     Unchecked,
+    /// «Ответ страницы не получен: сеть или время ожидания. Повторите проверку.»
+    NoAnswer,
+    /// «Страница не открылась (HTTP N). Проверьте адрес и публикацию.»
+    Unavailable,
+    /// «Найдено N из M. Не найдено: …»
+    Incomplete,
+    /// The rules open and their markers are there: compare the content and confirm.
+    ManualReview,
 }
 
 /// The URL as legacy keys a confirmation: without the fragment; empty when not a URL.
@@ -831,6 +839,36 @@ pub fn page_state(
         PageState::OtherHost
     } else {
         PageState::Unchecked
+    }
+}
+
+/// Refines an [`PageState::Unchecked`] document by its page check (legacy `g2LegalVerdict` after
+/// `legalCheckV1`): `check` is the stored answer for the current URL, `required` the markers it must carry.
+pub fn checked_state(
+    state: PageState,
+    item: &Item,
+    check: Option<&crate::legal_check::PageCheck>,
+    required: &[Marker],
+) -> PageState {
+    if state != PageState::Unchecked {
+        return state;
+    }
+    let Some(c) = check else {
+        return PageState::Unchecked;
+    };
+    let (_, missing) = crate::legal_check::split(Some(c), required);
+    if c.available && c.legal.is_none() {
+        PageState::Unchecked
+    } else if !c.available && c.code.is_none() {
+        PageState::NoAnswer
+    } else if !c.available {
+        PageState::Unavailable
+    } else if !missing.is_empty() {
+        PageState::Incomplete
+    } else if item.kind == ItemKind::Page(LegalPage::UserAgreement) {
+        PageState::ManualReview
+    } else {
+        PageState::Ready
     }
 }
 
@@ -1131,6 +1169,46 @@ mod tests {
         );
         assert_eq!(state("https://docs.other/p", false), PageState::OtherHost);
         assert_eq!(state("https://docs.other/p", true), PageState::Ready);
+        let at = chrono::Utc::now();
+        let check = |code: Option<u16>, available: bool, legal: Option<Vec<Marker>>| {
+            crate::legal_check::PageCheck {
+                url: "https://shop.example/p".into(),
+                code,
+                available,
+                legal,
+                error: None,
+                checked_at: at,
+            }
+        };
+        let req = [Marker::Pd, Marker::Operator];
+        let refine = |c: Option<&crate::legal_check::PageCheck>| {
+            checked_state(PageState::Unchecked, privacy, c, &req)
+        };
+        assert_eq!(refine(None), PageState::Unchecked);
+        assert_eq!(
+            refine(Some(&check(Some(200), true, None))),
+            PageState::Unchecked
+        );
+        assert_eq!(refine(Some(&check(None, false, None))), PageState::NoAnswer);
+        assert_eq!(
+            refine(Some(&check(Some(404), false, None))),
+            PageState::Unavailable
+        );
+        assert_eq!(
+            refine(Some(&check(Some(200), true, Some(vec![Marker::Pd])))),
+            PageState::Incomplete
+        );
+        let full = check(Some(200), true, Some(vec![Marker::Pd, Marker::Operator]));
+        assert_eq!(refine(Some(&full)), PageState::Ready);
+        assert_eq!(
+            checked_state(PageState::OtherHost, privacy, Some(&full), &req),
+            PageState::OtherHost
+        );
+        let agreement = item("legal_user_agreement").unwrap();
+        assert_eq!(
+            checked_state(PageState::Unchecked, agreement, Some(&full), &req),
+            PageState::ManualReview
+        );
         assert_eq!(url_key("https://a.example/p#x"), "https://a.example/p");
         assert_eq!(url_key("a.example"), "");
         let agreement = item("legal_user_agreement").unwrap();

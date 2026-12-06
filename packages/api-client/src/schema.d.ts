@@ -2241,6 +2241,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/legal/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Проверить страницы»: fetches the published document pages (up to 30 s) and keeps each answer; answers the
+         *     whole Gate 2 company state.
+         */
+        post: operations["run_legal_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/legal/scope": {
         parameters: {
             query?: never;
@@ -3868,14 +3888,31 @@ export interface components {
         };
         /** @enum {string} */
         LegalPage: "company_details" | "privacy" | "data_consent" | "cookie_banner" | "offer" | "user_agreement" | "returns" | "delivery" | "payment";
+        /** @description «Проверка: <время>, ответ получен / не получен (HTTP N)». */
+        LegalPageCheckView: {
+            available: boolean;
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: int32 */
+            code?: number | null;
+        };
         /** @description A document item: its Gate 0 URL and verdict. */
         LegalPageView: {
             /** @description «Сведения есть, подтвердить вручную» is offered. */
             can_confirm: boolean;
+            check?: null | components["schemas"]["LegalPageCheckView"];
+            /** @description The required markers the last check found. */
+            found: components["schemas"]["Marker"][];
             /** @description Confirmed by hand for the current URL / contract. */
             manual: boolean;
+            /** @description What the page must carry, in order. */
+            markers: components["schemas"]["Marker"][];
+            /** @description The required markers it did not find. */
+            missing: components["schemas"]["Marker"][];
             name: string;
             page: components["schemas"]["LegalPage"];
+            /** @description On the site of the passport website: «Повторить проверку» is offered. */
+            same_host: boolean;
             /** @description Returns for services only: «Право на отказ указано в договоре». */
             service_contract: boolean;
             state: components["schemas"]["PageState"];
@@ -3927,6 +3964,13 @@ export interface components {
         /** @description «Юридическая защита · Компания». */
         LegalService: {
             agreement_label?: null | components["schemas"]["LegalLabel"];
+            /** @description «Проверить страницы» can run: the passport website is a usable address. */
+            can_check: boolean;
+            /**
+             * Format: date-time
+             * @description When the documents were last checked.
+             */
+            checked_at?: string | null;
             done: number;
             /** @description The choice was confirmed («Подтвердить» is gone). */
             explicit: boolean;
@@ -4123,7 +4167,7 @@ export interface components {
          * @description The state of a document item (legacy `g2LegalVerdict` before the page check).
          * @enum {string}
          */
-        PageState: "ready" | "service_contract" | "no_rules_place" | "no_url" | "not_https" | "other_host" | "unchecked";
+        PageState: "ready" | "service_contract" | "no_rules_place" | "no_url" | "not_https" | "other_host" | "unchecked" | "no_answer" | "unavailable" | "incomplete" | "manual_review";
         /** @enum {string} */
         PageType: "category" | "product" | "landing" | "other";
         PhraseInput: {
@@ -12672,6 +12716,59 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_legal_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

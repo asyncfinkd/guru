@@ -2,8 +2,10 @@
 //! Rules: docs/domain/01-gates-0-2.md «Юридическая защита»; catalogue: `guru_domain::legal_protection`.
 
 use axum::extract::{Path, State};
-use axum::routing::put;
+use axum::routing::{post, put};
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
+use guru_domain::legal_check::PageCheck;
 use guru_domain::legal_protection::{
     self as legal, ItemKind, Jurisdiction, Marker, PageState, Requirement,
 };
@@ -20,7 +22,7 @@ use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::starting_point::require_project;
 use crate::routes::traffic_readiness::{
-    ServiceGuidePart, ServiceLink, TrafficReadiness, build, link,
+    ServiceGuidePart, ServiceLink, Slot, TrafficReadiness, build, link,
 };
 
 /// The service id its marks are saved under (legacy `company-safety`).
@@ -35,6 +37,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/traffic-readiness/legal/steps/{step_id}",
             put(set_legal_step),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/legal/check",
+            post(run_legal_check),
         )
 }
 
@@ -82,6 +88,24 @@ pub struct LegalPageView {
     pub service_contract: bool,
     /// «Сведения есть, подтвердить вручную» is offered.
     pub can_confirm: bool,
+    /// On the site of the passport website: «Повторить проверку» is offered.
+    pub same_host: bool,
+    /// What the page must carry, in order.
+    pub markers: Vec<Marker>,
+    /// The required markers the last check found.
+    pub found: Vec<Marker>,
+    /// The required markers it did not find.
+    pub missing: Vec<Marker>,
+    /// The last check of the current URL.
+    pub check: Option<LegalPageCheckView>,
+}
+
+/// «Проверка: <время>, ответ получен / не получен (HTTP N)».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LegalPageCheckView {
+    pub checked_at: DateTime<Utc>,
+    pub available: bool,
+    pub code: Option<u16>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -134,6 +158,10 @@ pub struct LegalService {
     pub agreement_label: Option<LegalLabel>,
     /// «Не требуется по ответам в Платформе Gate 0: …» (document names).
     pub hidden: Vec<String>,
+    /// «Проверить страницы» can run: the passport website is a usable address.
+    pub can_check: bool,
+    /// When the documents were last checked.
+    pub checked_at: Option<DateTime<Utc>>,
     pub sections: Vec<LegalSection>,
 }
 
@@ -144,6 +172,8 @@ pub struct Inputs<'a> {
     pub https_done: bool,
     /// Saved marks of [`SERVICE_ID`]: step id → (result, value).
     pub saved: Vec<(String, StepResult, String)>,
+    /// The stored page checks: URL key → answer.
+    pub checks: Vec<(String, PageCheck)>,
 }
 
 impl Inputs<'_> {
@@ -159,6 +189,13 @@ impl Inputs<'_> {
             .filter(|(r, _)| *r == StepResult::Done)
             .map(|(_, v)| legal::parse_selection(v))
             .filter(|v| !v.is_empty())
+    }
+
+    fn check(&self, key: &str) -> Option<&PageCheck> {
+        self.checks
+            .iter()
+            .find(|(k, _)| !key.is_empty() && k == key)
+            .map(|(_, c)| c)
     }
 
     /// The site's home: the passport website (the Platform keeps no URL of its own for «Главная»).
@@ -228,7 +265,18 @@ impl Ctx<'_> {
                 let value = legal::manual_value(item, &url, contract, &self.rows);
                 let manual = !value.is_empty()
                     && saved.is_some_and(|(r, v)| r == StepResult::Done && v == value);
-                let state = legal::page_state(item, &url, &self.home, manual, contract, &self.rows);
+                let markers = required(&reqs);
+                let check = self.inputs.check(&legal::url_key(&url));
+                let state = legal::checked_state(
+                    legal::page_state(item, &url, &self.home, manual, contract, &self.rows),
+                    item,
+                    check,
+                    &markers,
+                );
+                let (found, missing) = guru_domain::legal_check::split(check, &markers);
+                let same_host = !url.is_empty()
+                    && !legal::host(&self.home).is_empty()
+                    && legal::host(&url) == legal::host(&self.home);
                 let can_confirm =
                     contract || (!legal::url_key(&url).is_empty() && url.starts_with("https://"));
                 let view = LegalPageView {
@@ -239,6 +287,15 @@ impl Ctx<'_> {
                     manual,
                     service_contract: contract,
                     can_confirm,
+                    same_host,
+                    markers,
+                    found,
+                    missing,
+                    check: check.map(|c| LegalPageCheckView {
+                        checked_at: c.checked_at,
+                        available: c.available,
+                        code: c.code,
+                    }),
                 };
                 let st = if state == PageState::Ready {
                     StepState::Ready
@@ -294,6 +351,17 @@ impl Ctx<'_> {
             site_context: false,
         }
     }
+}
+
+/// The unique markers of the requirements, in order.
+fn required(reqs: &[Requirement]) -> Vec<Marker> {
+    let mut out: Vec<Marker> = Vec::new();
+    for m in reqs.iter().flat_map(|r| r.markers.iter()) {
+        if !out.contains(m) {
+            out.push(*m);
+        }
+    }
+    out
 }
 
 /// The checklist (legacy `g2LegalRegister` with `g2LegalVisibleSteps`).
@@ -437,6 +505,8 @@ pub fn legal_service(inputs: &Inputs) -> LegalService {
             })
             .flatten(),
         hidden,
+        can_check: guru_domain::site_check::target(&ctx.home).is_ok(),
+        checked_at: inputs.checks.iter().map(|(_, c)| c.checked_at).max(),
         sections,
     }
 }
@@ -546,5 +616,56 @@ pub async fn set_legal_step(
         input.result.map(|r| (r.key(), value.as_str())),
     )
     .await?;
+    Ok(Json(build(&state, &user, project_id).await?))
+}
+
+/// The document addresses «Проверить страницы» fetches: HTTPS, on the site of the passport website, ≤ 40.
+pub fn targets(service: &LegalService) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for p in service
+        .sections
+        .iter()
+        .flat_map(|s| &s.steps)
+        .filter_map(|s| s.page.as_ref())
+    {
+        let key = legal::url_key(&p.url);
+        if p.same_host && key.starts_with("https://") && !out.contains(&key) {
+            out.push(key);
+        }
+    }
+    out.truncate(guru_domain::legal_check::MAX_PAGES);
+    out
+}
+
+/// «Проверить страницы»: fetches the published document pages (up to 30 s) and keeps each answer; answers the
+/// whole Gate 2 company state.
+#[utoipa::path(post, path = "/api/projects/{id}/traffic-readiness/legal/check", tag = "traffic-readiness",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
+pub async fn run_legal_check(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(&state, &user, project_id).await?;
+    let current = build(&state, &user, project_id).await?;
+    let urls = targets(&current.legal);
+    if !current.legal.can_check || urls.is_empty() {
+        return Err(ApiError::validation(
+            "urls",
+            "Нет адресов для проверки: укажите https-адрес сайта в Паспорте и URL страниц в Gate 0.",
+        ));
+    }
+    let slot = Slot::take(project_id)?;
+    let checked = guru_integrations::legal_pages::check(&current.website, &urls)
+        .await
+        .map_err(|e| ApiError::validation("website", e.message()))?;
+    drop(slot);
+    for (key, check) in checked {
+        let json = serde_json::to_value(&check).map_err(|e| ApiError::Internal(e.to_string()))?;
+        guru_db::legal_page_checks::upsert(&state.pool, project_id, &key, check.checked_at, &json)
+            .await?;
+    }
     Ok(Json(build(&state, &user, project_id).await?))
 }

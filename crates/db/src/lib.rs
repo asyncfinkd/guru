@@ -8,6 +8,7 @@ pub mod demand;
 pub mod goals;
 pub mod jtbd;
 pub mod keywords;
+pub mod legal_page_checks;
 pub mod marketing;
 pub mod offers;
 pub mod positioning;

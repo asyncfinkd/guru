@@ -23,13 +23,24 @@ export function pendingLabel(step: LegalStep): "notReady" | "notChecked" | null 
 export function pageResultKey(step: LegalStep): string | null {
   const p = step.page;
   if (!p) return null;
-  if (p.state === "ready") return p.service_contract ? "contractDone" : "manual";
+  if (p.state === "ready" && p.manual) return p.service_contract ? "contractDone" : "manual";
   return p.state;
 }
 
-/** Where a document's action leads: the Gate 0 field, the page itself, or nowhere. */
-export function pageAction(step: LegalStep): "gate0" | "open" | null {
+/**
+ * Where a document's action leads (legacy `g2LegalAction`): the Gate 0 field, the page itself, the page check, or
+ * nowhere.
+ */
+export function pageAction(step: LegalStep): "gate0" | "open" | "run" | null {
   const p = step.page;
   if (!p || p.state === "ready") return null;
-  return p.state === "other_host" || p.state === "unchecked" ? "open" : "gate0";
+  if (p.state === "unchecked" || p.state === "no_answer") return "run";
+  return p.state === "other_host" || p.state === "incomplete" || p.state === "manual_review" ? "open" : "gate0";
+}
+
+/** «Проверка: <время>, ответ получен / не получен (HTTP N)» of the details (legacy `g2LegalDetailsHtml`). */
+export function checkAnswer(page: NonNullable<LegalStep["page"]>): "never" | "ok" | "code" | "none" {
+  if (!page.check) return "never";
+  if (page.check.available) return "ok";
+  return page.check.code ? "code" : "none";
 }

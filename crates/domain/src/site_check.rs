@@ -367,7 +367,8 @@ pub enum Next {
     Done,
 }
 
-fn within(t: &Target, u: &Url) -> bool {
+/// The URL stays on the two names of the project, over HTTP(S), without login or port.
+pub fn within(t: &Target, u: &Url) -> bool {
     u.host_str().is_some_and(|h| t.hosts.iter().any(|x| x == h))
         && matches!(u.scheme(), "http" | "https")
         && u.username().is_empty()
