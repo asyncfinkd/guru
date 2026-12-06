@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 
 import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
+import { CompanyAladdinParts, companyAladdinQuery } from "./company-aladdin";
 
 const k = "forecasting";
 const LENGTHS: PassportPeriodLength[] = ["7", "14", "28", "custom"];
@@ -51,6 +52,7 @@ export function CompanyCommand({ projectId }: { projectId: string }) {
       <section aria-label={t(`${k}.command`)} className="flex flex-col gap-6">
         <GoalPart projectId={projectId} data={data} />
         <InputsPart projectId={projectId} data={data} />
+        <CompanyAladdinParts projectId={projectId} />
       </section>
     </Card>
   );
@@ -171,7 +173,11 @@ function useSetPeriod(projectId: string) {
   return useMutation({
     mutationFn: (body: { key: ForecastPeriodKey; value: string }) =>
       unwrap(api.PUT("/api/projects/{id}/forecast/company/period", { params: { path: { id: projectId } }, body })),
-    onSuccess: (next: CompanyForecast) => qc.setQueryData(companyForecastQuery(projectId).queryKey, next),
+    onSuccess: (next: CompanyForecast) => {
+      qc.setQueryData(companyForecastQuery(projectId).queryKey, next);
+      // The recommendations and their confirmations follow the period.
+      void qc.invalidateQueries({ queryKey: companyAladdinQuery(projectId).queryKey });
+    },
   });
 }
 

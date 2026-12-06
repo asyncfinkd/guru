@@ -454,6 +454,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/forecast/company/aladdin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Прогноз Aladdin», «Рекомендации Aladdin» and «После корректировок · совместная модель» of the company. */
+        get: operations["get_company_aladdin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/company/aladdin/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Подтвердить»: records that the user accepted the recommendation as shown (not that it was carried out). Only
+         *     while the forecast period is set; confirming a confirmed item changes nothing.
+         */
+        post: operations["confirm_company_recommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/forecast/company/aladdin/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Сброс подтверждений»: withdraws every confirmation of the company scope. */
+        post: operations["reset_company_confirmations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/forecast/company/funnel": {
         parameters: {
             query?: never;
@@ -3358,6 +3412,80 @@ export interface components {
          * @enum {string}
          */
         AddOutcome: "added" | "marked" | "already";
+        AladdinConfirmInput: {
+            /** @description The recommendation id as shown. */
+            id: string;
+        };
+        /** @description «Прогноз Aladdin» and «После корректировок · совместная модель». */
+        AladdinForecast: {
+            metric?: null | components["schemas"]["GoalMetric"];
+            /** @description The note's first sentence. */
+            missing: components["schemas"]["AladdinMissing"];
+            /** @description The first guidance item: its basis follows the note and its name is the link. */
+            next?: string | null;
+        };
+        /** @description A «Рекомендации Aladdin» item with its confirmation. */
+        AladdinItem: {
+            /** @description «Подтвердить» is enabled: the forecast period is set and the item is not confirmed. */
+            can_confirm: boolean;
+            /** @description «Подтверждено ✓». */
+            confirmed: boolean;
+            /** @description Legacy id: `set-period`, `set-goal`, `load-measurements`, `measure-outcome`, `source-publication-[…]`. */
+            id: string;
+            kind: components["schemas"]["AladdinRecommendationKind"];
+            stage: components["schemas"]["FunnelStageKey"];
+        };
+        /** @description The first sentence of the forecast note (legacy `model.missing`). */
+        AladdinMissing: {
+            /** @enum {string} */
+            kind: "period";
+            why: components["schemas"]["PassportPeriodWhy"];
+        } | {
+            gap: components["schemas"]["AladdinProductGap"];
+            /** @enum {string} */
+            kind: "product";
+            name: string;
+        } | {
+            /** @enum {string} */
+            kind: "measurement";
+        };
+        /**
+         * @description Why a product has no forecast (legacy `gsfV14Product` reason).
+         * @enum {string}
+         */
+        AladdinProductGap: "no_actual" | "no_budget" | "no_baseline";
+        /** @description What a recommendation asks for; the texts are rendered from these values. */
+        AladdinRecommendationKind: {
+            /** @enum {string} */
+            kind: "set_period";
+            why: components["schemas"]["PassportPeriodWhy"];
+        } | {
+            deadline?: string | null;
+            /** @enum {string} */
+            kind: "set_goal";
+            missing: components["schemas"]["ForecastGoalGap"][];
+        } | {
+            before: components["schemas"]["PassportRange"];
+            change: string;
+            /** Format: int64 */
+            days: number;
+            elapsed?: null | components["schemas"]["PassportRange"];
+            /** @enum {string} */
+            kind: "load_measurements";
+        } | {
+            before: components["schemas"]["PassportRange"];
+            /** @enum {string} */
+            kind: "measure_outcome";
+            /** @description Leads / CPL ask for spend, clicks and confirmed leads; the rest for paid orders. */
+            leads: boolean;
+            metric: string;
+        } | {
+            /** Format: uuid */
+            article: string;
+            /** @enum {string} */
+            kind: "article_date";
+            title: string;
+        };
         /** @enum {string} */
         Audience: "b2c" | "b2b" | "mixed" | "none";
         AudienceAddInput: {
@@ -3802,6 +3930,13 @@ export interface components {
             status?: null | components["schemas"]["ToolStatus"];
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
+        };
+        CompanyAladdin: {
+            /** @description The ids linked on the «Рекомендации Aladdin» line of the command panel (at most four). */
+            command: string[];
+            forecast: components["schemas"]["AladdinForecast"];
+            /** @description Every recommendation, in stage order; each also shows under its 5A stage. */
+            recommendations: components["schemas"]["AladdinItem"][];
         };
         CompanyBlog: {
             articles: components["schemas"]["BlogArticle"][];
@@ -9303,6 +9438,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyForecast"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_aladdin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyAladdin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirm_company_recommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AladdinConfirmInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyAladdin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reset_company_confirmations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyAladdin"];
                 };
             };
             401: {

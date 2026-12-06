@@ -10911,3 +10911,167 @@ async fn implementation_product_content_plan(pool: PgPool) {
     let r = call(&app, "GET", &stranger, c, None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// docs/domain/02-gates-3-5.md «Прогноз и рекомендации Aladdin · Компания»: the recommendations, the forecast note
+/// and the confirmations.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn forecasting_company_aladdin(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let base = format!("{p}/forecast/company/aladdin");
+    let confirm = format!("{base}/confirm");
+    let ids = |body: &Value| -> Vec<String> {
+        body["recommendations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // Live «test»: no period, no goal → «Задать период прогноза» · «Уточнить бизнес-цель», «Подтвердить» disabled.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(ids(&r.body), ["set-period", "set-goal"]);
+    assert_eq!(r.body["command"], json!(["set-period", "set-goal"]));
+    assert_eq!(
+        r.body["forecast"],
+        json!({"metric": null, "missing": {"kind": "period", "why": "days"}, "next": "set-period"})
+    );
+    let first = &r.body["recommendations"][0];
+    assert_eq!(first["stage"], "aware");
+    assert_eq!(first["kind"], json!({"kind": "set_period", "why": "days"}));
+    assert_eq!(first["confirmed"], false);
+    assert_eq!(first["can_confirm"], false);
+    assert_eq!(
+        r.body["recommendations"][1]["kind"],
+        json!({"kind": "set_goal", "missing": ["metric", "target"], "deadline": null})
+    );
+    let r = call(
+        &app,
+        "POST",
+        &confirm,
+        c,
+        Some(json!({"id": "set-goal"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // A titled blog article without a publication date is checked too.
+    let articles = format!("{p}/implementation/blog/articles");
+    let r = call(&app, "POST", &articles, c, None, None).await;
+    let article = r.body["articles"][0]["id"].as_str().unwrap().to_owned();
+    let body = json!({"op": "field", "field": "title", "value": "Как выбрать пиццу"});
+    let url = format!("{articles}/{article}");
+    let r = call(&app, "PATCH", &url, c, Some(body), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let source = format!("source-publication-[\"article\",\"{article}\"]");
+    assert_eq!(ids(&r.body)[2], source);
+    assert_eq!(
+        r.body["recommendations"][2]["kind"],
+        json!({"kind": "article_date", "article": article, "title": "Как выбрать пиццу"})
+    );
+
+    // A week starting tomorrow and a lead goal off the period; a product without a budget.
+    let period = format!("{p}/forecast/company/period");
+    let set = |key: &str, value: String| {
+        let (app, url, body) = (&app, period.clone(), json!({"key": key, "value": value}));
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let r = set("duration", "7".into()).await;
+    let today =
+        chrono::NaiveDate::parse_from_str(r.body["today"].as_str().unwrap(), "%Y-%m-%d").unwrap();
+    let day = |n: i64| {
+        (today + chrono::Duration::days(n))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    set("change", day(0)).await;
+    let goal = json!({"description": "155 заявок", "target_value": "155", "deadline": day(30)});
+    let r = call(&app, "POST", &format!("{p}/goals"), c, Some(goal), None).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let product = json!({"name": "Пицца"});
+    call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(product),
+        None,
+    )
+    .await;
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        ids(&r.body),
+        [
+            "set-goal",
+            "load-measurements",
+            "measure-outcome",
+            source.as_str()
+        ]
+    );
+    assert_eq!(r.body["forecast"]["metric"], "leads");
+    assert_eq!(
+        r.body["forecast"]["missing"],
+        json!({"kind": "product", "name": "Пицца", "gap": "no_budget"})
+    );
+    assert_eq!(
+        r.body["recommendations"][1]["kind"],
+        json!({"kind": "load_measurements", "days": 7, "change": day(0),
+            "before": {"start": day(-7), "end": day(-1)}, "elapsed": null})
+    );
+    assert_eq!(
+        r.body["recommendations"][2]["kind"],
+        json!({"kind": "measure_outcome", "metric": "leads", "leads": true,
+            "before": {"start": day(-7), "end": day(-1)}})
+    );
+    assert_eq!(r.body["recommendations"][0]["can_confirm"], true);
+
+    // «Подтвердить» once; again changes nothing; a different period shows it unconfirmed.
+    let body = json!({"id": "load-measurements"});
+    let r = call(&app, "POST", &confirm, c, Some(body.clone()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["recommendations"][1]["confirmed"], true);
+    assert_eq!(r.body["recommendations"][1]["can_confirm"], false);
+    let r = call(&app, "POST", &confirm, c, Some(body), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(&app, "POST", &confirm, c, Some(json!({"id": "nope"})), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    set("change", day(1)).await;
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["recommendations"][1]["confirmed"], false);
+    set("change", day(0)).await;
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["recommendations"][1]["confirmed"], true);
+
+    // «Сброс подтверждений» withdraws them; resetting nothing is fine.
+    let reset = format!("{base}/reset");
+    let r = call(&app, "POST", &reset, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["recommendations"][1]["confirmed"], false);
+    let r = call(&app, "POST", &reset, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    // Another organization sees nothing.
+    let other = register(&app, "aladdin-other@example.com").await;
+    let o = Some(other.as_str());
+    let r = call(&app, "GET", &base, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "POST", &reset, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "POST",
+        &confirm,
+        o,
+        Some(json!({"id": "set-goal"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

@@ -271,6 +271,12 @@ export type FunnelSource = Schemas["FunnelSource"];
 export type FunnelFact = Schemas["FunnelFact"];
 export type FunnelCertainty = Schemas["FunnelCertainty"];
 export type FunnelMetric = Schemas["FunnelMetric"];
+export type CompanyAladdin = Schemas["CompanyAladdin"];
+export type AladdinItem = Schemas["AladdinItem"];
+export type AladdinForecast = Schemas["AladdinForecast"];
+export type AladdinRecommendationKind = Schemas["AladdinRecommendationKind"];
+export type AladdinMissing = Schemas["AladdinMissing"];
+export type AladdinProductGap = Schemas["AladdinProductGap"];
 
 export function createApiClient(baseUrl: string) {
   // Resolve fetch at call time so tests can stub globalThis.fetch.

@@ -1808,6 +1808,182 @@
         }
       }
     },
+    "/api/projects/{id}/forecast/company/aladdin": {
+      "get": {
+        "tags": [
+          "forecasting"
+        ],
+        "summary": "«Прогноз Aladdin», «Рекомендации Aladdin» and «После корректировок · совместная модель» of the company.",
+        "operationId": "get_company_aladdin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyAladdin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/forecast/company/aladdin/confirm": {
+      "post": {
+        "tags": [
+          "forecasting"
+        ],
+        "summary": "«Подтвердить»: records that the user accepted the recommendation as shown (not that it was carried out). Only\nwhile the forecast period is set; confirming a confirmed item changes nothing.",
+        "operationId": "confirm_company_recommendation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AladdinConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyAladdin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/forecast/company/aladdin/reset": {
+      "post": {
+        "tags": [
+          "forecasting"
+        ],
+        "summary": "«Сброс подтверждений»: withdraws every confirmation of the company scope.",
+        "operationId": "reset_company_confirmations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyAladdin"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/forecast/company/funnel": {
       "get": {
         "tags": [
@@ -15180,6 +15356,293 @@
           "already"
         ]
       },
+      "AladdinConfirmInput": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The recommendation id as shown."
+          }
+        }
+      },
+      "AladdinForecast": {
+        "type": "object",
+        "description": "«Прогноз Aladdin» and «После корректировок · совместная модель».",
+        "required": [
+          "missing"
+        ],
+        "properties": {
+          "metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoalMetric",
+                "description": "The goal metric (the KPI label); `null` → «Целевой показатель»."
+              }
+            ]
+          },
+          "missing": {
+            "$ref": "#/components/schemas/AladdinMissing",
+            "description": "The note's first sentence."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first guidance item: its basis follows the note and its name is the link."
+          }
+        }
+      },
+      "AladdinItem": {
+        "type": "object",
+        "description": "A «Рекомендации Aladdin» item with its confirmation.",
+        "required": [
+          "id",
+          "stage",
+          "kind",
+          "confirmed",
+          "can_confirm"
+        ],
+        "properties": {
+          "can_confirm": {
+            "type": "boolean",
+            "description": "«Подтвердить» is enabled: the forecast period is set and the item is not confirmed."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "«Подтверждено ✓»."
+          },
+          "id": {
+            "type": "string",
+            "description": "Legacy id: `set-period`, `set-goal`, `load-measurements`, `measure-outcome`, `source-publication-[…]`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AladdinRecommendationKind"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/FunnelStageKey"
+          }
+        }
+      },
+      "AladdinMissing": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The period is not set: why.",
+            "required": [
+              "why",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "period"
+                ]
+              },
+              "why": {
+                "$ref": "#/components/schemas/PassportPeriodWhy"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«<product>: <reason>» of the first product.",
+            "required": [
+              "name",
+              "gap",
+              "kind"
+            ],
+            "properties": {
+              "gap": {
+                "$ref": "#/components/schemas/AladdinProductGap"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "product"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не хватает подтверждённого измерения выбранного показателя.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "measurement"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The first sentence of the forecast note (legacy `model.missing`)."
+      },
+      "AladdinProductGap": {
+        "type": "string",
+        "description": "Why a product has no forecast (legacy `gsfV14Product` reason).",
+        "enum": [
+          "no_actual",
+          "no_budget",
+          "no_baseline"
+        ]
+      },
+      "AladdinRecommendationKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Задать период прогноза»; the basis is why the period is not set.",
+            "required": [
+              "why",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "set_period"
+                ]
+              },
+              "why": {
+                "$ref": "#/components/schemas/PassportPeriodWhy"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Уточнить бизнес-цель»: «Для проверки достижения цели укажите <missing | даты выбранного периода>.»; the\naction names the last forecast day while the period is set.",
+            "required": [
+              "missing",
+              "kind"
+            ],
+            "properties": {
+              "deadline": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "set_goal"
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ForecastGoalGap"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Проверить измерения Паспорта»: the baseline (and, once days passed, the elapsed forecast days) need facts.",
+            "required": [
+              "days",
+              "change",
+              "before",
+              "kind"
+            ],
+            "properties": {
+              "before": {
+                "$ref": "#/components/schemas/PassportRange"
+              },
+              "change": {
+                "type": "string"
+              },
+              "days": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "elapsed": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PassportRange"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "load_measurements"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Связать факт с целью»: the goal metric has no series for this scope.",
+            "required": [
+              "metric",
+              "leads",
+              "before",
+              "kind"
+            ],
+            "properties": {
+              "before": {
+                "$ref": "#/components/schemas/PassportRange"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "measure_outcome"
+                ]
+              },
+              "leads": {
+                "type": "boolean",
+                "description": "Leads / CPL ask for spend, clicks and confirmed leads; the rest for paid orders."
+              },
+              "metric": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Уточнить дату материала»: a «Блог · Компания» article with a title and no publication date.",
+            "required": [
+              "article",
+              "title",
+              "kind"
+            ],
+            "properties": {
+              "article": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "article_date"
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "What a recommendation asks for; the texts are rendered from these values."
+      },
       "Audience": {
         "type": "string",
         "enum": [
@@ -16657,6 +17120,33 @@
           "visible": {
             "type": "boolean",
             "description": "`false` → listed under «Неиспользуемые инструменты»."
+          }
+        }
+      },
+      "CompanyAladdin": {
+        "type": "object",
+        "required": [
+          "forecast",
+          "recommendations",
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids linked on the «Рекомендации Aladdin» line of the command panel (at most four)."
+          },
+          "forecast": {
+            "$ref": "#/components/schemas/AladdinForecast"
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AladdinItem"
+            },
+            "description": "Every recommendation, in stage order; each also shows under its 5A stage."
           }
         }
       },

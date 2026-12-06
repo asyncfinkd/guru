@@ -7,6 +7,7 @@ import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { blockAnchor } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
+import { StageAladdin } from "./company-aladdin";
 
 const k = "forecasting.funnel";
 const linkCls = "text-sm font-medium text-brand underline-offset-2 hover:underline";
@@ -65,7 +66,8 @@ function TargetLink({ projectId, target, label }: { projectId: string; target: T
 }
 
 /** Gate 5 «Маркетинговая воронка 5A» of the company (docs/domain/02-gates-3-5.md «Маркетинговая воронка 5A ·
- * Компания»): per stage the «Текущий прогноз» checklist and the «Показатели» rail, all read from the server. */
+ * Компания»): per stage the «Текущий прогноз» checklist and the «Показатели» rail, then the stage's «Рекомендации
+ * Aladdin» and «После корректировок», all read from the server. */
 export function CompanyFunnel({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const query = useQuery(companyFunnelQuery(projectId));
@@ -132,6 +134,12 @@ function StageCard({ projectId, stage, index }: { projectId: string; stage: Funn
           </div>
         </div>
       </div>
+      <StageAladdin
+        projectId={projectId}
+        stage={stage.stage}
+        metrics={stage.metrics}
+        source={<TargetLink projectId={projectId} target={METRIC_TARGET[stage.stage]} label={t(`${k}.openSource`)} />}
+      />
     </Card>
   );
 }
