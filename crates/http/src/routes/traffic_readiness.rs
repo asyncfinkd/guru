@@ -17,6 +17,7 @@ use guru_domain::traffic_services::{
     self as domain, Review, ServiceStatus, StepResult, StepState, Target,
 };
 use guru_domain::vk_company as vk;
+use guru_domain::webmaster_company as webmaster;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -43,6 +44,10 @@ pub fn router() -> Router<AppState> {
             put(set_metrika_fields),
         )
         .route("/projects/{id}/traffic-readiness/vk", put(set_vk_fields))
+        .route(
+            "/projects/{id}/traffic-readiness/webmaster/steps/{step_id}",
+            put(set_webmaster_step),
+        )
         .route(
             "/projects/{id}/traffic-readiness/site-check",
             post(run_site_check),
@@ -215,6 +220,62 @@ pub struct TrafficReadiness {
     pub metrika: metrika::Fields,
     /// The values of the «VK» group.
     pub vk: vk::Fields,
+    /// «Яндекс Вебмастер · Компания».
+    pub webmaster: WebmasterService,
+}
+
+/// A step of «Яндекс Вебмастер · Компания».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WebmasterStep {
+    /// `s11`, `s12`, `s21`, `s22`, `s34`.
+    pub id: String,
+    /// «1.1».
+    pub number: String,
+    /// Checked by the user in the service (1.1, 1.2); otherwise an automatic check (not ported).
+    pub manual: bool,
+    pub state: StepState,
+    /// The saved mark: `done` «Подтвердить успешную проверку в сервисе», `failed` «В сервисе обнаружена ошибка»,
+    /// `review` «Данных пока нет».
+    pub result: Option<StepResult>,
+    /// What the mark was made for (main address, platform).
+    pub made_for: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WebmasterSection {
+    /// «1».
+    pub number: String,
+    /// «N из M шагов».
+    pub done: usize,
+    pub total: usize,
+    pub status: ServiceStatus,
+    pub steps: Vec<WebmasterStep>,
+}
+
+/// A Gate 0 «Платформа» page without a published URL.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WebmasterPage {
+    /// `fixed:<id>`, `category:<id>`, `product:<id>` or `custom:<id>`.
+    pub key: String,
+    pub name: String,
+}
+
+/// «Яндекс Вебмастер · Компания» (legacy `gate2-webmaster-unified.js`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WebmasterService {
+    pub status: ServiceStatus,
+    /// «N из 5 шагов».
+    pub done: usize,
+    pub total: usize,
+    /// The main address: the Gate 0 «Платформа» home page, else the passport website.
+    pub address: String,
+    /// A usable passport website exists: 1.1 / 1.2 can be confirmed.
+    pub site_target: bool,
+    /// «Домен и HTTPS» passed: 1.1 adds «HTTPS уже подтверждён общей проверкой домена.».
+    pub https_confirmed: bool,
+    pub sections: Vec<WebmasterSection>,
+    /// «Страницы без опубликованного URL».
+    pub unpublished: Vec<WebmasterPage>,
 }
 
 /// One stored check («История»).
@@ -502,6 +563,20 @@ pub(crate) async fn build(
             })
             .collect(),
     });
+    let webmaster = webmaster_service(
+        state,
+        user,
+        pid,
+        &WebmasterInputs {
+            platform: &platform,
+            needed: webmaster::needed(&infra, &channels),
+            address: &metrika_site,
+            website: &website,
+            https_confirmed: domain.status == ServiceStatus::Ready,
+            saved: &saved,
+        },
+    )
+    .await?;
     Ok(TrafficReadiness {
         website,
         crm,
@@ -516,7 +591,184 @@ pub(crate) async fn build(
         legal,
         metrika: metrika_fields,
         vk: vk_inputs.fields.clone(),
+        webmaster,
     })
+}
+
+struct WebmasterInputs<'a> {
+    platform: &'a Platform,
+    needed: bool,
+    address: &'a str,
+    website: &'a str,
+    https_confirmed: bool,
+    saved: &'a [guru_db::traffic_services::SavedStep],
+}
+
+/// «Яндекс Вебмастер · Компания»: the step states from the saved marks and the pages without a published URL.
+async fn webmaster_service(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    i: &WebmasterInputs<'_>,
+) -> ApiResult<WebmasterService> {
+    let ctx = webmaster::Context {
+        needed: i.needed,
+        address: i.address,
+        site_target: !site_check::passport_target(i.website).is_empty(),
+    };
+    let saved = |id: &str| {
+        i.saved
+            .iter()
+            .find(|m| m.service_id == webmaster::SERVICE_ID && m.step_id == id)
+            .and_then(|m| StepResult::from_key(&m.result).map(|r| (r, m.value.as_str())))
+    };
+    let sections: Vec<WebmasterSection> = webmaster::SECTIONS
+        .iter()
+        .map(|sec| {
+            let steps: Vec<WebmasterStep> = sec
+                .steps
+                .iter()
+                .map(|st| {
+                    let mark = saved(st.id);
+                    WebmasterStep {
+                        id: st.id.to_owned(),
+                        number: st.number.to_owned(),
+                        manual: st.manual,
+                        state: webmaster::step_state(st, &ctx, mark),
+                        result: mark.map(|m| m.0),
+                        made_for: mark.map(|m| m.1.to_owned()),
+                    }
+                })
+                .collect();
+            let states: Vec<StepState> = steps.iter().map(|s| s.state).collect();
+            WebmasterSection {
+                number: sec.number.to_owned(),
+                done: states.iter().filter(|s| **s == StepState::Ready).count(),
+                total: states.len(),
+                status: webmaster::aggregate(&states),
+                steps,
+            }
+        })
+        .collect();
+    let states: Vec<StepState> = sections
+        .iter()
+        .flat_map(|s| s.steps.iter().map(|x| x.state))
+        .collect();
+    let (categories, products) =
+        crate::routes::marketing::catalog_names(state, user.id, pid).await?;
+    let p = i.platform;
+    let hub = p
+        .hub_name
+        .as_deref()
+        .unwrap_or(guru_domain::platform::DEFAULT_HUB_NAME);
+    let pages: Vec<webmaster::SitePage> =
+        guru_domain::intent::pages(hub, &categories, &products, &p.pages)
+            .into_iter()
+            .map(|(key, _, name)| {
+                let (kind, id) = key.split_once(':').unwrap_or_default();
+                let uuid = Uuid::parse_str(id).ok();
+                let url = match kind {
+                    "fixed" if id == "home" => Some(i.address.to_owned()),
+                    "fixed" => p.fixed.get(id).cloned(),
+                    "category" => uuid.and_then(|u| p.categories.get(&u).cloned()),
+                    "product" => uuid.and_then(|u| p.products.get(&u).cloned()),
+                    _ => p
+                        .pages
+                        .iter()
+                        .find(|c| Some(c.id) == uuid)
+                        .map(|c| c.url.clone()),
+                };
+                let name = match kind {
+                    "fixed" => webmaster::fixed_name(id).unwrap_or(name),
+                    _ => name,
+                };
+                webmaster::SitePage {
+                    name: name.to_owned(),
+                    url: url.unwrap_or_default(),
+                    key,
+                }
+            })
+            .collect();
+    Ok(WebmasterService {
+        status: webmaster::aggregate(&states),
+        done: states.iter().filter(|s| **s == StepState::Ready).count(),
+        total: states.len(),
+        address: i.address.to_owned(),
+        site_target: ctx.site_target,
+        https_confirmed: i.https_confirmed,
+        sections,
+        unpublished: webmaster::unpublished(&pages)
+            .into_iter()
+            .map(|p| WebmasterPage {
+                key: p.key.clone(),
+                name: p.name.clone(),
+            })
+            .collect(),
+    })
+}
+
+/// Saves a mark of «Яндекс Вебмастер · Компания» 1.1 / 1.2 with what it was made for, or clears a confirmation
+/// («Снять подтверждение»); answers the whole Gate 2 company state.
+#[utoipa::path(put, path = "/api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}", tag = "traffic-readiness",
+    request_body = ServiceStepInput,
+    params(("id" = Uuid, Path), ("step_id" = String, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_webmaster_step(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, step_id)): Path<(Uuid, String)>,
+    Json(input): Json<ServiceStepInput>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(&state, &user, project_id).await?;
+    let step = webmaster::step_by_id(&step_id).ok_or(ApiError::NotFound)?;
+    if !step.manual {
+        return Err(ApiError::validation(
+            "step",
+            "the automatic checks are not available yet",
+        ));
+    }
+    let current = build(&state, &user, project_id).await?;
+    let wm = &current.webmaster;
+    let shown = wm
+        .sections
+        .iter()
+        .flat_map(|s| s.steps.iter())
+        .find(|s| s.id == step.id)
+        .map_or(StepState::NotStarted, |s| s.state);
+    match input.result {
+        _ if shown == StepState::NotNeeded => {
+            return Err(ApiError::validation("result", "the step is not needed"));
+        }
+        Some(StepResult::NotNeeded) => {
+            return Err(ApiError::validation(
+                "result",
+                "the step cannot be not needed",
+            ));
+        }
+        Some(StepResult::Done) if !wm.site_target => {
+            return Err(ApiError::validation(
+                "result",
+                "Укажите сайт в Паспорте проекта.",
+            ));
+        }
+        None if shown != StepState::Ready => {
+            return Err(ApiError::validation(
+                "result",
+                "only a confirmed step can be cleared",
+            ));
+        }
+        _ => {}
+    }
+    let value = webmaster::fingerprint(step.id, &wm.address);
+    guru_db::traffic_services::set(
+        &state.pool,
+        project_id,
+        webmaster::SERVICE_ID,
+        step.id,
+        input.result.map(|r| (r.key(), value.as_str())),
+    )
+    .await?;
+    Ok(Json(build(&state, &user, project_id).await?))
 }
 
 /// What the «VK» group's checks depend on (legacy `g2VkFingerprint`).

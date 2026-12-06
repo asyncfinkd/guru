@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Alert, Card, Skeleton } from "../../components/ui";
+import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { DomainBlock } from "./domain-block";
@@ -25,6 +25,7 @@ import { MetrikaField } from "./metrika-field";
 import { VkCatalogFields, VkField } from "./vk-field";
 import { ProductServices } from "./product-services";
 import { RetiredCards } from "./retired-cards";
+import { WebmasterBlock } from "./webmaster-block";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
   currentStep,
@@ -96,9 +97,6 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
               <ServiceBlock projectId={projectId} data={data} service={byId("company-leads") as TrafficService} />
             )}
             <LegalBlock projectId={projectId} data={data} />
-            <Card className="px-6 py-6">
-              <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
-            </Card>
             <RetiredCards projectId={projectId} />
           </div>
         )}
@@ -122,14 +120,15 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
   );
 }
 
-/** The sub-groups of «Яндекс» in live order (legacy `G2Y_COMPANY_GROUPS`); «Яндекс Вебмастер» is not ported yet. */
+/** The sub-groups of «Яндекс» in live order (legacy `G2Y_COMPANY_GROUPS`); «Поиск и карты» starts with
+ * «Яндекс Вебмастер». */
 const yandexGroups: [string, string[]][] = [
   ["metrika", ["company-yandex-metrika"]],
-  ["search", ["company-yandex-business"]],
+  ["search", ["company-webmaster", "company-yandex-business"]],
   ["ads", ["company-yandex-direct"]],
 ];
 
-/** «Яндекс · Аналитика, поиск, карты и реклама» with «N из M разделов готово» over the ported services. */
+/** «Яндекс · Аналитика, поиск, карты и реклама» with «N из M разделов готово» over its four services. */
 function YandexGroup({
   projectId,
   data,
@@ -140,7 +139,7 @@ function YandexGroup({
   services: TrafficService[];
 }) {
   const { t } = useTranslation();
-  const progress = groupProgress(services);
+  const progress = groupProgress([...services, data.webmaster]);
   return (
     <LazyDetails
       id="g2-group-yandex"
@@ -162,10 +161,12 @@ function YandexGroup({
     >
       {yandexGroups.map(([key, ids]) => {
         const items = services.filter((s) => ids.includes(s.id));
+        const webmaster = ids.includes("company-webmaster");
         return (
-          items.length > 0 && (
+          (items.length > 0 || webmaster) && (
             <section key={key} className="flex flex-col gap-2">
               <h4 className="px-2 text-sm font-semibold">{t(`${k}.yandex.groups.${key}`)}</h4>
+              {webmaster && <WebmasterBlock projectId={projectId} service={data.webmaster} />}
               {items.map((s) => (
                 <ServiceBlock key={s.id} projectId={projectId} data={data} service={s} />
               ))}

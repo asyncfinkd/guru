@@ -12510,6 +12510,86 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Saves a mark of «Яндекс Вебмастер · Компания» 1.1 / 1.2 with what it was made for, or clears a confirmation\n(«Снять подтверждение»); answers the whole Gate 2 company state.",
+        "operationId": "set_webmaster_step",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/unit-economics": {
       "get": {
         "tags": [
@@ -24332,7 +24412,8 @@
           "domain",
           "legal",
           "metrika",
-          "vk"
+          "vk",
+          "webmaster"
         ],
         "properties": {
           "crm": {
@@ -24364,6 +24445,10 @@
           "vk": {
             "$ref": "#/components/schemas/VkFields",
             "description": "The values of the «VK» group."
+          },
+          "webmaster": {
+            "$ref": "#/components/schemas/WebmasterService",
+            "description": "«Яндекс Вебмастер · Компания»."
           },
           "website": {
             "type": "string",
@@ -25662,6 +25747,155 @@
               "null"
             ],
             "description": "«Название или ID кабинета» (1.1 of the ads); only digits let 1.1 be confirmed."
+          }
+        }
+      },
+      "WebmasterPage": {
+        "type": "object",
+        "description": "A Gate 0 «Платформа» page without a published URL.",
+        "required": [
+          "key",
+          "name"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "`fixed:<id>`, `category:<id>`, `product:<id>` or `custom:<id>`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "WebmasterSection": {
+        "type": "object",
+        "required": [
+          "number",
+          "done",
+          "total",
+          "status",
+          "steps"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "description": "«N из M шагов».",
+            "minimum": 0
+          },
+          "number": {
+            "type": "string",
+            "description": "«1»."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterStep"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "WebmasterService": {
+        "type": "object",
+        "description": "«Яндекс Вебмастер · Компания» (legacy `gate2-webmaster-unified.js`).",
+        "required": [
+          "status",
+          "done",
+          "total",
+          "address",
+          "site_target",
+          "https_confirmed",
+          "sections",
+          "unpublished"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The main address: the Gate 0 «Платформа» home page, else the passport website."
+          },
+          "done": {
+            "type": "integer",
+            "description": "«N из 5 шагов».",
+            "minimum": 0
+          },
+          "https_confirmed": {
+            "type": "boolean",
+            "description": "«Домен и HTTPS» passed: 1.1 adds «HTTPS уже подтверждён общей проверкой домена.»."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterSection"
+            }
+          },
+          "site_target": {
+            "type": "boolean",
+            "description": "A usable passport website exists: 1.1 / 1.2 can be confirmed."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unpublished": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterPage"
+            },
+            "description": "«Страницы без опубликованного URL»."
+          }
+        }
+      },
+      "WebmasterStep": {
+        "type": "object",
+        "description": "A step of «Яндекс Вебмастер · Компания».",
+        "required": [
+          "id",
+          "number",
+          "manual",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`s11`, `s12`, `s21`, `s22`, `s34`."
+          },
+          "made_for": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the mark was made for (main address, platform)."
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Checked by the user in the service (1.1, 1.2); otherwise an automatic check (not ported)."
+          },
+          "number": {
+            "type": "string",
+            "description": "«1.1»."
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepResult",
+                "description": "The saved mark: `done` «Подтвердить успешную проверку в сервисе», `failed` «В сервисе обнаружена ошибка»,\n`review` «Данных пока нет»."
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/StepState"
           }
         }
       }

@@ -206,6 +206,7 @@ pub async fn get_sidebar(
         .collect();
     company.push(("company-domain", traffic.domain.status));
     company.push(("company-safety", traffic.legal.status));
+    company.push(("company-webmaster", traffic.webmaster.status));
     let product_services: Vec<(String, ServiceStatus)> = match selected {
         Some(pid) => {
             let p = crate::routes::product_traffic::respond(&state, &user, project_id, pid)

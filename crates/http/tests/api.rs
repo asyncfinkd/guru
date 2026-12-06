@@ -835,7 +835,7 @@ async fn sidebar_gate_lists(pool: PgPool) {
     // Gate 1 without a product: demand, audience and the 18 site-audit cards; 15 listed.
     assert_eq!(gates[1]["blocks"], 20);
     assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
-    assert_eq!(gates[2]["blocks"], 12);
+    assert_eq!(gates[2]["blocks"], 13);
     assert_eq!(gates[2]["steps"][0]["key"], "company-domain");
     assert_eq!(gates[3]["blocks"], Value::Null);
     assert!(gates[3]["steps"].as_array().unwrap().is_empty());
@@ -869,7 +869,7 @@ async fn sidebar_gate_lists(pool: PgPool) {
     assert_eq!(gates[0]["blocks"], 9);
     assert_eq!(gates[1]["blocks"], 24);
     assert_eq!(gates[1]["steps"].as_array().unwrap().len(), 15);
-    assert_eq!(gates[2]["blocks"], 18);
+    assert_eq!(gates[2]["blocks"], 19);
     assert_eq!(gates[5]["blocks"], 5);
     assert_eq!(gates[5]["progress"], 50);
 
@@ -8936,6 +8936,162 @@ async fn implementation_product_message(pool: PgPool) {
         &format!("{base}/choice"),
         Some(other.as_str()),
         Some(json!({"stage": "consider", "variant": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// docs/domain/01-gates-0-2.md «Яндекс Вебмастер · Компания».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_webmaster(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}/traffic-readiness");
+    let mark = |s: &str, result: Value| {
+        let (app, url) = (&app, format!("{base}/webmaster/steps/{s}"));
+        async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
+    };
+    let state = |body: &Value, s: usize, i: usize| {
+        body["webmaster"]["sections"][s]["steps"][i]["state"].clone()
+    };
+
+    // Five steps in three sections; without a site nothing can be confirmed.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let w = &r.body["webmaster"];
+    assert_eq!(w["status"], "not_started");
+    assert_eq!(
+        (w["done"].as_u64(), w["total"].as_u64()),
+        (Some(0), Some(5))
+    );
+    assert_eq!(w["site_target"], false);
+    let numbers: Vec<&str> = w["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["steps"].as_array().unwrap().iter())
+        .map(|s| s["number"].as_str().unwrap())
+        .collect();
+    assert_eq!(numbers, ["1.1", "1.2", "2.1", "2.2", "3.4"]);
+    let unpublished: Vec<&str> = w["unpublished"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        unpublished,
+        [
+            "Главная страница",
+            "Каталог (Хаб)",
+            "Контакты",
+            "Доставка и оплата",
+            "О нас / история бренда",
+            "СТРАНИЦА БЛОГА"
+        ]
+    );
+    let r = mark("s11", json!("done")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    // Automatic checks are not ported; unknown steps do not exist.
+    let r = mark("s21", json!("failed")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = mark("s31", json!("failed")).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+    // «Данных пока нет» works without a site: «Требует проверки», the block «В работе».
+    let r = mark("s12", json!("review")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(state(&r.body, 0, 1), "needs_check");
+    assert_eq!(r.body["webmaster"]["status"], "in_progress");
+    assert_eq!(r.body["webmaster"]["sections"][0]["status"], "in_progress");
+    // Only a confirmed step can be cleared.
+    let r = mark("s12", Value::Null).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // With the site both steps can be confirmed; the mark keeps the address it was made for.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"website": "a.ru"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    // The «Данных пока нет» mark was made for no address: it needs a recheck.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(state(&r.body, 0, 1), "recheck");
+    assert_eq!(r.body["webmaster"]["address"], "https://a.ru");
+    assert_eq!(r.body["webmaster"]["site_target"], true);
+    assert_eq!(
+        r.body["webmaster"]["unpublished"].as_array().unwrap().len(),
+        5
+    );
+    mark("s11", json!("done")).await;
+    let r = mark("s12", json!("done")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let w = &r.body["webmaster"];
+    assert_eq!(state(&r.body, 0, 0), "ready");
+    assert_eq!(
+        w["sections"][0]["steps"][0]["made_for"],
+        r#"["https://a.ru",""]"#
+    );
+    assert_eq!(w["sections"][0]["status"], "ready");
+    assert_eq!(
+        (w["done"].as_u64(), w["status"].as_str()),
+        (Some(2), Some("in_progress"))
+    );
+    // «В сервисе обнаружена ошибка» wins; «Снять подтверждение» clears a confirmation.
+    let r = mark("s12", json!("failed")).await;
+    assert_eq!(r.body["webmaster"]["status"], "problem");
+    let r = mark("s11", Value::Null).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(state(&r.body, 0, 0), "not_started");
+
+    // The sidebar counts the block among the Gate 2 company units.
+    let r = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/sidebar"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body[2]["blocks"], 13);
+    assert_eq!(r.body[2]["steps"][2]["key"], "company-webmaster");
+    assert_eq!(r.body[2]["steps"][2]["status"], "problem");
+
+    // Gate 0: the «Яндекс Вебмастер» infrastructure row «Не требуется» turns the block off.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/marketing-system"),
+        c,
+        Some(
+            json!({"platform": {}, "infra": [{"key": "yandex-webmaster", "status": "not_needed"}], "channels": []}),
+        ),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["webmaster"]["status"], "not_needed");
+    assert_eq!(state(&r.body, 1, 0), "not_needed");
+    let r = mark("s12", json!("review")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // Other organizations see nothing.
+    let other = register(&app, "other@example.com").await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/webmaster/steps/s11"),
+        Some(other.as_str()),
+        Some(json!({"result": "failed"})),
         None,
     )
     .await;

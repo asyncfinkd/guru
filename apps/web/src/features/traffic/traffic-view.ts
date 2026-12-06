@@ -43,7 +43,11 @@ export function reviewButtons(step: TrafficServiceStep): TrafficStepResult[] {
 }
 
 /** «N из M разделов готово · K не требуется» of a group of services (legacy `g2yCompanyRefreshSummary`). */
-export function groupProgress(services: TrafficService[]): { ready: number; total: number; notNeeded: number } {
+export function groupProgress(services: Pick<TrafficService, "status">[]): {
+  ready: number;
+  total: number;
+  notNeeded: number;
+} {
   const notNeeded = services.filter((s) => s.status === "not_needed").length;
   return {
     ready: services.filter((s) => s.status === "ready").length,

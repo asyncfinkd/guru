@@ -2650,6 +2650,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Saves a mark of «Яндекс Вебмастер · Компания» 1.1 / 1.2 with what it was made for, or clears a confirmation
+         *     («Снять подтверждение»); answers the whole Gate 2 company state.
+         */
+        put: operations["set_webmaster_step"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unit-economics": {
         parameters: {
             query?: never;
@@ -6121,6 +6141,8 @@ export interface components {
             services: components["schemas"]["TrafficService"][];
             /** @description The values of the «VK» group. */
             vk: components["schemas"]["VkFields"];
+            /** @description «Яндекс Вебмастер · Компания». */
+            webmaster: components["schemas"]["WebmasterService"];
             /** @description «Адрес сайта из Gate 0» (the passport website); empty → «URL не указан». */
             website: string;
         };
@@ -6546,6 +6568,50 @@ export interface components {
             pixel_id?: string | null;
             /** @description «Название или ID кабинета» (1.1 of the ads); only digits let 1.1 be confirmed. */
             vk_account?: string | null;
+        };
+        /** @description A Gate 0 «Платформа» page without a published URL. */
+        WebmasterPage: {
+            /** @description `fixed:<id>`, `category:<id>`, `product:<id>` or `custom:<id>`. */
+            key: string;
+            name: string;
+        };
+        WebmasterSection: {
+            /** @description «N из M шагов». */
+            done: number;
+            /** @description «1». */
+            number: string;
+            status: components["schemas"]["ServiceStatus"];
+            steps: components["schemas"]["WebmasterStep"][];
+            total: number;
+        };
+        /** @description «Яндекс Вебмастер · Компания» (legacy `gate2-webmaster-unified.js`). */
+        WebmasterService: {
+            /** @description The main address: the Gate 0 «Платформа» home page, else the passport website. */
+            address: string;
+            /** @description «N из 5 шагов». */
+            done: number;
+            /** @description «Домен и HTTPS» passed: 1.1 adds «HTTPS уже подтверждён общей проверкой домена.». */
+            https_confirmed: boolean;
+            sections: components["schemas"]["WebmasterSection"][];
+            /** @description A usable passport website exists: 1.1 / 1.2 can be confirmed. */
+            site_target: boolean;
+            status: components["schemas"]["ServiceStatus"];
+            total: number;
+            /** @description «Страницы без опубликованного URL». */
+            unpublished: components["schemas"]["WebmasterPage"][];
+        };
+        /** @description A step of «Яндекс Вебмастер · Компания». */
+        WebmasterStep: {
+            /** @description `s11`, `s12`, `s21`, `s22`, `s34`. */
+            id: string;
+            /** @description What the mark was made for (main address, platform). */
+            made_for?: string | null;
+            /** @description Checked by the user in the service (1.1, 1.2); otherwise an automatic check (not ported). */
+            manual: boolean;
+            /** @description «1.1». */
+            number: string;
+            result?: null | components["schemas"]["StepResult"];
+            state: components["schemas"]["StepState"];
         };
     };
     responses: never;
@@ -14528,6 +14594,56 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VkFields"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_webmaster_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceStepInput"];
             };
         };
         responses: {

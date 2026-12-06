@@ -5,6 +5,7 @@ export type StepAnchor = { id: string; parent?: string };
 
 const TRAFFIC_GROUP: Record<string, string> = {
   "company-yandex-metrika": "g2-group-yandex",
+  "company-webmaster": "g2-group-yandex",
   "company-yandex-business": "g2-group-yandex",
   "company-yandex-direct": "g2-group-yandex",
   "company-ga4": "g2-group-google",
