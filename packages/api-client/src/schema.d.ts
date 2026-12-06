@@ -1805,6 +1805,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/paid-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Платные инструменты продукта»: Gate 0 channel states and the product's «Яндекс Директ / Поиск». */
+        get: operations["get_product_paid_tools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/implementation/plan": {
         parameters: {
             query?: never;
@@ -1904,6 +1921,160 @@ export interface paths {
         /** «Визуализация идей контент-плана · Продукт/Услуга»: the product plan's activities for its priority and a week. */
         get: operations["get_product_plan_visualization"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A checkbox of «Запуск»: `campaign:<1–16>`, `group:<id>:<1–9>`, `group:<id>:ad:<n>`. */
+        put: operations["set_search_check"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Исключить» (the phrase leaves every group and stays in the Gate 1 bank) / «Вернуть». */
+        put: operations["set_search_exclusion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves an audience-setting, the UTM template or a plan-context field. */
+        put: operations["set_search_field"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Создать группу объявлений»: an editing group of the JTBD with its free phrases. */
+        post: operations["add_search_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** One edit of an editing group (minus phrases, desired result, ads, callouts, sitelinks). */
+        put: operations["edit_search_group"];
+        post?: never;
+        /** «Удалить группу»: editing groups only. */
+        delete: operations["delete_search_group"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Дублировать»: an editing copy of the group without its phrases (a phrase belongs to one group). */
+        post: operations["duplicate_search_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/fixed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Зафиксировать группу» (only when ready) / «Вернуть в редактирование». */
+        put: operations["set_search_group_fixed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/phrase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Добавить» / «Убрать» a phrase of the JTBD in an editing group. */
+        put: operations["set_search_group_phrase"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/segment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Сегмент аудитории»: a Gate 1 target-audience portrait, or none. */
+        put: operations["set_search_segment"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6187,6 +6358,14 @@ export interface components {
         PageState: "ready" | "service_contract" | "no_rules_place" | "no_url" | "not_https" | "other_host" | "unchecked" | "no_answer" | "unavailable" | "incomplete" | "manual_review";
         /** @enum {string} */
         PageType: "category" | "product" | "landing" | "other";
+        /** @description Gate 0 state of one paid channel of the product's tools. */
+        PaidChannel: {
+            /** @description `direct-search`, `direct-rsya`, `direct-master`, `vk-target`. */
+            key: string;
+            /** @description The channel's materials («объявления, быстрые ссылки, уточнения»). */
+            materials: string;
+            status?: null | components["schemas"]["ToolStatus"];
+        };
         /** @description The landing page of a category or product scope. */
         PassportLanding: {
             /** @description The canonical URL from «Платформа» (Gate 0); empty when there is none on the site. */
@@ -7363,6 +7542,12 @@ export interface components {
             /** Format: uuid */
             product_id: string;
         };
+        /** @description «Платные инструменты продукта · Поиск, РСЯ, ретаргетинг». */
+        ProductPaidTools: {
+            channels: components["schemas"]["PaidChannel"][];
+            product_name: string;
+            search: components["schemas"]["SearchBuild"];
+        };
         ProductPhotoInput: {
             value: string;
         };
@@ -7718,6 +7903,726 @@ export interface components {
             /** @description Omitted: Europe/Moscow. */
             timezone?: string | null;
             website?: string | null;
+        };
+        /** @description One ad of a group. */
+        SearchAd: {
+            /** @description «Доп. заголовок (≤ 30)». */
+            extra_title: string;
+            /** @description «Текст (≤ 81)». */
+            text: string;
+            /** @description «Заголовок (≤ 56)». */
+            title: string;
+        };
+        /** @enum {string} */
+        SearchAdField: "title" | "extra_title" | "text";
+        /** @description «4. Прогноз группы» (`g4sbV140ForecastAssessment`) over 30 days. */
+        SearchAssessment: {
+            /**
+             * Format: double
+             * @description The allowed CPA from the product's unit economics.
+             */
+            allowed_cpa?: number | null;
+            /** Format: double */
+            average_cpc?: number | null;
+            average_cpc_status: components["schemas"]["SearchRowStatus"];
+            budget_below_minimum: boolean;
+            budget_status: components["schemas"]["SearchRowStatus"];
+            clicks_status: components["schemas"]["SearchRowStatus"];
+            cpa_status: components["schemas"]["SearchRowStatus"];
+            cpa_summary: components["schemas"]["SearchCpaSummary"];
+            desired_detail: components["schemas"]["SearchDesiredDetail"];
+            desired_scenario: components["schemas"]["SearchScenarioKey"];
+            desired_status: components["schemas"]["SearchRowStatus"];
+            errors: components["schemas"]["SearchForecastError"][];
+            forecast: components["schemas"]["SearchForecast"];
+            impressions_status: components["schemas"]["SearchRowStatus"];
+            overall: components["schemas"]["SearchForecastOverall"];
+            /** Format: int32 */
+            phrase_count: number;
+            phrase_limit_exceeded: boolean;
+            phrase_status: components["schemas"]["SearchRowStatus"];
+            /** Format: double */
+            required_budget?: number | null;
+            /** Format: double */
+            required_clicks?: number | null;
+            risk?: null | components["schemas"]["SearchRisk"];
+            risk_status: components["schemas"]["SearchRowStatus"];
+            scenarios: components["schemas"]["SearchScenario"][];
+        };
+        /** @description «Яндекс Директ / Поиск · Продукт/Услуга». */
+        SearchBuild: {
+            control: components["schemas"]["SearchControl"];
+            /**
+             * Format: int32
+             * @description «Дубли фраз продукта (включая черновики)».
+             */
+            duplicate_count: number;
+            excluded: components["schemas"]["SearchExcludedPhrase"][];
+            /** @description Some JTBD has Gate 1 phrases. */
+            has_semantics: boolean;
+            jtbd: components["schemas"]["SearchJtbdView"][];
+            launch: components["schemas"]["SearchLaunch"];
+            metrics: components["schemas"]["SearchDirectMetrics"];
+            plan: components["schemas"]["SearchPlanView"];
+            /**
+             * Format: uuid
+             * @description «Сегмент аудитории».
+             */
+            segment_id?: string | null;
+            segments: components["schemas"]["SearchSegmentOption"][];
+            status: components["schemas"]["SearchCampaignStatus"];
+            summary: components["schemas"]["SearchSummary"];
+            /** @description «Настройки поиска аудитории в канале», live order. */
+            targeting: components["schemas"]["SearchFieldValue"][];
+        };
+        /**
+         * @description The card status (`G4_SEARCH_STATUS_LABELS`).
+         * @enum {string}
+         */
+        SearchCampaignStatus: "not_started" | "in_progress" | "ready_to_launch";
+        SearchCheckInput: {
+            checked: boolean;
+            key: string;
+        };
+        /** @description One edit of a group's content. */
+        SearchContentEdit: {
+            /** @enum {string} */
+            op: "minus";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "desired_leads";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "desired_scenario";
+            value: components["schemas"]["SearchScenarioKey"];
+        } | {
+            field: components["schemas"]["SearchAdField"];
+            /** Format: int32 */
+            index: number;
+            /** @enum {string} */
+            op: "ad";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "ad_add";
+        } | {
+            /** Format: int32 */
+            index: number;
+            /** @enum {string} */
+            op: "callout";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "callout_add";
+        } | {
+            /** Format: int32 */
+            index: number;
+            /** @enum {string} */
+            op: "callout_remove";
+        } | {
+            field: components["schemas"]["SearchSitelinkField"];
+            /** Format: int32 */
+            index: number;
+            /** @enum {string} */
+            op: "sitelink";
+            value: string;
+        } | {
+            /** @enum {string} */
+            op: "sitelink_add";
+        };
+        /** @description «План контроля после запуска»: the day-7 and day-14 expectations and the period forecast (no fact yet). */
+        SearchControl: {
+            day14: components["schemas"]["SearchExpected"];
+            day7: components["schemas"]["SearchExpected"];
+            period: components["schemas"]["SearchExpected"];
+            risk?: null | components["schemas"]["SearchRisk"];
+        };
+        /**
+         * @description A phrase's cost status against its group (`G4_V392_COST_STATUS`).
+         * @enum {string}
+         */
+        SearchCostStatus: "overpay" | "normal" | "under" | "low_reach" | "zero" | "missing";
+        /** @description How many phrases have each metric. */
+        SearchCoverage: {
+            /** Format: int32 */
+            budget: number;
+            /** Format: int32 */
+            clicks: number;
+            /** Format: int32 */
+            impressions: number;
+        };
+        /**
+         * @description How a scenario's CPA compares with the allowed CPA.
+         * @enum {string}
+         */
+        SearchCpaComparison: "not_specified" | "insufficient" | "within" | "above";
+        /** @description «Сценарии заявок и CPA» summary line. */
+        SearchCpaSummary: {
+            /** @enum {string} */
+            kind: "not_calculated";
+        } | {
+            /** @enum {string} */
+            kind: "no_data";
+        } | {
+            /** Format: double */
+            allowed: number;
+            /** @enum {string} */
+            kind: "compared";
+            /** Format: double */
+            minimum: number;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            within: number;
+        };
+        /** @description «Бюджет под желаемый результат» detail. */
+        SearchDesiredDetail: {
+            /** @enum {string} */
+            kind: "no_leads";
+        } | {
+            /** @enum {string} */
+            kind: "no_clicks";
+        } | {
+            /** @enum {string} */
+            kind: "no_cpa";
+        } | {
+            /** Format: double */
+            clicks: number;
+            /** @enum {string} */
+            kind: "insufficient_demand";
+            /** Format: double */
+            required: number;
+        } | {
+            /** Format: double */
+            budget: number;
+            /** Format: double */
+            clicks: number;
+            /** @enum {string} */
+            kind: "enough";
+            /** Format: double */
+            leads: number;
+            /** Format: double */
+            required: number;
+            scenario: components["schemas"]["SearchScenarioKey"];
+        };
+        /** @description The «Период / Бюджет / Заявки по сценариям / Статус цели» lines. */
+        SearchDirectMetrics: {
+            /**
+             * Format: double
+             * @description The period budget: the 30-day budget × days ÷ 30.
+             */
+            budget?: number | null;
+            /** Format: double */
+            daily?: number | null;
+            /** @description None without data; otherwise whether the base scenario reaches 10 a week. */
+            goal_reached?: boolean | null;
+            period: components["schemas"]["SearchPeriod"];
+            /** @description Per scenario (cautious, base, optimistic): weekly and period leads, and the days between two leads. */
+            scenarios: components["schemas"]["SearchScenarioLeads"][];
+            /** Format: double */
+            weekly?: number | null;
+        };
+        SearchExcludedPhrase: {
+            key: string;
+            text: string;
+        };
+        SearchExclusionInput: {
+            excluded: boolean;
+            key: string;
+        };
+        /** @description Expected values at a checkpoint or for the period. */
+        SearchExpected: {
+            /** Format: double */
+            clicks?: number | null;
+            /** Format: double */
+            cpa?: number | null;
+            /** Format: double */
+            cpc?: number | null;
+            /**
+             * Format: double
+             * @description Percent.
+             */
+            ctr?: number | null;
+            /**
+             * Format: double
+             * @description Percent.
+             */
+            cvr?: number | null;
+            /** Format: double */
+            impressions?: number | null;
+            /** Format: double */
+            leads?: number | null;
+            /** Format: double */
+            spend?: number | null;
+        };
+        /**
+         * @description The approved-plan field a user edits.
+         * @enum {string}
+         */
+        SearchField: "geography" | "age" | "gender" | "search_queries" | "interests" | "communities" | "customer_bases" | "site_visitors" | "lookalikes" | "utm_template" | "currency" | "time_zone" | "conversion_definition" | "attribution_model" | "vat_mode" | "coverage";
+        SearchFieldInput: {
+            field: components["schemas"]["SearchField"];
+            value: string;
+        };
+        SearchFieldValue: {
+            field: components["schemas"]["SearchField"];
+            value: string;
+        };
+        /** @description A group's forecast for 30 days (`g4sbV128Forecast`). */
+        SearchForecast: {
+            /**
+             * Format: double
+             * @description Sum of the known budgets, to the kopeck.
+             */
+            budget?: number | null;
+            /** Format: double */
+            clicks?: number | null;
+            /**
+             * Format: int32
+             * @description Unique phrases.
+             */
+            count: number;
+            coverage: components["schemas"]["SearchCoverage"];
+            /**
+             * Format: double
+             * @description Sum of the known impressions, rounded.
+             */
+            impressions?: number | null;
+        };
+        /**
+         * @description A data error of a group forecast.
+         * @enum {string}
+         */
+        SearchForecastError: "clicks_over_impressions" | "negative_desired_leads";
+        /**
+         * @description The status pill of «4. Прогноз группы».
+         * @enum {string}
+         */
+        SearchForecastOverall: "not_ready" | "not_started" | "ready_to_test" | "ready_to_launch";
+        SearchGroupAddInput: {
+            /** @description `primary` or an additional JTBD id. */
+            jtbd: string;
+        };
+        SearchGroupFixedInput: {
+            fixed: boolean;
+        };
+        SearchGroupPhraseInput: {
+            included: boolean;
+            key: string;
+        };
+        SearchGroupView: {
+            /**
+             * Format: int32
+             * @description «M объявлений».
+             */
+            ad_count: number;
+            ads: components["schemas"]["SearchAd"][];
+            assessment: components["schemas"]["SearchAssessment"];
+            callouts: string[];
+            /** @description «Зафиксировать группу» is enabled. */
+            can_fix: boolean;
+            desired_leads: string;
+            desired_scenario: components["schemas"]["SearchScenarioKey"];
+            fixed: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description «Запуск №N».
+             */
+            launch_rank?: number | null;
+            minus: string;
+            /**
+             * Format: int32
+             * @description «Группа N» inside the JTBD.
+             */
+            number: number;
+            /**
+             * Format: int32
+             * @description «N фраз».
+             */
+            phrase_count: number;
+            phrase_state: components["schemas"]["SearchPhraseState"];
+            /** @description Every phrase of the JTBD, the group's first, for «3. Ключевые фразы группы». */
+            phrases: components["schemas"]["SearchPhraseRow"][];
+            readiness: components["schemas"]["SearchReadiness"];
+            sitelinks: components["schemas"]["SearchSitelink"][];
+            /** @description The card pill (`g4sbGroupReadiness`). */
+            status: components["schemas"]["BlockStatus"];
+        };
+        SearchJtbdView: {
+            /**
+             * Format: int32
+             * @description «В Gate 1 для этого JTBD: N фраз».
+             */
+            gate1_phrases: number;
+            groups: components["schemas"]["SearchGroupView"][];
+            /** @description `primary` or the additional JTBD id. */
+            key: string;
+            /** Format: int32 */
+            number: number;
+            primary: boolean;
+            /** @description The JTBD pill (`g4sbV166JtbdReadiness`). */
+            status: components["schemas"]["BlockStatus"];
+            text: string;
+        };
+        SearchLaunch: {
+            /** @description «Предложено системой» campaign name. */
+            campaign_name: string;
+            checks: string[];
+            /** @description «Готово N из M». */
+            count: components["schemas"]["SearchLaunchCount"];
+            /** @description «Итоговая ссылка с UTM». */
+            final_url: string;
+            /**
+             * Format: int32
+             * @description «Дубли фраз между группами» over the fixed groups.
+             */
+            fixed_duplicates: number;
+            /** @description Fixed groups in launch order, then the editing ones. */
+            groups: components["schemas"]["SearchLaunchGroup"][];
+            /** Format: int32 */
+            groups_editing: number;
+            /** Format: int32 */
+            groups_fixed: number;
+            /** Format: int32 */
+            groups_total: number;
+            /** @description «Ссылка в объявлении»: the product's landing (Gate 0 platform); empty = «Заполните посадочную товара». */
+            landing_url: string;
+            /** @description The template to copy while the campaign has none. */
+            recommended_utm: string;
+            target_cpa: components["schemas"]["SearchTargetCpa"];
+            utm_template: string;
+            /**
+             * Format: double
+             * @description «Бюджет - В неделю».
+             */
+            weekly_budget?: number | null;
+        };
+        /**
+         * @description «Готово N из M» of step 2 (`g4sbV407LaunchModel`): the manual checks of the campaign, every fixed group and its
+         *     ad level, plus the automatic rows (weekly leads, duplicates, and each group's phrases and callouts).
+         */
+        SearchLaunchCount: {
+            duplicates_ready: boolean;
+            /** Format: int32 */
+            ready: number;
+            /** Format: int32 */
+            total: number;
+            weekly_ready: boolean;
+        };
+        /** @description A fixed group's level of «Запуск». */
+        SearchLaunchGroup: {
+            /** Format: int32 */
+            callout_length: number;
+            callouts_ready: boolean;
+            /** Format: int32 */
+            filled_callouts: number;
+            fixed: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The JTBD text the group is named after. */
+            label: string;
+            /**
+             * Format: int32
+             * @description «Уровень группы N» (launch order).
+             */
+            number: number;
+            phrase_state: components["schemas"]["SearchPhraseState"];
+        };
+        /** @description What a group still lacks for «Зафиксировать группу». */
+        SearchMissing: {
+            /** @enum {string} */
+            kind: "phrases";
+        } | {
+            /** @enum {string} */
+            kind: "minus";
+        } | {
+            /** Format: int32 */
+            count: number;
+            /** @enum {string} */
+            kind: "ads";
+        } | {
+            /** Format: int32 */
+            count: number;
+            /** @enum {string} */
+            kind: "callouts";
+        } | {
+            /** @enum {string} */
+            kind: "callout_length";
+            /** Format: int32 */
+            length: number;
+        };
+        /** @description The forecast period (`g4sbV419Period`). */
+        SearchPeriod: {
+            /** Format: int64 */
+            basis_days: number;
+            /** Format: int64 */
+            days: number;
+            /** Format: date */
+            end: string;
+            source: components["schemas"]["SearchPeriodSource"];
+            /** Format: date */
+            start: string;
+        };
+        /**
+         * @description Where the forecast period comes from.
+         * @enum {string}
+         */
+        SearchPeriodSource: "settings" | "basis";
+        /** @description The cost of one phrase (`g4sbV392PhraseCost`). */
+        SearchPhraseCost: {
+            /** Format: double */
+            cpc?: number | null;
+            /**
+             * Format: double
+             * @description The phrase CPC ÷ the group CPC.
+             */
+            index?: number | null;
+            status: components["schemas"]["SearchCostStatus"];
+        };
+        SearchPhraseRow: {
+            /** Format: double */
+            budget?: number | null;
+            /** Format: double */
+            clicks?: number | null;
+            /** @description CPC, index and status against this group. */
+            cost: components["schemas"]["SearchPhraseCost"];
+            /**
+             * Format: double
+             * @description «Спрос (показы/мес.)».
+             */
+            impressions?: number | null;
+            key: string;
+            /**
+             * Format: int32
+             * @description The group holding it («Группа N»), for `other`.
+             */
+            other_group?: number | null;
+            slot: components["schemas"]["SearchPhraseSlot"];
+            text: string;
+        };
+        /**
+         * @description Where a phrase of the JTBD sits for the group being edited.
+         * @enum {string}
+         */
+        SearchPhraseSlot: "own" | "other" | "excluded" | "free";
+        /** @description «Готовность фраз этой группы» (`g4sbV407GroupPhraseState`). */
+        SearchPhraseState: {
+            /** Format: int32 */
+            missing: number;
+            /** Format: int32 */
+            overpay: number;
+            /** @description Phrases, none overpaid, under-reached, zero or without metrics. */
+            ready: boolean;
+            /** Format: int32 */
+            under: number;
+            /** Format: int32 */
+            zero: number;
+        };
+        /** @description The approved-plan context («Валюта ISO», «Часовой пояс IANA», «Определение конверсии», …). */
+        SearchPlanContext: {
+            attribution_model: string;
+            conversion_definition: string;
+            coverage: string;
+            currency: string;
+            time_zone: string;
+            vat_mode: string;
+        };
+        /**
+         * @description What the plan still lacks.
+         * @enum {string}
+         */
+        SearchPlanMissing: "dates" | "groups" | "clicks" | "budget" | "currency" | "time_zone" | "conversion_definition";
+        /** @description «Прогноз сейчас» of step 3 (`g4spProductProposal`): the forecast scaled from 30 days to the period. */
+        SearchPlanProposal: {
+            /** Format: double */
+            clicks?: number | null;
+            /** Format: double */
+            conversions?: number | null;
+            /** Format: double */
+            impressions?: number | null;
+            /** @description Everything the approval needs, in the live order (the forecast's, then the context's). */
+            missing: components["schemas"]["SearchPlanMissing"][];
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            /** Format: double */
+            spend?: number | null;
+        };
+        SearchPlanView: {
+            context: components["schemas"]["SearchPlanContext"];
+            proposal: components["schemas"]["SearchPlanProposal"];
+            time_zones: string[];
+        };
+        /** @description `g4sbGroupSaveReadiness`. */
+        SearchReadiness: {
+            /** Format: int32 */
+            callout_length: number;
+            callouts_ready: boolean;
+            /** Format: int32 */
+            complete_ads: number;
+            /** Format: int32 */
+            filled_callouts: number;
+            missing: components["schemas"]["SearchMissing"][];
+            /** Format: int32 */
+            phrases: number;
+            ready: boolean;
+        };
+        /** @description A recommendation of the launch summary. */
+        SearchRecommendation: {
+            /** @enum {string} */
+            kind: "risk";
+        } | {
+            /** @enum {string} */
+            kind: "goal";
+        } | {
+            /** Format: int32 */
+            count: number;
+            /** @enum {string} */
+            kind: "ads";
+        } | {
+            /** Format: int32 */
+            count: number;
+            /** @enum {string} */
+            kind: "callouts";
+        } | {
+            /** @enum {string} */
+            kind: "duplicates";
+        };
+        /** @description «Бюджет в зоне риска»: the overpaid phrases of a group (`g4sbV395BudgetRisk`). */
+        SearchRisk: {
+            /** Format: double */
+            budget: number;
+            /** Format: int32 */
+            count: number;
+            /**
+             * Format: int32
+             * @description Overpaid phrases with ≤ 3 clicks (a noisy index).
+             */
+            low_click_count: number;
+            /**
+             * Format: double
+             * @description Percent of the group budget.
+             */
+            share: number;
+        };
+        /**
+         * @description A status of a forecast row (`g4sbV140Status`).
+         * @enum {string}
+         */
+        SearchRowStatus: "error" | "missing" | "reference" | "attention" | "enough" | "limit" | "below" | "exceeded" | "not_specified" | "cpa_within" | "cpa_exceeded" | "insufficient_demand";
+        /** @description One conversion scenario: leads = clicks × rate; CPA = budget ÷ leads. */
+        SearchScenario: {
+            comparison: components["schemas"]["SearchCpaComparison"];
+            /** Format: double */
+            conversions?: number | null;
+            /** Format: double */
+            cpa?: number | null;
+            /**
+             * Format: double
+             * @description Percent.
+             */
+            rate: number;
+            scenario: components["schemas"]["SearchScenarioKey"];
+        };
+        /**
+         * @description The three conversion hypotheses.
+         * @enum {string}
+         */
+        SearchScenarioKey: "cautious" | "base" | "optimistic";
+        SearchScenarioLeads: {
+            /**
+             * Format: double
+             * @description «примерно 1 заявка каждые N дня»: 7 ÷ weekly.
+             */
+            interval_days?: number | null;
+            /** Format: double */
+            period?: number | null;
+            scenario: components["schemas"]["SearchScenarioKey"];
+            /** Format: double */
+            weekly?: number | null;
+        };
+        SearchSegmentInput: {
+            /** Format: uuid */
+            segment_id?: string | null;
+        };
+        SearchSegmentOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description One sitelink of a group. */
+        SearchSitelink: {
+            description: string;
+            title: string;
+            url: string;
+        };
+        /** @enum {string} */
+        SearchSitelinkField: "title" | "description" | "url";
+        /** @description «Итоговая сводка перед запуском» over the fixed groups (`g4sbV405LaunchSummaryData`). */
+        SearchSummary: {
+            /** Format: int32 */
+            ads_ready: number;
+            /**
+             * Format: double
+             * @description Sum of the known group budgets (30 days).
+             */
+            budget: number;
+            /** Format: int32 */
+            budget_known: number;
+            /** Format: int32 */
+            callouts_ready: number;
+            /** Format: int32 */
+            clicks_known: number;
+            /** Format: int32 */
+            duplicate_count: number;
+            /** Format: int32 */
+            groups: number;
+            has_complete_clicks: boolean;
+            has_complete_risk: boolean;
+            /** Format: int32 */
+            less_than_two_ads: number;
+            /** Format: int32 */
+            no_callouts: number;
+            recommendations: components["schemas"]["SearchRecommendation"][];
+            /** Format: double */
+            risk_budget: number;
+            /** Format: int32 */
+            risk_count: number;
+            /** Format: int32 */
+            risk_known: number;
+            /** Format: double */
+            risk_share?: number | null;
+            weekly: components["schemas"]["SearchWeekly"];
+        };
+        /** @description «Предложено системой» target CPA (`g4sbV435TargetCpaModel`): the weekly budget shown (to the kopeck) ÷ 10. */
+        SearchTargetCpa: {
+            /** Format: double */
+            target_cpa?: number | null;
+            /** Format: double */
+            weekly_budget?: number | null;
+        };
+        /** @description Sum of a metric over the fixed groups, only when every group has it (`g4sbV419ForecastTotals`). */
+        SearchTotals: {
+            /** Format: double */
+            budget?: number | null;
+            /** Format: double */
+            clicks?: number | null;
+            /** Format: double */
+            impressions?: number | null;
+        };
+        /** @description Weekly leads per scenario. */
+        SearchWeekly: {
+            /** Format: double */
+            base: number;
+            /** Format: double */
+            cautious: number;
+            /** Format: double */
+            optimistic: number;
         };
         /** @enum {string} */
         SectionPage: "hub" | "category";
@@ -13757,6 +14662,44 @@ export interface operations {
             };
         };
     };
+    get_product_paid_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_product_content_plan: {
         parameters: {
             query?: {
@@ -14048,6 +14991,495 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_search_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchCheckInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_search_exclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchExclusionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_search_field: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchFieldInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_search_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchGroupAddInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_search_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchContentEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_search_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    duplicate_search_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_search_group_fixed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchGroupFixedInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_search_group_phrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchGroupPhraseInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_search_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchSegmentInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

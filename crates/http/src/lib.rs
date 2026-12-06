@@ -90,6 +90,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::product_traffic::router())
                 .merge(routes::passport_metrics::router())
                 .merge(routes::implementation::router())
+                .merge(routes::product_search::router())
                 .merge(routes::implementation_tools::router())
                 .merge(routes::evaluation::router())
                 .merge(routes::implementation_blog::router())

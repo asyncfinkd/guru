@@ -377,6 +377,14 @@ impl Loaded {
         &self.relevance
     }
 
+    /// The effective metrics of every phrase by key (`g1pdEffectiveRowV2`).
+    pub(crate) fn values(&self) -> HashMap<String, Values> {
+        self.entries
+            .iter()
+            .map(|e| (e.key.clone(), effective(e)))
+            .collect()
+    }
+
     /// The main JTBD (when written) and the written additional ones, each with the phrases of its group.
     pub(crate) fn groups(&self) -> Vec<JtbdGroup> {
         let buckets = self.buckets();

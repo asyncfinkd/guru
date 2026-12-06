@@ -44,6 +44,7 @@ pub mod product_yandex;
 pub mod profile;
 pub mod project;
 pub mod report_baseline;
+pub mod search_build;
 pub mod segment;
 pub mod sidebar;
 pub mod site_audit;

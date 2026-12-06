@@ -11517,3 +11517,385 @@ async fn marketing_calendar_lifecycle(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
 }
+
+/// docs/domain/02-gates-3-5.md «Яндекс Директ / Поиск · Продукт/Услуга»: groups per JTBD, fixation, launch, plan.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_search_build(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let pizza = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(
+            json!({"name": "Маргарита", "continuum": "pure_product", "primary_category_id": pizza}),
+        ),
+        None,
+    )
+    .await;
+    let p = r.body["id"].as_str().unwrap().to_owned();
+    let tools = format!("{base}/products/{p}/implementation/paid-tools");
+    let search = format!("{base}/products/{p}/implementation/search");
+
+    // Nothing yet: «Не начато», no JTBD, the 30-day basis, «Готово 0 из 18».
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["product_name"], "Маргарита");
+    assert_eq!(r.body["channels"][0]["key"], "direct-search");
+    assert_eq!(r.body["channels"][0]["status"], Value::Null);
+    let s = &r.body["search"];
+    assert_eq!(s["status"], "not_started");
+    assert_eq!(s["jtbd"], json!([]));
+    assert_eq!(s["has_semantics"], false);
+    assert_eq!(s["metrics"]["period"]["days"], 30);
+    assert_eq!(s["metrics"]["period"]["source"], "basis");
+    assert_eq!(s["launch"]["count"]["ready"], 0);
+    assert_eq!(s["launch"]["count"]["total"], 18);
+    assert_eq!(
+        s["launch"]["campaign_name"],
+        "Яндекс Директ / Поиск - Маргарита"
+    );
+    assert_eq!(s["plan"]["context"]["time_zone"], "Europe/Moscow");
+    assert_eq!(s["plan"]["proposal"]["missing"][0], "dates");
+    assert_eq!(s["targeting"].as_array().unwrap().len(), 9);
+
+    // A main JTBD with two phrases and their Gate 1 metrics.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products/{p}/jtbd"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let main = r.body["id"].as_str().unwrap().to_owned();
+    call(
+        &app,
+        "PATCH",
+        &format!("{base}/jtbd/{main}"),
+        c,
+        Some(
+            json!({"situation": "вечером", "desired_action": "поужинать", "result": "не готовить"}),
+        ),
+        Some("1"),
+    )
+    .await;
+    for (phrase, vol, clicks, budget) in [
+        ("пицца на ужин", "1000", "100", "1000"),
+        ("пицца маргарита", "500", "10", "500"),
+    ] {
+        call(
+            &app,
+            "POST",
+            &format!("{base}/products/{p}/demand/phrases"),
+            c,
+            Some(json!({"value": phrase})),
+            None,
+        )
+        .await;
+        call(
+            &app,
+            "PUT",
+            &format!("{base}/products/{p}/demand/assignment"),
+            c,
+            Some(json!({"key": phrase, "bucket": "primary"})),
+            None,
+        )
+        .await;
+        for (metric, value) in [
+            ("vol", vol),
+            ("forecast_clicks", clicks),
+            ("forecast_budget", budget),
+        ] {
+            let r = call(
+                &app,
+                "PUT",
+                &format!("{base}/products/{p}/demand/metric"),
+                c,
+                Some(json!({"key": phrase, "metric": metric, "value": value})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        }
+    }
+
+    // «+ Создать группу объявлений»: an editing group with the JTBD's phrases.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{search}/groups"),
+        c,
+        Some(json!({"jtbd": "primary"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let j = &r.body["search"]["jtbd"][0];
+    assert_eq!(j["gate1_phrases"], 2);
+    assert_eq!(j["status"], "in_progress");
+    let g = &j["groups"][0];
+    let group = g["id"].as_str().unwrap().to_owned();
+    assert_eq!(g["number"], 1);
+    assert_eq!(g["fixed"], false);
+    assert_eq!(g["phrase_count"], 2);
+    assert_eq!(g["assessment"]["forecast"]["clicks"], 110.0);
+    assert_eq!(g["assessment"]["forecast"]["budget"], 1500.0);
+    // Group CPC 1500/110 ≈ 13.6; «пицца маргарита» costs 50 → «Переплата».
+    let overpaid = g["phrases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["key"] == "пицца маргарита")
+        .unwrap();
+    assert_eq!(overpaid["cost"]["status"], "overpay");
+    assert_eq!(overpaid["slot"], "own");
+    assert_eq!(g["readiness"]["ready"], false);
+    assert_eq!(g["can_fix"], false);
+
+    // Not ready: fixation refused.
+    let gu = format!("{search}/groups/{group}");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/fixed"),
+        c,
+        Some(json!({"fixed": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // Minus phrases, two complete ads, four callouts.
+    let mut edits = vec![
+        json!({"op": "minus", "value": "бесплатно"}),
+        json!({"op": "ad_add"}),
+    ];
+    for i in 0..2 {
+        edits
+            .push(json!({"op": "ad", "index": i, "field": "title", "value": format!("Пицца {i}")}));
+        edits
+            .push(json!({"op": "ad", "index": i, "field": "text", "value": "Горячая за 30 минут"}));
+    }
+    for i in 0..4 {
+        edits.push(json!({"op": "callout", "index": i, "value": format!("Плюс {i}")}));
+    }
+    for e in edits {
+        let r = call(&app, "PUT", &gu, c, Some(e), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &gu,
+        c,
+        Some(json!({"op": "callout", "index": 0, "value": "x".repeat(26)})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // «Исключить» a phrase for the whole campaign, then «Вернуть» and add it back.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{search}/exclusions"),
+        c,
+        Some(json!({"key": "пицца маргарита", "excluded": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["search"]["excluded"][0]["text"], "пицца маргарита");
+    assert_eq!(r.body["search"]["jtbd"][0]["groups"][0]["phrase_count"], 1);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/phrase"),
+        c,
+        Some(json!({"key": "пицца маргарита", "included": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    call(
+        &app,
+        "PUT",
+        &format!("{search}/exclusions"),
+        c,
+        Some(json!({"key": "пицца маргарита", "excluded": false})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/phrase"),
+        c,
+        Some(json!({"key": "пицца маргарита", "included": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["search"]["jtbd"][0]["groups"][0]["phrase_count"], 2);
+    assert_eq!(r.body["search"]["jtbd"][0]["groups"][0]["can_fix"], true);
+
+    // «Зафиксировать группу»: the campaign and the launch read it.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/fixed"),
+        c,
+        Some(json!({"fixed": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let s = &r.body["search"];
+    assert_eq!(s["status"], "ready_to_launch");
+    assert_eq!(s["jtbd"][0]["groups"][0]["launch_rank"], 1);
+    assert_eq!(s["summary"]["groups"], 1);
+    assert_eq!(s["metrics"]["budget"], 1500.0);
+    // 16 campaign + 21 group checks, then weekly leads, duplicates, phrases and callouts of the group.
+    assert_eq!(s["launch"]["count"]["total"], 16 + 21 + 2 + 2);
+    assert_eq!(s["launch"]["groups_fixed"], 1);
+    // Fixed groups refuse edits and deletion.
+    let r = call(
+        &app,
+        "PUT",
+        &gu,
+        c,
+        Some(json!({"op": "minus", "value": ""})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(&app, "DELETE", &gu, c, None, None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Launch checks: a campaign item and a group item; unknown keys refused.
+    for key in ["campaign:1".to_owned(), format!("group:{group}:1")] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{search}/checks"),
+            c,
+            Some(json!({"key": key, "checked": true})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{search}/checks"),
+        c,
+        Some(json!({"key": "campaign:17", "checked": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Settings: a targeting field, the UTM template, the currency; the plan still lacks the campaign dates.
+    for (field, value) in [
+        ("geography", "Москва"),
+        ("utm_template", "utm_source=yandex"),
+        ("currency", "rub"),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{search}/field"),
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{search}/field"),
+        c,
+        Some(json!({"field": "time_zone", "value": "Mars/Base"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    let s = &r.body["search"];
+    assert_eq!(s["targeting"][0]["value"], "Москва");
+    assert_eq!(s["launch"]["utm_template"], "utm_source=yandex");
+    assert_eq!(s["launch"]["checks"].as_array().unwrap().len(), 2);
+    assert_eq!(s["plan"]["context"]["currency"], "RUB");
+    assert_eq!(s["plan"]["proposal"]["missing"], json!(["dates"]));
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{search}/segment"),
+        c,
+        Some(json!({"segment_id": project})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // «Дублировать»: an editing copy without phrases; it can be deleted.
+    let r = call(&app, "POST", &format!("{gu}/duplicate"), c, None, None).await;
+    let groups = r.body["search"]["jtbd"][0]["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[1]["fixed"], false);
+    assert_eq!(groups[1]["phrase_count"], 0);
+    assert_eq!(groups[1]["ads"][0]["title"], "Пицца 0");
+    let copy = groups[1]["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{search}/groups/{copy}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["search"]["jtbd"][0]["groups"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // «Вернуть в редактирование»: back to editing; the campaign has no fixed group.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{gu}/fixed"),
+        c,
+        Some(json!({"fixed": false})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["search"]["status"], "not_started");
+    assert_eq!(r.body["search"]["jtbd"][0]["status"], "in_progress");
+
+    // Another user sees nothing.
+    let other = register(&app, "other@example.com").await;
+    let r = call(&app, "GET", &tools, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

@@ -1,0 +1,424 @@
+import type { ProductPaidTools, SearchField, SearchGroupView, SearchLaunchGroup } from "@guru/api-client";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { smallBtn } from "./blog-parts";
+import { type SearchMutations, ddmmyyyy, kt, num, rub } from "./paid-tools-query";
+
+const kl = `${kt}.launch`;
+const kp = `${kt}.plan`;
+const AD_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14];
+const input = "w-full rounded-lg border border-line bg-surface px-2 py-1";
+
+/** One checklist item: a checkbox, the title, its lines and any extra content. */
+function Item({
+  number,
+  checkKey,
+  lines,
+  checked,
+  disabled,
+  onCheck,
+  children,
+  after,
+}: {
+  after?: ReactNode;
+  number: number;
+  checkKey: string;
+  lines: string[];
+  checked: boolean;
+  disabled?: boolean;
+  onCheck: (key: string, checked: boolean) => void;
+  children?: (line: string) => ReactNode;
+}) {
+  const [title, ...rest] = lines;
+  return (
+    <li className="flex gap-2">
+      <input
+        type="checkbox"
+        aria-label={title}
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onCheck(checkKey, e.target.checked)}
+        className="mt-0.5"
+      />
+      <div className="flex flex-col gap-0.5">
+        <span className="font-medium">
+          {number} {title}
+        </span>
+        {rest.map((line, i) => (
+          <span key={i} className="text-ink-muted">
+            {children?.(line) ?? line}
+          </span>
+        ))}
+        {after}
+      </div>
+    </li>
+  );
+}
+
+function Copy({ value, label }: { value: string; label: string }) {
+  const { t } = useTranslation();
+  return (
+    <span className="flex items-center gap-2">
+      <input readOnly value={value} aria-label={label} className={input} />
+      <button type="button" className={smallBtn} onClick={() => void navigator.clipboard?.writeText(value)}>
+        {t(`${kl}.copy`)}
+      </button>
+    </span>
+  );
+}
+
+/** «2 Запуск»: the campaign, group and ad levels of the manual launch checklist. */
+export function SearchLaunchStep({ data, mutations }: { data: ProductPaidTools; mutations: SearchMutations }) {
+  const { t } = useTranslation();
+  const s = data.search;
+  const l = s.launch;
+  const sum = s.summary;
+  const checks = new Set(l.checks);
+  const check = (key: string, checked: boolean) => mutations.check.mutate({ key, checked });
+  const campaign = t(`${kl}.campaignItems`, { returnObjects: true }) as string[][];
+  const groupItems = t(`${kl}.groupItems`, { returnObjects: true }) as string[][];
+  const adItems = t(`${kl}.adItems`, { returnObjects: true }) as string[][];
+  const groups = new Map<string, SearchGroupView>(s.jtbd.flatMap((j) => j.groups.map((g) => [g.id, g] as const)));
+  const base = s.metrics.scenarios.find((x) => x.scenario === "base");
+  const weekly = l.count.weekly_ready;
+  const weeklyValue = base?.weekly == null ? t(`${kl}.noData`) : num(base.weekly, 1);
+  const strategyLine = (line: string) => {
+    if (line === "@weeklyBudget")
+      return t(`${kl}.weeklyBudget`, { value: l.weekly_budget == null ? t(`${kl}.noData`) : rub(l.weekly_budget, 2) });
+    if (line === "@targetCpa")
+      return (
+        <span className="flex flex-col gap-1">
+          {t(`${kl}.suggested`)}
+          <input
+            readOnly
+            className={input}
+            value={l.target_cpa.target_cpa == null ? t(`${kl}.targetCpaMissing`) : rub(l.target_cpa.target_cpa, 2)}
+          />
+        </span>
+      );
+    return line;
+  };
+  const after: Record<number, ReactNode> = {
+    1: (
+      <span className="flex flex-col gap-1">
+        <span>{t(`${kl}.suggested`)}</span>
+        <Copy value={l.campaign_name} label={campaign[0]?.[0] ?? ""} />
+      </span>
+    ),
+    4: (
+      <span className="rounded-lg bg-canvas px-2 py-1">
+        {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{" "}
+        <small className="text-ink-muted">
+          {base?.weekly == null
+            ? t(`${kl}.noData`)
+            : t(`${kl}.${weekly ? "weeklyReached" : "weeklyMissed"}`, { value: weeklyValue })}
+        </small>
+      </span>
+    ),
+    7: <UrlBlock data={data} mutations={mutations} />,
+  };
+  const dup =
+    l.groups_total === 0
+      ? t(`${kl}.dupNoGroups`)
+      : l.groups_fixed === 0
+        ? t(`${kl}.dupNoFixed`)
+        : l.fixed_duplicates === 0
+          ? t(`${kl}.dupNone`)
+          : t(`${kl}.dupSome`);
+  return (
+    <div className="flex flex-col gap-4 text-xs">
+      <div className="flex flex-col gap-0.5">
+        <span>
+          {t(`${kl}.budget`, { value: s.metrics.budget == null ? t(`${kl}.noData`) : rub(s.metrics.budget) })}
+        </span>
+        <span>{t(`${kl}.adsReady`, { ready: sum.ads_ready, total: sum.groups })}</span>
+        <span>{t(`${kl}.calloutsReady`, { ready: sum.callouts_ready, total: sum.groups })}</span>
+      </div>
+      <section className="flex flex-col gap-2">
+        <h6 className="text-sm font-semibold">{t(`${kl}.campaignLevel`)}</h6>
+        <ol className="flex flex-col gap-3">
+          {campaign.map((lines, i) => (
+            <Item
+              key={i}
+              number={i + 1}
+              checkKey={`campaign:${i + 1}`}
+              lines={lines}
+              checked={checks.has(`campaign:${i + 1}`)}
+              onCheck={check}
+              after={after[i + 1]}
+            >
+              {i === 3 ? strategyLine : undefined}
+            </Item>
+          ))}
+        </ol>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h6 className="text-sm font-semibold">{t(`${kl}.groupLevel`)}</h6>
+        <p>{t(`${kl}.groupCounts`, { total: l.groups_total, fixed: l.groups_fixed, editing: l.groups_editing })}</p>
+        <p>
+          {t(`${kl}.duplicates`, { count: l.fixed_duplicates })} <small className="text-ink-muted">{dup}</small>
+        </p>
+        {l.groups.length === 0 && <p className="text-ink-muted">{t(`${kl}.noGroups`)}</p>}
+        {l.groups.map((lg) => (
+          <LaunchGroup
+            key={lg.id}
+            launch={lg}
+            group={groups.get(lg.id)}
+            groupItems={groupItems}
+            adItems={adItems}
+            checks={checks}
+            onCheck={check}
+          />
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function UrlBlock({ data, mutations }: { data: ProductPaidTools; mutations: SearchMutations }) {
+  const { t } = useTranslation();
+  const l = data.search.launch;
+  const [utm, setUtm] = useState(l.utm_template);
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2">
+      <span className="text-ink-muted">{t(`${kl}.landing`)}</span>
+      <input readOnly value={l.landing_url} placeholder={t(`${kl}.landingEmpty`)} className={input} />
+      <label className="flex flex-col gap-0.5">
+        <span className="text-ink-muted">{t(`${kl}.utm`)}</span>
+        <textarea
+          rows={2}
+          value={utm}
+          placeholder={l.recommended_utm}
+          className={input}
+          onChange={(e) => setUtm(e.target.value)}
+          onBlur={() => {
+            if (utm !== l.utm_template) mutations.field.mutate({ field: "utm_template", value: utm });
+          }}
+        />
+      </label>
+      <span className="text-ink-muted">{t(`${kl}.finalUrl`)}</span>
+      {l.utm_template.trim() === "" ? (
+        <span className="flex flex-col gap-1">
+          <span>{t(`${kl}.utmEmpty`)}</span>
+          <Copy value={l.recommended_utm} label={t(`${kl}.utm`)} />
+        </span>
+      ) : (
+        <Copy value={l.final_url} label={t(`${kl}.finalUrl`)} />
+      )}
+    </div>
+  );
+}
+
+function LaunchGroup({
+  launch: lg,
+  group: g,
+  groupItems,
+  adItems,
+  checks,
+  onCheck,
+}: {
+  launch: SearchLaunchGroup;
+  group: SearchGroupView | undefined;
+  groupItems: string[][];
+  adItems: string[][];
+  checks: Set<string>;
+  onCheck: (key: string, checked: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const notes = t(`${kl}.groupNotes`, { returnObjects: true }) as string[];
+  const title = t(`${kl}.${lg.fixed ? "groupTitle" : "groupEditingTitle"}`, { number: lg.number, label: lg.label });
+  if (!lg.fixed)
+    return (
+      <details className="rounded-lg border border-line">
+        <summary className="cursor-pointer px-3 py-2 font-medium">{title}</summary>
+        <p className="border-t border-line px-3 py-2 text-ink-muted">{t(`${kl}.editingNote`)}</p>
+      </details>
+    );
+  const ps = lg.phrase_state;
+  const phraseLine =
+    t(`${kl}.phraseState`, { overpay: ps.overpay, under: ps.under }) +
+    (ps.zero > 0 ? t(`${kl}.phraseZero`, { count: ps.zero }) : "") +
+    (ps.missing > 0 ? t(`${kl}.phraseMissing`, { count: ps.missing }) : "");
+  const own = g?.phrases.filter((p) => p.slot === "own") ?? [];
+  const calloutState = lg.callouts_ready
+    ? t(`${kl}.calloutsOk`)
+    : lg.filled_callouts < 4
+      ? t(`${kl}.calloutsFew`)
+      : t(`${kl}.calloutsOver`);
+  const extra = (n: number): ReactNode => {
+    if (!g) return null;
+    if (n === 5)
+      return (
+        <div className="flex flex-col gap-1">
+          <span>{phraseLine}</span>
+          <span className="font-medium">{t(`${kl}.phrases`)}</span>
+          <span className="whitespace-pre-wrap">{own.map((p) => p.text).join("\n")}</span>
+          <span className="font-medium">{t(`${kl}.minus`)}</span>
+          <span className="whitespace-pre-wrap">{g.minus}</span>
+        </div>
+      );
+    if (n === 7)
+      return (
+        <div className="flex flex-col gap-1">
+          <span>
+            {t(`${kl}.calloutLength`, { length: lg.callout_length })} <small>{calloutState}</small>
+          </span>
+          <span className="font-medium">{t(`${kl}.ads`)}</span>
+          {g.ads.map((a, i) => (
+            <span key={i}>
+              {a.title} {a.extra_title && `· ${a.extra_title}`} — {a.text}
+            </span>
+          ))}
+          <span className="font-medium">{t(`${kl}.callouts`)}</span>
+          <span>{g.callouts.filter((c) => c.trim()).join(" · ")}</span>
+          <span className="font-medium">{t(`${kl}.sitelinks`)}</span>
+          {g.sitelinks
+            .filter((s) => s.title.trim() || s.url.trim())
+            .map((s, i) => (
+              <span key={i}>
+                {s.title} — {s.description} — {s.url}
+              </span>
+            ))}
+        </div>
+      );
+    return null;
+  };
+  return (
+    <details className="rounded-lg border border-line">
+      <summary className="cursor-pointer px-3 py-2 font-medium">{title}</summary>
+      <div className="flex flex-col gap-3 border-t border-line px-3 py-2">
+        <div className="text-ink-muted">
+          {notes.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+        </div>
+        <ol className="flex flex-col gap-3">
+          {groupItems.map((lines, i) => {
+            const key = `group:${lg.id}:${i + 1}`;
+            return (
+              <li key={key} className="flex flex-col gap-1">
+                <ul>
+                  <Item number={i + 1} checkKey={key} lines={lines} checked={checks.has(key)} onCheck={onCheck} />
+                </ul>
+                {extra(i + 1)}
+              </li>
+            );
+          })}
+        </ol>
+        <h6 className="font-semibold">{t(`${kl}.adLevel`)}</h6>
+        <ol className="flex flex-col gap-3">
+          {adItems.map((lines, i) => {
+            const n = AD_NUMBERS[i] ?? i + 1;
+            const key = `group:${lg.id}:ad:${n}`;
+            return (
+              <Item key={key} number={n} checkKey={key} lines={lines} checked={checks.has(key)} onCheck={onCheck} />
+            );
+          })}
+        </ol>
+        <p className="text-ink-muted">{t(`${kl}.adFinal`)}</p>
+      </div>
+    </details>
+  );
+}
+
+const CONTEXT: [SearchField, string][] = [
+  ["currency", "currency"],
+  ["conversion_definition", "conversion"],
+  ["attribution_model", "attribution"],
+  ["vat_mode", "vat"],
+  ["coverage", "coverage"],
+];
+
+/** «3 Утверждённый план → Gate 4»: the proposal, what approval lacks and the plan context. */
+export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mutations: SearchMutations }) {
+  const { t } = useTranslation();
+  const plan = data.search.plan;
+  const p = plan.proposal;
+  const ctx = plan.context;
+  const rows: [string, string][] = [
+    ["period", `${ddmmyyyy(p.period_start)} — ${ddmmyyyy(p.period_end)}`],
+    ["impressions", num(p.impressions)],
+    ["clicks", num(p.clicks, 1)],
+    ["spend", rub(p.spend, 2)],
+    ["conversions", num(p.conversions, 2)],
+  ];
+  const save = (field: SearchField, value: string, current: string) => {
+    if (value !== current) mutations.field.mutate({ field, value });
+  };
+  return (
+    <div className="flex flex-col gap-3 text-xs">
+      <p>
+        {t(`${kp}.lead`)} {t(`${kt}.search.planNotApproved`)}.
+      </p>
+      <table className="w-full">
+        <thead className="text-left uppercase text-ink-muted">
+          <tr>
+            {(["metric", "now", "approved"] as const).map((c) => (
+              <th key={c} className="font-normal">
+                {t(`${kp}.col.${c}`)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([k, v]) => (
+            <tr key={k} className="border-t border-line">
+              <td>{t(`${kp}.${k}`)}</td>
+              <td>{v}</td>
+              <td>—</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {p.missing.length > 0 && (
+        <p className="text-status-work">
+          {t(`${kp}.missingPrefix`)}
+          {p.missing.map((m) => t(`${kp}.missing.${m}`)).join(", ")}
+        </p>
+      )}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {CONTEXT.map(([field, label]) => {
+          const current = ctx[field as keyof typeof ctx] as string;
+          return (
+            <label key={field} className="flex flex-col gap-0.5">
+              <span className="text-ink-muted">{t(`${kp}.${label}`)}</span>
+              <input
+                key={current}
+                defaultValue={current}
+                maxLength={field === "currency" ? 3 : undefined}
+                placeholder={field === "currency" ? "RUB" : undefined}
+                className={input}
+                onBlur={(e) => save(field, e.target.value, current)}
+              />
+            </label>
+          );
+        })}
+        <label className="flex flex-col gap-0.5">
+          <span className="text-ink-muted">{t(`${kp}.timeZone`)}</span>
+          <select
+            className={input}
+            value={ctx.time_zone}
+            onChange={(e) => save("time_zone", e.target.value, ctx.time_zone)}
+          >
+            {plan.time_zones.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="text-ink-muted">{t(`${kp}.goal`)}</p>
+      <button type="button" className={`${smallBtn} self-start`} disabled>
+        {t(`${kp}.approve`)}
+      </button>
+      <label className="flex flex-col gap-0.5">
+        <span className="text-ink-muted">{t(`${kp}.gate4`)}</span>
+        <select className={input} disabled>
+          <option>{t(`${kp}.gate4None`)}</option>
+        </select>
+      </label>
+    </div>
+  );
+}

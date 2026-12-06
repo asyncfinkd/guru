@@ -12,6 +12,7 @@ import { CompanyToolsGuide, ToolGroup, companyToolsQuery } from "./company-tools
 import { PlanDirection, pressed } from "./content-plan-direction";
 import { type PlanScope, contentPlanQuery, kp, periodParts, planAnchor, usePlanMutations } from "./content-plan-query";
 import { openVisualization } from "./content-plan-reveal";
+import { ProductPaidTools } from "./product-paid-tools";
 
 const PRIORITIES: PlanPriority[] = ["base", "improve", "scale", "all"];
 const UNITS: PlanPeriodUnit[] = ["week", "month", "quarter", "year"];
@@ -107,6 +108,7 @@ export function ContentPlanBlock({
           </>
         )}
         {company && <CompanyToolsGuide projectId={projectId} />}
+        {productId && <ProductPaidTools projectId={projectId} productId={productId} />}
       </div>
     </details>
   );

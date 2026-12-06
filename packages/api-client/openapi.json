@@ -7847,6 +7847,67 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/implementation/paid-tools": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Платные инструменты продукта»: Gate 0 channel states and the product's «Яндекс Директ / Поиск».",
+        "operationId": "get_product_paid_tools",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/implementation/plan": {
       "get": {
         "tags": [
@@ -8355,6 +8416,829 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/checks": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "A checkbox of «Запуск»: `campaign:<1–16>`, `group:<id>:<1–9>`, `group:<id>:ad:<n>`.",
+        "operationId": "set_search_check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchCheckInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/exclusions": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Исключить» (the phrase leaves every group and stays in the Gate 1 bank) / «Вернуть».",
+        "operationId": "set_search_exclusion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchExclusionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/field": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "Saves an audience-setting, the UTM template or a plan-context field.",
+        "operationId": "set_search_field",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchFieldInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«+ Создать группу объявлений»: an editing group of the JTBD with its free phrases.",
+        "operationId": "add_search_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchGroupAddInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "One edit of an editing group (minus phrases, desired result, ads, callouts, sitelinks).",
+        "operationId": "edit_search_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchContentEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Удалить группу»: editing groups only.",
+        "operationId": "delete_search_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/duplicate": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Дублировать»: an editing copy of the group without its phrases (a phrase belongs to one group).",
+        "operationId": "duplicate_search_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/fixed": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Зафиксировать группу» (only when ready) / «Вернуть в редактирование».",
+        "operationId": "set_search_group_fixed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchGroupFixedInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/phrase": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Добавить» / «Убрать» a phrase of the JTBD in an editing group.",
+        "operationId": "set_search_group_phrase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchGroupPhraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/segment": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Сегмент аудитории»: a Gate 1 target-audience portrait, or none.",
+        "operationId": "set_search_segment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchSegmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "",
             "content": {
               "application/json": {
@@ -24798,6 +25682,35 @@
           "other"
         ]
       },
+      "PaidChannel": {
+        "type": "object",
+        "description": "Gate 0 state of one paid channel of the product's tools.",
+        "required": [
+          "key",
+          "materials"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "`direct-search`, `direct-rsya`, `direct-master`, `vk-target`."
+          },
+          "materials": {
+            "type": "string",
+            "description": "The channel's materials («объявления, быстрые ссылки, уточнения»)."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ToolStatus",
+                "description": "«Gate 0: …»; none = «Не указан»."
+              }
+            ]
+          }
+        }
+      },
       "PassportLanding": {
         "type": "object",
         "description": "The landing page of a category or product scope.",
@@ -28383,6 +29296,29 @@
           }
         }
       },
+      "ProductPaidTools": {
+        "type": "object",
+        "description": "«Платные инструменты продукта · Поиск, РСЯ, ретаргетинг».",
+        "required": [
+          "product_name",
+          "channels",
+          "search"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidChannel"
+            }
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "search": {
+            "$ref": "#/components/schemas/SearchBuild"
+          }
+        }
+      },
       "ProductPhotoInput": {
         "type": "object",
         "required": [
@@ -29578,6 +30514,2243 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SearchAd": {
+        "type": "object",
+        "description": "One ad of a group.",
+        "required": [
+          "title",
+          "extra_title",
+          "text"
+        ],
+        "properties": {
+          "extra_title": {
+            "type": "string",
+            "description": "«Доп. заголовок (≤ 30)»."
+          },
+          "text": {
+            "type": "string",
+            "description": "«Текст (≤ 81)»."
+          },
+          "title": {
+            "type": "string",
+            "description": "«Заголовок (≤ 56)»."
+          }
+        }
+      },
+      "SearchAdField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "extra_title",
+          "text"
+        ]
+      },
+      "SearchAssessment": {
+        "type": "object",
+        "description": "«4. Прогноз группы» (`g4sbV140ForecastAssessment`) over 30 days.",
+        "required": [
+          "forecast",
+          "impressions_status",
+          "clicks_status",
+          "budget_status",
+          "budget_below_minimum",
+          "risk_status",
+          "average_cpc_status",
+          "scenarios",
+          "cpa_status",
+          "cpa_summary",
+          "desired_scenario",
+          "desired_status",
+          "desired_detail",
+          "phrase_count",
+          "phrase_status",
+          "errors",
+          "phrase_limit_exceeded",
+          "overall"
+        ],
+        "properties": {
+          "allowed_cpa": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The allowed CPA from the product's unit economics."
+          },
+          "average_cpc": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "average_cpc_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "budget_below_minimum": {
+            "type": "boolean"
+          },
+          "budget_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "clicks_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "cpa_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "cpa_summary": {
+            "$ref": "#/components/schemas/SearchCpaSummary"
+          },
+          "desired_detail": {
+            "$ref": "#/components/schemas/SearchDesiredDetail"
+          },
+          "desired_scenario": {
+            "$ref": "#/components/schemas/SearchScenarioKey"
+          },
+          "desired_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchForecastError"
+            }
+          },
+          "forecast": {
+            "$ref": "#/components/schemas/SearchForecast"
+          },
+          "impressions_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "overall": {
+            "$ref": "#/components/schemas/SearchForecastOverall"
+          },
+          "phrase_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "phrase_limit_exceeded": {
+            "type": "boolean"
+          },
+          "phrase_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "required_budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "required_clicks": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SearchRisk"
+              }
+            ]
+          },
+          "risk_status": {
+            "$ref": "#/components/schemas/SearchRowStatus"
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchScenario"
+            }
+          }
+        }
+      },
+      "SearchBuild": {
+        "type": "object",
+        "description": "«Яндекс Директ / Поиск · Продукт/Услуга».",
+        "required": [
+          "status",
+          "segments",
+          "targeting",
+          "jtbd",
+          "duplicate_count",
+          "has_semantics",
+          "excluded",
+          "summary",
+          "metrics",
+          "control",
+          "launch",
+          "plan"
+        ],
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/SearchControl"
+          },
+          "duplicate_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Дубли фраз продукта (включая черновики)».",
+            "minimum": 0
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchExcludedPhrase"
+            }
+          },
+          "has_semantics": {
+            "type": "boolean",
+            "description": "Some JTBD has Gate 1 phrases."
+          },
+          "jtbd": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchJtbdView"
+            }
+          },
+          "launch": {
+            "$ref": "#/components/schemas/SearchLaunch"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/SearchDirectMetrics"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SearchPlanView"
+          },
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "«Сегмент аудитории»."
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchSegmentOption"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/SearchCampaignStatus"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SearchSummary"
+          },
+          "targeting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchFieldValue"
+            },
+            "description": "«Настройки поиска аудитории в канале», live order."
+          }
+        }
+      },
+      "SearchCampaignStatus": {
+        "type": "string",
+        "description": "The card status (`G4_SEARCH_STATUS_LABELS`).",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ready_to_launch"
+        ]
+      },
+      "SearchCheckInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "checked"
+        ],
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchContentEdit": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Минус-фразы этой группы».",
+            "required": [
+              "value",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "minus"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Желаемое количество заявок за 30 дней».",
+            "required": [
+              "value",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "desired_leads"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Сценарий».",
+            "required": [
+              "value",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "desired_scenario"
+                ]
+              },
+              "value": {
+                "$ref": "#/components/schemas/SearchScenarioKey"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Объявление N»: one field.",
+            "required": [
+              "index",
+              "field",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "#/components/schemas/SearchAdField"
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "ad"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Добавить объявление» (up to 3).",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "ad_add"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Уточнение N».",
+            "required": [
+              "index",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "callout"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Добавить уточнение» (up to 50).",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "callout_add"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Удалить» a callout (one input always stays).",
+            "required": [
+              "index",
+              "op"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "callout_remove"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Быстрая ссылка N»: one field.",
+            "required": [
+              "index",
+              "field",
+              "value",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "#/components/schemas/SearchSitelinkField"
+              },
+              "index": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "sitelink"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«+ Добавить быструю ссылку» (up to 8).",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "sitelink_add"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One edit of a group's content."
+      },
+      "SearchControl": {
+        "type": "object",
+        "description": "«План контроля после запуска»: the day-7 and day-14 expectations and the period forecast (no fact yet).",
+        "required": [
+          "day7",
+          "day14",
+          "period"
+        ],
+        "properties": {
+          "day14": {
+            "$ref": "#/components/schemas/SearchExpected"
+          },
+          "day7": {
+            "$ref": "#/components/schemas/SearchExpected"
+          },
+          "period": {
+            "$ref": "#/components/schemas/SearchExpected"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SearchRisk",
+                "description": "«N фраз, X ₽, Y% бюджета» when the risk is known for every group."
+              }
+            ]
+          }
+        }
+      },
+      "SearchCostStatus": {
+        "type": "string",
+        "description": "A phrase's cost status against its group (`G4_V392_COST_STATUS`).",
+        "enum": [
+          "overpay",
+          "normal",
+          "under",
+          "low_reach",
+          "zero",
+          "missing"
+        ]
+      },
+      "SearchCoverage": {
+        "type": "object",
+        "description": "How many phrases have each metric.",
+        "required": [
+          "impressions",
+          "clicks",
+          "budget"
+        ],
+        "properties": {
+          "budget": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SearchCpaComparison": {
+        "type": "string",
+        "description": "How a scenario's CPA compares with the allowed CPA.",
+        "enum": [
+          "not_specified",
+          "insufficient",
+          "within",
+          "above"
+        ]
+      },
+      "SearchCpaSummary": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Допустимый CPA пока не рассчитан».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_calculated"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Недостаточно данных для сравнения CPA.»",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_data"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Ни один сценарий не укладывается…» / «Все сценарии…» / «N из M сценариев…».",
+            "required": [
+              "within",
+              "total",
+              "allowed",
+              "minimum",
+              "kind"
+            ],
+            "properties": {
+              "allowed": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "compared"
+                ]
+              },
+              "minimum": {
+                "type": "number",
+                "format": "double"
+              },
+              "total": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "within": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "«Сценарии заявок и CPA» summary line."
+      },
+      "SearchDesiredDetail": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Укажите желаемое количество заявок».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_leads"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Недостаточно данных о прогнозе кликов».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_clicks"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Недостаточно данных для расчёта прогнозного CPA».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_cpa"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Недостаточно поискового спроса: доступно N кликов, требуется M.»",
+            "required": [
+              "clicks",
+              "required",
+              "kind"
+            ],
+            "properties": {
+              "clicks": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "insufficient_demand"
+                ]
+              },
+              "required": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для получения N заявок по … сценарию потребуется примерно X ₽ на 30 дней. Доступно …, требуется ….»",
+            "required": [
+              "leads",
+              "scenario",
+              "budget",
+              "clicks",
+              "required",
+              "kind"
+            ],
+            "properties": {
+              "budget": {
+                "type": "number",
+                "format": "double"
+              },
+              "clicks": {
+                "type": "number",
+                "format": "double"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "enough"
+                ]
+              },
+              "leads": {
+                "type": "number",
+                "format": "double"
+              },
+              "required": {
+                "type": "number",
+                "format": "double"
+              },
+              "scenario": {
+                "$ref": "#/components/schemas/SearchScenarioKey"
+              }
+            }
+          }
+        ],
+        "description": "«Бюджет под желаемый результат» detail."
+      },
+      "SearchDirectMetrics": {
+        "type": "object",
+        "description": "The «Период / Бюджет / Заявки по сценариям / Статус цели» lines.",
+        "required": [
+          "period",
+          "scenarios"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The period budget: the 30-day budget × days ÷ 30."
+          },
+          "daily": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "goal_reached": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "None without data; otherwise whether the base scenario reaches 10 a week."
+          },
+          "period": {
+            "$ref": "#/components/schemas/SearchPeriod"
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchScenarioLeads"
+            },
+            "description": "Per scenario (cautious, base, optimistic): weekly and period leads, and the days between two leads."
+          },
+          "weekly": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SearchExcludedPhrase": {
+        "type": "object",
+        "required": [
+          "key",
+          "text"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchExclusionInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "excluded"
+        ],
+        "properties": {
+          "excluded": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchExpected": {
+        "type": "object",
+        "description": "Expected values at a checkpoint or for the period.",
+        "properties": {
+          "clicks": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cpa": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cpc": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "ctr": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Percent."
+          },
+          "cvr": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Percent."
+          },
+          "impressions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "leads": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "spend": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SearchField": {
+        "type": "string",
+        "description": "The approved-plan field a user edits.",
+        "enum": [
+          "geography",
+          "age",
+          "gender",
+          "search_queries",
+          "interests",
+          "communities",
+          "customer_bases",
+          "site_visitors",
+          "lookalikes",
+          "utm_template",
+          "currency",
+          "time_zone",
+          "conversion_definition",
+          "attribution_model",
+          "vat_mode",
+          "coverage"
+        ]
+      },
+      "SearchFieldInput": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/SearchField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchFieldValue": {
+        "type": "object",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/SearchField"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchForecast": {
+        "type": "object",
+        "description": "A group's forecast for 30 days (`g4sbV128Forecast`).",
+        "required": [
+          "count",
+          "coverage"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Sum of the known budgets, to the kopeck."
+          },
+          "clicks": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Unique phrases.",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SearchCoverage"
+          },
+          "impressions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Sum of the known impressions, rounded."
+          }
+        }
+      },
+      "SearchForecastError": {
+        "type": "string",
+        "description": "A data error of a group forecast.",
+        "enum": [
+          "clicks_over_impressions",
+          "negative_desired_leads"
+        ]
+      },
+      "SearchForecastOverall": {
+        "type": "string",
+        "description": "The status pill of «4. Прогноз группы».",
+        "enum": [
+          "not_ready",
+          "not_started",
+          "ready_to_test",
+          "ready_to_launch"
+        ]
+      },
+      "SearchGroupAddInput": {
+        "type": "object",
+        "required": [
+          "jtbd"
+        ],
+        "properties": {
+          "jtbd": {
+            "type": "string",
+            "description": "`primary` or an additional JTBD id."
+          }
+        }
+      },
+      "SearchGroupFixedInput": {
+        "type": "object",
+        "required": [
+          "fixed"
+        ],
+        "properties": {
+          "fixed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SearchGroupPhraseInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "included"
+        ],
+        "properties": {
+          "included": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchGroupView": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "fixed",
+          "status",
+          "phrase_count",
+          "ad_count",
+          "readiness",
+          "can_fix",
+          "assessment",
+          "phrase_state",
+          "phrases",
+          "minus",
+          "desired_leads",
+          "desired_scenario",
+          "ads",
+          "callouts",
+          "sitelinks"
+        ],
+        "properties": {
+          "ad_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«M объявлений».",
+            "minimum": 0
+          },
+          "ads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchAd"
+            }
+          },
+          "assessment": {
+            "$ref": "#/components/schemas/SearchAssessment"
+          },
+          "callouts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "can_fix": {
+            "type": "boolean",
+            "description": "«Зафиксировать группу» is enabled."
+          },
+          "desired_leads": {
+            "type": "string"
+          },
+          "desired_scenario": {
+            "$ref": "#/components/schemas/SearchScenarioKey"
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "launch_rank": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "«Запуск №N».",
+            "minimum": 0
+          },
+          "minus": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Группа N» inside the JTBD.",
+            "minimum": 0
+          },
+          "phrase_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«N фраз».",
+            "minimum": 0
+          },
+          "phrase_state": {
+            "$ref": "#/components/schemas/SearchPhraseState"
+          },
+          "phrases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchPhraseRow"
+            },
+            "description": "Every phrase of the JTBD, the group's first, for «3. Ключевые фразы группы»."
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/SearchReadiness"
+          },
+          "sitelinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchSitelink"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The card pill (`g4sbGroupReadiness`)."
+          }
+        }
+      },
+      "SearchJtbdView": {
+        "type": "object",
+        "required": [
+          "key",
+          "number",
+          "text",
+          "primary",
+          "gate1_phrases",
+          "status",
+          "groups"
+        ],
+        "properties": {
+          "gate1_phrases": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«В Gate 1 для этого JTBD: N фраз».",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchGroupView"
+            }
+          },
+          "key": {
+            "type": "string",
+            "description": "`primary` or the additional JTBD id."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BlockStatus",
+            "description": "The JTBD pill (`g4sbV166JtbdReadiness`)."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchLaunch": {
+        "type": "object",
+        "required": [
+          "count",
+          "checks",
+          "campaign_name",
+          "landing_url",
+          "utm_template",
+          "recommended_utm",
+          "final_url",
+          "target_cpa",
+          "groups_total",
+          "groups_fixed",
+          "groups_editing",
+          "fixed_duplicates",
+          "groups"
+        ],
+        "properties": {
+          "campaign_name": {
+            "type": "string",
+            "description": "«Предложено системой» campaign name."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "count": {
+            "$ref": "#/components/schemas/SearchLaunchCount",
+            "description": "«Готово N из M»."
+          },
+          "final_url": {
+            "type": "string",
+            "description": "«Итоговая ссылка с UTM»."
+          },
+          "fixed_duplicates": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Дубли фраз между группами» over the fixed groups.",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchLaunchGroup"
+            },
+            "description": "Fixed groups in launch order, then the editing ones."
+          },
+          "groups_editing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "groups_fixed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "groups_total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "landing_url": {
+            "type": "string",
+            "description": "«Ссылка в объявлении»: the product's landing (Gate 0 platform); empty = «Заполните посадочную товара»."
+          },
+          "recommended_utm": {
+            "type": "string",
+            "description": "The template to copy while the campaign has none."
+          },
+          "target_cpa": {
+            "$ref": "#/components/schemas/SearchTargetCpa"
+          },
+          "utm_template": {
+            "type": "string"
+          },
+          "weekly_budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Бюджет - В неделю»."
+          }
+        }
+      },
+      "SearchLaunchCount": {
+        "type": "object",
+        "description": "«Готово N из M» of step 2 (`g4sbV407LaunchModel`): the manual checks of the campaign, every fixed group and its\nad level, plus the automatic rows (weekly leads, duplicates, and each group's phrases and callouts).",
+        "required": [
+          "ready",
+          "total",
+          "weekly_ready",
+          "duplicates_ready"
+        ],
+        "properties": {
+          "duplicates_ready": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "weekly_ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SearchLaunchGroup": {
+        "type": "object",
+        "description": "A fixed group's level of «Запуск».",
+        "required": [
+          "id",
+          "number",
+          "fixed",
+          "label",
+          "phrase_state",
+          "callout_length",
+          "filled_callouts",
+          "callouts_ready"
+        ],
+        "properties": {
+          "callout_length": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "callouts_ready": {
+            "type": "boolean"
+          },
+          "filled_callouts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "description": "The JTBD text the group is named after."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«Уровень группы N» (launch order).",
+            "minimum": 0
+          },
+          "phrase_state": {
+            "$ref": "#/components/schemas/SearchPhraseState"
+          }
+        }
+      },
+      "SearchMissing": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«ключевых фраз (0 из 1)».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "phrases"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«минус-фраз».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "minus"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«объявлений (N из 2)».",
+            "required": [
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ads"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«уточнений (N из 4)».",
+            "required": [
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "callouts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«сократить уточнения (N из 66 символов)».",
+            "required": [
+              "length",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "callout_length"
+                ]
+              },
+              "length": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "What a group still lacks for «Зафиксировать группу»."
+      },
+      "SearchPeriod": {
+        "type": "object",
+        "description": "The forecast period (`g4sbV419Period`).",
+        "required": [
+          "start",
+          "end",
+          "days",
+          "source",
+          "basis_days"
+        ],
+        "properties": {
+          "basis_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SearchPeriodSource"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "SearchPeriodSource": {
+        "type": "string",
+        "description": "Where the forecast period comes from.",
+        "enum": [
+          "settings",
+          "basis"
+        ]
+      },
+      "SearchPhraseCost": {
+        "type": "object",
+        "description": "The cost of one phrase (`g4sbV392PhraseCost`).",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "cpc": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "index": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The phrase CPC ÷ the group CPC."
+          },
+          "status": {
+            "$ref": "#/components/schemas/SearchCostStatus"
+          }
+        }
+      },
+      "SearchPhraseRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "text",
+          "cost",
+          "slot"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "clicks": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/SearchPhraseCost",
+            "description": "CPC, index and status against this group."
+          },
+          "impressions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«Спрос (показы/мес.)»."
+          },
+          "key": {
+            "type": "string"
+          },
+          "other_group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The group holding it («Группа N»), for `other`.",
+            "minimum": 0
+          },
+          "slot": {
+            "$ref": "#/components/schemas/SearchPhraseSlot"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchPhraseSlot": {
+        "type": "string",
+        "description": "Where a phrase of the JTBD sits for the group being edited.",
+        "enum": [
+          "own",
+          "other",
+          "excluded",
+          "free"
+        ]
+      },
+      "SearchPhraseState": {
+        "type": "object",
+        "description": "«Готовность фраз этой группы» (`g4sbV407GroupPhraseState`).",
+        "required": [
+          "overpay",
+          "under",
+          "zero",
+          "missing",
+          "ready"
+        ],
+        "properties": {
+          "missing": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "overpay": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Phrases, none overpaid, under-reached, zero or without metrics."
+          },
+          "under": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "zero": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SearchPlanContext": {
+        "type": "object",
+        "description": "The approved-plan context («Валюта ISO», «Часовой пояс IANA», «Определение конверсии», …).",
+        "required": [
+          "currency",
+          "time_zone",
+          "conversion_definition",
+          "attribution_model",
+          "vat_mode",
+          "coverage"
+        ],
+        "properties": {
+          "attribution_model": {
+            "type": "string"
+          },
+          "conversion_definition": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "vat_mode": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchPlanMissing": {
+        "type": "string",
+        "description": "What the plan still lacks.",
+        "enum": [
+          "dates",
+          "groups",
+          "clicks",
+          "budget",
+          "currency",
+          "time_zone",
+          "conversion_definition"
+        ]
+      },
+      "SearchPlanProposal": {
+        "type": "object",
+        "description": "«Прогноз сейчас» of step 3 (`g4spProductProposal`): the forecast scaled from 30 days to the period.",
+        "required": [
+          "period_start",
+          "period_end",
+          "missing"
+        ],
+        "properties": {
+          "clicks": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "conversions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "impressions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchPlanMissing"
+            },
+            "description": "Everything the approval needs, in the live order (the forecast's, then the context's)."
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "spend": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SearchPlanView": {
+        "type": "object",
+        "required": [
+          "proposal",
+          "context",
+          "time_zones"
+        ],
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/SearchPlanContext"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/SearchPlanProposal"
+          },
+          "time_zones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SearchReadiness": {
+        "type": "object",
+        "description": "`g4sbGroupSaveReadiness`.",
+        "required": [
+          "ready",
+          "missing",
+          "phrases",
+          "complete_ads",
+          "callouts_ready",
+          "callout_length",
+          "filled_callouts"
+        ],
+        "properties": {
+          "callout_length": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "callouts_ready": {
+            "type": "boolean"
+          },
+          "complete_ads": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "filled_callouts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchMissing"
+            }
+          },
+          "phrases": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SearchRecommendation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Проверить минус-слова и ставки в переплаченных фразах перед запуском».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "risk"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Цель по заявкам не достигается при базовом сценарии…».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "goal"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«N групп(ы) с менее чем 2 объявлениями…».",
+            "required": [
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ads"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«N групп(ы) без уточнений».",
+            "required": [
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "callouts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Есть неразрешённые дубли фраз между группами…».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "duplicates"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A recommendation of the launch summary."
+      },
+      "SearchRisk": {
+        "type": "object",
+        "description": "«Бюджет в зоне риска»: the overpaid phrases of a group (`g4sbV395BudgetRisk`).",
+        "required": [
+          "budget",
+          "share",
+          "count",
+          "low_click_count"
+        ],
+        "properties": {
+          "budget": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "low_click_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Overpaid phrases with ≤ 3 clicks (a noisy index).",
+            "minimum": 0
+          },
+          "share": {
+            "type": "number",
+            "format": "double",
+            "description": "Percent of the group budget."
+          }
+        }
+      },
+      "SearchRowStatus": {
+        "type": "string",
+        "description": "A status of a forecast row (`g4sbV140Status`).",
+        "enum": [
+          "error",
+          "missing",
+          "reference",
+          "attention",
+          "enough",
+          "limit",
+          "below",
+          "exceeded",
+          "not_specified",
+          "cpa_within",
+          "cpa_exceeded",
+          "insufficient_demand"
+        ]
+      },
+      "SearchScenario": {
+        "type": "object",
+        "description": "One conversion scenario: leads = clicks × rate; CPA = budget ÷ leads.",
+        "required": [
+          "scenario",
+          "rate",
+          "comparison"
+        ],
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/SearchCpaComparison"
+          },
+          "conversions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "cpa": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Percent."
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/SearchScenarioKey"
+          }
+        }
+      },
+      "SearchScenarioKey": {
+        "type": "string",
+        "description": "The three conversion hypotheses.",
+        "enum": [
+          "cautious",
+          "base",
+          "optimistic"
+        ]
+      },
+      "SearchScenarioLeads": {
+        "type": "object",
+        "required": [
+          "scenario"
+        ],
+        "properties": {
+          "interval_days": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "«примерно 1 заявка каждые N дня»: 7 ÷ weekly."
+          },
+          "period": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/SearchScenarioKey"
+          },
+          "weekly": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SearchSegmentInput": {
+        "type": "object",
+        "properties": {
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "SearchSegmentOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchSitelink": {
+        "type": "object",
+        "description": "One sitelink of a group.",
+        "required": [
+          "title",
+          "description",
+          "url"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchSitelinkField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "description",
+          "url"
+        ]
+      },
+      "SearchSummary": {
+        "type": "object",
+        "description": "«Итоговая сводка перед запуском» over the fixed groups (`g4sbV405LaunchSummaryData`).",
+        "required": [
+          "groups",
+          "budget",
+          "budget_known",
+          "clicks_known",
+          "risk_budget",
+          "risk_count",
+          "risk_known",
+          "weekly",
+          "ads_ready",
+          "callouts_ready",
+          "no_callouts",
+          "less_than_two_ads",
+          "duplicate_count",
+          "has_complete_clicks",
+          "has_complete_risk",
+          "recommendations"
+        ],
+        "properties": {
+          "ads_ready": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "budget": {
+            "type": "number",
+            "format": "double",
+            "description": "Sum of the known group budgets (30 days)."
+          },
+          "budget_known": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "callouts_ready": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "clicks_known": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "duplicate_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "has_complete_clicks": {
+            "type": "boolean"
+          },
+          "has_complete_risk": {
+            "type": "boolean"
+          },
+          "less_than_two_ads": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "no_callouts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchRecommendation"
+            }
+          },
+          "risk_budget": {
+            "type": "number",
+            "format": "double"
+          },
+          "risk_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "risk_known": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "risk_share": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/SearchWeekly"
+          }
+        }
+      },
+      "SearchTargetCpa": {
+        "type": "object",
+        "description": "«Предложено системой» target CPA (`g4sbV435TargetCpaModel`): the weekly budget shown (to the kopeck) ÷ 10.",
+        "properties": {
+          "target_cpa": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "weekly_budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SearchTotals": {
+        "type": "object",
+        "description": "Sum of a metric over the fixed groups, only when every group has it (`g4sbV419ForecastTotals`).",
+        "properties": {
+          "budget": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "clicks": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "impressions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SearchWeekly": {
+        "type": "object",
+        "description": "Weekly leads per scenario.",
+        "required": [
+          "cautious",
+          "base",
+          "optimistic"
+        ],
+        "properties": {
+          "base": {
+            "type": "number",
+            "format": "double"
+          },
+          "cautious": {
+            "type": "number",
+            "format": "double"
+          },
+          "optimistic": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
