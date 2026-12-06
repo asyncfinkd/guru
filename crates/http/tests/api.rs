@@ -6897,6 +6897,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
     assert_eq!(
         ids,
         [
+            "company-yandex-business",
             "company-telegram-ads",
             "company-meta-ads",
             "company-ga4",
@@ -6905,19 +6906,29 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         ]
     );
     assert_eq!(r.body["website"], "");
-    assert_eq!(r.body["services"][0]["status"], "not_started");
-    assert_eq!(r.body["services"][0]["total"], 4);
+    assert_eq!(r.body["services"][1]["status"], "not_started");
+    assert_eq!(r.body["services"][1]["total"], 4);
+    assert_eq!(r.body["services"][1]["sectioned"], false);
+    // Яндекс Бизнес: titled groups, steps numbered 01–05 with a checkbox.
     assert_eq!(r.body["services"][0]["sectioned"], false);
     assert_eq!(
-        r.body["services"][2]["sections"][0]["title"],
-        "Ресурс и веб-поток"
+        r.body["services"][0]["sections"][1]["title"],
+        "Сайт и отзывы"
     );
     assert_eq!(
-        r.body["services"][2]["sections"][0]["steps"][2]["site_context"],
+        r.body["services"][0]["sections"][1]["steps"][0]["site_context"],
         true
     );
     assert_eq!(
-        r.body["services"][2]["sections"][0]["steps"][2]["guide"][0]["links"][0]["passport"],
+        r.body["services"][3]["sections"][0]["title"],
+        "Ресурс и веб-поток"
+    );
+    assert_eq!(
+        r.body["services"][3]["sections"][0]["steps"][2]["site_context"],
+        true
+    );
+    assert_eq!(
+        r.body["services"][3]["sections"][0]["steps"][2]["guide"][0]["links"][0]["passport"],
         true
     );
     assert_eq!(r.body["google"]["applicable"], 3);
@@ -6935,10 +6946,10 @@ async fn traffic_readiness_company_services(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    assert_eq!(r.body["services"][3]["status"], "in_progress");
-    assert_eq!(r.body["services"][3]["done"], 1);
+    assert_eq!(r.body["services"][4]["status"], "in_progress");
+    assert_eq!(r.body["services"][4]["done"], 1);
     assert_eq!(
-        r.body["services"][3]["sections"][0]["steps"][0]["done"],
+        r.body["services"][4]["sections"][0]["steps"][0]["done"],
         true
     );
     assert_eq!(r.body["google"]["status"], "in_progress");
@@ -6951,7 +6962,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         None,
     )
     .await;
-    assert_eq!(r.body["services"][3]["status"], "ready");
+    assert_eq!(r.body["services"][4]["status"], "ready");
     assert_eq!(r.body["google"]["ready"], 1);
     // Marking twice keeps one mark; clearing removes it.
     let r = call(
@@ -6963,7 +6974,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         None,
     )
     .await;
-    assert_eq!(r.body["services"][3]["done"], 2);
+    assert_eq!(r.body["services"][4]["done"], 2);
     let r = call(
         &app,
         "PUT",
@@ -6973,7 +6984,7 @@ async fn traffic_readiness_company_services(pool: PgPool) {
         None,
     )
     .await;
-    assert_eq!(r.body["services"][3]["done"], 1);
+    assert_eq!(r.body["services"][4]["done"], 1);
 
     // Unknown services and steps are 404.
     let r = call(
@@ -7012,9 +7023,9 @@ async fn traffic_readiness_company_services(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let r = call(&app, "GET", &base, c, None, None).await;
-    assert_eq!(r.body["services"][1]["status"], "not_needed");
-    assert_eq!(r.body["services"][3]["status"], "not_needed");
-    assert_eq!(r.body["services"][3]["done"], 0);
+    assert_eq!(r.body["services"][2]["status"], "not_needed");
+    assert_eq!(r.body["services"][4]["status"], "not_needed");
+    assert_eq!(r.body["services"][4]["done"], 0);
     assert_eq!(r.body["google"]["applicable"], 2);
     assert_eq!(r.body["google"]["ready"], 0);
 

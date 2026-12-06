@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Card, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
-import { currentStep, sectionProgress, stepAnchor, stepNumber, stepTitle } from "./traffic-view";
+import { currentStep, stepOffsets, sectionProgress, stepAnchor, stepNumber, stepTitle } from "./traffic-view";
 
 const k = "traffic";
 
@@ -52,6 +52,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
   const data = query.data;
   const byId = (id: string) => data?.services.find((s) => s.id === id);
   const google = ["company-ga4", "company-gsc", "company-google-ads"].map(byId).filter((s): s is TrafficService => !!s);
+  const yandex = ["company-yandex-business"].map(byId).filter((s): s is TrafficService => !!s);
 
   return (
     <div className="flex flex-col gap-10">
@@ -69,6 +70,7 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
         {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
         {data && (
           <div className="flex flex-col gap-2">
+            <YandexGroup projectId={projectId} data={data} services={yandex} />
             {["company-telegram-ads", "company-meta-ads"].map((id) => {
               const s = byId(id);
               return s && <ServiceBlock key={id} projectId={projectId} data={data} service={s} />;
@@ -81,6 +83,36 @@ export function Gate2Page({ gate, projectId }: { gate: GateDefinition; projectId
         )}
       </section>
     </div>
+  );
+}
+
+/** «Яндекс · Аналитика, поиск, карты и реклама»: only «Яндекс Бизнес» is ported, so no «N из 4 разделов» yet. */
+function YandexGroup({
+  projectId,
+  data,
+  services,
+}: {
+  projectId: string;
+  data: TrafficReadiness;
+  services: TrafficService[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <LazyDetails
+      storageKey={`${projectId}:traffic:yandex`}
+      className="rounded-xl border border-line bg-surface"
+      bodyClassName="flex flex-col gap-2 border-t border-line px-3 py-3"
+      summary={
+        <summary className="flex cursor-pointer flex-col gap-0.5 px-5 py-4">
+          <span className="text-sm font-semibold">{t(`${k}.yandex.title`)}</span>
+          <small className="text-xs text-ink-muted">{t(`${k}.yandex.lead`)}</small>
+        </summary>
+      }
+    >
+      {services.map((s) => (
+        <ServiceBlock key={s.id} projectId={projectId} data={data} service={s} />
+      ))}
+    </LazyDetails>
   );
 }
 
@@ -153,6 +185,7 @@ function ServiceBlock({
     onSuccess: (next) => qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
   });
   const current = currentStep(service);
+  const offsets = stepOffsets(service);
   const title = t(`${k}.companyTitle`, { title: service.title });
 
   return (
@@ -192,6 +225,7 @@ function ServiceBlock({
           const progress = sectionProgress(section.steps, notNeeded);
           return (
             <section key={section.title || si} className="flex flex-col gap-2">
+              {!service.sectioned && section.title && <h4 className="text-sm font-semibold">{section.title}</h4>}
               {service.sectioned && (
                 <header className="flex flex-wrap items-center gap-2">
                   <h4 className="text-sm font-semibold">
@@ -212,7 +246,7 @@ function ServiceBlock({
                     key={step.id}
                     service={service}
                     step={step}
-                    number={stepNumber(service.sectioned, si, i)}
+                    number={stepNumber(service.sectioned, si, service.sectioned ? i : (offsets[si] ?? 0) + i)}
                     website={data.website}
                     projectId={projectId}
                     open={current === step.id}

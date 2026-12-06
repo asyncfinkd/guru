@@ -1,7 +1,7 @@
 import type { TrafficService, TrafficServiceStep } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { currentStep, sectionProgress, stepNumber, stepTitle } from "./traffic-view";
+import { currentStep, sectionProgress, stepNumber, stepOffsets, stepTitle } from "./traffic-view";
 
 const step = (id: string, done: boolean, title = ""): TrafficServiceStep => ({
   id,
@@ -37,6 +37,16 @@ describe("traffic readiness view", () => {
       total: 1,
       status: "not_needed",
     });
+  });
+
+  it("keeps counting across titled groups", () => {
+    const service = {
+      sections: [
+        { title: "a", steps: [step("a", false), step("b", false), step("c", false)] },
+        { title: "b", steps: [step("d", false)] },
+      ],
+    } as TrafficService;
+    expect(stepOffsets(service)).toEqual([0, 3]);
   });
 
   it("opens the first step that is not done", () => {

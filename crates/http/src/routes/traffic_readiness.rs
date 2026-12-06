@@ -207,7 +207,7 @@ async fn build(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Tra
                 not_needed_reason: s.not_needed_reason.to_owned(),
                 done,
                 total: s.steps.len(),
-                sectioned: !s.groups.is_empty(),
+                sectioned: s.sectioned,
                 sections,
             }
         })

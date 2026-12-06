@@ -35,3 +35,13 @@ export function currentStep(service: TrafficService): string | null {
   for (const section of service.sections) for (const s of section.steps) if (!s.done) return s.id;
   return null;
 }
+
+/** Steps before each section, so a plain list keeps counting «01»… across its titled groups. */
+export function stepOffsets(service: TrafficService): number[] {
+  let n = 0;
+  return service.sections.map((s) => {
+    const at = n;
+    n += s.steps.length;
+    return at;
+  });
+}

@@ -65,6 +65,11 @@ pub enum Rule {
     },
     /// Every channel of the platform is «Не требуется» (legacy `g2s3AllChannelsNotNeeded`).
     Channels(&'static str),
+    /// The channel row of the platform and kind is «Не требуется» (legacy `g2c2Applicability("business")`).
+    Channel {
+        platform: &'static str,
+        kind: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,8 +80,10 @@ pub struct Service {
     pub notice: &'static str,
     pub rule: Rule,
     pub not_needed_reason: &'static str,
-    /// Numbered sections («1. Ресурс и веб-поток»); empty → one plain list.
+    /// Titled groups of steps; empty → one plain list.
     pub groups: &'static [(&'static str, &'static [&'static str])],
+    /// Numbered sections («1. …», steps «1.1») with a «Готово» button; otherwise steps «01»… with a checkbox.
+    pub sectioned: bool,
     pub steps: &'static [Step],
 }
 
@@ -154,6 +161,7 @@ pub const TELEGRAM_ADS: Service = Service {
     },
     not_needed_reason: "Не требуется по Gate 0",
     groups: &[],
+    sectioned: false,
     steps: &[
         Step {
             place: "ads.telegram.org/auth",
@@ -206,6 +214,7 @@ pub const META_ADS: Service = Service {
     rule: Rule::Channels("Meta Ads"),
     not_needed_reason: CHANNELS_NOT_NEEDED,
     groups: &[],
+    sectioned: false,
     steps: &[
         Step {
             place: "Менеджер рекламы Facebook → Events Manager → «Пиксели» → создать, задать название.",
@@ -256,6 +265,7 @@ pub const GA4: Service = Service {
         ("Ресурс и веб-поток", &["account", "property", "stream"]),
         ("Установка и проверка", &["install", "check"]),
     ],
+    sectioned: true,
     steps: &[
         Step {
             place: "analytics.google.com",
@@ -389,6 +399,7 @@ pub const SEARCH_CONSOLE: Service = Service {
         ("Ресурс сайта", &["add"]),
         ("Подтверждение владения", &["verify"]),
     ],
+    sectioned: true,
     steps: &[
         Step {
             place: "Search Console → добавить ресурс.",
@@ -454,6 +465,7 @@ pub const GOOGLE_ADS: Service = Service {
         ("Источник и действия-конверсии", &["source", "action"]),
         ("Подключение и проверка", &["install", "status"]),
     ],
+    sectioned: true,
     steps: &[
         Step {
             place: "Google Ads → конверсии → «Website».",
@@ -551,8 +563,89 @@ pub const GOOGLE_ADS: Service = Service {
     ],
 };
 
+const BUSINESS_HELP: &str = "https://yandex.ru/support/business-priority/ru/";
+
+pub const YANDEX_BUSINESS: Service = Service {
+    id: "company-yandex-business",
+    title: "Яндекс Бизнес",
+    service_url: "https://business.yandex.ru/",
+    notice: "",
+    rule: Rule::Channel {
+        platform: "Яндекс Карты",
+        kind: "Карточка организации",
+    },
+    not_needed_reason: "Не требуется по Gate 0",
+    groups: &[
+        ("Карточка организации", &["add", "rights", "info"]),
+        ("Сайт и отзывы", &["site", "reviews"]),
+    ],
+    sectioned: false,
+    steps: &[
+        Step {
+            place: "Справка Яндекс Бизнеса → «Добавить компанию в Яндекс».",
+            check: "Организация находится поиском по названию и городу.",
+            source_url: BUSINESS_HELP,
+            ..step(
+                "add",
+                "Найдите или добавьте организацию",
+                "Найдите свою организацию в Яндекс Картах. Если нет, добавьте (бесплатно).",
+            )
+        },
+        Step {
+            place: "Яндекс Бизнес → «Организации» → найти компанию → «Получить доступ» → выбрать телефон → получить и ввести код.",
+            check: "Компания доступна для редактирования с ролью «Владелец» или «Представитель».",
+            source_url: "https://www.yandex.ru/support/business-priority/ru/manage/verify",
+            ..step(
+                "rights",
+                "Подтвердите права на карточку",
+                "Подтвердите права на карточку кодом из звонка или СМС.",
+            )
+        },
+        Step {
+            place: "Справка → «Заполнить информацию о компании».",
+            check: "Данные в карточке соответствуют Gate 0.",
+            source_url: BUSINESS_HELP,
+            ..step(
+                "info",
+                "Заполните карточку организации",
+                "Заполните сферу деятельности, услуги и товары, фотографии.",
+            )
+        },
+        Step {
+            place: "Яндекс Бизнес → «Организации» → выбрать компанию → «О компании» → «Данные» → «Сайт и социальные сети».",
+            check: "Опубликованная ссылка ведёт на основной адрес сайта из Gate 0.",
+            source_url: "https://www.yandex.ru/support/business-priority/ru/manage/contacts",
+            site_context: true,
+            ..step(
+                "site",
+                "Сверьте адрес сайта",
+                "Проверьте, что в карточке указан адрес сайта из «Платформы».",
+            )
+        },
+        Step {
+            place: "Справка → «Отзывы и рейтинг» → «Ответить на отзыв».",
+            check: "Нет неотвеченных отзывов.",
+            source_url: BUSINESS_HELP,
+            ..step(
+                "reviews",
+                "Ответьте на отзывы",
+                "Откройте отзывы и ответьте на них.",
+            )
+        },
+    ],
+};
+
 /// The ported company services in live order.
-pub const COMPANY: [&Service; 5] = [&TELEGRAM_ADS, &META_ADS, &GA4, &SEARCH_CONSOLE, &GOOGLE_ADS];
+pub const COMPANY: [&Service; 6] = [
+    &YANDEX_BUSINESS,
+    &TELEGRAM_ADS,
+    &META_ADS,
+    &GA4,
+    &SEARCH_CONSOLE,
+    &GOOGLE_ADS,
+];
+/// The ported services of the «Яндекс» group (Метрика, Вебмастер and Директ are not ported yet).
+pub const YANDEX_GROUP: [&str; 1] = ["company-yandex-business"];
 /// The services of the «Google» group.
 pub const GOOGLE_GROUP: [&str; 3] = ["company-ga4", "company-gsc", "company-google-ads"];
 
@@ -585,6 +678,10 @@ pub fn needed(service: &Service, infra: &[InfraRow], channels: &[ChannelRow]) ->
             !infra_off && !platform.is_some_and(|p| platform_not_needed(channels, p))
         }
         Rule::Channels(platform) => !platform_not_needed(channels, platform),
+        Rule::Channel { platform, kind } => !channels
+            .iter()
+            .find(|c| c.platform == platform && c.kind == kind)
+            .is_some_and(|c| c.status == Some(ToolStatus::NotNeeded)),
     }
 }
 
@@ -717,6 +814,11 @@ mod tests {
         let ga = infra_rows(&[infra("ga4", ToolStatus::NotNeeded)]);
         assert!(!needed(&GA4, &ga, &none.1));
         assert!(needed(&SEARCH_CONSOLE, &ga, &none.1));
+
+        // Яндекс Бизнес: the «Яндекс Карты · Карточка организации» channel.
+        let maps = channel_rows(&[channel("yandex-maps", ToolStatus::NotNeeded)]);
+        assert!(!needed(&YANDEX_BUSINESS, &none.0, &maps));
+        assert!(needed(&YANDEX_BUSINESS, &none.0, &meta));
     }
 
     #[test]
