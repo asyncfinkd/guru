@@ -3,7 +3,7 @@
 //! card shows (02 «Active tool»): the nine «Аналитические разделы» with their statuses, the finance checks and the
 //! Gate 3 company 5A sources.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use std::collections::BTreeSet;
@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::evaluation_data::{EvaluationScopeQuery, Scoped};
 use crate::routes::marketing::entries;
 use crate::routes::starting_point::{BlockStatus, require_project};
 
@@ -93,17 +94,17 @@ pub struct EvaluationTools {
     pub product: EvaluationCatalog,
 }
 
-fn tool_view(tool: Tool) -> EvaluationToolView {
-    EvaluationToolView {
-        tool,
-        status: domain::import_status(tool),
-    }
-}
-
-fn catalog_view(scope: Scope, disabled: &BTreeSet<String>) -> EvaluationCatalog {
+fn catalog_view(
+    scope: Scope,
+    disabled: &BTreeSet<String>,
+    facts: &Facts,
+    loaded: &BTreeSet<Tool>,
+) -> EvaluationCatalog {
     let c = domain::catalog(scope, disabled);
-    // The evaluation stores nothing yet (no imports, snapshots, links, iterations or decisions).
-    let facts = Facts::default();
+    let tool_view = |tool: Tool| EvaluationToolView {
+        tool,
+        status: domain::import_status(tool, loaded.contains(&tool)),
+    };
     let gate3_sources = domain::TOOLS
         .iter()
         .filter(|d| domain::visible(d.tool, disabled))
@@ -138,11 +139,11 @@ fn catalog_view(scope: Scope, disabled: &BTreeSet<String>) -> EvaluationCatalog 
             .iter()
             .map(|&block| EvaluationBlockView {
                 block,
-                status: card::status(block, &facts).into(),
+                status: card::status(block, facts).into(),
                 counted: card::counted(block),
             })
             .collect(),
-        finance_checks: card::finance_checks(&facts)
+        finance_checks: card::finance_checks(facts)
             .into_iter()
             .map(|(status, check)| EvaluationFinanceCheckView {
                 check,
@@ -155,19 +156,31 @@ fn catalog_view(scope: Scope, disabled: &BTreeSet<String>) -> EvaluationCatalog 
 
 /// Gate 4 tool groups of the company and of a product, with what their active tool's card shows.
 #[utoipa::path(get, path = "/api/projects/{id}/evaluation/tools", tag = "evaluation",
-    params(("id" = Uuid, Path)),
+    params(("id" = Uuid, Path), EvaluationScopeQuery),
     responses((status = 200, body = EvaluationTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn get_evaluation_tools(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
+    Query(q): Query<EvaluationScopeQuery>,
 ) -> ApiResult<Json<EvaluationTools>> {
     require_project(&state, &user, id).await?;
     let marketing = guru_db::marketing::get(&state.pool, user.id, id).await?;
     let (infra, channels, _) = entries(marketing.as_ref());
     let disabled = disabled_tools(&infra_rows(&infra), &channel_rows(&channels));
+    let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
+    let state_of = |product: Option<Uuid>| {
+        let scoped = Scoped::new(&data, product);
+        (scoped.facts(), scoped.loaded_tools())
+    };
+    let (company_facts, company_loaded) = state_of(None);
+    // Without a selected product the product card shows the empty state.
+    let (product_facts, product_loaded) = match q.product_id {
+        Some(p) => state_of(Some(p)),
+        None => (Facts::default(), BTreeSet::new()),
+    };
     Ok(Json(EvaluationTools {
-        company: catalog_view(Scope::Company, &disabled),
-        product: catalog_view(Scope::Product, &disabled),
+        company: catalog_view(Scope::Company, &disabled, &company_facts, &company_loaded),
+        product: catalog_view(Scope::Product, &disabled, &product_facts, &product_loaded),
     }))
 }

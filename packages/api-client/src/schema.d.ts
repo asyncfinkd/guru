@@ -531,6 +531,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/evaluation/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gate 4 imported data of the company or of one product. */
+        get: operations["get_evaluation_data"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/evaluation/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a confirmed file. A refused import is kept in the history as «Ошибка импорта». */
+        post: operations["commit_evaluation_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/evaluation/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recognise a file and show what an import would do; writes nothing. */
+        post: operations["preview_evaluation_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/evaluation/imports/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «Удалить»: the import and the data created from it. */
+        delete: operations["delete_evaluation_import"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/evaluation/tools": {
         parameters: {
             query?: never;
@@ -5731,6 +5799,817 @@ export interface components {
             /** @description Human-readable message in Russian, safe to show to users. */
             message: string;
         };
+        /** @description «3. Рекламная оценка» campaign row. */
+        EvalAdRow: {
+            campaign: string;
+            clicks: string;
+            cpa?: string | null;
+            cr?: string | null;
+            ctr?: string | null;
+            impressions: string;
+            leads: string;
+            spend: string;
+            status: components["schemas"]["EvalAdStatus"];
+        };
+        /**
+         * @description «Статус» of a campaign row in «3. Рекламная оценка» (legacy `g5AdRowStatus` without a CPA goal).
+         * @enum {string}
+         */
+        EvalAdStatus: "ready" | "needs_review" | "in_progress";
+        /** @description «4. Связка с бизнесом» row. */
+        EvalBridgeRow: {
+            cac?: string | null;
+            campaign: string;
+            /** Format: date-time */
+            created_at: string;
+            lead_to_order?: string | null;
+            leads?: string | null;
+            orders?: string | null;
+            revenue?: string | null;
+            source: string;
+            spend?: string | null;
+        };
+        /**
+         * @description «Лучше / Хуже / Без изменений / Недостаточно данных».
+         * @enum {string}
+         */
+        EvalCompareConclusion: "better" | "worse" | "same" | "not_enough";
+        /** @description «7. Сравнение до / после» row. */
+        EvalCompareRow: {
+            after_cpa?: string | null;
+            /** Format: date */
+            after_end: string;
+            after_leads?: string | null;
+            after_spend?: string | null;
+            /** Format: date */
+            after_start: string;
+            before_cpa?: string | null;
+            /** Format: date */
+            before_end: string;
+            before_leads?: string | null;
+            before_spend?: string | null;
+            /** Format: date */
+            before_start: string;
+            campaign: string;
+            change?: string | null;
+            conclusion: components["schemas"]["EvalCompareConclusion"];
+        };
+        /** @description «8. Финальное решение» row. */
+        EvalDecisionRow: {
+            campaign: string;
+            cpa?: string | null;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            recommendation: components["schemas"]["EvalRecommendation"];
+            spend?: string | null;
+        };
+        /** @description «5. Финансовая оценка». */
+        EvalFinanceView: {
+            cac?: string | null;
+            cpa?: string | null;
+            drr?: string | null;
+            leads: string;
+            orders: string;
+            ready: boolean;
+            revenue: string;
+            roas?: string | null;
+            roi?: string | null;
+            spend: string;
+        };
+        EvalHistoryItem: {
+            /** Format: int64 */
+            ads: number;
+            /** @description Campaign names (else ids) of the import. */
+            campaigns: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** @description `EvalImportFailure` of a failed import. */
+            error?: Record<string, never> | null;
+            file_name: string;
+            /** Format: int64 */
+            groups: number;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["EvalImportKind"];
+            /** Format: date */
+            period_end?: string | null;
+            /** Format: date */
+            period_start?: string | null;
+            /** Format: int64 */
+            phrases: number;
+            report_type?: null | components["schemas"]["EvalImportReportType"];
+            search_kind?: null | components["schemas"]["EvalImportSearchKind"];
+            status: components["schemas"]["EvalImportStatus"];
+            tool?: null | components["schemas"]["EvaluationTool"];
+        };
+        /** @description Why a confirmed report is refused at commit. */
+        EvalImportCommitError: {
+            issues: components["schemas"]["EvalImportIssue"][];
+            /** @enum {string} */
+            kind: "issues";
+        } | {
+            /** @enum {string} */
+            kind: "attribution_change";
+        } | {
+            /** @enum {string} */
+            kind: "mixed_tools";
+        } | {
+            /** @enum {string} */
+            kind: "currency_or_time_zone";
+        } | {
+            /** @enum {string} */
+            kind: "duplicate_row";
+        } | {
+            /** @enum {string} */
+            kind: "coverage_required";
+        } | {
+            /** @enum {string} */
+            kind: "no_product_link";
+        };
+        /**
+         * @description «Смысл конверсии для рублёвой модели»: a confirmed lead or another goal.
+         * @enum {string}
+         */
+        EvalImportConversionKind: "lead" | "other";
+        /** @description What a tool name, a platform cell or a preamble says about the source (legacy `g5EvalTool`). */
+        EvalImportDetectedTool: {
+            /** @enum {string} */
+            kind: "tool";
+            tool: components["schemas"]["EvaluationTool"];
+        } | {
+            /** @enum {string} */
+            kind: "direct_family";
+        };
+        /** @description The Direct preamble (legacy `g5DirectPreamble`): «Отчёт:», «Клиент: … (login)», «Период:», settings. */
+        EvalImportDirect: {
+            attribution: string;
+            client: string;
+            conversion_definition: string;
+            /** @description «Фильтры отчёта» / «Отбор». */
+            coverage: string;
+            /** @description `RUB` when the spend header is in ₽ / руб. */
+            currency: string;
+            /** @description Columns that are neither metrics nor ratios (the slice of the report). */
+            dimensions: string[];
+            /** Format: date */
+            from?: string | null;
+            /**
+             * Format: int32
+             * @description 1-based row of the header within the sheet.
+             */
+            header_row: number;
+            kind: components["schemas"]["EvalImportDirectKind"];
+            login: string;
+            /** @description The non-empty cells above the header (settings and filters of the export). */
+            preamble: string[];
+            sheet_name: string;
+            time_zone: string;
+            title: string;
+            /** Format: date */
+            to?: string | null;
+            tool?: null | components["schemas"]["EvaluationTool"];
+            /** @description The «Итого» rows. */
+            totals: components["schemas"]["EvalImportRecord"][];
+            vat: string;
+        };
+        /**
+         * @description What a Direct report is (legacy `directReportV1.kind`).
+         * @enum {string}
+         */
+        EvalImportDirectKind: "queries" | "search" | "sites" | "rsya" | "summary" | "unknown";
+        /** @description The tool card the import starts from; a product id = the product subsection. */
+        EvalImportEntryInput: {
+            /** Format: uuid */
+            product_id?: string | null;
+            tool: components["schemas"]["EvaluationTool"];
+        };
+        /** @description What the preview says about how the tool shaped the report. */
+        EvalImportEntryNotes: {
+            /** @description «Продукт подставлен по подтверждённой уникальной связи ID кампании и кабинета. …». */
+            context_attribution: boolean;
+        };
+        /** @description What the file itself proves (not editable in the preview). */
+        EvalImportEvidence: {
+            /**
+             * @description The Search workspace analysis of one campaign (legacy `directCompanyAnalysis`): company level, not in the
+             *     nine blocks' snapshots.
+             */
+            company_analysis: boolean;
+            /** @description A project id in the file. */
+            company_id: string;
+            detected_platform?: null | components["schemas"]["EvaluationPlatform"];
+            detected_tool?: null | components["schemas"]["EvalImportDetectedTool"];
+        };
+        /** @description Why a file cannot be imported; one field is set. */
+        EvalImportFailure: {
+            commit?: null | components["schemas"]["EvalImportCommitError"];
+            parse?: null | components["schemas"]["EvalImportParseError"];
+            /** @description «Подтвердите, что отчёт выгружен по шаблону с фильтром «Тип площадки → Поиск».». */
+            placement_not_confirmed?: boolean;
+            search?: null | components["schemas"]["EvalImportSearchError"];
+            /** @description «Структура Директа не соответствует выбранному инструменту. …». */
+            structure_wrong_tool?: boolean;
+            /** @description «Не больше N строк.». */
+            too_many_rows?: boolean;
+        };
+        EvalImportInput: {
+            entry?: null | components["schemas"]["EvalImportEntryInput"];
+            file_name: string;
+            meta?: null | components["schemas"]["EvalImportMeta"];
+            /** @description «Повторный период». */
+            mode?: components["schemas"]["EvalImportMode"];
+            /** @description Search: the template and its «Тип площадки → Поиск» filter confirmed when the file does not prove it. */
+            placement_confirmed?: boolean;
+            /** @description Search: «Подтверждаю, что фильтры и охват совпадают …». */
+            revision_confirmed?: boolean;
+            search_kind?: null | components["schemas"]["EvalImportSearchKind"];
+            sheets: components["schemas"]["EvalImportSheetInput"][];
+        };
+        /** @description A reason an import cannot be confirmed yet (legacy `g5EvalIssues`), in display order. */
+        EvalImportIssue: {
+            issue: components["schemas"]["EvalImportParseIssue"];
+            /** @enum {string} */
+            kind: "file";
+        } | {
+            /** @enum {string} */
+            kind: "structure_wrong_tool";
+        } | {
+            /** @enum {string} */
+            kind: "tool_mismatch";
+        } | {
+            /** @enum {string} */
+            kind: "product_not_confirmed";
+        } | {
+            /** @enum {string} */
+            kind: "platform_mismatch";
+        } | {
+            /** @enum {string} */
+            kind: "detected_tool_mismatch";
+        } | {
+            /** @enum {string} */
+            kind: "tool_required";
+        } | {
+            /** @enum {string} */
+            kind: "account_required";
+        } | {
+            /** @enum {string} */
+            kind: "currency_required";
+        } | {
+            /** @enum {string} */
+            kind: "time_zone_required";
+        } | {
+            /** @enum {string} */
+            kind: "period_invalid";
+        } | {
+            /** @enum {string} */
+            kind: "company_mismatch";
+        } | {
+            /** @enum {string} */
+            kind: "conversion_definition_required";
+        } | {
+            /** @enum {string} */
+            kind: "login_mismatch";
+        } | {
+            /** @enum {string} */
+            kind: "period_mismatch";
+        } | {
+            /** @enum {string} */
+            kind: "currency_mismatch";
+        } | {
+            /** @enum {string} */
+            kind: "product_unknown";
+        } | {
+            /** @enum {string} */
+            kind: "row_without_id";
+            /** Format: int32 */
+            row: number;
+        } | {
+            /** @enum {string} */
+            kind: "row_outside_period";
+            /** Format: int32 */
+            row: number;
+        } | {
+            /** @enum {string} */
+            kind: "row_product_mismatch";
+            /** Format: int32 */
+            row: number;
+        } | {
+            /** @enum {string} */
+            kind: "partial_overlap";
+        } | {
+            /** @enum {string} */
+            kind: "not_confirmed";
+        };
+        /** @enum {string} */
+        EvalImportKind: "report" | "structure" | "failed";
+        /**
+         * @description The source metadata an import is confirmed with (legacy `evaluationV1`): detected from the file, completed by
+         *     the tool the import starts from, checked and corrected in the preview.
+         */
+        EvalImportMeta: {
+            account_id: string;
+            attribution: string;
+            campaign_type: string;
+            confirmed: boolean;
+            conversion_definition: string;
+            conversion_kind?: null | components["schemas"]["EvalImportConversionKind"];
+            coverage: string;
+            currency: string;
+            /** @description «ID объекта, если он отсутствует в файле». */
+            object_id: string;
+            /** Format: date */
+            period_end?: string | null;
+            /** Format: date */
+            period_start?: string | null;
+            product_id: string;
+            sales_definition: components["schemas"]["EvalImportSalesDefinition"];
+            scope: components["schemas"]["EvalImportScope"];
+            time_zone: string;
+            tool?: null | components["schemas"]["EvaluationTool"];
+            vat: string;
+        };
+        /**
+         * @description «Повторный период»: keep the existing data or replace it, keeping history.
+         * @enum {string}
+         */
+        EvalImportMode: "skip" | "update";
+        /** @description How the import ended. */
+        EvalImportOutcome: {
+            /** @enum {string} */
+            kind: "imported";
+        } | {
+            /** @enum {string} */
+            kind: "updated";
+            superseded: string[];
+        } | {
+            /** @enum {string} */
+            kind: "unchanged";
+        } | {
+            /** @enum {string} */
+            kind: "skipped";
+        };
+        /** @description A file that cannot be read as an evaluation report. */
+        EvalImportParseError: {
+            /** @enum {string} */
+            kind: "multiple_sheets";
+        } | {
+            /** @enum {string} */
+            kind: "no_headers";
+        } | {
+            /** @enum {string} */
+            kind: "no_metrics";
+        } | {
+            /** @enum {string} */
+            kind: "structure_no_header";
+        } | {
+            /** @enum {string} */
+            kind: "structure_no_campaign";
+        } | {
+            /** @enum {string} */
+            kind: "structure_technical_id";
+            value: string;
+        } | {
+            /** @enum {string} */
+            kind: "structure_no_groups";
+        } | {
+            /** @enum {string} */
+            kind: "structure_no_phrases";
+        };
+        /** @description A problem of the file that blocks the import until fixed. */
+        EvalImportParseIssue: {
+            /** @enum {string} */
+            kind: "ambiguous_conversions";
+        } | {
+            /** @enum {string} */
+            kind: "row";
+            problem: components["schemas"]["EvalImportRowProblem"];
+            /** Format: int32 */
+            row: number;
+        } | {
+            field: string;
+            /** @enum {string} */
+            kind: "multiple_values";
+        };
+        EvalImportPreview: {
+            failure?: null | components["schemas"]["EvalImportFailure"];
+            report?: null | components["schemas"]["EvalImportReportPreview"];
+            structure?: null | components["schemas"]["EvalImportStructurePreview"];
+        };
+        /** @description One data row of a report. */
+        EvalImportRecord: {
+            ad_id: string;
+            campaign_id: string;
+            campaign_name: string;
+            /** @description The row's cells under the header (as in the file). */
+            cells: string[];
+            condition_name: string;
+            ctr?: string | null;
+            /** Format: date */
+            date?: string | null;
+            dimensions: {
+                [key: string]: string;
+            };
+            group_id: string;
+            metrics: {
+                [key: string]: string;
+            };
+            position?: string | null;
+            product_id: string;
+            query: string;
+            /**
+             * Format: int32
+             * @description 1-based row in the sheet.
+             */
+            source_row: number;
+        };
+        /** @description What the preview of a statistics / business report shows («Проверка источника и принадлежности»). */
+        EvalImportReportPreview: {
+            direct?: null | components["schemas"]["EvalImportDirect"];
+            /** @description «Совпадений с активными версиями: N». */
+            duplicates: number;
+            entity_ids: string[];
+            entry_notes: components["schemas"]["EvalImportEntryNotes"];
+            evidence: components["schemas"]["EvalImportEvidence"];
+            file_name: string;
+            /** @description «Первые строки исходного отчёта» (up to 5). */
+            first_rows: string[][];
+            issues: components["schemas"]["EvalImportIssue"][];
+            meta: components["schemas"]["EvalImportMeta"];
+            report_type: components["schemas"]["EvalImportReportType"];
+            rows: number;
+            search_proof?: null | components["schemas"]["EvalImportSearchProof"];
+            source_columns: string[];
+        };
+        /**
+         * @description The report type: what the rows are and where an import puts them.
+         * @enum {string}
+         */
+        EvalImportReportType: "perf" | "query" | "placement" | "search_placement" | "business";
+        EvalImportResult: {
+            /** @description «Обновлено кампаний: N». */
+            campaigns: number;
+            failure?: null | components["schemas"]["EvalImportFailure"];
+            /**
+             * Format: uuid
+             * @description The history entry written (also for a failed import); `null` when nothing was written.
+             */
+            import_id?: string | null;
+            outcome?: null | components["schemas"]["EvalImportOutcome"];
+            structure?: null | components["schemas"]["EvalImportStructureOutcome"];
+        };
+        /** @description Why a cell is not a metric value. */
+        EvalImportRowProblem: {
+            /** @enum {string} */
+            kind: "not_number";
+            value: string;
+        } | {
+            /** @enum {string} */
+            kind: "negative";
+        } | {
+            /** @enum {string} */
+            kind: "bad_date";
+        } | {
+            /** @enum {string} */
+            kind: "margin_over100";
+        };
+        /**
+         * @description «Заказы без подтверждения оплаты» / «Подтверждённые оплаченные продажи».
+         * @enum {string}
+         */
+        EvalImportSalesDefinition: "orders" | "paid_sales";
+        /**
+         * @description Company («не атрибутировано») or one product by `product_id`.
+         * @enum {string}
+         */
+        EvalImportScope: "company" | "product";
+        /** @description Why a file is not a Search template export. */
+        EvalImportSearchError: {
+            /** @enum {string} */
+            kind: "not_xlsx";
+        } | {
+            /** @enum {string} */
+            kind: "no_direct_header";
+        } | {
+            /** @enum {string} */
+            kind: "not_search";
+        } | {
+            /** @enum {string} */
+            kind: "not_template";
+        } | {
+            /** @enum {string} */
+            kind: "wrong_panel";
+            panel: components["schemas"]["EvalImportSearchKind"];
+        } | {
+            issues: components["schemas"]["EvalImportParseIssue"][];
+            /** @enum {string} */
+            kind: "file";
+        } | {
+            /** @enum {string} */
+            kind: "no_account";
+        } | {
+            /** @enum {string} */
+            kind: "not_one_campaign";
+        } | {
+            /** @enum {string} */
+            kind: "no_period";
+        } | {
+            /** @enum {string} */
+            kind: "non_integer_id";
+        } | {
+            /** @enum {string} */
+            kind: "several_totals";
+        };
+        /**
+         * @description The two Search panels.
+         * @enum {string}
+         */
+        EvalImportSearchKind: "queries" | "search";
+        /**
+         * @description How the file proves it is Search only.
+         * @enum {string}
+         */
+        EvalImportSearchProof: "xlsx" | "confirmation";
+        /** @description A sheet of the uploaded file. */
+        EvalImportSheetInput: {
+            name: string;
+            rows: string[][];
+        };
+        /**
+         * @description History status of an import.
+         * @enum {string}
+         */
+        EvalImportStatus: "imported" | "updated" | "superseded" | "unchanged" | "failed";
+        /** @description The campaign a structure file describes. */
+        EvalImportStructureCampaign: {
+            campaign_type: string;
+            currency: string;
+            id: string;
+            name: string;
+        };
+        /** @description Distinct groups, ads, phrases, landings and regions of a structure file. */
+        EvalImportStructureCounts: {
+            /** Format: int32 */
+            ads: number;
+            /** Format: int32 */
+            groups: number;
+            /** Format: int32 */
+            landings: number;
+            /** Format: int32 */
+            phrases: number;
+            /** Format: int32 */
+            regions: number;
+            /** Format: int32 */
+            rows: number;
+        };
+        /** @description How a structure import ended. */
+        EvalImportStructureOutcome: {
+            /** @description Journal events other than «Импортирован файл структуры». */
+            changes: number;
+            unchanged: boolean;
+        };
+        /** @description What the preview of a Direct structure («Тексты») shows. */
+        EvalImportStructurePreview: {
+            campaign: components["schemas"]["EvalImportStructureCampaign"];
+            counts: components["schemas"]["EvalImportStructureCounts"];
+            file_name: string;
+            /** @description The same structure is already imported («Импорт выполнен, изменений нет»). */
+            unchanged: boolean;
+            /** @description The previous structure of the campaign exists (an update). */
+            update: boolean;
+        };
+        /** @description «2. Импорт данных и снимки периодов». */
+        EvalInput: {
+            loaded: components["schemas"]["EvalImportReportType"][];
+            snapshots: components["schemas"]["EvalSnapshotRow"][];
+            structure_loaded: boolean;
+        };
+        /**
+         * @description «Событие» of a journal event.
+         * @enum {string}
+         */
+        EvalJournalChange: "campaign_added" | "group_added" | "group_removed" | "ad_added" | "ad_removed" | "phrase_added" | "phrase_removed" | "title_changed" | "text_changed" | "landing_changed" | "region_changed" | "phrase_status_changed" | "negatives_changed" | "structure_imported";
+        /**
+         * @description «Уровень» of a journal event.
+         * @enum {string}
+         */
+        EvalJournalLevel: "campaign" | "group" | "ad" | "keyword";
+        /** @description «6. Журнал изменений» row. */
+        EvalJournalRow: {
+            after: string;
+            before: string;
+            campaign: string;
+            campaign_type: string;
+            change?: null | components["schemas"]["EvalJournalChange"];
+            /** Format: date-time */
+            created_at: string;
+            level?: null | components["schemas"]["EvalJournalLevel"];
+            source: string;
+        };
+        /** @description «Фактические результаты» line of the active tool (legacy `g5EvalObservations`). */
+        EvalObservationView: {
+            campaign: string;
+            conversion_definition: string;
+            currency: string;
+            metrics: {
+                [key: string]: string;
+            };
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            source: string;
+        };
+        /** @description «Проблемные зоны» row. */
+        EvalProblemRow: {
+            campaign: string;
+            clicks?: string | null;
+            condition: string;
+            conversions?: string | null;
+            cpa?: string | null;
+            cr?: string | null;
+            ctr?: string | null;
+            impressions?: string | null;
+            /** Format: date */
+            period_end?: string | null;
+            /** Format: date */
+            period_start?: string | null;
+            report_type: components["schemas"]["EvalImportReportType"];
+            spend?: string | null;
+            verdict: components["schemas"]["EvalRowVerdict"];
+        };
+        /**
+         * @description «Рекомендуемое действие» (02 «Decision rule»).
+         * @enum {string}
+         */
+        EvalRecommendation: "check" | "negative_weak_queries" | "scale" | "stop" | "continue";
+        /** @description «0. Реестр кампаний» row. */
+        EvalRegistryRow: {
+            account_id: string;
+            /** Format: int64 */
+            ads: number;
+            campaign_type: string;
+            conversion_definition: string;
+            external_id: string;
+            /** Format: int64 */
+            groups: number;
+            /** Format: int64 */
+            landings: number;
+            /** Format: date-time */
+            last_import_at?: string | null;
+            name: string;
+            /** Format: date */
+            period_end?: string | null;
+            /** Format: date */
+            period_start?: string | null;
+            /** Format: int64 */
+            phrases: number;
+            regions: string[];
+            source: string;
+            status?: null | components["schemas"]["EvalAdStatus"];
+            tool?: null | components["schemas"]["EvaluationTool"];
+        };
+        /**
+         * @description «Автовывод» of a query / condition / placement row (02 «Nine blocks» 3).
+         * @enum {string}
+         */
+        EvalRowVerdict: "keep" | "negative" | "check" | "boost";
+        /** @description The loaded report of a Search panel. */
+        EvalSearchCurrent: {
+            columns: string[];
+            import: components["schemas"]["EvalSearchImport"];
+            levels: components["schemas"]["EvalSearchLevel"][];
+            proof?: null | components["schemas"]["EvalImportSearchProof"];
+            /** @description The report rows as in the file. */
+            rows: string[][];
+            /**
+             * Format: int64
+             * @description Queries panel: rows without a query.
+             */
+            rows_without_query: number;
+            /** @description The «Итого» row as in the file. */
+            total?: string[] | null;
+        };
+        /** @description A metric change against the previous comparable report («Динамика»). */
+        EvalSearchDelta: {
+            absolute?: string | null;
+            after?: string | null;
+            before?: string | null;
+            metric: components["schemas"]["EvalSearchMetric"];
+            relative?: string | null;
+        };
+        /** @description A saved Search report. */
+        EvalSearchImport: {
+            account_id: string;
+            campaign_id: string;
+            campaign_name: string;
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            period_end?: string | null;
+            /** Format: date */
+            period_start?: string | null;
+            /** @description «историческая редакция». */
+            superseded: boolean;
+        };
+        /** @description «Уровень анализа»: the whole campaign or one group. */
+        EvalSearchLevel: {
+            delta: {
+                [key: string]: string;
+            };
+            /** @description The row sums of additive metrics and their difference to «Итого». */
+            detail: {
+                [key: string]: string;
+            };
+            /** @description `null` = «Вся кампания · Все группы». */
+            group?: string | null;
+            metrics: {
+                [key: string]: string;
+            };
+            /**
+             * Format: uuid
+             * @description The previous comparable report, else why there is none.
+             */
+            previous?: string | null;
+            total_used: boolean;
+            trend: components["schemas"]["EvalSearchDelta"][];
+            trend_reason?: null | components["schemas"]["EvalSearchTrendReason"];
+        };
+        /**
+         * @description A Search panel metric.
+         * @enum {string}
+         */
+        EvalSearchMetric: "impressions" | "clicks" | "spend" | "ctr" | "cpc" | "conversions" | "cr" | "cpa" | "bounce_rate" | "direct_revenue" | "direct_orders" | "direct_profit" | "direct_roi" | "direct_drr";
+        EvalSearchPanel: {
+            current?: null | components["schemas"]["EvalSearchCurrent"];
+            imports: components["schemas"]["EvalSearchImport"][];
+            kind: components["schemas"]["EvalImportSearchKind"];
+        };
+        /**
+         * @description Why there is no trend (legacy `g5SearchTrend`).
+         * @enum {string}
+         */
+        EvalSearchTrendReason: "not_confirmed" | "no_previous" | "ambiguous";
+        /** @description «1. Настройка отчётности». */
+        EvalSetup: {
+            /** Format: int64 */
+            ads: number;
+            /** Format: int64 */
+            campaigns: number;
+            /** Format: int64 */
+            groups: number;
+            /** Format: int64 */
+            phrases: number;
+            /** @description The first 500 structure rows. */
+            rows: components["schemas"]["EvalSetupRow"][];
+            /** Format: int64 */
+            total_rows: number;
+        };
+        EvalSetupRow: {
+            ad_id: string;
+            campaign_id: string;
+            campaign_name: string;
+            group_id: string;
+            group_name: string;
+            phrase: string;
+            phrase_id: string;
+            title: string;
+        };
+        EvalSnapshotRow: {
+            campaign: string;
+            /** @description The canonical snapshot of its campaign and period (others are kept for the history). */
+            canonical: boolean;
+            clicks?: string | null;
+            cpa?: string | null;
+            ctr?: string | null;
+            impressions?: string | null;
+            leads?: string | null;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            report_type: components["schemas"]["EvalImportReportType"];
+            source: string;
+            spend?: string | null;
+        };
+        /** @description A tool's import state in the scope. */
+        EvalToolData: {
+            /** @description Ids of this tool's history entries, newest first. */
+            imports: string[];
+            /**
+             * Format: date-time
+             * @description «Последняя загрузка: …».
+             */
+            last_import_at?: string | null;
+            /** @description «Загружено». */
+            loaded: boolean;
+            observations: components["schemas"]["EvalObservationView"][];
+            tool: components["schemas"]["EvaluationTool"];
+        };
         /**
          * @description One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).
          * @enum {string}
@@ -5765,6 +6644,23 @@ export interface components {
             /** @description The «Яндекс Директ» placements (Поиск, РСЯ), shown first inside one «Яндекс Директ» disclosure. */
             direct: components["schemas"]["EvaluationToolView"][];
             tools: components["schemas"]["EvaluationToolView"][];
+        };
+        /** @description Everything Gate 4 shows from imported data for the company or one product. */
+        EvaluationDataView: {
+            ad_rows: components["schemas"]["EvalAdRow"][];
+            bridge: components["schemas"]["EvalBridgeRow"][];
+            compare: components["schemas"]["EvalCompareRow"][];
+            decisions: components["schemas"]["EvalDecisionRow"][];
+            finance: components["schemas"]["EvalFinanceView"];
+            history: components["schemas"]["EvalHistoryItem"][];
+            input: components["schemas"]["EvalInput"];
+            journal: components["schemas"]["EvalJournalRow"][];
+            /** @description The first 200 «Проблемные зоны». */
+            problems: components["schemas"]["EvalProblemRow"][];
+            registry: components["schemas"]["EvalRegistryRow"][];
+            search: components["schemas"]["EvalSearchPanel"][];
+            setup: components["schemas"]["EvalSetup"];
+            tools: components["schemas"]["EvalToolData"][];
         };
         /**
          * @description A line under «5. Финансовая оценка» (legacy `g5FinanceChecks`).
@@ -13182,9 +14078,170 @@ export interface operations {
             };
         };
     };
-    get_evaluation_tools: {
+    get_evaluation_data: {
+        parameters: {
+            query?: {
+                /** @description The product subsection; absent = the company. */
+                product_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationDataView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    commit_evaluation_import: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalImportInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalImportResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_evaluation_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalImportInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalImportPreview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_evaluation_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_evaluation_tools: {
+        parameters: {
+            query?: {
+                /** @description The product subsection; absent = the company. */
+                product_id?: string | null;
+            };
             header?: never;
             path: {
                 id: string;

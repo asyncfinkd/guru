@@ -5,29 +5,22 @@ import {
   type EvaluationPlatformView,
   type EvaluationTool,
   type EvaluationToolView,
-  unwrap,
 } from "@guru/api-client";
-import { queryOptions } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { api } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
-import { ActiveCard, SearchWorkspace } from "./active-card";
+import { ActiveCard } from "./active-card";
 import type { AnalysisData } from "./analysis-blocks";
 import { type GuidePlace, type GuideScope, toolPurpose } from "./export-guide";
+
+import { SearchWorkspace } from "./search-workspace";
 
 const k = "evaluation";
 const btn = "self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
 
 /** Pill colours only; the label is the import state. */
 const PILL: Record<EvaluationImportStatus, BlockStatus> = { not_loaded: "not_started", loaded: "ready" };
-
-export const evaluationToolsQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ["project", projectId, "evaluation", "tools"],
-    queryFn: () => unwrap(api.GET("/api/projects/{id}/evaluation/tools", { params: { path: { id: projectId } } })),
-  });
 
 /** One scope's tool groups; which tool is active and whether its card is open come from the page. */
 export type Ctx = {
@@ -135,7 +128,7 @@ function ToolCard({
       {open && (
         <div className="flex flex-col gap-4 border-t border-line px-4 py-3">
           {tool.tool === "yandex_search" ? (
-            <SearchWorkspace />
+            <SearchWorkspace projectId={ctx.projectId} productId={ctx.scope.kind === "product" ? ctx.scope.id : null} />
           ) : (
             <>
               {tool.tool === "yandex_organic" && ctx.scope.kind === "company" && (

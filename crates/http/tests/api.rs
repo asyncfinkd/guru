@@ -14007,3 +14007,388 @@ async fn yandex_scope_refusal_webmaster_host_and_direct(pool: PgPool) {
     assert_eq!(d.body["view"]["account"]["role"], "CLIENT");
     assert_eq!(d.body["view"]["error"], "direct_cabinet_empty");
 }
+// ---------- Gate 4 · report import (docs/domain/02-gates-3-5.md «Import pipeline») ----------
+
+fn eval_direct_search(spend: &str) -> Value {
+    json!([{"name": "Отчёт", "rows": [
+        ["Отчёт: Статистика по кампании · Размещение в поиске"],
+        ["Клиент: ООО Кофейня (coffee-shop)"],
+        ["Период: 01.11.2026 - 14.11.2026"],
+        ["Часовой пояс: Europe/Moscow"],
+        ["Атрибуция: Последний значимый переход"],
+        ["Цель: Заявка"],
+        ["НДС: без НДС"],
+        ["Фильтры отчёта: Тип площадки = Поиск"],
+        ["№ Кампании", "Кампания", "№ Группы", "№ Объявления", "Тип площадки", "Показы", "Клики", "CTR, %", "Расход, ₽", "Конверсии", "CPA"],
+        ["7123456", "Кофе зерно", "551", "9001", "Поиск", "1 200", "60", "5", spend, "3", "1000,17"],
+        ["7123456", "Кофе зерно", "552", "9002", "Поиск", "800", "20", "2,5", "1500", "0", "-"],
+        ["Итого", "", "", "", "", "2000", "80", "4", "4500,50", "3", ""]
+    ]}])
+}
+
+async fn eval_post(app: &Router, cookie: &str, uri: &str, body: Value) -> Res {
+    call(app, "POST", uri, Some(cookie), Some(body), None).await
+}
+
+/// «Import pipeline» · preview → confirmed import → unchanged re-import → update with history → «Ошибка импорта».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_import_pipeline_report(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "eval-import@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}/evaluation");
+    let preview_uri = format!("{base}/imports/preview");
+    let commit_uri = format!("{base}/imports");
+    let entry = json!({"tool": "yandex_search", "product_id": null});
+
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &preview_uri,
+        json!({"file_name": "search.xlsx", "sheets": eval_direct_search("3 000,50"), "entry": entry}),
+    )
+    .await;
+    assert_eq!(preview.status, StatusCode::OK, "{:?}", preview.body);
+    let report = &preview.body["report"];
+    assert_eq!(report["meta"]["account_id"], "coffee-shop");
+    assert_eq!(report["meta"]["currency"], "RUB");
+    assert_eq!(report["rows"], 2);
+    assert_eq!(report["duplicates"], 0);
+    assert_eq!(report["issues"], json!([{"kind": "not_confirmed"}]));
+
+    let mut meta = report["meta"].clone();
+    meta["confirmed"] = json!(true);
+    let body = |spend: &str, mode: &str| {
+        json!({"file_name": "search.xlsx", "sheets": eval_direct_search(spend), "entry": entry,
+               "meta": meta, "mode": mode})
+    };
+    let first = eval_post(&app, &cookie, &commit_uri, body("3 000,50", "skip")).await;
+    assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+    assert_eq!(first.body["outcome"], json!({"kind": "imported"}));
+    assert_eq!(first.body["campaigns"], 1);
+
+    let again = eval_post(&app, &cookie, &commit_uri, body("3 000,50", "skip")).await;
+    assert_eq!(again.body["outcome"], json!({"kind": "unchanged"}));
+    let skipped = eval_post(&app, &cookie, &commit_uri, body("2 000", "skip")).await;
+    assert_eq!(skipped.body["outcome"], json!({"kind": "skipped"}));
+    assert_eq!(skipped.body["import_id"], Value::Null);
+    let updated = eval_post(&app, &cookie, &commit_uri, body("2 000", "update")).await;
+    assert_eq!(
+        updated.body["outcome"]["kind"], "updated",
+        "{:?}",
+        updated.body
+    );
+
+    let bad = eval_post(
+        &app,
+        &cookie,
+        &commit_uri,
+        json!({"file_name": "notes.csv", "sheets": [{"name": "A", "rows": [["Заметка"], ["текст"]]}]}),
+    )
+    .await;
+    assert_eq!(
+        bad.body["failure"]["parse"]["kind"], "no_headers",
+        "{:?}",
+        bad.body
+    );
+
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    assert_eq!(data.status, StatusCode::OK, "{:?}", data.body);
+    let statuses: Vec<&str> = data.body["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(statuses, ["failed", "updated", "unchanged", "superseded"]);
+    assert_eq!(data.body["registry"][0]["external_id"], "7123456");
+    assert_eq!(data.body["registry"][0]["name"], "Кофе зерно");
+    let snapshots = data.body["input"]["snapshots"].as_array().unwrap();
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(snapshots[0]["spend"], "3500");
+    assert_eq!(data.body["ad_rows"][0]["status"], "ready");
+    assert_eq!(data.body["finance"]["spend"], "3500");
+    let tools = call(&app, "GET", &format!("{base}/tools"), c, None, None).await;
+    let blocks = &tools.body["company"]["blocks"];
+    assert_eq!(blocks[0]["status"], "ready");
+    assert_eq!(blocks[2]["status"], "ready");
+
+    let other = register(&app, "eval-import-other@example.com").await;
+    let foreign = call(
+        &app,
+        "GET",
+        &format!("{base}/data"),
+        Some(other.as_str()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let foreign = eval_post(&app, &other, &commit_uri, body("3 000,50", "skip")).await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+}
+
+/// «Import pipeline» · the tool entry: a Метрика CSV completes from the card; the product scope needs a real product.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_import_metrika_and_validation(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "eval-metrika@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}/evaluation");
+    let commit_uri = format!("{base}/imports");
+    let sheets = json!([{"name": "metrika", "rows": [
+        ["Яндекс Метрика · Посещаемость"],
+        ["ID кампании", "Дата", "Визиты", "Конверсия по цели «Заявка»"],
+        ["counter-1", "01.11.2026", "120", "4"],
+        ["counter-1", "02.11.2026", "100", "1"]
+    ]}]);
+    let entry = json!({"tool": "yandex_metrika"});
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &format!("{base}/imports/preview"),
+        json!({"file_name": "metrika.csv", "sheets": sheets, "entry": entry}),
+    )
+    .await;
+    let report = &preview.body["report"];
+    assert_eq!(
+        report["meta"]["tool"], "yandex_metrika",
+        "{:?}",
+        preview.body
+    );
+    let kinds: Vec<&str> = report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["kind"].as_str().unwrap())
+        .collect();
+    assert!(kinds.contains(&"account_required"), "{kinds:?}");
+    assert!(kinds.contains(&"not_confirmed"), "{kinds:?}");
+
+    let mut meta = report["meta"].clone();
+    meta["account_id"] = json!("12345");
+    meta["currency"] = json!("RUB");
+    meta["time_zone"] = json!("Europe/Moscow");
+    meta["confirmed"] = json!(true);
+    let mut foreign_product = meta.clone();
+    foreign_product["scope"] = json!("product");
+    foreign_product["product_id"] = json!(uuid::Uuid::now_v7().to_string());
+    let refused = eval_post(
+        &app,
+        &cookie,
+        &commit_uri,
+        json!({"file_name": "metrika.csv", "sheets": sheets, "entry": entry, "meta": foreign_product}),
+    )
+    .await;
+    assert_eq!(
+        refused.body["failure"]["commit"]["kind"], "issues",
+        "{:?}",
+        refused.body
+    );
+
+    let done = eval_post(
+        &app,
+        &cookie,
+        &commit_uri,
+        json!({"file_name": "metrika.csv", "sheets": sheets, "entry": entry, "meta": meta}),
+    )
+    .await;
+    assert_eq!(
+        done.body["outcome"],
+        json!({"kind": "imported"}),
+        "{:?}",
+        done.body
+    );
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    let metrika = data.body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["tool"] == "yandex_metrika")
+        .unwrap()
+        .clone();
+    assert_eq!(metrika["loaded"], true);
+    assert_eq!(
+        metrika["observations"][0]["metrics"]["conversions"], "5",
+        "{metrika:?}"
+    );
+    let tools = call(&app, "GET", &format!("{base}/tools"), c, None, None).await;
+    let separate = &tools.body["company"]["separate"];
+    assert_eq!(
+        separate[0],
+        json!({"tool": "yandex_metrika", "status": "loaded"})
+    );
+}
+
+/// «Yandex Direct «Search» workspace»: «Загрузить XLSX» checks the template, saves the analysis and fills the panel.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_import_search_workspace(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "eval-search@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}/evaluation");
+    let preview_uri = format!("{base}/imports/preview");
+    let commit_uri = format!("{base}/imports");
+    let csv = eval_post(
+        &app,
+        &cookie,
+        &preview_uri,
+        json!({"file_name": "s.csv", "sheets": eval_direct_search("1"), "search_kind": "search"}),
+    )
+    .await;
+    assert_eq!(csv.body["failure"]["search"]["kind"], "not_xlsx");
+    let wrong = eval_post(
+        &app,
+        &cookie,
+        &preview_uri,
+        json!({"file_name": "s.xlsx", "sheets": eval_direct_search("1"), "search_kind": "queries"}),
+    )
+    .await;
+    assert_eq!(
+        wrong.body["failure"]["search"],
+        json!({"kind": "wrong_panel", "panel": "search"})
+    );
+
+    let body = json!({"file_name": "s.xlsx", "sheets": eval_direct_search("3 000,50"), "search_kind": "search"});
+    let preview = eval_post(&app, &cookie, &preview_uri, body.clone()).await;
+    assert_eq!(
+        preview.body["report"]["search_proof"], "xlsx",
+        "{:?}",
+        preview.body
+    );
+    assert_eq!(preview.body["report"]["issues"], json!([]));
+    let saved = eval_post(&app, &cookie, &commit_uri, body.clone()).await;
+    assert_eq!(
+        saved.body["outcome"],
+        json!({"kind": "imported"}),
+        "{:?}",
+        saved.body
+    );
+    let dup = eval_post(&app, &cookie, &commit_uri, body).await;
+    assert_eq!(dup.body["outcome"], json!({"kind": "unchanged"}));
+
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    let panel = &data.body["search"][1];
+    assert_eq!(panel["kind"], "search");
+    let current = &panel["current"];
+    assert_eq!(current["import"]["campaign_id"], "7123456", "{panel:?}");
+    assert_eq!(current["levels"][0]["metrics"]["spend"], "4500.5");
+    assert_eq!(current["levels"][0]["total_used"], true);
+    assert_eq!(current["levels"].as_array().unwrap().len(), 3);
+    assert_eq!(current["levels"][0]["trend_reason"], "no_previous");
+    assert_eq!(current["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(data.body["search"][0]["current"], Value::Null);
+    // A Search analysis is company level: it is not a period snapshot of the nine blocks.
+    assert_eq!(data.body["input"]["snapshots"], json!([]));
+    assert_eq!(data.body["registry"][0]["external_id"], "7123456");
+}
+
+/// «Nine blocks» 1 and 6: a Direct structure («Тексты») fills the setup and the change journal; delete restores.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_import_structure_and_delete(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "eval-structure@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}/evaluation");
+    let commit_uri = format!("{base}/imports");
+    let texts = |title: &str| {
+        json!([{"name": "Тексты", "rows": [
+            ["Тип кампании:", "Текстово-графические объявления"],
+            ["№ заказа:", "7123456"],
+            ["Валюта:", "RUB"],
+            ["Название кампании", "ID группы", "Название группы", "ID фразы", "Фраза (с минус-словами)", "ID объявления", "Заголовок 1", "Текст", "Ссылка", "Регион"],
+            ["Кофе зерно", "551", "Арабика", "1", "купить кофе", "9001", title, "Свежая обжарка", "https://coffee.test/", "213"],
+            ["Кофе зерно", "552", "Робуста", "3", "робуста", "9002", "Робуста", "Крепко", "https://coffee.test/r", "213"]
+        ]}])
+    };
+    let rsya = json!({"tool": "yandex_rsya"});
+    let wrong = eval_post(
+        &app,
+        &cookie,
+        &commit_uri,
+        json!({"file_name": "c.xlsx", "sheets": texts("Кофе"), "entry": {"tool": "vk_ads"}}),
+    )
+    .await;
+    assert_eq!(
+        wrong.body["failure"]["structure_wrong_tool"], true,
+        "{:?}",
+        wrong.body
+    );
+
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &format!("{base}/imports/preview"),
+        json!({"file_name": "c.xlsx", "sheets": texts("Кофе"), "entry": rsya}),
+    )
+    .await;
+    assert_eq!(
+        preview.body["structure"]["campaign"]["id"], "7123456",
+        "{:?}",
+        preview.body
+    );
+    assert_eq!(preview.body["structure"]["counts"]["groups"], 2);
+    let body = |title: &str| json!({"file_name": "c.xlsx", "sheets": texts(title), "entry": rsya});
+    let first = eval_post(&app, &cookie, &commit_uri, body("Кофе")).await;
+    assert_eq!(
+        first.body["structure"],
+        json!({"unchanged": false, "changes": 1}),
+        "{:?}",
+        first.body
+    );
+    let same = eval_post(&app, &cookie, &commit_uri, body("Кофе")).await;
+    assert_eq!(
+        same.body["structure"],
+        json!({"unchanged": true, "changes": 0})
+    );
+    let changed = eval_post(&app, &cookie, &commit_uri, body("Свежий кофе")).await;
+    assert_eq!(
+        changed.body["structure"],
+        json!({"unchanged": false, "changes": 1})
+    );
+
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    assert_eq!(data.body["setup"]["groups"], 2);
+    assert_eq!(data.body["setup"]["rows"][0]["title"], "Свежий кофе");
+    assert_eq!(data.body["registry"][0]["name"], "Кофе зерно");
+    let journal = data.body["journal"].as_array().unwrap();
+    assert_eq!(journal.len(), 5, "{journal:?}");
+    assert_eq!(
+        journal
+            .iter()
+            .filter(|j| j["change"] == "title_changed")
+            .count(),
+        1
+    );
+    let tools = call(&app, "GET", &format!("{base}/tools"), c, None, None).await;
+    assert_eq!(tools.body["company"]["blocks"][1]["status"], "ready");
+
+    let latest = changed.body["import_id"].as_str().unwrap();
+    let del = call(
+        &app,
+        "DELETE",
+        &format!("{base}/imports/{latest}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT);
+    let again = call(
+        &app,
+        "DELETE",
+        &format!("{base}/imports/{latest}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    assert_eq!(data.body["setup"]["rows"][0]["title"], "Кофе");
+    assert_eq!(data.body["journal"].as_array().unwrap().len(), 5);
+}

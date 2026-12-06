@@ -2165,6 +2165,249 @@
         }
       }
     },
+    "/api/projects/{id}/evaluation/data": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Gate 4 imported data of the company or of one product.",
+        "operationId": "get_evaluation_data",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "The product subsection; absent = the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationDataView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/imports": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Import a confirmed file. A refused import is kept in the history as «Ошибка импорта».",
+        "operationId": "commit_evaluation_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalImportResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/imports/preview": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Recognise a file and show what an import would do; writes nothing.",
+        "operationId": "preview_evaluation_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalImportPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/imports/{import_id}": {
+      "delete": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "«Удалить»: the import and the data created from it.",
+        "operationId": "delete_evaluation_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/evaluation/tools": {
       "get": {
         "tags": [
@@ -2179,6 +2422,19 @@
             "required": true,
             "schema": {
               "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "The product subsection; absent = the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
               "format": "uuid"
             }
           }
@@ -24096,6 +24352,3159 @@
           }
         }
       },
+      "EvalAdRow": {
+        "type": "object",
+        "description": "«3. Рекламная оценка» campaign row.",
+        "required": [
+          "campaign",
+          "spend",
+          "impressions",
+          "clicks",
+          "leads",
+          "status"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "clicks": {
+            "type": "string"
+          },
+          "cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ctr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impressions": {
+            "type": "string"
+          },
+          "leads": {
+            "type": "string"
+          },
+          "spend": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalAdStatus"
+          }
+        }
+      },
+      "EvalAdStatus": {
+        "type": "string",
+        "description": "«Статус» of a campaign row in «3. Рекламная оценка» (legacy `g5AdRowStatus` without a CPA goal).",
+        "enum": [
+          "ready",
+          "needs_review",
+          "in_progress"
+        ]
+      },
+      "EvalBridgeRow": {
+        "type": "object",
+        "description": "«4. Связка с бизнесом» row.",
+        "required": [
+          "created_at",
+          "campaign",
+          "source"
+        ],
+        "properties": {
+          "cac": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lead_to_order": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leads": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orders": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revenue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalCompareConclusion": {
+        "type": "string",
+        "description": "«Лучше / Хуже / Без изменений / Недостаточно данных».",
+        "enum": [
+          "better",
+          "worse",
+          "same",
+          "not_enough"
+        ]
+      },
+      "EvalCompareRow": {
+        "type": "object",
+        "description": "«7. Сравнение до / после» row.",
+        "required": [
+          "campaign",
+          "before_start",
+          "before_end",
+          "after_start",
+          "after_end",
+          "conclusion"
+        ],
+        "properties": {
+          "after_cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "after_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "after_leads": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "after_spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "after_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "before_cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "before_leads": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before_spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "change": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conclusion": {
+            "$ref": "#/components/schemas/EvalCompareConclusion"
+          }
+        }
+      },
+      "EvalDecisionRow": {
+        "type": "object",
+        "description": "«8. Финальное решение» row.",
+        "required": [
+          "campaign",
+          "period_start",
+          "period_end",
+          "recommendation"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/EvalRecommendation"
+          },
+          "spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalFinanceView": {
+        "type": "object",
+        "description": "«5. Финансовая оценка».",
+        "required": [
+          "ready",
+          "spend",
+          "leads",
+          "orders",
+          "revenue"
+        ],
+        "properties": {
+          "cac": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leads": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "revenue": {
+            "type": "string"
+          },
+          "roas": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spend": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalHistoryItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "file_name",
+          "kind",
+          "status",
+          "campaigns",
+          "groups",
+          "ads",
+          "phrases"
+        ],
+        "properties": {
+          "ads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Campaign names (else ids) of the import."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "`EvalImportFailure` of a failed import."
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvalImportKind"
+          },
+          "period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "period_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "phrases": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "report_type": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportReportType"
+              }
+            ]
+          },
+          "search_kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportSearchKind"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalImportStatus"
+          },
+          "tool": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluationTool"
+              }
+            ]
+          }
+        }
+      },
+      "EvalImportCommitError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The validation issues.",
+            "required": [
+              "issues",
+              "kind"
+            ],
+            "properties": {
+              "issues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EvalImportIssue"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "issues"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Изменение атрибуции существующей кампании требует отдельного подтверждённого сопоставления.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "attribution_change"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Одна кампания имеет разные инструменты. Проверьте ID или инструмент отчёта.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mixed_tools"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Валюта или часовой пояс кампании отличаются от прежнего источника. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "currency_or_time_zone"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Несколько различных строк одного среза: добавьте недостающие измерения отчёта.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "duplicate_row"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для замены укажите охват и настройки отбора. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "coverage_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Search workspace, product scope: «Нет подтверждённой связи с продуктом …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_product_link"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why a confirmed report is refused at commit."
+      },
+      "EvalImportConversionKind": {
+        "type": "string",
+        "description": "«Смысл конверсии для рублёвой модели»: a confirmed lead or another goal.",
+        "enum": [
+          "lead",
+          "other"
+        ]
+      },
+      "EvalImportDetectedTool": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "tool",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tool"
+                ]
+              },
+              "tool": {
+                "$ref": "#/components/schemas/EvaluationTool"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Яндекс Директ» without the placement (Поиск or РСЯ).",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "direct_family"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a tool name, a platform cell or a preamble says about the source (legacy `g5EvalTool`)."
+      },
+      "EvalImportDirect": {
+        "type": "object",
+        "description": "The Direct preamble (legacy `g5DirectPreamble`): «Отчёт:», «Клиент: … (login)», «Период:», settings.",
+        "required": [
+          "title",
+          "client",
+          "login",
+          "currency",
+          "time_zone",
+          "attribution",
+          "conversion_definition",
+          "vat",
+          "coverage",
+          "sheet_name",
+          "header_row",
+          "kind",
+          "preamble",
+          "dimensions",
+          "totals"
+        ],
+        "properties": {
+          "attribution": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "conversion_definition": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "description": "«Фильтры отчёта» / «Отбор»."
+          },
+          "currency": {
+            "type": "string",
+            "description": "`RUB` when the spend header is in ₽ / руб."
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns that are neither metrics nor ratios (the slice of the report)."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "header_row": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based row of the header within the sheet.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvalImportDirectKind"
+          },
+          "login": {
+            "type": "string"
+          },
+          "preamble": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The non-empty cells above the header (settings and filters of the export)."
+          },
+          "sheet_name": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "tool": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluationTool",
+                "description": "`yandex_search` (a query column or «Размещение в поиске») or `yandex_rsya`."
+              }
+            ]
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportRecord"
+            },
+            "description": "The «Итого» rows."
+          },
+          "vat": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalImportDirectKind": {
+        "type": "string",
+        "description": "What a Direct report is (legacy `directReportV1.kind`).",
+        "enum": [
+          "queries",
+          "search",
+          "sites",
+          "rsya",
+          "summary",
+          "unknown"
+        ]
+      },
+      "EvalImportEntryInput": {
+        "type": "object",
+        "description": "The tool card the import starts from; a product id = the product subsection.",
+        "required": [
+          "tool"
+        ],
+        "properties": {
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "EvalImportEntryNotes": {
+        "type": "object",
+        "description": "What the preview says about how the tool shaped the report.",
+        "required": [
+          "context_attribution"
+        ],
+        "properties": {
+          "context_attribution": {
+            "type": "boolean",
+            "description": "«Продукт подставлен по подтверждённой уникальной связи ID кампании и кабинета. …»."
+          }
+        }
+      },
+      "EvalImportEvidence": {
+        "type": "object",
+        "description": "What the file itself proves (not editable in the preview).",
+        "required": [
+          "company_id",
+          "company_analysis"
+        ],
+        "properties": {
+          "company_analysis": {
+            "type": "boolean",
+            "description": "The Search workspace analysis of one campaign (legacy `directCompanyAnalysis`): company level, not in the\nnine blocks' snapshots."
+          },
+          "company_id": {
+            "type": "string",
+            "description": "A project id in the file."
+          },
+          "detected_platform": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluationPlatform"
+              }
+            ]
+          },
+          "detected_tool": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportDetectedTool"
+              }
+            ]
+          }
+        }
+      },
+      "EvalImportFailure": {
+        "type": "object",
+        "description": "Why a file cannot be imported; one field is set.",
+        "properties": {
+          "commit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportCommitError"
+              }
+            ]
+          },
+          "parse": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportParseError"
+              }
+            ]
+          },
+          "placement_not_confirmed": {
+            "type": "boolean",
+            "description": "«Подтвердите, что отчёт выгружен по шаблону с фильтром «Тип площадки → Поиск».»."
+          },
+          "search": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportSearchError"
+              }
+            ]
+          },
+          "structure_wrong_tool": {
+            "type": "boolean",
+            "description": "«Структура Директа не соответствует выбранному инструменту. …»."
+          },
+          "too_many_rows": {
+            "type": "boolean",
+            "description": "«Не больше N строк.»."
+          }
+        }
+      },
+      "EvalImportInput": {
+        "type": "object",
+        "required": [
+          "file_name",
+          "sheets"
+        ],
+        "properties": {
+          "entry": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportEntryInput",
+                "description": "`null` for «Дополнительный импорт и история»."
+              }
+            ]
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "meta": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportMeta",
+                "description": "The metadata checked and corrected in the preview; `null` = as detected."
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/EvalImportMode",
+            "description": "«Повторный период»."
+          },
+          "placement_confirmed": {
+            "type": "boolean",
+            "description": "Search: the template and its «Тип площадки → Поиск» filter confirmed when the file does not prove it."
+          },
+          "revision_confirmed": {
+            "type": "boolean",
+            "description": "Search: «Подтверждаю, что фильтры и охват совпадают …»."
+          },
+          "search_kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportSearchKind",
+                "description": "The Search workspace panel («Загрузить XLSX»)."
+              }
+            ]
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportSheetInput"
+            }
+          }
+        }
+      },
+      "EvalImportIssue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A problem of the file itself.",
+            "required": [
+              "issue",
+              "kind"
+            ],
+            "properties": {
+              "issue": {
+                "$ref": "#/components/schemas/EvalImportParseIssue"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Структура Директа не соответствует выбранному инструменту. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "structure_wrong_tool"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Отчёт не соответствует выбранному инструменту. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tool_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Для подраздела продукта подтвердите принадлежность по product_id …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "product_not_confirmed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Платформа отчёта не соответствует выбранному инструменту; …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "platform_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Распознанный инструмент источника не соответствует выбранному инструменту. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "detected_tool_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Выберите инструмент: платформа не определяется по одному имени файла.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tool_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Укажите ID кабинета/счётчика/канала источника.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "account_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Укажите валюту ISO (RUB, USD и т.д.).».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "currency_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Укажите часовой пояс IANA, например Europe/Moscow.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "time_zone_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Подтвердите корректный отчётный период.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "period_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«ID компании в отчёте не совпадает с текущим проектом.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "company_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Уточните определение конверсии.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "conversion_definition_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Логин не совпадает с логином в шапке отчёта.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "login_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Период импорта должен совпадать с периодом выгрузки.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "period_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Валюта должна совпадать с валютой выгрузки.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "currency_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Выберите существующий product_id; сходство имени не подтверждает принадлежность.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "product_unknown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Строка N: нет ID кампании/публикации. …».",
+            "required": [
+              "row",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "row_without_id"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Строка N: дата за пределами периода.».",
+            "required": [
+              "row",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "row_outside_period"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Строка N: product_id не соответствует подтверждённой принадлежности.».",
+            "required": [
+              "row",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "row_product_mismatch"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Набор ID частично пересекается с прежним отчётом. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "partial_overlap"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Подтвердите источник, определения показателей и принадлежность перед импортом.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_confirmed"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A reason an import cannot be confirmed yet (legacy `g5EvalIssues`), in display order."
+      },
+      "EvalImportKind": {
+        "type": "string",
+        "enum": [
+          "report",
+          "structure",
+          "failed"
+        ]
+      },
+      "EvalImportMeta": {
+        "type": "object",
+        "description": "The source metadata an import is confirmed with (legacy `evaluationV1`): detected from the file, completed by\nthe tool the import starts from, checked and corrected in the preview.",
+        "required": [
+          "campaign_type",
+          "account_id",
+          "currency",
+          "time_zone",
+          "scope",
+          "product_id",
+          "object_id",
+          "conversion_definition",
+          "sales_definition",
+          "attribution",
+          "vat",
+          "coverage",
+          "confirmed"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "attribution": {
+            "type": "string"
+          },
+          "campaign_type": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "conversion_definition": {
+            "type": "string"
+          },
+          "conversion_kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportConversionKind"
+              }
+            ]
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string",
+            "description": "«ID объекта, если он отсутствует в файле»."
+          },
+          "period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "period_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "sales_definition": {
+            "$ref": "#/components/schemas/EvalImportSalesDefinition"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/EvalImportScope"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "tool": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluationTool"
+              }
+            ]
+          },
+          "vat": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalImportMode": {
+        "type": "string",
+        "description": "«Повторный период»: keep the existing data or replace it, keeping history.",
+        "enum": [
+          "skip",
+          "update"
+        ]
+      },
+      "EvalImportOutcome": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Импортирован. Обновлено кампаний: N.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "imported"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Replaced these active imports («Заменён после подтверждения»); the new one is «Обновлён с историей».",
+            "required": [
+              "superseded",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "updated"
+                ]
+              },
+              "superseded": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The same rows are already imported: nothing written.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unchanged"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Already imported and the mode keeps the existing data: nothing written.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "skipped"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How the import ended."
+      },
+      "EvalImportParseError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Несколько листов показателей: …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "multiple_sheets"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не найдены заголовки показателей. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_headers"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В файле нет показателей, включая подтверждённые нули.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_metrics"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не найдена строка заголовков на листе «Тексты».».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "structure_no_header"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не найден реальный ID кампании в метаданных файла …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "structure_no_campaign"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не найден реальный ID кампании: техническое значение «N» …».",
+            "required": [
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "structure_technical_id"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не найдены ID групп.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "structure_no_groups"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не найдены фразы.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "structure_no_phrases"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A file that cannot be read as an evaluation report."
+      },
+      "EvalImportParseIssue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«В файле несколько определений конверсии. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ambiguous_conversions"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Строка N: …».",
+            "required": [
+              "row",
+              "problem",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "row"
+                ]
+              },
+              "problem": {
+                "$ref": "#/components/schemas/EvalImportRowProblem"
+              },
+              "row": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В файле несколько значений <поле>. …».",
+            "required": [
+              "field",
+              "kind"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "multiple_values"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A problem of the file that blocks the import until fixed."
+      },
+      "EvalImportPreview": {
+        "type": "object",
+        "properties": {
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportFailure"
+              }
+            ]
+          },
+          "report": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportReportPreview"
+              }
+            ]
+          },
+          "structure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportStructurePreview"
+              }
+            ]
+          }
+        }
+      },
+      "EvalImportRecord": {
+        "type": "object",
+        "description": "One data row of a report.",
+        "required": [
+          "source_row",
+          "campaign_id",
+          "campaign_name",
+          "group_id",
+          "ad_id",
+          "query",
+          "condition_name",
+          "product_id",
+          "metrics",
+          "cells",
+          "dimensions"
+        ],
+        "properties": {
+          "ad_id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The row's cells under the header (as in the file)."
+          },
+          "condition_name": {
+            "type": "string"
+          },
+          "ctr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dimensions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "metrics": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "source_row": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based row in the sheet.",
+            "minimum": 0
+          }
+        }
+      },
+      "EvalImportReportPreview": {
+        "type": "object",
+        "description": "What the preview of a statistics / business report shows («Проверка источника и принадлежности»).",
+        "required": [
+          "file_name",
+          "report_type",
+          "meta",
+          "evidence",
+          "source_columns",
+          "rows",
+          "first_rows",
+          "entity_ids",
+          "issues",
+          "duplicates",
+          "entry_notes"
+        ],
+        "properties": {
+          "direct": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportDirect"
+              }
+            ]
+          },
+          "duplicates": {
+            "type": "integer",
+            "description": "«Совпадений с активными версиями: N».",
+            "minimum": 0
+          },
+          "entity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entry_notes": {
+            "$ref": "#/components/schemas/EvalImportEntryNotes"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvalImportEvidence"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "first_rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "«Первые строки исходного отчёта» (up to 5)."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportIssue"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/EvalImportMeta"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/EvalImportReportType"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "search_proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportSearchProof"
+              }
+            ]
+          },
+          "source_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "EvalImportReportType": {
+        "type": "string",
+        "description": "The report type: what the rows are and where an import puts them.",
+        "enum": [
+          "perf",
+          "query",
+          "placement",
+          "search_placement",
+          "business"
+        ]
+      },
+      "EvalImportResult": {
+        "type": "object",
+        "required": [
+          "campaigns"
+        ],
+        "properties": {
+          "campaigns": {
+            "type": "integer",
+            "description": "«Обновлено кампаний: N».",
+            "minimum": 0
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportFailure"
+              }
+            ]
+          },
+          "import_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The history entry written (also for a failed import); `null` when nothing was written."
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportOutcome"
+              }
+            ]
+          },
+          "structure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportStructureOutcome"
+              }
+            ]
+          }
+        }
+      },
+      "EvalImportRowProblem": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Не число: <значение>».",
+            "required": [
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_number"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Нужны конечные неотрицательные показатели».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "negative"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Некорректная дата».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bad_date"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Маржа должна быть от 0 до 100%».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "margin_over100"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why a cell is not a metric value."
+      },
+      "EvalImportSalesDefinition": {
+        "type": "string",
+        "description": "«Заказы без подтверждения оплаты» / «Подтверждённые оплаченные продажи».",
+        "enum": [
+          "orders",
+          "paid_sales"
+        ]
+      },
+      "EvalImportScope": {
+        "type": "string",
+        "description": "Company («не атрибутировано») or one product by `product_id`.",
+        "enum": [
+          "company",
+          "product"
+        ]
+      },
+      "EvalImportSearchError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "«Поддерживается формат XLSX.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_xlsx"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не распознана шапка XLSX из Яндекс Директа.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_direct_header"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Файл содержит неподтверждённое или отличное от Поиска место показа. …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_search"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Загрузите один из двух XLSX-шаблонов Поиска.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_template"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Загрузите файл в инструмент «<панель>».».",
+            "required": [
+              "panel",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "wrong_panel"
+                ]
+              },
+              "panel": {
+                "$ref": "#/components/schemas/EvalImportSearchKind"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The file's own problems.",
+            "required": [
+              "issues",
+              "kind"
+            ],
+            "properties": {
+              "issues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EvalImportParseIssue"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В XLSX не найден логин или ID кабинета.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_account"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В XLSX должен быть один подтверждённый ID кампании.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_one_campaign"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«Не найден корректный отчётный период в XLSX.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_period"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В XLSX есть ID кампании, группы или объявления в нецелочисленном формате.».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "non_integer_id"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "«В XLSX несколько строк «Итого». …».",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "several_totals"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why a file is not a Search template export."
+      },
+      "EvalImportSearchKind": {
+        "type": "string",
+        "description": "The two Search panels.",
+        "enum": [
+          "queries",
+          "search"
+        ]
+      },
+      "EvalImportSearchProof": {
+        "type": "string",
+        "description": "How the file proves it is Search only.",
+        "enum": [
+          "xlsx",
+          "confirmation"
+        ]
+      },
+      "EvalImportSheetInput": {
+        "type": "object",
+        "description": "A sheet of the uploaded file.",
+        "required": [
+          "name",
+          "rows"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "EvalImportStatus": {
+        "type": "string",
+        "description": "History status of an import.",
+        "enum": [
+          "imported",
+          "updated",
+          "superseded",
+          "unchanged",
+          "failed"
+        ]
+      },
+      "EvalImportStructureCampaign": {
+        "type": "object",
+        "description": "The campaign a structure file describes.",
+        "required": [
+          "id",
+          "name",
+          "campaign_type",
+          "currency"
+        ],
+        "properties": {
+          "campaign_type": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalImportStructureCounts": {
+        "type": "object",
+        "description": "Distinct groups, ads, phrases, landings and regions of a structure file.",
+        "required": [
+          "groups",
+          "ads",
+          "phrases",
+          "landings",
+          "regions",
+          "rows"
+        ],
+        "properties": {
+          "ads": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "landings": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "phrases": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "regions": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "EvalImportStructureOutcome": {
+        "type": "object",
+        "description": "How a structure import ended.",
+        "required": [
+          "unchanged",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "integer",
+            "description": "Journal events other than «Импортирован файл структуры».",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EvalImportStructurePreview": {
+        "type": "object",
+        "description": "What the preview of a Direct structure («Тексты») shows.",
+        "required": [
+          "file_name",
+          "campaign",
+          "counts",
+          "unchanged",
+          "update"
+        ],
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/EvalImportStructureCampaign"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/EvalImportStructureCounts"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The same structure is already imported («Импорт выполнен, изменений нет»)."
+          },
+          "update": {
+            "type": "boolean",
+            "description": "The previous structure of the campaign exists (an update)."
+          }
+        }
+      },
+      "EvalInput": {
+        "type": "object",
+        "description": "«2. Импорт данных и снимки периодов».",
+        "required": [
+          "loaded",
+          "structure_loaded",
+          "snapshots"
+        ],
+        "properties": {
+          "loaded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalImportReportType"
+            }
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalSnapshotRow"
+            }
+          },
+          "structure_loaded": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EvalJournalChange": {
+        "type": "string",
+        "description": "«Событие» of a journal event.",
+        "enum": [
+          "campaign_added",
+          "group_added",
+          "group_removed",
+          "ad_added",
+          "ad_removed",
+          "phrase_added",
+          "phrase_removed",
+          "title_changed",
+          "text_changed",
+          "landing_changed",
+          "region_changed",
+          "phrase_status_changed",
+          "negatives_changed",
+          "structure_imported"
+        ]
+      },
+      "EvalJournalLevel": {
+        "type": "string",
+        "description": "«Уровень» of a journal event.",
+        "enum": [
+          "campaign",
+          "group",
+          "ad",
+          "keyword"
+        ]
+      },
+      "EvalJournalRow": {
+        "type": "object",
+        "description": "«6. Журнал изменений» row.",
+        "required": [
+          "created_at",
+          "campaign",
+          "campaign_type",
+          "before",
+          "after",
+          "source"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "campaign_type": {
+            "type": "string"
+          },
+          "change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalJournalChange"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "level": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalJournalLevel"
+              }
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalObservationView": {
+        "type": "object",
+        "description": "«Фактические результаты» line of the active tool (legacy `g5EvalObservations`).",
+        "required": [
+          "campaign",
+          "period_start",
+          "period_end",
+          "currency",
+          "conversion_definition",
+          "metrics",
+          "source"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "conversion_definition": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "metrics": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalProblemRow": {
+        "type": "object",
+        "description": "«Проблемные зоны» row.",
+        "required": [
+          "campaign",
+          "report_type",
+          "condition",
+          "verdict"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "clicks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condition": {
+            "type": "string"
+          },
+          "conversions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ctr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impressions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "period_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/EvalImportReportType"
+          },
+          "spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/EvalRowVerdict"
+          }
+        }
+      },
+      "EvalRecommendation": {
+        "type": "string",
+        "description": "«Рекомендуемое действие» (02 «Decision rule»).",
+        "enum": [
+          "check",
+          "negative_weak_queries",
+          "scale",
+          "stop",
+          "continue"
+        ]
+      },
+      "EvalRegistryRow": {
+        "type": "object",
+        "description": "«0. Реестр кампаний» row.",
+        "required": [
+          "external_id",
+          "name",
+          "account_id",
+          "campaign_type",
+          "conversion_definition",
+          "groups",
+          "ads",
+          "phrases",
+          "landings",
+          "regions",
+          "source"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "ads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "campaign_type": {
+            "type": "string"
+          },
+          "conversion_definition": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "landings": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "last_import_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "period_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "phrases": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalAdStatus"
+              }
+            ]
+          },
+          "tool": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvaluationTool"
+              }
+            ]
+          }
+        }
+      },
+      "EvalRowVerdict": {
+        "type": "string",
+        "description": "«Автовывод» of a query / condition / placement row (02 «Nine blocks» 3).",
+        "enum": [
+          "keep",
+          "negative",
+          "check",
+          "boost"
+        ]
+      },
+      "EvalSearchCurrent": {
+        "type": "object",
+        "description": "The loaded report of a Search panel.",
+        "required": [
+          "import",
+          "levels",
+          "columns",
+          "rows",
+          "rows_without_query"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "import": {
+            "$ref": "#/components/schemas/EvalSearchImport"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalSearchLevel"
+            }
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalImportSearchProof"
+              }
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The report rows as in the file."
+          },
+          "rows_without_query": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Queries panel: rows without a query.",
+            "minimum": 0
+          },
+          "total": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The «Итого» row as in the file."
+          }
+        }
+      },
+      "EvalSearchDelta": {
+        "type": "object",
+        "description": "A metric change against the previous comparable report («Динамика»).",
+        "required": [
+          "metric"
+        ],
+        "properties": {
+          "absolute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metric": {
+            "$ref": "#/components/schemas/EvalSearchMetric"
+          },
+          "relative": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalSearchImport": {
+        "type": "object",
+        "description": "A saved Search report.",
+        "required": [
+          "id",
+          "file_name",
+          "created_at",
+          "campaign_id",
+          "campaign_name",
+          "account_id",
+          "superseded"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "period_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "superseded": {
+            "type": "boolean",
+            "description": "«историческая редакция»."
+          }
+        }
+      },
+      "EvalSearchLevel": {
+        "type": "object",
+        "description": "«Уровень анализа»: the whole campaign or one group.",
+        "required": [
+          "metrics",
+          "detail",
+          "delta",
+          "total_used",
+          "trend"
+        ],
+        "properties": {
+          "delta": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "detail": {
+            "type": "object",
+            "description": "The row sums of additive metrics and their difference to «Итого».",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` = «Вся кампания · Все группы»."
+          },
+          "metrics": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The previous comparable report, else why there is none."
+          },
+          "total_used": {
+            "type": "boolean"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalSearchDelta"
+            }
+          },
+          "trend_reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalSearchTrendReason"
+              }
+            ]
+          }
+        }
+      },
+      "EvalSearchMetric": {
+        "type": "string",
+        "description": "A Search panel metric.",
+        "enum": [
+          "impressions",
+          "clicks",
+          "spend",
+          "ctr",
+          "cpc",
+          "conversions",
+          "cr",
+          "cpa",
+          "bounce_rate",
+          "direct_revenue",
+          "direct_orders",
+          "direct_profit",
+          "direct_roi",
+          "direct_drr"
+        ]
+      },
+      "EvalSearchPanel": {
+        "type": "object",
+        "required": [
+          "kind",
+          "imports"
+        ],
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalSearchCurrent"
+              }
+            ]
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalSearchImport"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvalImportSearchKind"
+          }
+        }
+      },
+      "EvalSearchTrendReason": {
+        "type": "string",
+        "description": "Why there is no trend (legacy `g5SearchTrend`).",
+        "enum": [
+          "not_confirmed",
+          "no_previous",
+          "ambiguous"
+        ]
+      },
+      "EvalSetup": {
+        "type": "object",
+        "description": "«1. Настройка отчётности».",
+        "required": [
+          "campaigns",
+          "groups",
+          "ads",
+          "phrases",
+          "rows",
+          "total_rows"
+        ],
+        "properties": {
+          "ads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "campaigns": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "phrases": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalSetupRow"
+            },
+            "description": "The first 500 structure rows."
+          },
+          "total_rows": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "EvalSetupRow": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "campaign_name",
+          "group_id",
+          "group_name",
+          "ad_id",
+          "title",
+          "phrase_id",
+          "phrase"
+        ],
+        "properties": {
+          "ad_id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "phrase_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalSnapshotRow": {
+        "type": "object",
+        "required": [
+          "period_start",
+          "period_end",
+          "campaign",
+          "report_type",
+          "canonical",
+          "source"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "canonical": {
+            "type": "boolean",
+            "description": "The canonical snapshot of its campaign and period (others are kept for the history)."
+          },
+          "clicks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ctr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impressions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leads": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/EvalImportReportType"
+          },
+          "source": {
+            "type": "string"
+          },
+          "spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalToolData": {
+        "type": "object",
+        "description": "A tool's import state in the scope.",
+        "required": [
+          "tool",
+          "loaded",
+          "imports",
+          "observations"
+        ],
+        "properties": {
+          "imports": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids of this tool's history entries, newest first."
+          },
+          "last_import_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "«Последняя загрузка: …»."
+          },
+          "loaded": {
+            "type": "boolean",
+            "description": "«Загружено»."
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalObservationView"
+            }
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
       "EvaluationBlock": {
         "type": "string",
         "description": "One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).",
@@ -24223,6 +27632,97 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EvaluationToolView"
+            }
+          }
+        }
+      },
+      "EvaluationDataView": {
+        "type": "object",
+        "description": "Everything Gate 4 shows from imported data for the company or one product.",
+        "required": [
+          "history",
+          "tools",
+          "registry",
+          "setup",
+          "input",
+          "ad_rows",
+          "problems",
+          "bridge",
+          "finance",
+          "journal",
+          "compare",
+          "decisions",
+          "search"
+        ],
+        "properties": {
+          "ad_rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalAdRow"
+            }
+          },
+          "bridge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalBridgeRow"
+            }
+          },
+          "compare": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalCompareRow"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalDecisionRow"
+            }
+          },
+          "finance": {
+            "$ref": "#/components/schemas/EvalFinanceView"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalHistoryItem"
+            }
+          },
+          "input": {
+            "$ref": "#/components/schemas/EvalInput"
+          },
+          "journal": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalJournalRow"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalProblemRow"
+            },
+            "description": "The first 200 «Проблемные зоны»."
+          },
+          "registry": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalRegistryRow"
+            }
+          },
+          "search": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalSearchPanel"
+            }
+          },
+          "setup": {
+            "$ref": "#/components/schemas/EvalSetup"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalToolData"
             }
           }
         }

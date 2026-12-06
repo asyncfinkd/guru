@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::marketing_view::id_key;
 
 /// An evaluation tool (legacy `G5_EVAL_TOOLS` id in snake case), in catalogue order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = EvaluationTool)]
 pub enum Tool {
@@ -315,10 +317,14 @@ pub fn visible(tool: Tool, disabled: &BTreeSet<String>) -> bool {
     !disabled.contains(&id_key(def_of(tool).id))
 }
 
-/// The import state: nothing is imported yet (the import pipeline is not ported), so every tool is «Не загружено»;
-/// «Поиск» shows no state (its workspace has its own).
-pub fn import_status(tool: Tool) -> Option<ImportStatus> {
-    (tool != Tool::YandexSearch).then_some(ImportStatus::NotLoaded)
+/// The import state: «Загружено» once the scope holds an import of the tool, else «Не загружено»; «Поиск» shows no
+/// state (its workspace has its own).
+pub fn import_status(tool: Tool, loaded: bool) -> Option<ImportStatus> {
+    (tool != Tool::YandexSearch).then_some(if loaded {
+        ImportStatus::Loaded
+    } else {
+        ImportStatus::NotLoaded
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -527,12 +533,15 @@ mod tests {
     }
 
     #[test]
-    fn tool_catalogue_import_status_not_loaded_without_imports() {
-        assert_eq!(import_status(Tool::YandexSearch), None);
+    fn tool_catalogue_import_status_loaded_after_an_import() {
+        assert_eq!(import_status(Tool::YandexSearch, false), None);
         assert_eq!(
-            import_status(Tool::YandexRsya),
+            import_status(Tool::YandexRsya, false),
             Some(ImportStatus::NotLoaded)
         );
-        assert_eq!(import_status(Tool::Loyalty), Some(ImportStatus::NotLoaded));
+        assert_eq!(
+            import_status(Tool::Loyalty, true),
+            Some(ImportStatus::Loaded)
+        );
     }
 }

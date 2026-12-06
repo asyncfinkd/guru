@@ -1,0 +1,604 @@
+//! Gate 4 «Оценка и оптимизация» · imported reports (docs/domain/02-gates-3-5.md «Import pipeline», «Snapshot
+//! model»): the import history, the campaign registry, report rows, period snapshots, business links, Direct
+//! structures and the change journal. Reads are scoped by membership; writes run after the route checked access
+//! (`require_project`). A file upload and a later Direct / Metrika API import write through the same functions.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use rust_decimal::Decimal;
+use serde_json::Value;
+use sqlx::types::Json;
+use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
+
+use crate::project_access;
+
+/// An import (or a failed attempt) of the history.
+#[derive(Debug, Clone, FromRow)]
+pub struct ImportRow {
+    pub id: Uuid,
+    pub product_id: Option<Uuid>,
+    pub kind: String,
+    pub source: String,
+    pub tool: Option<String>,
+    pub report_type: Option<String>,
+    pub search_kind: Option<String>,
+    pub file_name: String,
+    pub status: String,
+    pub superseded_by: Option<Uuid>,
+    pub import_key: String,
+    pub import_axis: String,
+    pub entity_ids: Vec<String>,
+    pub digest: String,
+    pub direct_digest: String,
+    pub meta: Json<Value>,
+    pub direct: Option<Json<Value>>,
+    pub source_columns: Vec<String>,
+    pub structure_campaign: Option<String>,
+    pub signature: String,
+    pub counts: Json<Value>,
+    pub error: Option<Json<Value>>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct CampaignRow {
+    pub id: Uuid,
+    pub tool: String,
+    pub family: String,
+    pub account_id: String,
+    pub external_id: String,
+    pub name: String,
+    pub campaign_type: String,
+    pub product_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct SnapshotRow {
+    pub id: Uuid,
+    pub import_id: Uuid,
+    pub campaign_id: Uuid,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub report_type: String,
+    pub metrics: Json<Value>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct LinkRow {
+    pub id: Uuid,
+    pub import_id: Uuid,
+    pub campaign_id: Uuid,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub orders: Option<Decimal>,
+    pub revenue: Option<Decimal>,
+    pub margin: Option<Decimal>,
+    pub leads: Option<Decimal>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct RecordRow {
+    pub import_id: Uuid,
+    pub campaign_id: Uuid,
+    pub record: Json<Value>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct StructureRowRow {
+    pub import_id: Uuid,
+    pub campaign_external: String,
+    pub campaign_name: String,
+    pub row: Json<Value>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct JournalRow {
+    pub id: Uuid,
+    pub import_id: Option<Uuid>,
+    pub campaign_external: String,
+    pub campaign_name: String,
+    pub campaign_type: String,
+    pub level: String,
+    pub change_type: String,
+    pub before: String,
+    pub after: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Everything the evaluation views read. Rows, snapshots, links and structure rows come from imports that are not
+/// superseded.
+#[derive(Debug, Clone, Default)]
+pub struct EvaluationData {
+    pub imports: Vec<ImportRow>,
+    pub campaigns: Vec<CampaignRow>,
+    pub snapshots: Vec<SnapshotRow>,
+    pub links: Vec<LinkRow>,
+    pub records: Vec<RecordRow>,
+    pub structure_rows: Vec<StructureRowRow>,
+    pub journal: Vec<JournalRow>,
+}
+
+const IMPORT_COLUMNS: &str = "i.id, i.product_id, i.kind, i.source, i.tool, i.report_type, i.search_kind, i.file_name,
+    i.status, i.superseded_by, i.import_key, i.import_axis, i.entity_ids, i.digest, i.direct_digest, i.meta, i.direct,
+    i.source_columns, i.structure_campaign, i.signature, i.counts, i.error, i.created_at";
+
+/// The project's imports, newest first.
+pub async fn imports(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<ImportRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select {IMPORT_COLUMNS} from evaluation_imports i
+          where i.project_id = $1 and {} order by i.created_at desc, i.id desc",
+        project_access("i.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Everything the views read.
+pub async fn load(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<EvaluationData, sqlx::Error> {
+    let access = project_access("$1", "$2");
+    let imports = imports(pool, user_id, project_id).await?;
+    let campaigns = sqlx::query_as(&format!(
+        "select id, tool, family, account_id, external_id, name, campaign_type, product_id, created_at
+           from evaluation_campaigns where project_id = $1 and {access} order by created_at, id"
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let active = "join evaluation_imports i on i.id = t.import_id and i.status <> 'superseded'";
+    let snapshots = sqlx::query_as(&format!(
+        "select t.id, t.import_id, t.campaign_id, t.period_start, t.period_end, t.report_type, t.metrics, t.created_at
+           from evaluation_snapshots t {active} where t.project_id = $1 and {access} order by t.created_at, t.id"
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let links = sqlx::query_as(&format!(
+        "select t.id, t.import_id, t.campaign_id, t.period_start, t.period_end, t.orders, t.revenue, t.margin, t.leads,
+                t.created_at
+           from evaluation_links t {active} where t.project_id = $1 and {access} order by t.created_at, t.id"
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let records = sqlx::query_as(&format!(
+        "select t.import_id, t.campaign_id, t.record
+           from evaluation_rows t {active} where t.project_id = $1 and {access} order by t.id"
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let structure_rows = sqlx::query_as(&format!(
+        "select t.import_id, t.campaign_external, t.campaign_name, t.row
+           from evaluation_structure_rows t {active} where t.project_id = $1 and {access} order by t.id"
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let journal = sqlx::query_as(&format!(
+        "select id, import_id, campaign_external, campaign_name, campaign_type, level, change_type, before, after,
+                created_at
+           from evaluation_journal where project_id = $1 and {access} order by created_at desc, id desc"
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(EvaluationData {
+        imports,
+        campaigns,
+        snapshots,
+        links,
+        records,
+        structure_rows,
+        journal,
+    })
+}
+
+/// A campaign an import adds to the registry (an existing one is kept as is).
+#[derive(Debug, Clone)]
+pub struct NewCampaign {
+    pub tool: String,
+    pub family: String,
+    pub account_id: String,
+    pub external_id: String,
+    pub name: String,
+    pub campaign_type: String,
+    pub product_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewSnapshot {
+    pub external_id: String,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub report_type: String,
+    pub metrics: Value,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewLink {
+    pub external_id: String,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub orders: Option<Decimal>,
+    pub revenue: Option<Decimal>,
+    pub margin: Option<Decimal>,
+    pub leads: Option<Decimal>,
+}
+
+/// A confirmed statistics / business report and what it writes.
+#[derive(Debug, Clone)]
+pub struct NewReport {
+    pub product_id: Option<Uuid>,
+    pub source: String,
+    pub tool: String,
+    pub family: String,
+    pub account_id: String,
+    pub report_type: String,
+    pub search_kind: Option<String>,
+    pub file_name: String,
+    /// `imported` or `updated`.
+    pub status: String,
+    pub import_key: String,
+    pub import_axis: String,
+    pub entity_ids: Vec<String>,
+    pub digest: String,
+    pub direct_digest: String,
+    pub meta: Value,
+    pub direct: Option<Value>,
+    pub source_columns: Vec<String>,
+    pub counts: Value,
+    /// Active imports this one replaces («Заменён после подтверждения»).
+    pub superseded: Vec<Uuid>,
+    pub campaigns: Vec<NewCampaign>,
+    /// (campaign external id, `EvalImportRecord`).
+    pub records: Vec<(String, Value)>,
+    pub snapshots: Vec<NewSnapshot>,
+    pub links: Vec<NewLink>,
+}
+
+/// Writes a report in one transaction; returns the import id.
+pub async fn insert_report(
+    pool: &PgPool,
+    project_id: Uuid,
+    user_id: Uuid,
+    r: &NewReport,
+) -> Result<Uuid, sqlx::Error> {
+    let id = crate::new_id();
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "insert into evaluation_imports (id, project_id, product_id, kind, source, tool, report_type, search_kind,
+             file_name, status, import_key, import_axis, entity_ids, digest, direct_digest, meta, direct,
+             source_columns, counts, created_by)
+         values ($1, $2, $3, 'report', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(r.product_id)
+    .bind(&r.source)
+    .bind(&r.tool)
+    .bind(&r.report_type)
+    .bind(&r.search_kind)
+    .bind(&r.file_name)
+    .bind(&r.status)
+    .bind(&r.import_key)
+    .bind(&r.import_axis)
+    .bind(&r.entity_ids)
+    .bind(&r.digest)
+    .bind(&r.direct_digest)
+    .bind(Json(&r.meta))
+    .bind(r.direct.as_ref().map(Json))
+    .bind(&r.source_columns)
+    .bind(Json(&r.counts))
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "update evaluation_imports set status = 'superseded', superseded_by = $1
+          where project_id = $2 and id = any($3)",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(&r.superseded)
+    .execute(&mut *tx)
+    .await?;
+    for c in &r.campaigns {
+        sqlx::query(
+            "insert into evaluation_campaigns (id, project_id, tool, family, account_id, external_id, name,
+                 campaign_type, product_id)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             on conflict (project_id, family, account_id, external_id) do nothing",
+        )
+        .bind(crate::new_id())
+        .bind(project_id)
+        .bind(&c.tool)
+        .bind(&c.family)
+        .bind(&c.account_id)
+        .bind(&c.external_id)
+        .bind(&c.name)
+        .bind(&c.campaign_type)
+        .bind(c.product_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let ids: Vec<(Uuid, String)> = sqlx::query_as(
+        "select id, external_id from evaluation_campaigns
+          where project_id = $1 and family = $2 and account_id = $3",
+    )
+    .bind(project_id)
+    .bind(&r.family)
+    .bind(&r.account_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let campaign = |external: &str| {
+        ids.iter()
+            .find(|(_, e)| e == external)
+            .map(|(id, _)| *id)
+            .ok_or_else(|| sqlx::Error::RowNotFound)
+    };
+    let mut campaign_ids = Vec::with_capacity(r.records.len());
+    let mut records = Vec::with_capacity(r.records.len());
+    for (external, record) in &r.records {
+        campaign_ids.push(campaign(external)?);
+        records.push(Json(record));
+    }
+    sqlx::query(
+        "insert into evaluation_rows (import_id, project_id, campaign_id, record)
+         select $1, $2, c, r from unnest($3::uuid[], $4::jsonb[]) as t(c, r)",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(&campaign_ids)
+    .bind(&records)
+    .execute(&mut *tx)
+    .await?;
+    for s in &r.snapshots {
+        sqlx::query(
+            "insert into evaluation_snapshots (id, import_id, project_id, campaign_id, period_start, period_end,
+                 report_type, metrics)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(crate::new_id())
+        .bind(id)
+        .bind(project_id)
+        .bind(campaign(&s.external_id)?)
+        .bind(s.period_start)
+        .bind(s.period_end)
+        .bind(&s.report_type)
+        .bind(Json(&s.metrics))
+        .execute(&mut *tx)
+        .await?;
+    }
+    for l in &r.links {
+        sqlx::query(
+            "insert into evaluation_links (id, import_id, project_id, campaign_id, period_start, period_end, orders,
+                 revenue, margin, leads)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(crate::new_id())
+        .bind(id)
+        .bind(project_id)
+        .bind(campaign(&l.external_id)?)
+        .bind(l.period_start)
+        .bind(l.period_end)
+        .bind(l.orders)
+        .bind(l.revenue)
+        .bind(l.margin)
+        .bind(l.leads)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// The latest active structure of a Direct campaign: (import id, signature, rows).
+pub async fn latest_structure(
+    pool: &PgPool,
+    project_id: Uuid,
+    campaign_external: &str,
+) -> Result<Option<(Uuid, String, Vec<Value>)>, sqlx::Error> {
+    let found: Option<(Uuid, String)> = sqlx::query_as(
+        "select id, signature from evaluation_imports
+          where project_id = $1 and kind = 'structure' and structure_campaign = $2 and status <> 'superseded'
+            and exists (select 1 from evaluation_structure_rows s where s.import_id = evaluation_imports.id)
+          order by created_at desc, id desc limit 1",
+    )
+    .bind(project_id)
+    .bind(campaign_external)
+    .fetch_optional(pool)
+    .await?;
+    let Some((id, signature)) = found else {
+        return Ok(None);
+    };
+    let rows: Vec<(Json<Value>,)> = sqlx::query_as(
+        "select row from evaluation_structure_rows where import_id = $1 order by id",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    Ok(Some((
+        id,
+        signature,
+        rows.into_iter().map(|(r,)| r.0).collect(),
+    )))
+}
+
+#[derive(Debug, Clone)]
+pub struct NewJournalEvent {
+    pub level: String,
+    pub change_type: String,
+    pub before: String,
+    pub after: String,
+}
+
+/// A Direct campaign structure («Тексты»).
+#[derive(Debug, Clone)]
+pub struct NewStructure {
+    pub product_id: Option<Uuid>,
+    pub tool: String,
+    pub file_name: String,
+    /// `imported`, `updated` or `unchanged` (rows are stored only when the structure changed).
+    pub status: String,
+    pub campaign_external: String,
+    pub campaign_name: String,
+    pub campaign_type: String,
+    pub signature: String,
+    pub counts: Value,
+    pub meta: Value,
+    /// The previous structure import this one replaces.
+    pub superseded: Option<Uuid>,
+    pub rows: Vec<Value>,
+    pub journal: Vec<NewJournalEvent>,
+}
+
+pub async fn insert_structure(
+    pool: &PgPool,
+    project_id: Uuid,
+    user_id: Uuid,
+    s: &NewStructure,
+) -> Result<Uuid, sqlx::Error> {
+    let id = crate::new_id();
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "insert into evaluation_imports (id, project_id, product_id, kind, tool, file_name, status,
+             structure_campaign, signature, counts, meta, entity_ids, created_by)
+         values ($1, $2, $3, 'structure', $4, $5, $6, $7, $8, $9, $10, array[$7], $11)",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(s.product_id)
+    .bind(&s.tool)
+    .bind(&s.file_name)
+    .bind(&s.status)
+    .bind(&s.campaign_external)
+    .bind(&s.signature)
+    .bind(Json(&s.counts))
+    .bind(Json(&s.meta))
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "update evaluation_imports set status = 'superseded', superseded_by = $1 where project_id = $2 and id = $3",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(s.superseded)
+    .execute(&mut *tx)
+    .await?;
+    let rows: Vec<Json<&Value>> = s.rows.iter().map(Json).collect();
+    sqlx::query(
+        "insert into evaluation_structure_rows (import_id, project_id, campaign_external, campaign_name, row)
+         select $1, $2, $3, $4, r from unnest($5::jsonb[]) as t(r)",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(&s.campaign_external)
+    .bind(&s.campaign_name)
+    .bind(&rows)
+    .execute(&mut *tx)
+    .await?;
+    for e in &s.journal {
+        sqlx::query(
+            "insert into evaluation_journal (id, project_id, import_id, campaign_external, campaign_name,
+                 campaign_type, level, change_type, before, after)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(crate::new_id())
+        .bind(project_id)
+        .bind(id)
+        .bind(&s.campaign_external)
+        .bind(&s.campaign_name)
+        .bind(&s.campaign_type)
+        .bind(&e.level)
+        .bind(&e.change_type)
+        .bind(&e.before)
+        .bind(&e.after)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// «Ошибка импорта»: a refused import stays in the history with its reason.
+pub async fn insert_failed(
+    pool: &PgPool,
+    project_id: Uuid,
+    user_id: Uuid,
+    product_id: Option<Uuid>,
+    tool: Option<&str>,
+    file_name: &str,
+    error: &Value,
+) -> Result<Uuid, sqlx::Error> {
+    let id = crate::new_id();
+    sqlx::query(
+        "insert into evaluation_imports (id, project_id, product_id, kind, tool, file_name, status, error, created_by)
+         values ($1, $2, $3, 'failed', $4, $5, 'failed', $6, $7)",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(product_id)
+    .bind(tool)
+    .bind(file_name)
+    .bind(Json(error))
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+    Ok(id)
+}
+
+/// «Удалить»: the import and the rows, snapshots and links created from it. Imports it replaced become active
+/// again; campaigns left without data leave the registry. False when there is no such import.
+pub async fn delete_import(
+    pool: &PgPool,
+    project_id: Uuid,
+    import_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "update evaluation_imports
+            set status = 'imported', superseded_by = null
+          where project_id = $1 and superseded_by = $2",
+    )
+    .bind(project_id)
+    .bind(import_id)
+    .execute(&mut *tx)
+    .await?;
+    let deleted = sqlx::query("delete from evaluation_imports where project_id = $1 and id = $2")
+        .bind(project_id)
+        .bind(import_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+        > 0;
+    sqlx::query(
+        "delete from evaluation_campaigns c where c.project_id = $1
+            and not exists (select 1 from evaluation_rows r where r.campaign_id = c.id)
+            and not exists (select 1 from evaluation_snapshots s where s.campaign_id = c.id)
+            and not exists (select 1 from evaluation_links l where l.campaign_id = c.id)",
+    )
+    .bind(project_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(deleted)
+}

@@ -7,7 +7,8 @@ import { Alert, Skeleton } from "../../components/ui";
 import { catalogQuery, errorMessage, productSelectionQuery, projectQuery } from "../../lib/api";
 import { type ActiveView, resolveActive, sameView, useSavedActive } from "./active-tool";
 import { EvaluationPicker } from "./evaluation-picker";
-import { type Ctx, evaluationToolsQuery, ToolGroups } from "./tool-groups";
+import { evaluationToolsQuery } from "./import-api";
+import { type Ctx, ToolGroups } from "./tool-groups";
 
 const k = "evaluation";
 
@@ -16,14 +17,15 @@ const k = "evaluation";
  * tool of either scope is active and shows its full card (02 «Active tool»). */
 export function Gate4Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
   const { t } = useTranslation();
-  const tools = useQuery(evaluationToolsQuery(projectId));
   const project = useQuery(projectQuery(projectId));
   const catalog = useQuery(catalogQuery(projectId));
   const selection = useQuery(productSelectionQuery(projectId));
+  const selectedProduct = catalog.data?.products.find((p) => p.id === selection.data?.product_id)?.id ?? null;
+  const tools = useQuery(evaluationToolsQuery(projectId, selectedProduct));
   const [saved, setSaved] = useSavedActive(projectId);
   // The active card is open until its header is clicked again (a click on another tool opens that one).
   const [closed, setClosed] = useState(false);
-  const selectedId = catalog.data?.products.find((p) => p.id === selection.data?.product_id)?.id ?? null;
+  const selectedId = selectedProduct;
   const active = tools.data ? resolveActive(saved, selectedId, tools.data.company, tools.data.product) : null;
   const ctxOf = (scope: Ctx["scope"]): Ctx => {
     const productId = scope.kind === "product" ? scope.id : "";
