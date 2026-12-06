@@ -106,27 +106,27 @@ export function ServiceSectionPage({
   switch (section) {
     case "service_hero":
       body = (
-        <div className="flex min-w-0 flex-col items-stretch gap-[18px] rounded-[14px] bg-canvas px-[clamp(14px,4vw,56px)] py-[clamp(20px,4vw,48px)]">
-          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-[18px] text-center">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-center gap-[clamp(18px,3vw,40px)] max-[860px]:grid-cols-1">
+          <div className="flex min-w-0 flex-col gap-[18px] text-left">
             {at("service_social_proof", ({ value, save }) => (
-              <span className="flex justify-center">
+              <span className="flex">
                 <SiteInput
                   label={label("service_social_proof")}
                   value={value}
                   placeholder={`★ ${hint("service_social_proof")}`}
-                  className={`${siteBox} field-sizing-content max-w-full min-w-[22ch] rounded-full px-4 py-1.5 text-center text-[13px] font-semibold`}
+                  className={`${siteBox} field-sizing-content max-w-full min-w-[22ch] rounded-full bg-status-work/10! px-4 py-1.5 text-[13px] font-semibold`}
                   onSave={save}
                 />
               </span>
             ))}
-            {text("h1", `${siteBox} w-full resize-none ${siteHeading.h1} text-center`, {
+            {text("h1", `${siteBox} w-full resize-none ${siteHeading.h1}`, {
               multiline: true,
               placeholder: name,
             })}
-            {lead("service_subhead", true)}
-            {button("service_hero_button", "primary", { center: true })}
+            {lead("service_subhead")}
+            {button("service_hero_button")}
             {at("service_mini_block", ({ value, save }) => (
-              <span className="flex items-center justify-center gap-2 text-[13px] font-semibold text-ink-muted">
+              <span className="flex items-center gap-2 text-[13px] font-semibold text-ink-muted">
                 <span aria-hidden="true" className="text-[15px] text-status-ready">
                   ✓
                 </span>
@@ -134,12 +134,17 @@ export function ServiceSectionPage({
                   label={label("service_mini_block")}
                   value={value}
                   placeholder={hint("service_mini_block")}
-                  className={`${siteBox} field-sizing-content max-w-full min-w-[24ch] px-2.5 py-1 text-[13px] font-semibold text-ink-muted`}
+                  className={`${siteBox} w-full min-w-0 px-2.5 py-1 text-[13px] font-semibold text-ink-muted`}
                   onSave={save}
                 />
               </span>
             ))}
           </div>
+          <SitePhoto
+            title={t(`${s}.heroPhoto`)}
+            hint={t(`${s}.heroPhotoHint`)}
+            className="aspect-[4/5]! max-[860px]:aspect-[16/9]! max-[860px]:order-first"
+          />
         </div>
       );
       break;
