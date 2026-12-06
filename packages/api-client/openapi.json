@@ -16837,6 +16837,17 @@
             "type": "string",
             "description": "«Что проверить» of a manual duty."
           },
+          "gate1_card": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditCard",
+                "description": "«Страница в GURU: «<card>» в Gate 1»."
+              }
+            ]
+          },
           "guide": {
             "type": "array",
             "items": {

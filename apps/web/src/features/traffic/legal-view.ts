@@ -44,3 +44,8 @@ export function checkAnswer(page: NonNullable<LegalStep["page"]>): "never" | "ok
   if (page.check.available) return "ok";
   return page.check.code ? "code" : "none";
 }
+
+/** A Gate 1 card title as the link names it: without « · Компания». */
+export function cardTitle(full: string): string {
+  return full.replace(/ · Компания$/, "");
+}

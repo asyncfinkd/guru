@@ -91,7 +91,11 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
                   name={selected.name}
                 />
                 <ProductDemandBlock key={`demand-${selected.id}`} projectId={projectId} productId={selected.id} />
-                <ProductComparisonBlock key={`comparison-${selected.id}`} projectId={projectId} productId={selected.id} />
+                <ProductComparisonBlock
+                  key={`comparison-${selected.id}`}
+                  projectId={projectId}
+                  productId={selected.id}
+                />
                 <UnitEconomicsBlock key={`unit-${selected.id}`} projectId={projectId} productId={selected.id} />
                 <Card className="px-6 py-6">
                   <p className="text-sm text-ink-muted">{t("analytics.gate.notBuilt")}</p>
@@ -200,6 +204,7 @@ function AuditBlock({ projectId }: { projectId: string }) {
   return (
     <LazyDetails
       storageKey={`${projectId}:analytics:site-audit`}
+      anchor="site-audit"
       className="rounded-xl border border-line bg-surface"
       bodyClassName="border-t border-line px-5 py-4"
       summary={

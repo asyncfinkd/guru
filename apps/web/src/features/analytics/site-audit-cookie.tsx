@@ -103,9 +103,13 @@ export function CookieCard({
   const [copied, setCopied] = useState("");
   const params = { params: { path: { id: projectId, card: "cookie" as const } } };
   const setField = (key: string, value: string) =>
-    void save(() => unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })));
+    void save(() =>
+      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+    );
   const approve = () =>
-    void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/cookie/approve", { params: { path: { id: projectId } } })));
+    void save(() =>
+      unwrap(api.POST("/api/projects/{id}/site-audit/cookie/approve", { params: { path: { id: projectId } } })),
+    );
   const value = (key: string) => cookie.fields[key] ?? "";
   const text = (key: string) => value(P + key);
   const { config, message: m } = cookie;
@@ -232,6 +236,7 @@ export function CookieCard({
   return (
     <LazyDetails
       storageKey={`${projectId}:analytics:site-audit:cookie`}
+      anchor="site-audit-cookie"
       className="rounded-lg border border-line"
       bodyClassName="flex flex-col gap-4 border-t border-line p-4"
       summary={
@@ -338,13 +343,16 @@ export function CookieCard({
                       </button>
                     </dt>
                     <dd>
-                      {a.value ? t(`startingPoint.platform.questions.${a.question}.options.${a.value}`) : t(`${ck}.toFill`)}
+                      {a.value
+                        ? t(`startingPoint.platform.questions.${a.question}.options.${a.value}`)
+                        : t(`${ck}.toFill`)}
                     </dd>
                   </div>
                 ))}
               </dl>
               <p>
-                <strong>{t(`${ck}.zone`)}</strong> · {cookie.zone ? t(`${ck}.zones.${cookie.zone}`) : t(`${ck}.zoneUnknown`)}
+                <strong>{t(`${ck}.zone`)}</strong> ·{" "}
+                {cookie.zone ? t(`${ck}.zones.${cookie.zone}`) : t(`${ck}.zoneUnknown`)}
                 {cookie.zone && cookie.zone_auto ? ` · ${t(`${ck}.fromGate2`)}` : ""}
               </p>
               <Ext href={t("startingPoint.platform.helpUrls.cookie_banner")}>{t(`${ck}.requirements`)}</Ext>
@@ -460,7 +468,8 @@ function SimpleEditor({
 function Notes({ cookie, setField }: { cookie: CookieAudit; setField: (key: string, value: string) => void }) {
   const { t } = useTranslation();
   const sections = SECTIONS.map((s, i) => ({ s, name: t(`${ck}.t972.notes.${i ? "actions" : "widget"}`) })).filter(
-    ({ s }) => cookie.fields[`${s}__result`] || cookie.fields[`${s}__proof`] || cookie.fields[`${s}__mode`] === "not_needed",
+    ({ s }) =>
+      cookie.fields[`${s}__result`] || cookie.fields[`${s}__proof`] || cookie.fields[`${s}__mode`] === "not_needed",
   );
   if (!sections.length) return null;
   return (

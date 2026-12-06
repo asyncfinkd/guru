@@ -123,6 +123,8 @@ pub struct LegalStep {
     /// «Что проверить» of a manual duty.
     pub check: String,
     pub action: Option<ServiceLink>,
+    /// «Страница в GURU: «<card>» в Gate 1».
+    pub gate1_card: Option<guru_domain::site_audit::AuditCard>,
     /// Shows «Адрес сайта из Gate 0».
     pub site_context: bool,
 }
@@ -233,6 +235,7 @@ fn base_step(
         page: None,
         check: String::new(),
         action: None,
+        gate1_card: None,
         site_context: s.site_context,
     }
 }
@@ -348,6 +351,7 @@ impl Ctx<'_> {
             page,
             check: item.check.to_owned(),
             action: item.action.as_ref().map(link),
+            gate1_card: legal::gate1_card(item, &self.rows),
             site_context: false,
         }
     }

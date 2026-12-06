@@ -12,7 +12,15 @@ import { useTranslation } from "react-i18next";
 
 import { Alert } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
-import { checkAnswer, jurisdictions, pageAction, pageResultKey, pendingLabel, toggleJurisdiction } from "./legal-view";
+import {
+  cardTitle,
+  checkAnswer,
+  jurisdictions,
+  pageAction,
+  pageResultKey,
+  pendingLabel,
+  toggleJurisdiction,
+} from "./legal-view";
 import { trafficReadinessQuery } from "./traffic-query";
 import { GuideLink, Pill } from "./traffic-ui";
 
@@ -23,6 +31,24 @@ const at = (iso: string) => new Date(iso).toLocaleString("ru-RU");
 
 /** How a step starts «Проверить страницы». */
 type Run = { start: () => void; running: boolean; enabled: boolean; error: string };
+
+/** «Страница в GURU: «<card>» в Gate 1» (legacy `g2LegalPageLink`): opens the card in the Gate 1 site audit. */
+function Gate1CardLink({ projectId, card }: { projectId: string; card: NonNullable<LegalStep["gate1_card"]> }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {t(`${k}.inGuru`)}{" "}
+      <Link
+        to="/projects/$projectId/gates/$gateSlug"
+        params={{ projectId, gateSlug: "analytics" }}
+        hash={`site-audit-${card}`}
+        className={linkCls}
+      >
+        {t(`${k}.inGate1`, { title: cardTitle(t(`analytics.siteAudit.cards.${card}`)) })}
+      </Link>
+    </>
+  );
+}
 
 function Gate0Link({ projectId, label }: { projectId: string; label: string }) {
   return (
@@ -382,6 +408,12 @@ function LegalStepItem({
           {step.kind === "page" && step.page && (
             <>
               <p className="text-xs text-ink-muted">
+                {step.gate1_card && (
+                  <>
+                    <Gate1CardLink projectId={projectId} card={step.gate1_card} />
+                    {" · "}
+                  </>
+                )}
                 {t(`${k}.address`)}{" "}
                 <Gate0Link projectId={projectId} label={t(`${k}.urlField`, { name: step.page.name })} />
               </p>
@@ -416,6 +448,11 @@ function LegalStepItem({
                 </div>
               )}
             </>
+          )}
+          {step.kind === "cookie" && step.gate1_card && (
+            <p className="text-xs text-ink-muted">
+              <Gate1CardLink projectId={projectId} card={step.gate1_card} />
+            </p>
           )}
           {step.kind === "cookie" && <p className="text-sm">{t(`${k}.cookie`)}</p>}
 

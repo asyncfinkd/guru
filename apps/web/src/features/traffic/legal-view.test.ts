@@ -1,7 +1,7 @@
 import type { LegalStep } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { checkAnswer, pageAction, pageResultKey, pendingLabel, toggleJurisdiction } from "./legal-view";
+import { cardTitle, checkAnswer, pageAction, pageResultKey, pendingLabel, toggleJurisdiction } from "./legal-view";
 
 const step = (over: Partial<LegalStep>): LegalStep => ({
   id: "x",
@@ -16,6 +16,7 @@ const step = (over: Partial<LegalStep>): LegalStep => ({
   page: null,
   check: "",
   action: null,
+  gate1_card: null,
   site_context: false,
   ...over,
 });
@@ -64,6 +65,11 @@ describe("legal protection view", () => {
     // Ready by the check, not by hand.
     const checked = { ...page("ready")!, manual: false };
     expect(pageResultKey(step({ page: checked }))).toBe("ready");
+  });
+
+  it("names the Gate 1 card like live", () => {
+    expect(cardTitle("Контакты · Компания")).toBe("Контакты");
+    expect(cardTitle("Публичная оферта")).toBe("Публичная оферта");
   });
 
   it("describes the last check of a page", () => {

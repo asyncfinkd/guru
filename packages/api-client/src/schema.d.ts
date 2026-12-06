@@ -3991,6 +3991,7 @@ export interface components {
             action?: null | components["schemas"]["ServiceLink"];
             /** @description «Что проверить» of a manual duty. */
             check: string;
+            gate1_card?: null | components["schemas"]["AuditCard"];
             guide: components["schemas"]["ServiceGuidePart"][];
             id: string;
             kind: components["schemas"]["LegalStepKind"];

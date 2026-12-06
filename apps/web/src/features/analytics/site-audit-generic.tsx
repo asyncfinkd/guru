@@ -28,7 +28,8 @@ const HELP = { cover: "https://help-ru.tilda.cc/cover", text: "https://tilda.cc/
 type Section = GenericPageAudit["sections"][number];
 
 /** «Пользовательское соглашение» reads an unknown rule as «Не известно» (as Gate 0 does). */
-const ruleLabel = (page: string, label: string) => (page === "user_agreement" && label === "unknown" ? "unknown_rules" : label);
+const ruleLabel = (page: string, label: string) =>
+  page === "user_agreement" && label === "unknown" ? "unknown_rules" : label;
 
 /** A page card on the shared page model: «О нас», «Контакты» (docs/domain/01-gates-0-2.md «Common page model»). */
 export function GenericPageCard({
@@ -47,7 +48,9 @@ export function GenericPageCard({
   const { t } = useTranslation();
   const params = { params: { path: { id: projectId, card: page.card } } };
   const setField: SetField = (key, value) =>
-    void save(() => unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })));
+    void save(() =>
+      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+    );
   const c = `${g}.${page.card}`;
   const title = t(`${k}.cards.${page.card}`);
   const legal = page.legal ?? null;
@@ -56,7 +59,15 @@ export function GenericPageCard({
   const value = (key: string) => page.fields[key] ?? "";
 
   const flagged = (key: string, label: string, hint: string, multiline = true) => (
-    <Flagged key={key} name={key} label={label} hint={hint} multiline={multiline} fields={page.fields} setField={setField} />
+    <Flagged
+      key={key}
+      name={key}
+      label={label}
+      hint={hint}
+      multiline={multiline}
+      fields={page.fields}
+      setField={setField}
+    />
   );
   const plain = (key: string) => (
     <Text
@@ -104,10 +115,17 @@ export function GenericPageCard({
           <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${lg}.purpose`)}</summary>
           <div className="flex flex-col gap-2 border-t border-line p-3 text-xs">
             <p>{hero ? t(`${lg}.heroTask`) : t(`${c}.tasks.${s.key}`)}</p>
-            <a className="self-start underline" href={hero ? HELP.cover : HELP.text} target="_blank" rel="noopener noreferrer">
+            <a
+              className="self-start underline"
+              href={hero ? HELP.cover : HELP.text}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               {t(`${lg}.${hero ? "cover" : "text"}`)}
             </a>
-            <p>{t(`${c}.standards.${s.key}`, { defaultValue: t(`${lg}.${hero ? "heroStandard" : "textStandard"}`) })}</p>
+            <p>
+              {t(`${c}.standards.${s.key}`, { defaultValue: t(`${lg}.${hero ? "heroStandard" : "textStandard"}`) })}
+            </p>
             {checklist.length > 0 && (
               <ul className="list-disc pl-5">
                 {checklist.map((item) => (
@@ -129,7 +147,13 @@ export function GenericPageCard({
     );
   };
   const setting = (name: string) => (
-    <LocField base={`${k}.home.fields`} name={name} fields={page.fields} setField={setField} multiline={name !== "page_title"} />
+    <LocField
+      base={`${k}.home.fields`}
+      name={name}
+      fields={page.fields}
+      setField={setField}
+      multiline={name !== "page_title"}
+    />
   );
   const cta = settings("final_cta");
 
@@ -137,6 +161,7 @@ export function GenericPageCard({
     <div id={`site-audit-${page.card}`}>
       <LazyDetails
         storageKey={`${projectId}:analytics:site-audit:${page.card}`}
+        anchor={`site-audit-${page.card}`}
         className="rounded-lg border border-line"
         bodyClassName="flex flex-col gap-4 border-t border-line p-4"
         summary={
@@ -199,7 +224,12 @@ export function GenericPageCard({
               url={page.url}
               onChange={(page_needed) =>
                 void save(() =>
-                  unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } })),
+                  unwrap(
+                    api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", {
+                      ...params,
+                      body: { page_needed },
+                    }),
+                  ),
                 )
               }
             />
@@ -216,7 +246,9 @@ export function GenericPageCard({
                       status={s.status}
                       block={`${page.card}:${s.key}`}
                     >
-                      {s.fields.map((f) => flagged(f, t(`${c}.fields.${f}.label`), t(`${c}.fields.${f}.hint`), f !== "h1"))}
+                      {s.fields.map((f) =>
+                        flagged(f, t(`${c}.fields.${f}.label`), t(`${c}.fields.${f}.hint`), f !== "h1"),
+                      )}
                     </SectionFrame>
                   ),
                 )}
@@ -270,7 +302,12 @@ export function GenericPageCard({
               lockExclusion={legal?.exclusion_locked ?? false}
               onChange={(next) =>
                 void save(() =>
-                  unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+                  unwrap(
+                    api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", {
+                      ...params,
+                      body: { decision: next },
+                    }),
+                  ),
                 )
               }
             />
@@ -289,7 +326,9 @@ function CopyAll({ texts }: { texts: string[] }) {
     <button
       type="button"
       className="self-end rounded border border-line px-2 py-0.5 text-xs"
-      onClick={() => void navigator.clipboard.writeText(texts.filter((x) => x.trim()).join("\n\n")).then(() => setDone(true))}
+      onClick={() =>
+        void navigator.clipboard.writeText(texts.filter((x) => x.trim()).join("\n\n")).then(() => setDone(true))
+      }
     >
       {done ? t(`${lg}.copied`) : t(`${lg}.copyAll`)}
     </button>
@@ -370,7 +409,8 @@ function FormsCheck({ fields, setField }: { fields: Record<string, string>; setF
                         placeholder={t(`${fm}.evidencePlaceholder`)}
                         defaultValue={fields[key("evidence")] ?? ""}
                         onBlur={(e) => {
-                          if (e.target.value !== (fields[key("evidence")] ?? "")) setField(key("evidence"), e.target.value);
+                          if (e.target.value !== (fields[key("evidence")] ?? ""))
+                            setField(key("evidence"), e.target.value);
                         }}
                       />
                     </td>
@@ -407,7 +447,9 @@ export function Flagged({
   const inline = flag === "broken" || flag === "missing";
   const target = inline ? `${name}__flagNote` : name;
   return (
-    <div className={`flex flex-col gap-2 rounded-lg border border-line p-2 ${flag === "not_needed" ? "opacity-60" : ""}`}>
+    <div
+      className={`flex flex-col gap-2 rounded-lg border border-line p-2 ${flag === "not_needed" ? "opacity-60" : ""}`}
+    >
       <Text
         label={label}
         hint={hint}

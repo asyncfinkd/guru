@@ -7479,6 +7479,8 @@ async fn traffic_readiness_legal(pool: PgPool) {
     assert!(step(&r.body, "legal_eu_processors").is_none());
     let privacy = step(&r.body, "legal_privacy").unwrap();
     assert_eq!(privacy["page"]["state"], "no_url");
+    assert_eq!(privacy["gate1_card"], "privacy");
+    assert!(step(&r.body, "legal_rkn").unwrap()["gate1_card"].is_null());
     assert_eq!(privacy["requirements"][0]["jurisdiction"], "ru");
 
     // The choice adds the EU duties.

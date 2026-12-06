@@ -43,7 +43,9 @@ export function DeliveryCard({
   const { t } = useTranslation();
   const params = { params: { path: { id: projectId, card: "delivery" as const } } };
   const setField: SetField = (key, value) =>
-    void save(() => unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })));
+    void save(() =>
+      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+    );
   const title = t(`${k}.cards.delivery`);
   const { assessment: a, legal } = delivery;
   const value = (key: string) => delivery.fields[key] ?? "";
@@ -75,7 +77,13 @@ export function DeliveryCard({
     const hero = s.key === "hero";
     const refs = t(`${dl}.refs.${s.key}`, { returnObjects: true, defaultValue: [] }) as Ref[];
     return (
-      <SectionFrame key={s.key} title={t(`${dl}.sections.${s.key}`)} tilda="" status={s.status} block={`delivery:${s.key}`}>
+      <SectionFrame
+        key={s.key}
+        title={t(`${dl}.sections.${s.key}`)}
+        tilda=""
+        status={s.status}
+        block={`delivery:${s.key}`}
+      >
         <button
           type="button"
           className="self-end rounded border border-line px-2 py-0.5 text-xs"
@@ -132,6 +140,7 @@ export function DeliveryCard({
   return (
     <LazyDetails
       storageKey={`${projectId}:analytics:site-audit:delivery`}
+      anchor="site-audit-delivery"
       className="rounded-lg border border-line"
       bodyClassName="flex flex-col gap-4 border-t border-line p-4"
       summary={
@@ -224,7 +233,9 @@ export function DeliveryCard({
           lockExclusion={legal.exclusion_locked}
           onChange={(next) =>
             void save(() =>
-              unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+              unwrap(
+                api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+              ),
             )
           }
         />

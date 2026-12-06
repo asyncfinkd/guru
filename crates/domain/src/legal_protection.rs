@@ -872,6 +872,31 @@ pub fn checked_state(
     }
 }
 
+/// The Gate 1 card of a document, for «Страница в GURU» (legacy `g2LegalPageCardId`): rules placed in the offer
+/// open the offer card; delivery and payment live on «Доставка / гарантии».
+pub fn gate1_card(item: &Item, rows: &[LegalRow]) -> Option<crate::site_audit::AuditCard> {
+    use crate::site_audit::AuditCard as C;
+    match item.kind {
+        ItemKind::Cookie => Some(C::Cookie),
+        ItemKind::Manual => None,
+        ItemKind::Page(page) => Some(match page {
+            LegalPage::CompanyDetails => C::Contacts,
+            LegalPage::Privacy => C::Privacy,
+            LegalPage::DataConsent => C::DataConsent,
+            LegalPage::Offer => C::LegalOffer,
+            LegalPage::Returns => C::LegalReturns,
+            LegalPage::UserAgreement
+                if row(rows, LegalPage::UserAgreement).is_some_and(|r| r.in_offer) =>
+            {
+                C::LegalOffer
+            }
+            LegalPage::UserAgreement => C::LegalUserAgreement,
+            LegalPage::Delivery | LegalPage::Payment => C::Delivery,
+            LegalPage::CookieBanner => C::Cookie,
+        }),
+    }
+}
+
 fn rules_placed(r: &LegalRow) -> bool {
     r.in_offer
         || r.url_key == "user_agreement" && r.label != platform::LegalLabel::RulesRequiredNoPlace
@@ -1204,6 +1229,15 @@ mod tests {
             checked_state(PageState::OtherHost, privacy, Some(&full), &req),
             PageState::OtherHost
         );
+        assert_eq!(
+            gate1_card(privacy, &rows),
+            Some(crate::site_audit::AuditCard::Privacy)
+        );
+        assert_eq!(
+            gate1_card(item("legal_cookie").unwrap(), &rows),
+            Some(crate::site_audit::AuditCard::Cookie)
+        );
+        assert_eq!(gate1_card(item("legal_rkn").unwrap(), &rows), None);
         let agreement = item("legal_user_agreement").unwrap();
         assert_eq!(
             checked_state(PageState::Unchecked, agreement, Some(&full), &req),
