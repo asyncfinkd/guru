@@ -157,7 +157,8 @@ pub async fn create(
     Ok(ActivateOutcome::Done(row))
 }
 
-/// Replace the fields of an active goal (compare-and-swap on `version`).
+/// Replace the fields of an active goal (compare-and-swap on `version`); `log` turns the old and the new row into
+/// the «История развития» events saved in the same transaction.
 pub async fn update(
     pool: &PgPool,
     user_id: Uuid,
@@ -165,46 +166,48 @@ pub async fn update(
     id: Uuid,
     expected_version: i64,
     v: GoalValues<'_>,
+    log: impl FnOnce(&GoalRow, &GoalRow) -> Vec<crate::report_events::NewRow>,
 ) -> Result<UpdateOutcome<GoalRow>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let updated: Option<GoalRow> = sqlx::query_as(&format!(
-        "update company_goals g set description = $5, metric = $6, target_value = $7, deadline = $8, budget = $9,
-             allowed_cost = $10, version = g.version + 1, updated_at = now()
-          where g.id = $3 and g.project_id = $1 and g.version = $4 and g.archived_at is null and {}
-          returning {COLUMNS}",
-        project_access("g.project_id", "$2")
+    if !lock_project(&mut tx, user_id, project_id).await? {
+        return Ok(UpdateOutcome::NotFound);
+    }
+    let old = match get(&mut tx, project_id, id).await? {
+        Some(row) if row.archived_at.is_none() => row,
+        _ => return Ok(UpdateOutcome::NotFound),
+    };
+    if old.version != expected_version {
+        return Ok(UpdateOutcome::VersionMismatch(old));
+    }
+    let row: GoalRow = sqlx::query_as(&format!(
+        "update company_goals g set description = $3, metric = $4, target_value = $5, deadline = $6, budget = $7,
+             allowed_cost = $8, version = g.version + 1, updated_at = now()
+          where g.id = $2 and g.project_id = $1
+          returning {COLUMNS}"
     ))
     .bind(project_id)
-    .bind(user_id)
     .bind(id)
-    .bind(expected_version)
     .bind(v.description)
     .bind(v.metric)
     .bind(v.target_value)
     .bind(v.deadline)
     .bind(v.budget)
     .bind(v.allowed_cost)
-    .fetch_optional(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
-    if let Some(row) = updated {
-        tx.commit().await?;
-        return Ok(UpdateOutcome::Updated(row));
-    }
-    if !lock_project(&mut tx, user_id, project_id).await? {
-        return Ok(UpdateOutcome::NotFound);
-    }
-    Ok(match get(&mut tx, project_id, id).await? {
-        Some(row) if row.archived_at.is_none() => UpdateOutcome::VersionMismatch(row),
-        _ => UpdateOutcome::NotFound,
-    })
+    crate::report_events::insert(&mut tx, project_id, None, &log(&old, &row)).await?;
+    tx.commit().await?;
+    Ok(UpdateOutcome::Updated(row))
 }
 
-/// «Сделать основной». `false` when the goal is not an active goal of the project.
+/// «Сделать основной». `false` when the goal is not an active goal of the project. `log` gets the previous primary
+/// goal and the new one and returns the «История развития» event saved in the same transaction.
 pub async fn make_primary(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Uuid,
     id: Uuid,
+    log: impl FnOnce(Option<&GoalRow>, &GoalRow) -> Option<crate::report_events::NewRow>,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if !lock_project(&mut tx, user_id, project_id).await? {
@@ -213,6 +216,16 @@ pub async fn make_primary(
     match get(&mut tx, project_id, id).await? {
         Some(g) if g.archived_at.is_none() => {
             if !g.is_primary {
+                let previous: Option<GoalRow> = sqlx::query_as(&format!(
+                    "select {COLUMNS} from company_goals g
+                      where g.project_id = $1 and g.is_primary and g.archived_at is null"
+                ))
+                .bind(project_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+                if let Some(event) = log(previous.as_ref(), &g) {
+                    crate::report_events::insert(&mut tx, project_id, None, &[event]).await?;
+                }
                 sqlx::query(
                     "update company_goals set is_primary = false, version = version + 1, updated_at = now()
                       where project_id = $1 and is_primary",

@@ -2987,6 +2987,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The report of the company or of `product`: «История развития», «Журнал и выводы» counts, «Действия календаря»
+         *     and the export rows.
+         */
+        get: operations["get_project_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/report/baseline": {
         parameters: {
             query?: never;
@@ -2994,7 +3014,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** «Точка отсчёта» of the company: the checkpoints and «Текущая цель». */
+        /** «Точка отсчёта» of the company or of `product`: the checkpoints and «Текущая цель». */
         get: operations["get_report_baseline"];
         put?: never;
         post?: never;
@@ -3018,6 +3038,23 @@ export interface paths {
          *     checkpoint holds the same data («Предыдущая версия содержит те же данные.»).
          */
         post: operations["capture_report_baseline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/report/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Отчёт CSV»: the export rows of the company or of `product`. */
+        get: operations["export_report_csv"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10273,6 +10310,18 @@ export interface components {
             version: number;
             website?: string | null;
         };
+        /** @description The report sections of one scope after «Точка отсчёта». */
+        ProjectReport: {
+            /** @description «Действия календаря». */
+            calendar: components["schemas"]["ReportCalendarAction"][];
+            /** @description «Отчёт PDF»: the export table, header row first (the same rows as «Отчёт CSV»). */
+            export: string[][];
+            /** @description «История развития», newest first (10 shown, the rest under «Более ранние события · N»). */
+            history: components["schemas"]["ReportHistoryEvent"][];
+            initial_goal?: null | components["schemas"]["ReportInitialGoal"];
+            /** @description «Журнал и выводы». */
+            journal: components["schemas"]["ReportJournalSummary"];
+        };
         /** @enum {string} */
         Question: "processes_personal_data" | "data_basis" | "tracking_consent" | "audience" | "sale_type" | "distance_goods" | "contract" | "site_functions" | "site_rules_placement";
         RegisterRequest: {
@@ -10292,6 +10341,24 @@ export interface components {
             /** @description «Текущая цель». */
             goal: components["schemas"]["ReportGoal"];
         };
+        /** @description One line of «Действия календаря». */
+        ReportCalendarAction: {
+            /**
+             * Format: date-time
+             * @description «подтверждено <время>».
+             */
+            completed_at?: string | null;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            event_id: string;
+            format: string;
+            status: components["schemas"]["CalendarEventStatus"];
+            title: string;
+            /** @description A calendar tool id or empty. */
+            tool: string;
+            type: components["schemas"]["CalendarEventType"];
+        };
         ReportCapture: {
             baseline: components["schemas"]["ReportBaseline"];
             outcome: components["schemas"]["ReportCaptureOutcome"];
@@ -10309,6 +10376,35 @@ export interface components {
             /** Format: date-time */
             taken_at: string;
         };
+        /**
+         * @description What an entry of «История развития» records (legacy `g7ReportEvents` labels).
+         * @enum {string}
+         */
+        ReportEventKind: "project_created" | "checkpoint" | "goal_field" | "goal_primary" | "task_created" | "regular_task_created" | "task_status" | "task_completed" | "regular_task_completed";
+        /** @description «Источник исторического события · …» with «Открыть источник →» (not for an unavailable source). */
+        ReportEventSource: {
+            /**
+             * Format: date-time
+             * @description The checkpoint time.
+             */
+            at?: string | null;
+            /**
+             * Format: uuid
+             * @description The record (absent for the passport).
+             */
+            id?: string | null;
+            kind: components["schemas"]["ReportEventSourceKind"];
+            /** @description The goal label or the task title (may be empty → «Задача» … the id). */
+            label: string;
+            section?: null | components["schemas"]["JournalSection"];
+        };
+        /** @enum {string} */
+        ReportEventSourceKind: "passport" | "checkpoint" | "task" | "goal" | "unavailable";
+        /** @description «before» or «after» of an event («<до> → <после>»). */
+        ReportEventValue: {
+            kind: components["schemas"]["ReportValueKind"];
+            value: string;
+        };
         /** @description A goal as the report shows it: «Текущая цель» or the «Цель» of a checkpoint. */
         ReportGoal: {
             /** @description «Бюджет цели», decimal string. */
@@ -10321,6 +10417,47 @@ export interface components {
             source: components["schemas"]["ReportSource"];
             /** @description Decimal string. */
             target?: string | null;
+        };
+        /** @description One entry of «История развития»: «<время> <событие> <до → после>» and its source. */
+        ReportHistoryEvent: {
+            after?: null | components["schemas"]["ReportEventValue"];
+            /** Format: date-time */
+            at: string;
+            before?: null | components["schemas"]["ReportEventValue"];
+            key: string;
+            kind: components["schemas"]["ReportEventKind"];
+            source: components["schemas"]["ReportEventSource"];
+            /** @description The goal field key (`goal_field`) or the task title (`task_status`). */
+            subject: string;
+        };
+        /** @description «Исходная цель: <описание>[ · до <срок>]» — the goal of the scope's first checkpoint. */
+        ReportInitialGoal: {
+            /** Format: date */
+            deadline?: string | null;
+            description: string;
+        };
+        /** @description «Завершено X из N задач. Результат связан с отчётом у M завершённых задач.» */
+        ReportJournalSummary: {
+            /**
+             * Format: int32
+             * @description X: tasks in status «Готово».
+             */
+            done: number;
+            /**
+             * Format: int32
+             * @description M: done tasks linked to a confirmed Evaluation report (none until Evaluation facts exist).
+             */
+            linked: number;
+            /**
+             * Format: int32
+             * @description Every task of the scope («N задач» in the section status), recurring ones included.
+             */
+            tasks: number;
+            /**
+             * Format: int32
+             * @description N: tasks that are not recurring tasks themselves.
+             */
+            total: number;
         };
         /** @description One Gate 2 company block in a checkpoint. */
         ReportReadiness: {
@@ -10338,6 +10475,11 @@ export interface components {
          * @enum {string}
          */
         ReportSourceState: "goal" | "unavailable" | "unset";
+        /**
+         * @description The kind of an event value: user text, a journal status key, a goal metric key, or a fixed note key.
+         * @enum {string}
+         */
+        ReportValueKind: "text" | "task_status" | "goal_metric" | "note";
         /**
          * @description How a step is marked.
          * @enum {string}
@@ -21487,9 +21629,52 @@ export interface operations {
             };
         };
     };
+    get_project_report: {
+        parameters: {
+            query?: {
+                /** @description The product of the product report; absent → the company. */
+                product?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectReport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_report_baseline: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The product of the product report; absent → the company. */
+                product?: string | null;
+            };
             header?: never;
             path: {
                 id: string;
@@ -21526,7 +21711,10 @@ export interface operations {
     };
     capture_report_baseline: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The product of the product report; absent → the company. */
+                product?: string | null;
+            };
             header?: never;
             path: {
                 id: string;
@@ -21541,6 +21729,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportCapture"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_report_csv: {
+        parameters: {
+            query?: {
+                /** @description The product of the product report; absent → the company. */
+                product?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             401: {

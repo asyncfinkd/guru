@@ -67,13 +67,14 @@ pub async fn begin(
     Ok(Some((tx, rows)))
 }
 
-/// Write the difference between `before` and `after` and commit: removed rows are deleted, new or changed rows
-/// are upserted.
+/// Write the difference between `before` and `after`, append the change's «История развития» events and commit:
+/// removed rows are deleted, new or changed rows are upserted.
 pub async fn commit(
     mut tx: Transaction<'static, Postgres>,
     project_id: Uuid,
     before: &[Row],
     after: &[Row],
+    events: &[crate::report_events::NewRow],
 ) -> Result<(), sqlx::Error> {
     for gone in before
         .iter()
@@ -115,5 +116,6 @@ pub async fn commit(
         .execute(&mut *tx)
         .await?;
     }
+    crate::report_events::insert(&mut tx, project_id, None, events).await?;
     tx.commit().await
 }

@@ -121,6 +121,29 @@ pub(crate) async fn traffic_company(
     Ok(traffic_units(&traffic))
 }
 
+/// (service id, status) of every Gate 2 service of one product, the product input of `sidebar::traffic`; also read
+/// by the product report «Точка отсчёта».
+pub(crate) async fn traffic_product(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    product: Uuid,
+) -> ApiResult<Vec<(String, ServiceStatus)>> {
+    let p = crate::routes::product_traffic::respond(state, user, project_id, product)
+        .await?
+        .0;
+    Ok(p.services
+        .iter()
+        .map(|s| (s.id.clone(), s.status))
+        .chain(
+            p.yandex
+                .services
+                .iter()
+                .map(|s| (s.id.clone(), yandex_status(s.status))),
+        )
+        .collect())
+}
+
 /// The Gate 2 company units of a built «Готовность к трафику» page.
 pub(crate) fn traffic_units(
     traffic: &crate::routes::traffic_readiness::TrafficReadiness,
@@ -270,21 +293,7 @@ pub(crate) async fn collect(
     let company: Vec<(&str, ServiceStatus)> =
         company.iter().map(|(k, s)| (k.as_str(), *s)).collect();
     let product_services: Vec<(String, ServiceStatus)> = match selected {
-        Some(pid) => {
-            let p = crate::routes::product_traffic::respond(state, user, project_id, pid)
-                .await?
-                .0;
-            p.services
-                .iter()
-                .map(|s| (s.id.clone(), s.status))
-                .chain(
-                    p.yandex
-                        .services
-                        .iter()
-                        .map(|s| (s.id.clone(), yandex_status(s.status))),
-                )
-                .collect()
-        }
+        Some(pid) => traffic_product(state, user, project_id, pid).await?,
         None => Vec::new(),
     };
     let gate2_units = sidebar::traffic(&company, &product_services);

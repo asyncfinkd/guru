@@ -12,6 +12,9 @@ import { api } from "../../lib/api";
 
 export const journalKey = (projectId: string) => ["project", projectId, "journal"] as const;
 
+/** The report sections («История развития», «Журнал и выводы») read the journal. */
+const reportSectionsKey = (projectId: string) => ["project", projectId, "report", "sections"] as const;
+
 /** «Все задачи проекта» (docs/domain/03 «Task journal»). */
 export const journalQuery = (projectId: string) =>
   queryOptions({
@@ -60,7 +63,10 @@ export function useJournalChange(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (c: JournalChange) => send(projectId, c),
-    onSuccess: (journal) => queryClient.setQueryData(journalKey(projectId), journal),
+    onSuccess: (journal) => {
+      queryClient.setQueryData(journalKey(projectId), journal);
+      void queryClient.invalidateQueries({ queryKey: reportSectionsKey(projectId) });
+    },
   });
 }
 
@@ -70,7 +76,10 @@ export function useAddTask(projectId: string) {
   return useMutation({
     mutationFn: (body: { section: JournalSection; task: string }): Promise<JournalCreated> =>
       unwrap(api.POST("/api/projects/{id}/journal/tasks", { params: { path: { id: projectId } }, body })),
-    onSuccess: (created) => queryClient.setQueryData(journalKey(projectId), created.journal),
+    onSuccess: (created) => {
+      queryClient.setQueryData(journalKey(projectId), created.journal);
+      void queryClient.invalidateQueries({ queryKey: reportSectionsKey(projectId) });
+    },
   });
 }
 

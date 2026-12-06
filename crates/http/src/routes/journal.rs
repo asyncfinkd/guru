@@ -235,7 +235,12 @@ async fn change(
     let mut tasks: Vec<Task> = before.iter().map(to_task).collect();
     op(&mut tasks).map_err(journal_error)?;
     let after: Vec<Row> = tasks.iter().map(to_row).collect();
-    guru_db::journal::commit(tx, project_id, &before, &after).await?;
+    let before_tasks: Vec<Task> = before.iter().map(to_task).collect();
+    let events = crate::routes::report::log_rows(guru_domain::report_history::journal_log(
+        &before_tasks,
+        &tasks,
+    ));
+    guru_db::journal::commit(tx, project_id, &before, &after, &events).await?;
     Ok(view(&tasks))
 }
 

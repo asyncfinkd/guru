@@ -489,7 +489,13 @@ pub async fn act_on_calendar_event(
             }
             let after: Vec<guru_db::journal::Row> =
                 tasks.iter().map(crate::routes::journal::to_row).collect();
-            guru_db::journal::commit(tx, id, &before, &after).await?;
+            let before_tasks: Vec<journal::Task> =
+                before.iter().map(crate::routes::journal::to_task).collect();
+            let events = crate::routes::report::log_rows(guru_domain::report_history::journal_log(
+                &before_tasks,
+                &tasks,
+            ));
+            guru_db::journal::commit(tx, id, &before, &after, &events).await?;
         }
         other => {
             let write = match other {
@@ -584,4 +590,18 @@ pub(crate) async fn forecast_counts(
     let plans = plans(state, user, pid).await?;
     let (planned, done) = domain::forecast_counts(&events, &plans, from, to);
     Ok((planned as i64, done as i64))
+}
+
+/// What the report «Действия календаря» reads: today in the project time zone, the events and the tools disabled
+/// in Gate 0.
+pub(crate) async fn report_inputs(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<(NaiveDate, Vec<Event>, std::collections::BTreeSet<String>)> {
+    let (clock, _) = clock(state, user, pid).await?;
+    let marketing = guru_db::marketing::get(&state.pool, user.id, pid).await?;
+    let (infra, channels, _) = entries(marketing.as_ref());
+    let disabled = disabled_tools(&infra_rows(&infra), &channel_rows(&channels));
+    Ok((clock.today, events(state, user, pid).await?, disabled))
 }

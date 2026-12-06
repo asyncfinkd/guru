@@ -1,6 +1,6 @@
-//! Reports gate «Точка отсчёта» · Компания: the saved checkpoints. Reads are scoped by membership; a new checkpoint
-//! locks the project row and reads the last one in the same transaction, so two presses never save the same data
-//! twice.
+//! Reports gate «Точка отсчёта»: the saved checkpoints of the company (`product` `None`) or of one product. Reads
+//! are scoped by membership; a new checkpoint locks the project row and reads the scope's last one in the same
+//! transaction, so two presses never save the same data twice.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -32,23 +32,32 @@ pub struct Row {
 const COLUMNS: &str = "c.id, c.taken_at, c.name, c.goal_id, c.goal_description, c.goal_metric, c.goal_target, \
      c.goal_deadline, c.goal_budget, c.goal_allowed_cost, c.goal_updated_at, c.readiness_keys, c.readiness_statuses";
 
-/// Every checkpoint of a project the user is a member of, oldest first (the first is the baseline).
-pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Vec<Row>, sqlx::Error> {
+/// Every checkpoint of one scope of a project the user is a member of, oldest first (the first is the baseline).
+pub async fn list(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product: Option<Uuid>,
+) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select {COLUMNS} from report_checkpoints c where c.project_id = $1 and {} order by c.taken_at, c.id",
+        "select {COLUMNS} from report_checkpoints c
+          where c.project_id = $1 and c.product_id is not distinct from $3 and {}
+          order by c.taken_at, c.id",
         project_access("c.project_id", "$2")
     ))
     .bind(project_id)
     .bind(user_id)
+    .bind(product)
     .fetch_all(pool)
     .await
 }
 
-/// Start a capture: lock the project and read its latest checkpoint. `None`: no such project for this user.
+/// Start a capture: lock the project and read the scope's latest checkpoint. `None`: no such project for this user.
 pub async fn begin(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Uuid,
+    product: Option<Uuid>,
 ) -> Result<Option<(Transaction<'static, Postgres>, Option<Row>)>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let found: Option<(Uuid,)> = sqlx::query_as(&format!(
@@ -64,25 +73,27 @@ pub async fn begin(
     }
     let last = sqlx::query_as(&format!(
         "select {COLUMNS} from report_checkpoints c where c.project_id = $1 \
-         order by c.taken_at desc, c.id desc limit 1"
+         and c.product_id is not distinct from $2 order by c.taken_at desc, c.id desc limit 1"
     ))
     .bind(project_id)
+    .bind(product)
     .fetch_optional(&mut *tx)
     .await?;
     Ok(Some((tx, last)))
 }
 
-/// Save a checkpoint (its `id` and `taken_at` as given) and commit.
+/// Save a checkpoint of the scope (its `id` and `taken_at` as given) and commit.
 pub async fn insert(
     mut tx: Transaction<'static, Postgres>,
     project_id: Uuid,
+    product: Option<Uuid>,
     row: &Row,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "insert into report_checkpoints (id, project_id, taken_at, name, goal_id, goal_description, goal_metric,
              goal_target, goal_deadline, goal_budget, goal_allowed_cost, goal_updated_at, readiness_keys,
-             readiness_statuses)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+             readiness_statuses, product_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(row.id)
     .bind(project_id)
@@ -98,6 +109,7 @@ pub async fn insert(
     .bind(row.goal_updated_at)
     .bind(&row.readiness_keys)
     .bind(&row.readiness_statuses)
+    .bind(product)
     .execute(&mut *tx)
     .await?;
     tx.commit().await

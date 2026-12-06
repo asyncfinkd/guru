@@ -1,9 +1,10 @@
-//! Reports gate · Компания: «Точка отсчёта» (docs/domain/03-calendar-reports-tools.md «Точка отсчёта (live
-//! 2.3.526)»): the saved checkpoints, «Текущая цель» and «Зафиксировать точку отсчёта». The goal is the primary
-//! active Gate 0 goal; the readiness is the Gate 2 company units of the sidebar. Facts (Gate 4 imports), campaign
+//! Reports gate: «Точка отсчёта» of the company or of one product (docs/domain/03-calendar-reports-tools.md «Точка
+//! отсчёта (live 2.3.526)»): the saved checkpoints, «Текущая цель» and «Зафиксировать точку отсчёта». The company
+//! goal is the primary active Gate 0 goal and the readiness the Gate 2 company units of the sidebar; a product's
+//! goal is its Gate 0 «Бизнес-цель» and its readiness its Gate 2 product units. Facts (Gate 4 imports), campaign
 //! plans, saved forecasts, confirmed strategy decisions and unit economics are not ported: a checkpoint has none.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -11,9 +12,10 @@ use guru_db::report_checkpoints::Row;
 use guru_domain::gate0;
 use guru_domain::goal::Metric;
 use guru_domain::report_baseline::{self as domain, Capture, Content, GoalSnapshot, Readiness};
+use guru_domain::sidebar::Owner;
 use rust_decimal::Decimal;
-use serde::Serialize;
-use utoipa::ToSchema;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -29,6 +31,13 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/report/baseline/checkpoints",
             post(capture_report_baseline),
         )
+}
+
+/// The scope of a report request.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+pub struct ReportScopeQuery {
+    /// The product of the product report; absent → the company.
+    pub product: Option<Uuid>,
 }
 
 /// Where a goal reference leads now.
@@ -166,15 +175,67 @@ fn row_of(id: Uuid, taken_at: DateTime<Utc>, c: &Content) -> Row {
 }
 
 /// What a new checkpoint would hold now, and the active goals `(id, description)` to resolve sources against.
-struct Now {
-    content: Content,
-    active: Vec<(Uuid, Option<String>)>,
+pub(crate) struct Now {
+    pub content: Content,
+    pub active: Vec<(Uuid, Option<String>)>,
 }
 
-async fn now(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Now> {
+/// A product's «Точка отсчёта»: the product name, its «Бизнес-цель» (the goal id is the product id; its label the
+/// goal's description, else the product name) and its Gate 2 units. 404 when the product is not the project's.
+async fn product_now(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product: Uuid,
+) -> ApiResult<Now> {
+    let products = guru_db::catalog::list_products(&state.pool, user.id, pid).await?;
+    let item = products
+        .iter()
+        .find(|p| p.id == product)
+        .ok_or(ApiError::NotFound)?;
+    let record = guru_db::product_goal::get(&state.pool, user.id, pid, product).await?;
+    let goal = crate::routes::forecasting::product_goal(state, user, pid, product).await?;
+    let snapshot =
+        domain::goal(
+            goal.as_ref()
+                .zip(record.as_ref())
+                .map(|(g, r)| domain::PrimaryGoal {
+                    id: product,
+                    fields: &g.fields,
+                    updated_at: r.row.updated_at,
+                }),
+        );
+    let services = crate::routes::gates::traffic_product(state, user, pid, product).await?;
+    let units = guru_domain::sidebar::traffic(&[], &services);
+    let label = goal.as_ref().map(|g| {
+        g.fields
+            .description
+            .clone()
+            .filter(|d| !d.is_empty())
+            .unwrap_or_else(|| item.name.clone())
+    });
+    Ok(Now {
+        content: Content {
+            name: item.name.clone(),
+            goal: snapshot,
+            readiness: domain::readiness(&units, Owner::Product),
+        },
+        active: label.map(|l| vec![(product, Some(l))]).unwrap_or_default(),
+    })
+}
+
+pub(crate) async fn now(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product: Option<Uuid>,
+) -> ApiResult<Now> {
     let project = guru_db::projects::get_for_user(&state.pool, user.id, pid)
         .await?
         .ok_or(ApiError::NotFound)?;
+    if let Some(p) = product {
+        return product_now(state, user, pid, p).await;
+    }
     let goals = guru_db::goals::list(&state.pool, user.id, pid).await?;
     let primary = goals
         .iter()
@@ -196,7 +257,7 @@ async fn now(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Now> 
         content: Content {
             name: project.name,
             goal,
-            readiness: domain::readiness(&units),
+            readiness: domain::readiness(&units, Owner::Company),
         },
         active: goals
             .iter()
@@ -259,32 +320,34 @@ fn view(rows: &[Row], now: &Now) -> ReportBaseline {
     }
 }
 
-/// «Точка отсчёта» of the company: the checkpoints and «Текущая цель».
+/// «Точка отсчёта» of the company or of `product`: the checkpoints and «Текущая цель».
 #[utoipa::path(get, path = "/api/projects/{id}/report/baseline", tag = "reports",
-    params(("id" = Uuid, Path)),
+    params(("id" = Uuid, Path), ReportScopeQuery),
     responses((status = 200, body = ReportBaseline), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn get_report_baseline(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
+    Query(q): Query<ReportScopeQuery>,
 ) -> ApiResult<Json<ReportBaseline>> {
-    let now = now(&state, &user, id).await?;
-    let rows = guru_db::report_checkpoints::list(&state.pool, user.id, id).await?;
+    let now = now(&state, &user, id, q.product).await?;
+    let rows = guru_db::report_checkpoints::list(&state.pool, user.id, id, q.product).await?;
     Ok(Json(view(&rows, &now)))
 }
 
 /// «Зафиксировать точку отсчёта» / «Зафиксировать новую версию»: saves what the report knows now, unless the last
 /// checkpoint holds the same data («Предыдущая версия содержит те же данные.»).
 #[utoipa::path(post, path = "/api/projects/{id}/report/baseline/checkpoints", tag = "reports",
-    params(("id" = Uuid, Path)),
+    params(("id" = Uuid, Path), ReportScopeQuery),
     responses((status = 200, body = ReportCapture), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn capture_report_baseline(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
+    Query(q): Query<ReportScopeQuery>,
 ) -> ApiResult<Json<ReportCapture>> {
-    let now = now(&state, &user, id).await?;
-    let (tx, last) = guru_db::report_checkpoints::begin(&state.pool, user.id, id)
+    let now = now(&state, &user, id, q.product).await?;
+    let (tx, last) = guru_db::report_checkpoints::begin(&state.pool, user.id, id, q.product)
         .await?
         .ok_or(ApiError::NotFound)?;
     let outcome = match domain::capture(last.as_ref().map(content_of).as_ref(), &now.content) {
@@ -294,11 +357,11 @@ pub async fn capture_report_baseline(
         }
         Capture::Record => {
             let row = row_of(guru_db::new_id(), Utc::now(), &now.content);
-            guru_db::report_checkpoints::insert(tx, id, &row).await?;
+            guru_db::report_checkpoints::insert(tx, id, q.product, &row).await?;
             ReportCaptureOutcome::Recorded
         }
     };
-    let rows = guru_db::report_checkpoints::list(&state.pool, user.id, id).await?;
+    let rows = guru_db::report_checkpoints::list(&state.pool, user.id, id, q.product).await?;
     Ok(Json(ReportCapture {
         outcome,
         baseline: view(&rows, &now),

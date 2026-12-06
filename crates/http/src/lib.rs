@@ -125,6 +125,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::implementation_blog::router())
                 .merge(routes::journal::router())
                 .merge(routes::report_baseline::router())
+                .merge(routes::report::router())
                 .merge(routes::content_plan::router())
                 .merge(routes::forecasting::router())
                 .merge(routes::forecast_aladdin::router())

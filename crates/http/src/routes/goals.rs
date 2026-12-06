@@ -246,6 +246,13 @@ pub async fn update_goal(
         goal_id,
         expected,
         values(&fields),
+        |old, new| {
+            crate::routes::report::log_rows(guru_domain::report_history::goal_log(
+                new.id,
+                &fields_of(old),
+                &fields_of(new),
+            ))
+        },
     )
     .await?
     {
@@ -264,7 +271,14 @@ pub async fn make_primary(
     user: CurrentUser,
     Path((project_id, goal_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
-    if guru_db::goals::make_primary(&state.pool, user.id, project_id, goal_id).await? {
+    let log = |previous: Option<&GoalRow>, next: &GoalRow| {
+        guru_domain::report_history::primary_log(
+            previous.map(|p| (p.id, p.description.as_deref())),
+            (next.id, next.description.as_deref()),
+        )
+        .map(|e| crate::routes::report::log_row(&e))
+    };
+    if guru_db::goals::make_primary(&state.pool, user.id, project_id, goal_id, log).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::NotFound)

@@ -75,11 +75,11 @@ pub fn goal(primary: Option<PrimaryGoal<'_>>) -> GoalSnapshot {
     }
 }
 
-/// The readiness part: the Gate 2 units owned by the company, in sidebar order.
-pub fn readiness(units: &[Unit]) -> Vec<Readiness> {
+/// The readiness part: the Gate 2 units of the scope (the company's, or the product's), in sidebar order.
+pub fn readiness(units: &[Unit], owner: Owner) -> Vec<Readiness> {
     units
         .iter()
-        .filter(|u| u.owner == Owner::Company)
+        .filter(|u| u.owner == owner)
         .map(|u| Readiness {
             key: u.key.clone(),
             status: u.status,
@@ -184,7 +184,14 @@ mod tests {
             Unit::new("company-leads", Owner::Company, BlockStatus::InProgress),
         ];
         assert_eq!(
-            readiness(&units),
+            readiness(&units, Owner::Product),
+            vec![Readiness {
+                key: "product-x".into(),
+                status: BlockStatus::NotStarted
+            }]
+        );
+        assert_eq!(
+            readiness(&units, Owner::Company),
             vec![
                 Readiness {
                     key: "company-domain".into(),

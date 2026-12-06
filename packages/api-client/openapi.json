@@ -13812,12 +13812,77 @@
         }
       }
     },
+    "/api/projects/{id}/report": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The report of the company or of `product`: «История развития», «Журнал и выводы» counts, «Действия календаря»\nand the export rows.",
+        "operationId": "get_project_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "description": "The product of the product report; absent → the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/report/baseline": {
       "get": {
         "tags": [
           "reports"
         ],
-        "summary": "«Точка отсчёта» of the company: the checkpoints and «Текущая цель».",
+        "summary": "«Точка отсчёта» of the company or of `product`: the checkpoints and «Текущая цель».",
         "operationId": "get_report_baseline",
         "parameters": [
           {
@@ -13826,6 +13891,19 @@
             "required": true,
             "schema": {
               "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "description": "The product of the product report; absent → the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
               "format": "uuid"
             }
           }
@@ -13880,6 +13958,19 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "description": "The product of the product report; absent → the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -13889,6 +13980,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReportCapture"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/report/export.csv": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "«Отчёт CSV»: the export rows of the company or of `product`.",
+        "operationId": "export_report_csv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "description": "The product of the product report; absent → the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -39557,6 +39713,57 @@
           }
         }
       },
+      "ProjectReport": {
+        "type": "object",
+        "description": "The report sections of one scope after «Точка отсчёта».",
+        "required": [
+          "history",
+          "journal",
+          "calendar",
+          "export"
+        ],
+        "properties": {
+          "calendar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCalendarAction"
+            },
+            "description": "«Действия календаря»."
+          },
+          "export": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "«Отчёт PDF»: the export table, header row first (the same rows as «Отчёт CSV»)."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportHistoryEvent"
+            },
+            "description": "«История развития», newest first (10 shown, the rest under «Более ранние события · N»)."
+          },
+          "initial_goal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportInitialGoal",
+                "description": "«План, прогноз и факт»: the first checkpoint's goal, when it has a description."
+              }
+            ]
+          },
+          "journal": {
+            "$ref": "#/components/schemas/ReportJournalSummary",
+            "description": "«Журнал и выводы»."
+          }
+        }
+      },
       "Question": {
         "type": "string",
         "enum": [
@@ -39620,6 +39827,53 @@
           }
         }
       },
+      "ReportCalendarAction": {
+        "type": "object",
+        "description": "One line of «Действия календаря».",
+        "required": [
+          "event_id",
+          "title",
+          "date",
+          "type",
+          "format",
+          "tool",
+          "status"
+        ],
+        "properties": {
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "«подтверждено <время>»."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CalendarEventStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string",
+            "description": "A calendar tool id or empty."
+          },
+          "type": {
+            "$ref": "#/components/schemas/CalendarEventType"
+          }
+        }
+      },
       "ReportCapture": {
         "type": "object",
         "required": [
@@ -39676,6 +39930,91 @@
           }
         }
       },
+      "ReportEventKind": {
+        "type": "string",
+        "description": "What an entry of «История развития» records (legacy `g7ReportEvents` labels).",
+        "enum": [
+          "project_created",
+          "checkpoint",
+          "goal_field",
+          "goal_primary",
+          "task_created",
+          "regular_task_created",
+          "task_status",
+          "task_completed",
+          "regular_task_completed"
+        ]
+      },
+      "ReportEventSource": {
+        "type": "object",
+        "description": "«Источник исторического события · …» with «Открыть источник →» (not for an unavailable source).",
+        "required": [
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The checkpoint time."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The record (absent for the passport)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReportEventSourceKind"
+          },
+          "label": {
+            "type": "string",
+            "description": "The goal label or the task title (may be empty → «Задача» … the id)."
+          },
+          "section": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JournalSection",
+                "description": "The journal section the task is in now."
+              }
+            ]
+          }
+        }
+      },
+      "ReportEventSourceKind": {
+        "type": "string",
+        "enum": [
+          "passport",
+          "checkpoint",
+          "task",
+          "goal",
+          "unavailable"
+        ]
+      },
+      "ReportEventValue": {
+        "type": "object",
+        "description": "«before» or «after» of an event («<до> → <после>»).",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ReportValueKind"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "ReportGoal": {
         "type": "object",
         "description": "A goal as the report shows it: «Текущая цель» or the «Цель» of a checkpoint.",
@@ -39727,6 +40066,111 @@
           }
         }
       },
+      "ReportHistoryEvent": {
+        "type": "object",
+        "description": "One entry of «История развития»: «<время> <событие> <до → после>» and its source.",
+        "required": [
+          "key",
+          "at",
+          "kind",
+          "subject",
+          "source"
+        ],
+        "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportEventValue"
+              }
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportEventValue"
+              }
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReportEventKind"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReportEventSource"
+          },
+          "subject": {
+            "type": "string",
+            "description": "The goal field key (`goal_field`) or the task title (`task_status`)."
+          }
+        }
+      },
+      "ReportInitialGoal": {
+        "type": "object",
+        "description": "«Исходная цель: <описание>[ · до <срок>]» — the goal of the scope's first checkpoint.",
+        "required": [
+          "description"
+        ],
+        "properties": {
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportJournalSummary": {
+        "type": "object",
+        "description": "«Завершено X из N задач. Результат связан с отчётом у M завершённых задач.»",
+        "required": [
+          "tasks",
+          "done",
+          "total",
+          "linked"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "X: tasks in status «Готово».",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "M: done tasks linked to a confirmed Evaluation report (none until Evaluation facts exist).",
+            "minimum": 0
+          },
+          "tasks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Every task of the scope («N задач» in the section status), recurring ones included.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "N: tasks that are not recurring tasks themselves.",
+            "minimum": 0
+          }
+        }
+      },
       "ReportReadiness": {
         "type": "object",
         "description": "One Gate 2 company block in a checkpoint.",
@@ -39767,6 +40211,16 @@
           "goal",
           "unavailable",
           "unset"
+        ]
+      },
+      "ReportValueKind": {
+        "type": "string",
+        "description": "The kind of an event value: user text, a journal status key, a goal metric key, or a fixed note key.",
+        "enum": [
+          "text",
+          "task_status",
+          "goal_metric",
+          "note"
         ]
       },
       "Review": {

@@ -40,6 +40,7 @@ pub mod product_yandex;
 pub mod profiles;
 pub mod projects;
 pub mod report_checkpoints;
+pub mod report_events;
 pub mod segments;
 pub mod sessions;
 pub mod site_audit;

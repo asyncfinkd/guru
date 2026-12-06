@@ -338,20 +338,47 @@ function TaskRow({
         </button>
       </div>
       {showResult && (
-        <label className="ml-10 flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-ink">{t(`${k}.result`)}</span>
-          <textarea
-            ref={resultRef}
-            rows={2}
-            value={result}
-            placeholder={t(`${k}.resultPlaceholder`)}
-            onChange={(e) => setResult(e.target.value)}
-            onBlur={() => save("result", result, task.result)}
-            className={`${cellCls} min-h-16 resize-none overflow-hidden py-[9px] leading-5`}
-          />
-        </label>
+        <div className="ml-10 flex flex-col gap-2">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-ink">{t(`${k}.result`)}</span>
+            <textarea
+              ref={resultRef}
+              rows={2}
+              value={result}
+              placeholder={t(`${k}.resultPlaceholder`)}
+              onChange={(e) => setResult(e.target.value)}
+              onBlur={() => save("result", result, task.result)}
+              className={`${cellCls} min-h-16 resize-none overflow-hidden py-[9px] leading-5`}
+            />
+          </label>
+          <MeasuredResult />
+        </div>
       )}
       {change.isError && <Alert>{errorMessage(change.error, t("errors.generic"))}</Alert>}
+    </div>
+  );
+}
+
+/**
+ * «Источник измеренного результата» (03 «Task journal · Источник измеренного результата»): the select lists the
+ * confirmed Evaluation reports of the task's scope. Evaluation facts are not ported, so it offers only «Без
+ * подтверждённой связи» and the result stays unlinked, as live shows without imported reports.
+ */
+function MeasuredResult() {
+  const { t } = useTranslation();
+  const m = `${k}.measured`;
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label className="flex flex-col gap-1.5">
+        <span className="font-medium text-ink">{t(`${m}.label`)}</span>
+        <select defaultValue="" className={`${cellCls} h-10 max-w-md`}>
+          <option value="">{t(`${m}.none`)}</option>
+        </select>
+      </label>
+      <p className="text-ink-muted">{t(`${m}.unlinked`)}</p>
+      <p className="text-ink-muted">
+        {t(`${m}.source`)} · {t("reports.baseline.source.unset")}
+      </p>
     </div>
   );
 }

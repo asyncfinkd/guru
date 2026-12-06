@@ -19,13 +19,26 @@ import { StatusPill } from "../starting-point/status-pill";
 const k = "reports.baseline";
 const linkCls = "text-sm font-medium text-brand underline-offset-2 hover:underline";
 
-export const reportBaselineKey = (projectId: string) => ["project", projectId, "report", "baseline"] as const;
+export const reportBaselineKey = (projectId: string, productId?: string) =>
+  ["project", projectId, "report", "baseline", productId ?? "company"] as const;
 
-export const reportBaselineQuery = (projectId: string) =>
+export const reportBaselineQuery = (projectId: string, productId?: string) =>
   queryOptions({
-    queryKey: reportBaselineKey(projectId),
-    queryFn: () => unwrap(api.GET("/api/projects/{id}/report/baseline", { params: { path: { id: projectId } } })),
+    queryKey: reportBaselineKey(projectId, productId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/report/baseline", {
+          params: { path: { id: projectId }, query: { product: productId } },
+        }),
+      ),
   });
+
+/** The DOM id of the section: history events of a checkpoint open it. */
+export const baselineAnchor = (productId?: string) => (productId ? "report-baseline-product" : "report-baseline");
+
+/** A Gate 2 block of the checkpoint's readiness: a company sidebar step or a product service. */
+const readinessTitle = (t: TFunction, key: string) =>
+  key.startsWith("product-") ? t(`${k}.productReadiness.${key}`) : stepTitle(t, "traffic-readiness", { key });
 
 /** ru-RU, up to two decimals (legacy `g7ReportFormat`). */
 const amount = (value: string) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(Number(value));
@@ -34,22 +47,28 @@ const amount = (value: string) => new Intl.NumberFormat("ru-RU", { maximumFracti
 const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
 
 /**
- * «Точка отсчёта · Компания» of the report (docs/domain/03-calendar-reports-tools.md «Точка отсчёта (live
+ * «Точка отсчёта» of the company or of `productId` (docs/domain/03-calendar-reports-tools.md «Точка отсчёта (live
  * 2.3.526)»): the baseline checkpoint and its versions, «Текущая цель», «Показатели в Паспорте проекта →» and
  * «Зафиксировать точку отсчёта». Everything shown comes from the server.
  */
-export function ReportBaseline({ projectId }: { projectId: string }) {
+export function ReportBaseline({ projectId, productId }: { projectId: string; productId?: string }) {
   const { t } = useTranslation();
-  const query = useQuery(reportBaselineQuery(projectId));
+  const query = useQuery(reportBaselineQuery(projectId, productId));
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
   const capture = useMutation({
     mutationFn: () =>
-      unwrap(api.POST("/api/projects/{id}/report/baseline/checkpoints", { params: { path: { id: projectId } } })),
+      unwrap(
+        api.POST("/api/projects/{id}/report/baseline/checkpoints", {
+          params: { path: { id: projectId }, query: { product: productId } },
+        }),
+      ),
     onMutate: () => setMessage(""),
     onSuccess: (r) => {
-      queryClient.setQueryData(reportBaselineKey(projectId), r.baseline);
+      queryClient.setQueryData(reportBaselineKey(projectId, productId), r.baseline);
+      // «История развития» lists the new checkpoint.
+      void queryClient.invalidateQueries({ queryKey: ["project", projectId, "report", "sections"] });
       setFailed(false);
       setMessage(r.outcome === "unchanged" ? t(`${k}.unchanged`) : "");
     },
@@ -63,7 +82,7 @@ export function ReportBaseline({ projectId }: { projectId: string }) {
   const data: Baseline = query.data;
   const [first, ...later] = data.checkpoints;
   return (
-    <details id="report-baseline" open className="rounded-xl border border-line bg-surface">
+    <details id={baselineAnchor(productId)} open className="rounded-xl border border-line bg-surface">
       <summary className="cursor-pointer px-5 py-4">
         <span className="inline-flex flex-col gap-0.5 align-top">
           <span className="flex flex-wrap items-center gap-2">
@@ -78,7 +97,7 @@ export function ReportBaseline({ projectId }: { projectId: string }) {
       </summary>
       <div className="flex flex-col items-start gap-3 border-t border-line px-5 py-4 text-sm">
         {first ? (
-          <Checkpoint projectId={projectId} item={first} />
+          <Checkpoint projectId={projectId} productId={productId} item={first} />
         ) : (
           <p>
             <strong>{t(`${k}.empty.strong`)}</strong> {t(`${k}.empty.rest`)}
@@ -88,7 +107,7 @@ export function ReportBaseline({ projectId }: { projectId: string }) {
           <p>
             {t(`${k}.currentGoal`)} {goalLine(t, data.goal)}
           </p>
-          <GoalSource projectId={projectId} goal={data.goal} mode={t(`${k}.mode.current`)} />
+          <GoalSource projectId={projectId} productId={productId} goal={data.goal} mode={t(`${k}.mode.current`)} />
         </div>
         <Link
           to="/projects/$projectId/passport"
@@ -104,7 +123,7 @@ export function ReportBaseline({ projectId }: { projectId: string }) {
             <summary className="cursor-pointer font-medium">{t(`${k}.versions`, { count: later.length })}</summary>
             <div className="mt-2 flex flex-col gap-4">
               {[...later].reverse().map((item) => (
-                <Checkpoint key={item.id} projectId={projectId} item={item} />
+                <Checkpoint key={item.id} projectId={projectId} productId={productId} item={item} />
               ))}
             </div>
           </details>
@@ -129,14 +148,14 @@ function goalLine(t: TFunction, goal: ReportGoal) {
 }
 
 /** «Исторический снимок»: what was saved, and its sources as they are now. */
-function Checkpoint({ projectId, item }: { projectId: string; item: ReportCheckpoint }) {
+function Checkpoint({ projectId, productId, item }: { projectId: string; productId?: string; item: ReportCheckpoint }) {
   const { t } = useTranslation();
   const { goal } = item;
   const sources = 1 + item.readiness.length;
   const mode = t(`${k}.mode.checkpoint`);
   const list = (
     <>
-      <GoalSource projectId={projectId} goal={goal} mode={mode} />
+      <GoalSource projectId={projectId} productId={productId} goal={goal} mode={mode} />
       {item.readiness.map((r) => (
         <ReadinessSource key={r.key} projectId={projectId} row={r} mode={mode} />
       ))}
@@ -168,7 +187,7 @@ function Checkpoint({ projectId, item }: { projectId: string; item: ReportCheckp
           {item.readiness.map((r) => (
             <p key={r.key}>
               {t(`${k}.readinessLine`, {
-                title: stepTitle(t, "traffic-readiness", { key: r.key }),
+                title: readinessTitle(t, r.key),
                 status: t(`startingPoint.status.${r.status}`),
               })}
             </p>
@@ -180,10 +199,22 @@ function Checkpoint({ projectId, item }: { projectId: string; item: ReportCheckp
   );
 }
 
-/** «<Режим> · Gate 0 · Цель · …» with «Открыть источник →», or why there is no source. */
-function GoalSource({ projectId, goal, mode }: { projectId: string; goal: ReportGoal; mode: string }) {
+/** «<Режим> · Gate 0 · Цель · …» with «Открыть источник →» (the company goal, or the product's «Бизнес-цель»), or
+ * why there is no source. */
+function GoalSource({
+  projectId,
+  productId,
+  goal,
+  mode,
+}: {
+  projectId: string;
+  productId?: string;
+  goal: ReportGoal;
+  mode: string;
+}) {
   const { t } = useTranslation();
   const { state, label } = goal.source;
+  const target = productId ? "gate0-block-product-goal" : "gate0-block-project-goal";
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
       <span>
@@ -193,8 +224,8 @@ function GoalSource({ projectId, goal, mode }: { projectId: string; goal: Report
         <Link
           to="/projects/$projectId/gates/$gateSlug"
           params={{ projectId, gateSlug: "starting-point" }}
-          hash="gate0-block-project-goal"
-          onClick={() => reveal({ id: "gate0-block-project-goal" })}
+          hash={target}
+          onClick={() => reveal({ id: target })}
           className={linkCls}
         >
           {t(`${k}.open`)}
@@ -211,7 +242,7 @@ function ReadinessSource({ projectId, row, mode }: { projectId: string; row: Rep
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
       <span>
-        {mode} · {t(`${k}.source.readiness`, { title: stepTitle(t, "traffic-readiness", { key: row.key }) })}
+        {mode} · {t(`${k}.source.readiness`, { title: readinessTitle(t, row.key) })}
       </span>
       <Link
         to="/projects/$projectId/gates/$gateSlug"
