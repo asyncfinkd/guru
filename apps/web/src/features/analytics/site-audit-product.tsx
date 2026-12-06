@@ -1,4 +1,10 @@
-import { type BlockStatus, type ProductPageAudit, type ProductPageSection, type SiteDecision, unwrap } from "@guru/api-client";
+import {
+  type BlockStatus,
+  type ProductPageAudit,
+  type ProductPageSection,
+  type SiteDecision,
+  unwrap,
+} from "@guru/api-client";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,12 +15,21 @@ import { SiteAuditContext, useSiteAudit } from "./site-audit";
 import { Decisions, isCtaKey, k, ProductCtaChoices, type Save, SectionFrame, Text } from "./site-audit-parts";
 import { Conditions, CopyFromCard, Gallery, Reviews, SinglePhoto } from "./site-audit-product-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
+import { SiteButton, SitePlaceholder, SitePreview } from "./site-audit-site";
 import { phoneMask } from "./site-audit-view";
 
 const pk = `${k}.product`;
 
 /** «Карточка товара · Продукт/Услуга» of the selected product (docs/domain/01-gates-0-2.md «Карточка товара»). */
-export function ProductCardBlock({ projectId, productId, name }: { projectId: string; productId: string; name: string }) {
+export function ProductCardBlock({
+  projectId,
+  productId,
+  name,
+}: {
+  projectId: string;
+  productId: string;
+  name: string;
+}) {
   const { t } = useTranslation();
   const { audit, save, error, setError } = useSiteAudit(projectId);
   if (audit.isError) return <Alert>{errorMessage(audit.error, t("errors.generic"))}</Alert>;
@@ -27,7 +42,9 @@ export function ProductCardBlock({ projectId, productId, name }: { projectId: st
       <details open className="group">
         <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
           <span className="font-semibold">{t(`${pk}.title`)}</span>
-          <StatusPill status={page?.status ?? (data.product_card_decision === "implemented" ? "ready" : "not_started")} />
+          <StatusPill
+            status={page?.status ?? (data.product_card_decision === "implemented" ? "ready" : "not_started")}
+          />
         </summary>
         <div className="flex flex-col gap-3 border-t border-line p-4 text-sm">
           {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
@@ -84,7 +101,12 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
   const shown = (key: string) => value(key).trim() || page.defaults[key] || "";
   const setField = (key: string, next: string) =>
     void save(() =>
-      unwrap(api.PATCH("/api/projects/{id}/site-audit/product-pages/{product}/fields", { ...path, body: { key, value: next } })),
+      unwrap(
+        api.PATCH("/api/projects/{id}/site-audit/product-pages/{product}/fields", {
+          ...path,
+          body: { key, value: next },
+        }),
+      ),
     );
   const field = (key: string, opts: { multiline?: boolean; placeholder?: string; base?: string } = {}) => {
     const base = opts.base ?? `${pk}.fields`;
@@ -104,7 +126,8 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
   const pages = "/api/projects/{id}/site-audit/product-pages/{product}";
   const photos = {
     add: (values: string[]) => void save(() => unwrap(api.POST(`${pages}/photos`, { ...path, body: { values } }))),
-    remove: (value: string) => void save(() => unwrap(api.POST(`${pages}/photos/remove`, { ...path, body: { value } }))),
+    remove: (value: string) =>
+      void save(() => unwrap(api.POST(`${pages}/photos/remove`, { ...path, body: { value } }))),
     main: (value: string) => void save(() => unwrap(api.PUT(`${pages}/photos/main`, { ...path, body: { value } }))),
   };
   const conditions = {
@@ -120,7 +143,9 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
       ),
     remove: (condition: string) =>
       void save(() =>
-        unwrap(api.POST(`${pages}/conditions/{condition}/remove`, { params: { path: { ...path.params.path, condition } } })),
+        unwrap(
+          api.POST(`${pages}/conditions/{condition}/remove`, { params: { path: { ...path.params.path, condition } } }),
+        ),
       ),
   };
   const copy = (block: "delivery" | "meaning", from: string) =>
@@ -157,12 +182,6 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
     );
   };
   const sec = (s: Exclude<ProductPageSection, "page_semantics" | "page_heading" | "seo">) => t(`${pk}.sections.${s}`);
-  const placeholder = (title: string, hint?: string) => (
-    <div className="flex flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-line bg-canvas px-3 py-6 text-center">
-      <b className="text-xs">{title}</b>
-      {hint && <small className="text-xs text-ink-faint">{hint}</small>}
-    </div>
-  );
   const setting = (key: string) => field(key, { base: `${k}.home.fields`, multiline: key !== "page_title" });
   const semantics = state("page_semantics");
 
@@ -185,11 +204,19 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
                   <span key={i} className="flex items-center gap-2">
                     {i > 0 && <span aria-hidden="true">→</span>}
                     {crumb.href ? (
-                      <a href={crumb.href} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
+                      <a
+                        href={crumb.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-brand hover:underline"
+                      >
                         {label}
                       </a>
                     ) : (
-                      <span aria-current={last ? "page" : undefined} className={last ? "font-medium" : "text-ink-muted"}>
+                      <span
+                        aria-current={last ? "page" : undefined}
+                        className={last ? "font-medium" : "text-ink-muted"}
+                      >
                         {label}
                       </span>
                     )}
@@ -291,12 +318,16 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
           <span className="text-xs text-ink-muted">{t(`${pk}.related.caption`)}</span>
           <div className="grid grid-cols-3 gap-2">
             {[0, 1, 2].map((i) => (
-              <div key={i}>{placeholder(t(`${pk}.related.image`))}</div>
+              <SitePlaceholder key={i} title={t(`${pk}.related.image`)} />
             ))}
           </div>
         </>,
       )}
-      <PageSemanticsSection page={`product:${page.product_id}`} name={page.name} status={semantics?.status ?? "in_progress"}>
+      <PageSemanticsSection
+        page={`product:${page.product_id}`}
+        name={page.name}
+        status={semantics?.status ?? "in_progress"}
+      >
         {decisions("page_semantics", t(`${k}.semantics.title`))}
       </PageSemanticsSection>
       {section(
@@ -362,7 +393,7 @@ function FinalCta({
   const f = `${pk}.final`;
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2 rounded-lg border border-line bg-canvas p-4">
+      <SitePreview label={t(`${k}.site.preview`)}>
         <h2 className="text-base font-semibold">{shown("final_heading")}</h2>
         <p className="text-ink-muted">{shown("final_cta_description")}</p>
         <label className="flex flex-col">
@@ -389,7 +420,11 @@ function FinalCta({
         </label>
         <label className="flex flex-col">
           <span className="sr-only">{t(`${f}.topic`)}</span>
-          <textarea rows={3} className="rounded-lg border border-line px-2 py-1.5" placeholder={shown("final_cta_topic")} />
+          <textarea
+            rows={3}
+            className="rounded-lg border border-line px-2 py-1.5"
+            placeholder={shown("final_cta_topic")}
+          />
         </label>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="flex items-center gap-2">
@@ -404,10 +439,8 @@ function FinalCta({
             <span className="text-ink-faint">{t(`${f}.noConsentUrl`)}</span>
           )}
         </div>
-        <button type="button" className="self-start rounded-lg bg-brand px-3 py-1.5 text-sm text-white">
-          {shown("final_cta_button")}
-        </button>
-      </div>
+        <SiteButton text={shown("final_cta_button")} />
+      </SitePreview>
       <details className="rounded-lg border border-line">
         <summary className="cursor-pointer px-3 py-2 text-xs font-medium">{t(`${f}.edit`)}</summary>
         <div className="flex flex-col gap-3 border-t border-line p-3">

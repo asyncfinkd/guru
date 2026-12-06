@@ -9,6 +9,8 @@ import {
   pagination,
   imageSrc,
   semanticsFileName,
+  siteButtons,
+  siteItems,
   tildaCodes,
   uploadedName,
 } from "./site-audit-view";
@@ -83,5 +85,31 @@ describe("Карточка товара · Финальный CTA · phone mask"
     expect(phoneMask("89123456789")).toBe("+7 (912) 345-67-89");
     expect(phoneMask("+7 (912) 345-67-8999")).toBe("+7 (912) 345-67-89");
     expect(phoneMask("91234")).toBe("+7 (912) 34");
+  });
+});
+
+describe("Страница услуги · Продукт/Услуга «site-like page» cards", () => {
+  it("splits blocks by empty lines, else lines; first line is the heading", () => {
+    expect(siteItems("")).toEqual([]);
+    expect(siteItems("Старт\nАудит\n2 дня\n\nРост\nЗапуск")).toEqual([
+      { title: "Старт", body: ["Аудит", "2 дня"] },
+      { title: "Рост", body: ["Запуск"] },
+    ]);
+    expect(siteItems("Аудит\nЗапуск")).toEqual([
+      { title: "Аудит", body: [] },
+      { title: "Запуск", body: [] },
+    ]);
+  });
+
+  it("splits a one-line card into pain → solution or question / answer", () => {
+    expect(siteItems("Долго → Сделаем за 3 дня\nСколько стоит? От 10 000 ₽")).toEqual([
+      { title: "Долго", body: ["Сделаем за 3 дня"] },
+      { title: "Сколько стоит?", body: ["От 10 000 ₽"] },
+    ]);
+  });
+
+  it("splits button texts", () => {
+    expect(siteButtons("Оформить заявку / Консультация")).toEqual(["Оформить заявку", "Консультация"]);
+    expect(siteButtons(" ")).toEqual([]);
   });
 });

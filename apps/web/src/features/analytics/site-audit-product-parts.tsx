@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { apiUrl } from "../../lib/api";
 import { ImageUpload, k, Text } from "./site-audit-parts";
+import { SitePlaceholder } from "./site-audit-site";
 import { imageSrc, uploadedName } from "./site-audit-view";
 
 const pk = `${k}.product`;
@@ -63,15 +64,6 @@ function AddPhoto({
       />
       <span>{busy ? t(`${k}.image.uploading`) : (label ?? t(`${pk}.photos.add`))}</span>
     </label>
-  );
-}
-
-function Empty({ title, hint }: { title: string; hint?: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-line bg-canvas px-3 py-6 text-center">
-      <b className="text-xs">{title}</b>
-      {hint && <small className="text-xs text-ink-faint">{hint}</small>}
-    </div>
   );
 }
 
@@ -157,7 +149,7 @@ export function Gallery({
             className="max-h-64 w-full rounded-lg border border-line object-contain"
           />
         ) : (
-          <Empty title={t(`${pk}.photos.mainEmpty`)} hint={t(`${pk}.photos.mainEmptyHint`)} />
+          <SitePlaceholder title={t(`${pk}.photos.mainEmpty`)} hint={t(`${pk}.photos.mainEmptyHint`)} />
         )}
         <div className="flex flex-wrap items-center gap-2">
           {photos.length ? tiles : <span className="text-xs text-ink-faint">{t(`${pk}.photos.thumbs`)}</span>}
@@ -173,7 +165,7 @@ export function Gallery({
           tiles
         ) : (
           <div className="w-full">
-            <Empty title={t(`${pk}.photos.galleryEmpty`)} hint={t(`${pk}.photos.galleryEmptyHint`)} />
+            <SitePlaceholder title={t(`${pk}.photos.galleryEmpty`)} hint={t(`${pk}.photos.galleryEmptyHint`)} />
           </div>
         )}
         {add}
@@ -222,7 +214,9 @@ export function SinglePhoto({
             src={src}
             alt={uploadedName(value) || label}
             className={
-              round ? "h-20 w-20 rounded-full border border-line object-cover" : "max-h-48 rounded-lg border border-line"
+              round
+                ? "h-20 w-20 rounded-full border border-line object-cover"
+                : "max-h-48 rounded-lg border border-line"
             }
           />
           {!replace && (
@@ -241,7 +235,7 @@ export function SinglePhoto({
           {empty}
         </span>
       ) : (
-        <Empty title={empty} />
+        <SitePlaceholder title={empty} />
       )}
       {replace && (
         <div className="flex flex-wrap gap-2">
@@ -375,7 +369,13 @@ export function Conditions({
 }
 
 /** The three review cards of «Отзывы» (`goatProductCardReviewsEditorV514`). */
-export function Reviews({ page, setField }: { page: ProductPageAudit; setField: (key: string, value: string) => void }) {
+export function Reviews({
+  page,
+  setField,
+}: {
+  page: ProductPageAudit;
+  setField: (key: string, value: string) => void;
+}) {
   const { t } = useTranslation();
   const r = `${pk}.review`;
   const value = (key: string) => page.fields[key] ?? "";

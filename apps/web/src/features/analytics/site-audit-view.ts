@@ -98,3 +98,39 @@ export function phoneMask(raw: string): string {
   if (local.length > 8) out += `-${local.slice(8, 10)}`;
   return out;
 }
+
+/** One card of a site-like page section: a heading and its lines. */
+export interface SiteItem {
+  title: string;
+  body: string[];
+}
+
+/** The cards of a list text on a site-like page (pains, cases, steps, packages, FAQ, other services): blocks separated
+ * by an empty line, else one card per line. A card's first line is its heading; a one-line card is split at its
+ * first « → », « — » or «? » (question / answer). Presentation only, nothing is stored. */
+export function siteItems(raw: string): SiteItem[] {
+  const text = raw.replace(/\r\n?/g, "\n").trim();
+  if (!text) return [];
+  const blocks = /\n\s*\n/.test(text) ? text.split(/\n\s*\n/) : text.split("\n");
+  return blocks
+    .map((block) =>
+      block
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    )
+    .filter((lines) => lines.length > 0)
+    .map(([first, ...rest]) => {
+      if (rest.length) return { title: first!, body: rest };
+      const split = /^(.+?\?)\s+(.+)$/.exec(first!) ?? /^(.+?)\s+(?:→|—|->)\s+(.+)$/.exec(first!);
+      return split ? { title: split[1]!.trim(), body: [split[2]!.trim()] } : { title: first!, body: [] };
+    });
+}
+
+/** Button texts of a «Кнопки» text: split at « / », «;» or a line break («Оформить заявку / Консультация»). */
+export function siteButtons(raw: string): string[] {
+  return raw
+    .split(/\s+\/\s+|;|\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}

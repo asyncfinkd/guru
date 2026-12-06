@@ -8,6 +8,8 @@ import { SiteAuditContext, useSiteAudit } from "./site-audit";
 import { Flagged } from "./site-audit-generic";
 import { Decisions, k, LocField, PageTop, type Save, SectionFrame, type SetField } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
+import { ServicePreview } from "./site-audit-service-site";
+import { SiteEditors, SiteWindow } from "./site-audit-site";
 
 const sk = `${k}.service`;
 
@@ -39,7 +41,15 @@ const SINGLE_LINE = new Set([
 ]);
 
 /** «Страница услуги · Продукт/Услуга» of the selected service (docs/domain/01-gates-0-2.md «Страница услуги»). */
-export function ServicePageBlock({ projectId, productId, name }: { projectId: string; productId: string; name: string }) {
+export function ServicePageBlock({
+  projectId,
+  productId,
+  name,
+}: {
+  projectId: string;
+  productId: string;
+  name: string;
+}) {
   const { t } = useTranslation();
   const { audit, save, error, setError } = useSiteAudit(projectId);
   if (audit.isError) return <Alert>{errorMessage(audit.error, t("errors.generic"))}</Alert>;
@@ -53,7 +63,9 @@ export function ServicePageBlock({ projectId, productId, name }: { projectId: st
       <details open className="group">
         <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
           <span className="font-semibold">{title}</span>
-          <StatusPill status={page?.status ?? (data.service_page_decision === "implemented" ? "ready" : "not_started")} />
+          <StatusPill
+            status={page?.status ?? (data.service_page_decision === "implemented" ? "ready" : "not_started")}
+          />
         </summary>
         <div className="flex flex-col gap-3 border-t border-line p-4 text-sm">
           {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
@@ -106,7 +118,9 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
   const path = { params: { path: { id: projectId, product: page.product_id } } };
   const setField: SetField = (key, value) =>
     void save(() =>
-      unwrap(api.PATCH("/api/projects/{id}/site-audit/service-pages/{product}/fields", { ...path, body: { key, value } })),
+      unwrap(
+        api.PATCH("/api/projects/{id}/site-audit/service-pages/{product}/fields", { ...path, body: { key, value } }),
+      ),
     );
   const section = (key: string) => page.sections.find((s) => s.key === key);
   const setting = (field: string) => (
@@ -136,36 +150,45 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
         onChange={(page_needed) =>
           void save(() =>
             unwrap(
-              api.PUT("/api/projects/{id}/site-audit/service-pages/{product}/page-needed", { ...path, body: { page_needed } }),
+              api.PUT("/api/projects/{id}/site-audit/service-pages/{product}/page-needed", {
+                ...path,
+                body: { page_needed },
+              }),
             ),
           )
         }
       />
       {page.page_needed === "needed" && (
         <>
-          {page.sections
-            .filter((s) => s.key !== "page_heading" && s.key !== "seo")
-            .map((s) => (
-              <SectionFrame
-                key={s.key}
-                title={t(`${sk}.sections.${s.key}`)}
-                tilda=""
-                status={s.status}
-                block={`service:${s.key}`}
-              >
-                {s.fields.map((f) => (
-                  <Flagged
-                    key={f}
-                    name={f}
-                    label={t(`${sk}.fields.${f}.label`)}
-                    hint={t(`${sk}.fields.${f}.hint`)}
-                    multiline={!SINGLE_LINE.has(f)}
-                    fields={page.fields}
-                    setField={setField}
-                  />
-                ))}
-              </SectionFrame>
-            ))}
+          <SiteWindow url={page.url} label={t(`${sk}.site.window`)}>
+            {page.sections
+              .filter((s) => s.key !== "page_heading" && s.key !== "seo")
+              .map((s) => (
+                <SectionFrame
+                  key={s.key}
+                  title={t(`${sk}.sections.${s.key}`)}
+                  tilda=""
+                  status={s.status}
+                  block={`service:${s.key}`}
+                >
+                  <ServicePreview section={s.key} fields={page.fields} />
+                  <SiteEditors>
+                    {s.fields.map((f) => (
+                      <div key={f} className={SINGLE_LINE.has(f) ? "" : "@xl:col-span-2"}>
+                        <Flagged
+                          name={f}
+                          label={t(`${sk}.fields.${f}.label`)}
+                          hint={t(`${sk}.fields.${f}.hint`)}
+                          multiline={!SINGLE_LINE.has(f)}
+                          fields={page.fields}
+                          setField={setField}
+                        />
+                      </div>
+                    ))}
+                  </SiteEditors>
+                </SectionFrame>
+              ))}
+          </SiteWindow>
           <PageSemanticsSection page={`service:${page.product_id}`} name={page.name} />
           <SectionFrame
             title={t(`${k}.home.sections.page_heading`)}
