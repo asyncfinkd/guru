@@ -14,7 +14,8 @@ import { Alert, Button, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { useSerial } from "../../lib/autosave";
 import { jump } from "../starting-point/company-foundation";
-import { history, items, preview } from "./audience-view";
+import { OfferHistory } from "../starting-point/offer-history";
+import { items, preview } from "./audience-view";
 
 export const targetAudienceQuery = (projectId: string) =>
   queryOptions({
@@ -65,7 +66,10 @@ const ZONES: { key: "need" | "benefits" | "result"; sign: string; rows: Row[] }[
     sign: "=",
     rows: [
       { field: "value", kind: "value" },
-      ...(["cta_primary", "cta_secondary", "cta_alternative"] as const).map((field) => ({ field, kind: "cta" as const })),
+      ...(["cta_primary", "cta_secondary", "cta_alternative"] as const).map((field) => ({
+        field,
+        kind: "cta" as const,
+      })),
     ],
   },
 ];
@@ -131,7 +135,8 @@ function Icon({ name }: { name: "edit" | "source" | "link" | "copy" | "delete" |
   );
 }
 
-const iconClass = "inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-canvas hover:text-ink";
+const iconClass =
+  "inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted hover:bg-canvas hover:text-ink";
 
 /** Gate 1 «Целевая аудитория · Компания» (docs/domain/01-gates-0-2.md «Целевая аудитория · Компания»). */
 export function TargetAudienceBlock({ projectId }: { projectId: string }) {
@@ -181,7 +186,10 @@ export function TargetAudienceBlock({ projectId }: { projectId: string }) {
   const add = (companySegmentId: string | null) =>
     void run(() =>
       unwrap(
-        api.POST("/api/projects/{id}/target-audience/segments", { ...path, body: { company_segment_id: companySegmentId } }),
+        api.POST("/api/projects/{id}/target-audience/segments", {
+          ...path,
+          body: { company_segment_id: companySegmentId },
+        }),
       ),
     ).then((next) => {
       if (!next) return;
@@ -315,9 +323,10 @@ function Panel({
   const [editingName, setEditingName] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const selectRef = useRef<HTMLSelectElement>(null);
-  const subtitle = [segment.who && segment.who.trim() !== segment.name.trim() ? segment.who : "", segment.geography].filter(
-    Boolean,
-  );
+  const subtitle = [
+    segment.who && segment.who.trim() !== segment.name.trim() ? segment.who : "",
+    segment.geography,
+  ].filter(Boolean);
   const openLink = () => {
     if (!data.sources.length) return jump("segmentation");
     setLinkOpen(true);
@@ -382,7 +391,13 @@ function Panel({
             >
               <Icon name="copy" />
             </button>
-            <button type="button" className={iconClass} aria-label={t(`${k}.delete`)} title={t(`${k}.delete`)} onClick={onDelete}>
+            <button
+              type="button"
+              className={iconClass}
+              aria-label={t(`${k}.delete`)}
+              title={t(`${k}.delete`)}
+              onClick={onDelete}
+            >
               <Icon name="delete" />
             </button>
           </span>
@@ -565,11 +580,21 @@ function AudienceRow({
                   {display}
                 </button>
               ) : wording ? (
-                <button type="button" className={mainClass} aria-expanded={historyOpen} onClick={() => setHistoryOpen((o) => !o)}>
+                <button
+                  type="button"
+                  className={mainClass}
+                  aria-expanded={historyOpen}
+                  onClick={() => setHistoryOpen((o) => !o)}
+                >
                   {display}
                 </button>
               ) : rest.length ? (
-                <button type="button" className={mainClass} aria-expanded={expanded} onClick={() => setExpanded((o) => !o)}>
+                <button
+                  type="button"
+                  className={mainClass}
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded((o) => !o)}
+                >
                   <span className="truncate">{display}</span>
                   <small className="shrink-0 text-xs text-ink-muted">{t(`${k}.more`, { count: rest.length })}</small>
                   <Icon name="expand" />
@@ -580,8 +605,8 @@ function AudienceRow({
               {icon}
             </div>
             {wording && offer && historyOpen && (
-              <History
-                offer={offer}
+              <OfferHistory
+                versions={offer.history}
                 wording={wording}
                 label={label}
                 legacyValue={wording === "unified" ? segment.legacy_value : ""}
@@ -673,93 +698,5 @@ function ApproveEditor({
         </p>
       )}
     </div>
-  );
-}
-
-function History({
-  offer,
-  wording,
-  label,
-  legacyValue,
-}: {
-  offer: AudienceOffer;
-  wording: OfferWording;
-  label: string;
-  legacyValue: string;
-}) {
-  const { t } = useTranslation();
-  const k = "analytics.audience.history";
-  const entries = history(offer.history, wording);
-  if (!entries.length && !legacyValue) return null;
-  const isOffer = wording === "unified";
-  const empty = isOffer ? t(`${k}.emptyOffer`) : t(`${k}.emptyCta`);
-  return (
-    <section
-      className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-2 text-xs"
-      aria-label={isOffer ? t(`${k}.offer`) : t(`${k}.cta`, { label })}
-    >
-      <ol className="flex flex-col gap-2">
-        {entries.map((v, i) => {
-          const date = new Date(v.approved_at);
-          const need = [
-            ["jtbd", v.jtbd],
-            ["problem", v.problem],
-            ["criteria", v.criteria],
-            ["objections", v.objections],
-          ].filter(([, x]) => x?.trim());
-          const lenses = [
-            ["rational", v.rational],
-            ["irrational", v.irrational],
-            ["social", v.social],
-          ].filter(([, x]) => x?.trim());
-          return (
-            <li key={i} className="flex flex-col gap-0.5 border-t border-line pt-2 first:border-t-0 first:pt-0">
-              <div className="flex items-center justify-between gap-2">
-                <strong>{v.current ? t(`${k}.current`) : t(`${k}.previous`)}</strong>
-                <time className="text-ink-muted">
-                  {Number.isNaN(date.valueOf()) ? t(`${k}.noDate`) : date.toLocaleString("ru-RU")}
-                </time>
-              </div>
-              <p className="whitespace-pre-line">{v.value || empty}</p>
-              {v.before !== undefined && (
-                <small className="text-ink-muted">{t(`${k}.before`, { value: v.before || empty })}</small>
-              )}
-              <small className="text-ink-muted">
-                {v.reason || (v.origin === "gate0" ? t(`${k}.gate0`) : t(`${k}.noReason`))}
-              </small>
-              {isOffer && need.length > 0 && (
-                <Evidence title={t(`${k}.need`)} rows={need.map(([f, x]) => [t(`analytics.audience.fields.${f}`), x!])} />
-              )}
-              {isOffer && lenses.length > 0 && (
-                <Evidence title={t(`${k}.benefits`)} rows={lenses.map(([f, x]) => [t(`analytics.audience.fields.${f}`), x!])} />
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {legacyValue && (
-        <p className="text-ink-muted">
-          {t(`${k}.legacy`)}
-          <br />
-          {legacyValue}
-        </p>
-      )}
-    </section>
-  );
-}
-
-function Evidence({ title, rows }: { title: string; rows: string[][] }) {
-  return (
-    <details>
-      <summary className="cursor-pointer text-ink-muted">{title}</summary>
-      <dl className="mt-1 grid grid-cols-[7rem_1fr] gap-x-2 gap-y-0.5">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-ink-muted">{label}</dt>
-            <dd className="whitespace-pre-line">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
   );
 }

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   csvDelimiter,
+  isKeywordFile,
   keywordsCsv,
   keywordsFileName,
   parseKeywordCsv,
+  parseKeywordTables,
   productCardKeywordsFileName,
   productKeywordsFileName,
 } from "./keyword-csv";
@@ -64,5 +66,39 @@ describe("card candidates CSV", () => {
   it("names the file keyword-foundation-middle-<product>", () => {
     expect(productCardKeywordsFileName("Пицца Маргарита", "pid")).toBe("keyword-foundation-middle-пицца-маргарита.csv");
     expect(productCardKeywordsFileName("", "pid")).toBe("keyword-foundation-middle-pid.csv");
+  });
+});
+
+// docs/domain/01-gates-0-2.md «Фундамент ключевых слов · Компания» → «Импорт CSV/XLS/XLSX».
+describe("«Фундамент ключевых слов · Компания» Импорт CSV/XLS/XLSX", () => {
+  it("accepts CSV, XLS and XLSX files only", () => {
+    expect(["a.csv", "b.XLS", "c.xlsx"].map(isKeywordFile)).toEqual([true, true, true]);
+    expect(["d.txt", "e.xlsm", "xlsx"].map(isKeywordFile)).toEqual([false, false, false]);
+  });
+
+  it("reads every sheet with its own header and deduplicates across sheets", () => {
+    const parsed = parseKeywordTables([
+      { rows: [["Отчёт"], ["Ключевая фраза", "Показы"], ["купить диван", "1200"], ["Итого", "1200"], ["после", "1"]] },
+      {
+        rows: [
+          ["phrase", "source", "status"],
+          ["Купить  диван", "manual", "confirmed"],
+          ["диван угловой", "manual", "confirmed"],
+        ],
+      },
+      { rows: [["кровать", "x", "y"]] },
+    ]);
+    expect(parsed).toEqual({
+      format: "guru",
+      entries: [
+        { value: "купить диван", source: undefined, status: undefined },
+        { value: "диван угловой", source: "manual", status: "confirmed" },
+        { value: "кровать", source: undefined, status: undefined },
+      ],
+    });
+  });
+
+  it("an external workbook is imported / draft", () => {
+    expect(parseKeywordTables([{ rows: [["запрос"], ["диван"]] }, { rows: [] }]).format).toBe("external");
   });
 });

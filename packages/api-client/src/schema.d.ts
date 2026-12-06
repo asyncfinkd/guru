@@ -5715,6 +5715,8 @@ export interface components {
             cta_alternative: string;
             cta_primary: string;
             cta_secondary: string;
+            /** @description Versions of the unified offer and each CTA, oldest first («История оффера», «История: <CTA>»). */
+            history: components["schemas"]["OfferVersion"][];
             /** Format: uuid */
             id: string;
             /**
@@ -9930,6 +9932,15 @@ export interface components {
         SkipReason: "metadata" | "header" | "total" | "footer" | "invalid_metrics" | "missing_phrase" | "not_in_list";
         SpreadsheetRows: {
             /** @description The first sheet's rows of cell text; blank rows dropped. */
+            rows: string[][];
+            /**
+             * @description Every sheet in workbook order: its name and the rows of its used range (starting at the first filled
+             *     column, as legacy SheetJS `sheet_to_json`); blank rows dropped.
+             */
+            sheets: components["schemas"]["SpreadsheetSheet"][];
+        };
+        SpreadsheetSheet: {
+            name: string;
             rows: string[][];
         };
         StartingPointStatus: {

@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::audience::{OfferVersion, offer_history};
 use crate::routes::goals::GoalMetric;
 use crate::routes::starting_point::{BlockStatus, require_project};
 
@@ -66,6 +67,8 @@ pub struct FoundationOffer {
     pub cta_secondary: String,
     pub cta_alternative: String,
     pub status: BlockStatus,
+    /// Versions of the unified offer and each CTA, oldest first («История оффера», «История: <CTA>»).
+    pub history: Vec<OfferVersion>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -166,6 +169,7 @@ pub(crate) async fn build(
         .iter()
         .map(crate::routes::offers::domain_of)
         .collect();
+    let versions = guru_db::audience::versions(pool, uid, pid).await?;
 
     let keyword_rows = guru_db::keywords::list(pool, uid, pid, None).await?;
     let keywords: Vec<String> = keyword_rows
@@ -269,6 +273,7 @@ pub(crate) async fn build(
                     guru_domain::offer::complete(o, &active),
                 )
                 .into(),
+                history: offer_history(&versions, r.id),
             })
             .collect(),
         keyword_count: domain::keyword_count_label(keywords.len()),

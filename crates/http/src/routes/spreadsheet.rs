@@ -1,6 +1,7 @@
 //! Read an uploaded XLS / XLSX file into rows of cell text, so imports that take rows
 //! («Импорт CSV / XLS / XLSX с метриками») accept spreadsheets as well as CSV.
-//! Like legacy: the first sheet only, cells as text.
+//! Like legacy: `rows` is the first sheet, cells as text; `sheets` is every sheet (legacy keyword-foundation
+//! import reads them all, docs/domain/01-gates-0-2.md «Фундамент ключевых слов · Компания»).
 
 use std::io::Cursor;
 
@@ -24,6 +25,15 @@ pub fn router() -> Router<AppState> {
 pub struct SpreadsheetRows {
     /// The first sheet's rows of cell text; blank rows dropped.
     pub rows: Vec<Vec<String>>,
+    /// Every sheet in workbook order: its name and the rows of its used range (starting at the first filled
+    /// column, as legacy SheetJS `sheet_to_json`); blank rows dropped.
+    pub sheets: Vec<SpreadsheetSheet>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SpreadsheetSheet {
+    pub name: String,
+    pub rows: Vec<Vec<String>>,
 }
 
 const UNREADABLE: &str = "Не удалось прочитать файл. Сохраните его как CSV, XLS или XLSX.";
@@ -34,7 +44,26 @@ const UNREADABLE: &str = "Не удалось прочитать файл. Со�
     responses((status = 200, body = SpreadsheetRows), (status = 401, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn spreadsheet_rows(_user: CurrentUser, body: Bytes) -> ApiResult<Json<SpreadsheetRows>> {
     let rows = read_rows(&body).ok_or_else(|| ApiError::validation("file", UNREADABLE))?;
-    Ok(Json(SpreadsheetRows { rows }))
+    let sheets = read_sheets(&body).ok_or_else(|| ApiError::validation("file", UNREADABLE))?;
+    Ok(Json(SpreadsheetRows { rows, sheets }))
+}
+
+/// Every sheet with the rows of its used range; `None` when the bytes are not a readable workbook.
+fn read_sheets(bytes: &[u8]) -> Option<Vec<SpreadsheetSheet>> {
+    let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).ok()?;
+    Some(
+        book.worksheets()
+            .into_iter()
+            .map(|(name, range)| SpreadsheetSheet {
+                name,
+                rows: range
+                    .rows()
+                    .map(|row| row.iter().map(cell_text).collect::<Vec<_>>())
+                    .filter(|row| row.iter().any(|c| !c.trim().is_empty()))
+                    .collect(),
+            })
+            .collect(),
+    )
 }
 
 /// `None` when the bytes are not a readable XLS / XLSX workbook with at least one sheet.
@@ -167,5 +196,39 @@ mod tests {
     #[test]
     fn not_a_workbook() {
         assert!(read_rows(b"phrase,vol\n").is_none());
+        assert!(read_sheets(b"phrase,vol\n").is_none());
+    }
+
+    /// docs/domain/01-gates-0-2.md «Фундамент ключевых слов · Компания»: XLS/XLSX import reads every sheet.
+    #[test]
+    fn keyword_foundation_import_reads_every_sheet() {
+        let mut book = Workbook::new();
+        let first = book.add_worksheet().set_name("Фразы").unwrap();
+        first.write_string(1, 1, "фраза").unwrap();
+        first.write_string(2, 1, "купить диван").unwrap();
+        first.write_number(2, 2, 1200.0).unwrap();
+        book.add_worksheet()
+            .set_name("Ещё")
+            .unwrap()
+            .write_string(0, 0, "диван угловой")
+            .unwrap();
+        let bytes = book.save_to_buffer().unwrap();
+
+        let sheets = read_sheets(&bytes).unwrap();
+        let view: Vec<(&str, &Vec<Vec<String>>)> =
+            sheets.iter().map(|s| (s.name.as_str(), &s.rows)).collect();
+        assert_eq!(
+            view,
+            vec![
+                (
+                    "Фразы",
+                    &vec![
+                        vec!["фраза".to_owned(), String::new()],
+                        vec!["купить диван".to_owned(), "1200".to_owned()],
+                    ]
+                ),
+                ("Ещё", &vec![vec!["диван угловой".to_owned()]]),
+            ]
+        );
     }
 }

@@ -4,14 +4,24 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Button, Popover, useAutoGrow } from "../../components/ui";
-import { api, errorMessage, keywordsQuery, productKeywordsQuery, projectQuery } from "../../lib/api";
+import {
+  api,
+  errorMessage,
+  isSpreadsheet,
+  keywordsQuery,
+  productKeywordsQuery,
+  projectQuery,
+  spreadsheetSheets,
+} from "../../lib/api";
 import { isConflict, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
 import {
+  isKeywordFile,
   keywordsCsv,
   keywordsFileName,
   type ParsedKeywords,
   parseKeywordCsv,
+  parseKeywordTables,
   productKeywordsFileName,
 } from "./keyword-csv";
 import { SegmentationSkeleton } from "./skeletons";
@@ -68,11 +78,17 @@ export function KeywordFoundationBlock({ projectId, product }: { projectId: stri
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     setActionError(null);
-    if (!/\.csv$/iu.test(f.name)) {
-      window.alert(t("startingPoint.keywords.csvOnly"));
+    if (!isKeywordFile(f.name)) {
+      window.alert(t("startingPoint.keywords.fileType"));
       return;
     }
-    const parsed = parseKeywordCsv(await f.text());
+    let parsed: ParsedKeywords;
+    try {
+      parsed = isSpreadsheet(f) ? parseKeywordTables(await spreadsheetSheets(f)) : parseKeywordCsv(await f.text());
+    } catch (err) {
+      window.alert(errorMessage(err, t("startingPoint.keywords.readError")));
+      return;
+    }
     if (!parsed.entries.length) {
       window.alert(t("startingPoint.keywords.emptyFile"));
       return;
@@ -159,7 +175,7 @@ export function KeywordFoundationBlock({ projectId, product }: { projectId: stri
         <input
           ref={file}
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           hidden
           onChange={(e) => {
             void onFile(e.target.files?.[0]);

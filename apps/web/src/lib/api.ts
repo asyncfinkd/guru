@@ -1,4 +1,4 @@
-import { ApiError, createApiClient, unwrap } from "@guru/api-client";
+import { ApiError, createApiClient, type SpreadsheetSheet, unwrap } from "@guru/api-client";
 import { queryOptions } from "@tanstack/react-query";
 
 // Dev: same origin via the Vite proxy. Production: VITE_API_URL, e.g. https://guru-api.shamiladze.com.
@@ -263,18 +263,22 @@ export function errorMessage(err: unknown, fallback: string): string {
 /** True for files read as spreadsheets on the server (`/api/spreadsheet/rows`); anything else is CSV text. */
 export const isSpreadsheet = (file: File) => /\.xlsx?$/i.test(file.name);
 
+const readSpreadsheet = (file: File) =>
+  unwrap(
+    api.POST("/api/spreadsheet/rows", {
+      // The raw file goes as the body; the schema types it as bytes.
+      body: file as unknown as number[],
+      bodySerializer: (body) => body as unknown as BodyInit,
+      headers: { "Content-Type": "application/octet-stream" },
+    }),
+  );
+
 /** The first sheet of an XLS / XLSX file as rows of cell text. */
-export const spreadsheetRows = async (file: File): Promise<string[][]> =>
-  (
-    await unwrap(
-      api.POST("/api/spreadsheet/rows", {
-        // The raw file goes as the body; the schema types it as bytes.
-        body: file as unknown as number[],
-        bodySerializer: (body) => body as unknown as BodyInit,
-        headers: { "Content-Type": "application/octet-stream" },
-      }),
-    )
-  ).rows;
+export const spreadsheetRows = async (file: File): Promise<string[][]> => (await readSpreadsheet(file)).rows;
+
+/** Every sheet of an XLS / XLSX file, in order, each as the rows of its used range. */
+export const spreadsheetSheets = async (file: File): Promise<SpreadsheetSheet[]> =>
+  (await readSpreadsheet(file)).sheets;
 
 /** The file as legacy `guruHubImageFromFileV502` sends it: PNG / JPEG / WebP / GIF only, scaled to at most 1200 px,
  * WebP at 0.82. */

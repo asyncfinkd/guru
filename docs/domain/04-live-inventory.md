@@ -43,8 +43,8 @@ Legend for **Rewrite**: ✅ done · 🟡 in progress · ⬜ not started.
 | Company | Сегментация · Компания | ✅ | 01 |
 | Company | Позиционирование · Компания | ✅ | 01 |
 | Company | УТП · Компания | ✅ | 01 |
-| Company | Оффер и CTA · Компания | ✅ (offer version history ⬜) | 01 |
-| Company | Фундамент ключевых слов · Компания | ✅ (XLS/XLSX, Wordstat ⬜) | 01 |
+| Company | Оффер и CTA · Компания | ✅ (version history of the offer and each CTA in «Стратегическая основа · Компания» step 6 ✅) | 01 |
+| Company | Фундамент ключевых слов · Компания | ✅ (Импорт CSV/XLS/XLSX ✅, every sheet; imported metric columns ⬜; no Wordstat control on this block live) | 01 |
 | Company | Текущее состояние маркетинговой системы · Компания (Платформа with Интент/Источник, Инфраструктура, Каналы) | ✅ | 01 |
 | Product | Продукт, сегмент и задача клиента · Продукт/Услуга | ✅ | 01 |
 

@@ -142,6 +142,31 @@ fn text(v: &Option<String>) -> String {
     v.clone().unwrap_or_default()
 }
 
+/// Versions of one offer's unified wording and CTAs, oldest first (Gate 1 «История оффера» and
+/// «Стратегическая основа · Компания»).
+pub fn offer_history(versions: &[VersionRow], offer_id: Uuid) -> Vec<OfferVersion> {
+    versions
+        .iter()
+        .filter(|v| v.offer_id == offer_id)
+        .filter_map(|v| {
+            Some(OfferVersion {
+                field: wording(&v.field)?,
+                value: text(&v.value),
+                approved_at: v.approved_at,
+                origin: v.origin.clone(),
+                reason: v.reason.clone(),
+                rational: text(&v.rational),
+                irrational: text(&v.irrational),
+                social: text(&v.social),
+                jtbd: text(&v.audience_jtbd),
+                problem: text(&v.audience_problem),
+                criteria: text(&v.audience_criteria),
+                objections: text(&v.audience_objections),
+            })
+        })
+        .collect()
+}
+
 /// Everything the block needs about the project's portraits.
 struct Loaded {
     portraits: Vec<PortraitRow>,
@@ -219,27 +244,7 @@ impl Loaded {
             cta_primary: text(&o.cta_primary),
             cta_secondary: text(&o.cta_secondary),
             cta_alternative: text(&o.cta_alternative),
-            history: self
-                .versions
-                .iter()
-                .filter(|v| v.offer_id == o.id)
-                .filter_map(|v| {
-                    Some(OfferVersion {
-                        field: wording(&v.field)?,
-                        value: text(&v.value),
-                        approved_at: v.approved_at,
-                        origin: v.origin.clone(),
-                        reason: v.reason.clone(),
-                        rational: text(&v.rational),
-                        irrational: text(&v.irrational),
-                        social: text(&v.social),
-                        jtbd: text(&v.audience_jtbd),
-                        problem: text(&v.audience_problem),
-                        criteria: text(&v.audience_criteria),
-                        objections: text(&v.audience_objections),
-                    })
-                })
-                .collect(),
+            history: offer_history(&self.versions, o.id),
         }
     }
 

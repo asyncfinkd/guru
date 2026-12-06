@@ -3962,7 +3962,10 @@ async fn spreadsheet_rows_reads_xlsx(pool: PgPool) {
         serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(
         body,
-        json!({"rows": [["Ключевая фраза", "Показы в месяц"], ["купить диван", "1200"]]})
+        json!({
+            "rows": [["Ключевая фраза", "Показы в месяц"], ["купить диван", "1200"]],
+            "sheets": [{"name": "Sheet1", "rows": [["Ключевая фраза", "Показы в месяц"], ["купить диван", "1200"]]}],
+        })
     );
 
     let bad = post(Some(cookie), b"phrase,vol\n".to_vec()).await.unwrap();
@@ -12837,4 +12840,78 @@ async fn product_demand_import_and_card_candidates(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// docs/domain/01-gates-0-2.md «Стратегическая основа · Компания» → «Оффер и CTA · Компания»: each offer row
+/// carries its version history (oldest first), scoped to the caller's project.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_foundation_offer_history(pool: PgPool) {
+    let db = pool.clone();
+    let app = app(pool, true);
+    let cookie = register(&app, "history@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let foundation = format!("/api/projects/{project}/company-foundation");
+    let base = format!("/api/projects/{project}/offers");
+
+    let id = call(&app, "POST", &base, c, None, None).await.body["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = call(&app, "GET", &foundation, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["offers"][0]["history"], json!([]));
+
+    let uri = format!("{base}/{id}");
+    let body = json!({"rational": "доставка", "unified": "Гарантия — или вернём деньги", "cta_primary": "Купить"});
+    let r = call(&app, "PATCH", &uri, c, Some(body), Some("1")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    sqlx::query(
+        "update company_offer_versions set approved_at = approved_at - interval '11 minutes'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let body = json!({"rational": "доставка", "unified": "Удовлетворение гарантировано", "cta_primary": "Купить"});
+    call(&app, "PATCH", &uri, c, Some(body), Some("2")).await;
+
+    let r = call(&app, "GET", &foundation, c, None, None).await;
+    let history = r.body["offers"][0]["history"].as_array().unwrap().clone();
+    let view: Vec<(&str, &str, &str, &str)> = history
+        .iter()
+        .map(|v| {
+            (
+                v["field"].as_str().unwrap(),
+                v["value"].as_str().unwrap(),
+                v["origin"].as_str().unwrap(),
+                v["rational"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        view,
+        [
+            (
+                "unified",
+                "Гарантия — или вернём деньги",
+                "gate0",
+                "доставка"
+            ),
+            ("cta_primary", "Купить", "gate0", ""),
+            (
+                "unified",
+                "Удовлетворение гарантировано",
+                "gate0",
+                "доставка"
+            ),
+        ]
+    );
+
+    let other = register(&app, "history-other@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &foundation, Some(other.as_str()), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
 }

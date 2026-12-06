@@ -1,10 +1,12 @@
-import type { BlockStatus, CompanyFoundation } from "@guru/api-client";
+import type { BlockStatus, CompanyFoundation, OfferVersion, OfferWording } from "@guru/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, Skeleton } from "../../components/ui";
 import { companyFoundationQuery, errorMessage } from "../../lib/api";
+import { history } from "../analytics/audience-view";
+import { HistoryIcon, OfferHistory } from "./offer-history";
 import { StatusPill } from "./status-pill";
 
 /** DOM id of a Gate 0 block, for «→ Gate 0 · …» links. */
@@ -31,7 +33,7 @@ export function jump(key: string) {
   el.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-export type Extra = { label: string; value: string };
+export type Extra = { label: string; value: string; wording?: OfferWording };
 
 export function Row(props: {
   label: string;
@@ -43,20 +45,51 @@ export function Row(props: {
   /** «Другие характеристики»: collapsed extras. */
   more?: { title: string; items: Extra[] };
   ctas?: Extra[];
+  /** A company offer row: its versions; the wording toggles «История оффера», each CTA gets «История: <CTA>». */
+  history?: OfferVersion[];
   emptyText?: string;
   target: string;
   source: string;
 }) {
   const { t } = useTranslation();
   const k = "startingPoint.foundation";
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [ctaOpen, setCtaOpen] = useState<OfferWording | null>(null);
+  const versions = props.history;
+  const offerHistory = versions && history(versions, "unified").length > 0;
+  const shown = props.value || props.emptyText || t(`${k}.empty`);
   return (
     <article className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {props.segmentLabel && <span className="text-xs text-ink-muted">{props.segmentLabel}</span>}
         <strong className="text-sm">{props.label}</strong>
-        <span className={`text-sm ${props.value ? "" : "text-ink-faint"}`}>
-          {props.value || props.emptyText || t(`${k}.empty`)}
-        </span>
+        {versions ? (
+          <div className="flex items-start gap-1">
+            <button
+              type="button"
+              aria-label={t(`${k}.showOfferHistory`)}
+              aria-expanded={offerHistory ? offerOpen : undefined}
+              className={`text-left text-sm font-semibold hover:underline ${props.value ? "" : "text-ink-faint"}`}
+              onClick={() => setOfferOpen((o) => !o)}
+            >
+              {shown}
+            </button>
+            {offerHistory && (
+              <button
+                type="button"
+                aria-label={t("analytics.audience.history.offer")}
+                title={t("analytics.audience.history.offer")}
+                aria-expanded={offerOpen}
+                className="ml-auto flex size-7 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-canvas hover:text-ink"
+                onClick={() => setOfferOpen((o) => !o)}
+              >
+                <HistoryIcon />
+              </button>
+            )}
+          </div>
+        ) : (
+          <span className={`text-sm ${props.value ? "" : "text-ink-faint"}`}>{shown}</span>
+        )}
         {props.extras && (
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {props.extras.map((x) => (
@@ -80,12 +113,36 @@ export function Row(props: {
             </div>
           </details>
         )}
-        {props.ctas?.map((x) => (
-          <span key={x.label} className="flex gap-2 text-xs">
-            <small className="text-ink-muted">{x.label}</small>
-            <span className={x.value ? "" : "text-ink-faint"}>{x.value || t(`${k}.notFilled`)}</span>
-          </span>
-        ))}
+        {props.ctas?.map((x) => {
+          const ctaHistory = versions && x.wording && history(versions, x.wording).length > 0;
+          const label = t("analytics.audience.history.cta", { label: x.label });
+          return (
+            <div key={x.label} className="flex flex-wrap items-center gap-x-2 text-xs">
+              <small className="text-ink-muted">{x.label}</small>
+              <span className={`min-w-0 flex-1 ${x.value ? "" : "text-ink-faint"}`}>
+                {x.value || t(`${k}.notFilled`)}
+              </span>
+              {ctaHistory && (
+                <button
+                  type="button"
+                  aria-label={label}
+                  title={label}
+                  aria-expanded={ctaOpen === x.wording}
+                  className="flex size-7 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-canvas hover:text-ink"
+                  onClick={() => setCtaOpen((o) => (o === x.wording ? null : (x.wording ?? null)))}
+                >
+                  <HistoryIcon />
+                </button>
+              )}
+              {ctaHistory && ctaOpen === x.wording && x.wording && (
+                <div className="basis-full">
+                  <OfferHistory versions={versions} wording={x.wording} label={x.label} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {versions && offerOpen && <OfferHistory versions={versions} wording="unified" label={props.label} />}
       </div>
       <div className="flex flex-col items-end gap-1">
         {props.statusLabel ? (
@@ -95,7 +152,11 @@ export function Row(props: {
         ) : (
           <StatusPill status={props.status} />
         )}
-        <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => jump(props.target)}>
+        <button
+          type="button"
+          className="text-xs font-medium text-brand hover:underline"
+          onClick={() => jump(props.target)}
+        >
           → {props.source}
         </button>
       </div>
@@ -142,7 +203,10 @@ function Panel({ data }: { data: CompanyFoundation }) {
     [t(`${k}.preview.usp`), data.usp.value],
   ].filter((r): r is [string, string] => !!r[1]);
   const goalExtras = (g?: CompanyFoundation["goals"][number]): Extra[] => [
-    { label: t("startingPoint.goal.fields.metric"), value: g?.metric ? t(`startingPoint.goal.metrics.${g.metric}`) : "" },
+    {
+      label: t("startingPoint.goal.fields.metric"),
+      value: g?.metric ? t(`startingPoint.goal.metrics.${g.metric}`) : "",
+    },
     { label: t("startingPoint.goal.fields.target_value"), value: g?.target_value ?? "" },
     { label: t("startingPoint.goal.fields.deadline"), value: g?.deadline ?? "" },
     { label: t("startingPoint.goal.fields.budget"), value: g?.budget ?? "" },
@@ -203,7 +267,9 @@ function Panel({ data }: { data: CompanyFoundation }) {
               data.segments.map((s, i) => (
                 <Row
                   key={s.id}
-                  label={s.primary ? t("startingPoint.segments.primary") : t("startingPoint.segments.additional", { n: i })}
+                  label={
+                    s.primary ? t("startingPoint.segments.primary") : t("startingPoint.segments.additional", { n: i })
+                  }
                   value={s.value}
                   status={s.status}
                   target="segmentation"
@@ -250,23 +316,32 @@ function Panel({ data }: { data: CompanyFoundation }) {
                   emptyText={t(`${k}.offerEmpty`)}
                   status={o.status}
                   ctas={[
-                    { label: t(`${k}.cta.primary`), value: o.cta_primary },
-                    { label: t(`${k}.cta.secondary`), value: o.cta_secondary },
-                    { label: t(`${k}.cta.alternative`), value: o.cta_alternative },
+                    { label: t(`${k}.cta.primary`), value: o.cta_primary, wording: "cta_primary" },
+                    { label: t(`${k}.cta.secondary`), value: o.cta_secondary, wording: "cta_secondary" },
+                    { label: t(`${k}.cta.alternative`), value: o.cta_alternative, wording: "cta_alternative" },
                   ]}
+                  history={o.history}
                   target="offer"
                   source={t(`${k}.offerSource`)}
                 />
               ))
             ) : (
-              <Row label={t(`${k}.offerN`, { n: 1 })} value="" status="not_started" target="offer" source={source("offer")} />
+              <Row
+                label={t(`${k}.offerN`, { n: 1 })}
+                value=""
+                status="not_started"
+                target="offer"
+                source={source("offer")}
+              />
             )}
           </Step>
           <Step n={7} title={t("startingPoint.blocks.keyword-foundation")}>
             <details className="rounded-lg border border-line px-3 py-2">
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-xs uppercase tracking-wide text-ink-muted">{t(`${k}.keywords`)}</span>
-                <strong className="text-sm">{data.keywords.length ? t(`${k}.confirmed`) : t(`${k}.noConfirmed`)}</strong>
+                <strong className="text-sm">
+                  {data.keywords.length ? t(`${k}.confirmed`) : t(`${k}.noConfirmed`)}
+                </strong>
                 <span className="text-xs text-ink-muted">{data.keyword_count}</span>
               </summary>
               {data.keywords.length ? (

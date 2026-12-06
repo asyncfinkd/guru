@@ -23672,7 +23672,8 @@
           "cta_primary",
           "cta_secondary",
           "cta_alternative",
-          "status"
+          "status",
+          "history"
         ],
         "properties": {
           "cta_alternative": {
@@ -23683,6 +23684,13 @@
           },
           "cta_secondary": {
             "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferVersion"
+            },
+            "description": "Versions of the unified offer and each CTA, oldest first («История оффера», «История: <CTA>»)."
           },
           "id": {
             "type": "string",
@@ -37305,7 +37313,8 @@
       "SpreadsheetRows": {
         "type": "object",
         "required": [
-          "rows"
+          "rows",
+          "sheets"
         ],
         "properties": {
           "rows": {
@@ -37317,6 +37326,34 @@
               }
             },
             "description": "The first sheet's rows of cell text; blank rows dropped."
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpreadsheetSheet"
+            },
+            "description": "Every sheet in workbook order: its name and the rows of its used range (starting at the first filled\ncolumn, as legacy SheetJS `sheet_to_json`); blank rows dropped."
+          }
+        }
+      },
+      "SpreadsheetSheet": {
+        "type": "object",
+        "required": [
+          "name",
+          "rows"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       },
