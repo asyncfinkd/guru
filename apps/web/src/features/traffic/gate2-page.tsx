@@ -1,6 +1,7 @@
 import {
   type GateDefinition,
   type MetrikaFields,
+  type VkFields,
   type TrafficReadiness,
   type TrafficService,
   type TrafficServiceStep,
@@ -21,6 +22,7 @@ import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
 import { ProductPicker } from "../starting-point/product-picker";
 import { MetrikaField } from "./metrika-field";
+import { VkCatalogFields, VkField } from "./vk-field";
 import { ProductServices } from "./product-services";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
@@ -347,6 +349,9 @@ function ServiceBlock({
                 {section.purpose && <p className="text-xs text-ink-muted">{section.purpose}</p>}
               </header>
             )}
+            {section.steps.some((s) => s.id === "sync_admin") && (
+              <VkCatalogFields projectId={projectId} values={data.vk} disabled={notNeeded} />
+            )}
             <ol className="flex flex-col gap-2">
               {section.steps.map((step, i) => {
                 const sub = section.subsections.find((x) => x.first_step === step.id);
@@ -369,6 +374,7 @@ function ServiceBlock({
                       website={data.website}
                       crm={data.crm}
                       metrika={data.metrika}
+                      vk={data.vk}
                       projectId={projectId}
                       open={current === step.id}
                       disabled={notNeeded || mark.isPending}
@@ -399,6 +405,7 @@ function StepItem({
   website,
   crm,
   metrika,
+  vk,
   projectId,
   open,
   disabled,
@@ -410,6 +417,7 @@ function StepItem({
   website: string;
   crm: string;
   metrika: MetrikaFields;
+  vk: VkFields;
   projectId: string;
   open: boolean;
   disabled: boolean;
@@ -522,6 +530,7 @@ function StepItem({
           {step.field && (
             <MetrikaField projectId={projectId} field={step.field} values={metrika} disabled={notNeeded} />
           )}
+          {step.vk_field && <VkField projectId={projectId} field={step.vk_field} values={vk} disabled={notNeeded} />}
           {!plain && step.ok_label && (
             <div className="flex flex-wrap gap-2">
               {(["done", "failed"] as const).map((r) => (
@@ -553,7 +562,7 @@ function StepItem({
                     key={r}
                     type="button"
                     aria-pressed={pressed}
-                    disabled={disabled}
+                    disabled={disabled || (r === "done" && !pressed && !step.can_pass)}
                     onClick={() => onMark(pressed ? null : r)}
                     className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
                       pressed ? pressedStyles[r] : "border-line"
@@ -565,6 +574,7 @@ function StepItem({
               })}
             </div>
           )}
+          {!plain && step.hint && !notNeeded && <p className="text-xs text-status-work">{step.hint}</p>}
           {!plain && !step.ok_label && step.review === "none" && (
             <div>
               <button

@@ -11751,6 +11751,78 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/vk": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Saves the «VK» values; confirmations made for other values become «Требует повторной проверки».",
+        "operationId": "set_vk_fields",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VkFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/unit-economics": {
       "get": {
         "tags": [
@@ -21914,9 +21986,14 @@
           "markdown",
           "review",
           "number",
-          "optional"
+          "optional",
+          "can_pass"
         ],
         "properties": {
+          "can_pass": {
+            "type": "boolean",
+            "description": "«Готово» is possible: the values and earlier steps it needs are there (legacy `g2VkCanPass`)."
+          },
           "check": {
             "type": "string",
             "description": "«Как проверить»."
@@ -21940,6 +22017,13 @@
             "items": {
               "$ref": "#/components/schemas/ServiceGuidePart"
             }
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why «Готово» is not possible yet («Сначала отметьте шаг 5.1.»)."
           },
           "id": {
             "type": "string"
@@ -21997,6 +22081,17 @@
           },
           "troubleshooting": {
             "type": "string"
+          },
+          "vk_field": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkField",
+                "description": "The «VK» value this step edits."
+              }
+            ]
           },
           "what": {
             "type": "string"
@@ -22919,7 +23014,8 @@
           "google",
           "domain",
           "legal",
-          "metrika"
+          "metrika",
+          "vk"
         ],
         "properties": {
           "crm": {
@@ -22947,6 +23043,10 @@
               "$ref": "#/components/schemas/TrafficService"
             },
             "description": "Company services (`guru_domain::traffic_services::COMPANY` order)."
+          },
+          "vk": {
+            "$ref": "#/components/schemas/VkFields",
+            "description": "The values of the «VK» group."
           },
           "website": {
             "type": "string",
@@ -24183,6 +24283,68 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "VkCatalogUse": {
+        "type": "string",
+        "description": "«Каталог Tilda → VK нужен?»: «Да» / «Не требуется» (none = «Требует решения»).",
+        "enum": [
+          "yes",
+          "no"
+        ]
+      },
+      "VkField": {
+        "type": "string",
+        "description": "Which value a step shows.",
+        "enum": [
+          "vk_account",
+          "pixel_id",
+          "catalog_evidence"
+        ]
+      },
+      "VkFields": {
+        "type": "object",
+        "description": "The saved values of the group (legacy `record.values`).",
+        "properties": {
+          "catalog_evidence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Результат проверки каталога (необязательно)»."
+          },
+          "catalog_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Причина «Не требуется»»."
+          },
+          "catalog_use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VkCatalogUse",
+                "description": "«Каталог Tilda → VK нужен?»."
+              }
+            ]
+          },
+          "pixel_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«ID пикселя / Top.Mail.ru» (3.1 «Пиксель сайта»)."
+          },
+          "vk_account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "«Название или ID кабинета» (1.1 of the ads); only digits let 1.1 be confirmed."
           }
         }
       }

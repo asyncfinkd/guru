@@ -16,6 +16,7 @@ use guru_domain::site_check::{self as site_check, Observation, Verdict};
 use guru_domain::traffic_services::{
     self as domain, Review, ServiceStatus, StepResult, StepState, Target,
 };
+use guru_domain::vk_company as vk;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -41,6 +42,7 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/traffic-readiness/metrika",
             put(set_metrika_fields),
         )
+        .route("/projects/{id}/traffic-readiness/vk", put(set_vk_fields))
         .route(
             "/projects/{id}/traffic-readiness/site-check",
             post(run_site_check),
@@ -125,6 +127,12 @@ pub struct ServiceStep {
     pub optional: bool,
     /// The «Яндекс Метрика» value this step edits.
     pub field: Option<metrika::Field>,
+    /// The «VK» value this step edits.
+    pub vk_field: Option<vk::Field>,
+    /// Why «Готово» is not possible yet («Сначала отметьте шаг 5.1.»).
+    pub hint: Option<String>,
+    /// «Готово» is possible: the values and earlier steps it needs are there (legacy `g2VkCanPass`).
+    pub can_pass: bool,
 }
 
 /// A numbered section of a service; a service without sections has one untitled.
@@ -205,6 +213,8 @@ pub struct TrafficReadiness {
     pub legal: LegalService,
     /// The values of «Яндекс Метрика · Компания».
     pub metrika: metrika::Fields,
+    /// The values of the «VK» group.
+    pub vk: vk::Fields,
 }
 
 /// One stored check («История»).
@@ -291,6 +301,9 @@ fn step_view(s: &domain::Step, state: StepState, result: Option<StepResult>) -> 
         number: s.number.to_owned(),
         optional: s.optional,
         field: None,
+        vk_field: None,
+        hint: None,
+        can_pass: true,
     }
 }
 
@@ -321,6 +334,16 @@ pub(crate) async fn build(
         &website,
     )
     .to_owned();
+    let vk_inputs = vk_inputs(pool, user, pid, &metrika_site).await?;
+    let vk_ctx = vk_inputs.ctx();
+    let vk_states = vk::states(&vk_ctx, |id| {
+        saved
+            .iter()
+            .find(|m| {
+                (m.service_id == vk::COMMUNITY_ID || m.service_id == vk::ADS_ID) && m.step_id == id
+            })
+            .and_then(|m| StepResult::from_key(&m.result).map(|r| (r, m.value.as_str())))
+    });
     let services: Vec<TrafficService> = domain::COMPANY
         .iter()
         .map(|s| {
@@ -331,6 +354,7 @@ pub(crate) async fn build(
             };
             let result = |step: &str| row(step).and_then(|m| StepResult::from_key(&m.result));
             let is_metrika = s.id == metrika::SERVICE_ID;
+            let is_vk = s.id == vk::COMMUNITY_ID || s.id == vk::ADS_ID;
             let needed = domain::needed(s, &infra, &channels);
             // A service that is not needed shows its steps as not started.
             let state = |st: &domain::Step| {
@@ -343,6 +367,11 @@ pub(crate) async fn build(
                         &metrika::fingerprint(st.id, &metrika_site, &metrika_fields),
                         &metrika_fields,
                     )
+                } else if is_vk && needed {
+                    vk_states
+                        .get(st.id)
+                        .copied()
+                        .unwrap_or(StepState::NotStarted)
                 } else if needed {
                     domain::step_state(st, result(st.id), &crm)
                 } else {
@@ -360,6 +389,13 @@ pub(crate) async fn build(
                 let mut v = step_view(st, state(st), result(st.id));
                 if is_metrika {
                     v.field = metrika::field(st.id);
+                }
+                if is_vk {
+                    v.vk_field = vk::field(st.id);
+                    v.can_pass = vk::can_pass(st.id, &vk_ctx, &vk_states);
+                    if st.id.starts_with("sync_") {
+                        v.hint = vk::catalog_hint(st.id, &vk_ctx, &vk_states);
+                    }
                 }
                 v
             };
@@ -479,7 +515,103 @@ pub(crate) async fn build(
         domain,
         legal,
         metrika: metrika_fields,
+        vk: vk_inputs.fields.clone(),
     })
+}
+
+/// What the «VK» group's checks depend on (legacy `g2VkFingerprint`).
+pub(crate) struct VkInputs {
+    pub fields: vk::Fields,
+    pub routes: Vec<(String, String)>,
+    pub project_id: String,
+    pub project_name: String,
+    pub site: String,
+}
+
+impl VkInputs {
+    pub fn ctx(&self) -> vk::Context<'_> {
+        vk::Context {
+            project_id: &self.project_id,
+            project_name: &self.project_name,
+            site: &self.site,
+            fields: &self.fields,
+            routes: &self.routes,
+        }
+    }
+}
+
+pub(crate) async fn vk_inputs(
+    pool: &sqlx::PgPool,
+    user: &CurrentUser,
+    pid: Uuid,
+    site: &str,
+) -> ApiResult<VkInputs> {
+    let v = guru_db::vk_company::get(pool, user.id, pid)
+        .await?
+        .unwrap_or_default();
+    let project = guru_db::projects::get_for_user(pool, user.id, pid).await?;
+    Ok(VkInputs {
+        fields: vk::Fields {
+            vk_account: v.vk_account,
+            pixel_id: v.pixel_id,
+            catalog_use: v.catalog_use.as_deref().and_then(vk::CatalogUse::from_key),
+            catalog_reason: v.catalog_reason,
+            catalog_evidence: v.catalog_evidence,
+        },
+        routes: guru_db::product_services::routes(pool, user.id, pid)
+            .await?
+            .into_iter()
+            .map(|(p, r)| (p.to_string(), r))
+            .collect(),
+        project_id: pid.to_string(),
+        project_name: project.map(|p| p.name).unwrap_or_default(),
+        site: site.to_owned(),
+    })
+}
+
+fn vk_values(f: &vk::Fields) -> guru_db::vk_company::Values {
+    guru_db::vk_company::Values {
+        vk_account: f.vk_account.clone(),
+        pixel_id: f.pixel_id.clone(),
+        catalog_use: f.catalog_use.map(|c| c.key().to_owned()),
+        catalog_reason: f.catalog_reason.clone(),
+        catalog_evidence: f.catalog_evidence.clone(),
+    }
+}
+
+/// The site of the company checks: the Gate 0 «Платформа» home page, else the passport website.
+async fn company_site(pool: &sqlx::PgPool, user: &CurrentUser, pid: Uuid) -> ApiResult<String> {
+    let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
+    let platform: Platform = marketing
+        .as_ref()
+        .and_then(|m| serde_json::from_value(m.platform.clone()).ok())
+        .unwrap_or_default();
+    let website = guru_db::profiles::get(pool, user.id, pid)
+        .await?
+        .and_then(|p| p.website)
+        .unwrap_or_default();
+    Ok(metrika::site(
+        platform.fixed.get("home").map_or("", String::as_str),
+        &website,
+    )
+    .to_owned())
+}
+
+/// Saves the «VK» values; confirmations made for other values become «Требует повторной проверки».
+#[utoipa::path(put, path = "/api/projects/{id}/traffic-readiness/vk", tag = "traffic-readiness",
+    request_body = guru_domain::vk_company::Fields,
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_vk_fields(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project_id): Path<Uuid>,
+    Json(input): Json<vk::Fields>,
+) -> ApiResult<Json<TrafficReadiness>> {
+    require_project(&state, &user, project_id).await?;
+    let f = vk::normalize(input).map_err(|e| ApiError::validation("vk", e.to_string()))?;
+    guru_db::vk_company::save(&state.pool, project_id, &vk_values(&f)).await?;
+    Ok(Json(build(&state, &user, project_id).await?))
 }
 
 /// The saved «Яндекс Метрика · Компания» values (unknown stored keys read as unset).
@@ -748,6 +880,38 @@ pub async fn set_service_step(
                 .await?;
         }
         metrika::fingerprint(step.id, &site, &fields)
+    } else if service.id == vk::COMMUNITY_ID || service.id == vk::ADS_ID {
+        // A «VK» confirmation keeps what it was made for and needs the steps before it (legacy `g2VkCanPass`).
+        let site = company_site(&state.pool, &user, project_id).await?;
+        let mut inputs = vk_inputs(&state.pool, &user, project_id, &site).await?;
+        // «Готово» on 5.1 or 5.4 without a decision means the catalog is needed.
+        let catalog_yes = input.result == Some(StepResult::Done)
+            && matches!(step.id, "sync_admin" | "sync_ready")
+            && inputs.fields.catalog_use.is_none();
+        if catalog_yes {
+            inputs.fields.catalog_use = Some(vk::CatalogUse::Yes);
+        }
+        let saved = guru_db::traffic_services::list(&state.pool, user.id, project_id).await?;
+        let ctx = inputs.ctx();
+        let states = vk::states(&ctx, |id| {
+            saved
+                .iter()
+                .find(|m| {
+                    (m.service_id == vk::COMMUNITY_ID || m.service_id == vk::ADS_ID)
+                        && m.step_id == id
+                })
+                .and_then(|m| StepResult::from_key(&m.result).map(|r| (r, m.value.as_str())))
+        });
+        if input.result == Some(StepResult::Done) && !vk::can_pass(step.id, &ctx, &states) {
+            return Err(ApiError::validation(
+                "result",
+                "confirm the earlier steps and values first",
+            ));
+        }
+        if catalog_yes {
+            guru_db::vk_company::save(&state.pool, project_id, &vk_values(&inputs.fields)).await?;
+        }
+        vk::fingerprint(step.id, &ctx)
     } else {
         String::new()
     };

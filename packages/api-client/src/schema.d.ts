@@ -2457,6 +2457,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/vk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the «VK» values; confirmations made for other values become «Требует повторной проверки». */
+        put: operations["set_vk_fields"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unit-economics": {
         parameters: {
             query?: never;
@@ -5412,11 +5429,15 @@ export interface components {
         /** @enum {string} */
         ServiceStatus: "not_started" | "in_progress" | "ready" | "problem" | "not_needed" | "recheck";
         ServiceStep: {
+            /** @description «Готово» is possible: the values and earlier steps it needs are there (legacy `g2VkCanPass`). */
+            can_pass: boolean;
             /** @description «Как проверить». */
             check: string;
             fail_label: string;
             field?: null | components["schemas"]["MetrikaField"];
             guide: components["schemas"]["ServiceGuidePart"][];
+            /** @description Why «Готово» is not possible yet («Сначала отметьте шаг 5.1.»). */
+            hint?: string | null;
             id: string;
             /** @description «Как сделать» is Markdown, served by `GET /api/traffic-readiness/guides/{service_id}/{step_id}`. */
             markdown: boolean;
@@ -5439,6 +5460,7 @@ export interface components {
             /** @description Empty: titled by `what`. */
             title: string;
             troubleshooting: string;
+            vk_field?: null | components["schemas"]["VkField"];
             what: string;
             /** @description «Где нажать». */
             where: string;
@@ -5705,6 +5727,8 @@ export interface components {
             metrika: components["schemas"]["MetrikaFields"];
             /** @description Company services (`guru_domain::traffic_services::COMPANY` order). */
             services: components["schemas"]["TrafficService"][];
+            /** @description The values of the «VK» group. */
+            vk: components["schemas"]["VkFields"];
             /** @description «Адрес сайта из Gate 0» (the passport website); empty → «URL не указан». */
             website: string;
         };
@@ -6108,6 +6132,28 @@ export interface components {
             strength?: string | null;
             unified?: string | null;
             uniqueness?: string | null;
+        };
+        /**
+         * @description «Каталог Tilda → VK нужен?»: «Да» / «Не требуется» (none = «Требует решения»).
+         * @enum {string}
+         */
+        VkCatalogUse: "yes" | "no";
+        /**
+         * @description Which value a step shows.
+         * @enum {string}
+         */
+        VkField: "vk_account" | "pixel_id" | "catalog_evidence";
+        /** @description The saved values of the group (legacy `record.values`). */
+        VkFields: {
+            /** @description «Результат проверки каталога (необязательно)». */
+            catalog_evidence?: string | null;
+            /** @description «Причина «Не требуется»». */
+            catalog_reason?: string | null;
+            catalog_use?: null | components["schemas"]["VkCatalogUse"];
+            /** @description «ID пикселя / Top.Mail.ru» (3.1 «Пиксель сайта»). */
+            pixel_id?: string | null;
+            /** @description «Название или ID кабинета» (1.1 of the ads); only digits let 1.1 be confirmed. */
+            vk_account?: string | null;
         };
     };
     responses: never;
@@ -13622,6 +13668,55 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_vk_fields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VkFields"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

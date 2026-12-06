@@ -7366,8 +7366,14 @@ async fn traffic_readiness_vk(pool: PgPool) {
     assert_eq!(v["status"], "in_progress");
     let r = mark("company-vk", "s21", json!("not_needed")).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    // «Не требуется» on messages waits for the community (legacy `g2VkStepStatus`).
     let r = mark("company-vk", "s32", json!("not_needed")).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        service(&r.body, "company-vk")["sections"][3]["status"],
+        "in_progress"
+    );
+    let r = mark("company-vk", "s11", json!("done")).await;
     assert_eq!(
         service(&r.body, "company-vk")["sections"][3]["status"],
         "not_needed"
@@ -7387,6 +7393,81 @@ async fn traffic_readiness_vk(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert!(r.body["markdown"].as_str().unwrap().contains("[[project]]"));
+
+    // Values: «Готово» on the cabinet needs a numeric ID, the next steps the ones before them.
+    let step = |body: &Value, s: &str, id: &str| {
+        service(body, s)["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|x| x["steps"].as_array().unwrap().clone())
+            .find(|x| x["id"] == id)
+            .unwrap()
+    };
+    let r = mark("company-vk-ads", "ads_cabinet_id_v2", json!("done")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let values = |body: Value| {
+        let (app, url) = (&app, format!("{base}/vk"));
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let r = values(json!({"vk_account": " 123 ", "pixel_id": "456"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["vk"]["vk_account"], "123");
+    assert_eq!(
+        step(&r.body, "company-vk-ads", "ads_cabinet_id_v2")["vk_field"],
+        "vk_account"
+    );
+    assert_eq!(
+        step(&r.body, "company-vk-ads", "ads_pixel_v2")["vk_field"],
+        "pixel_id"
+    );
+    let r = mark("company-vk-ads", "ads_rights_v2", json!("done")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = mark("company-vk-ads", "ads_cabinet_id_v2", json!("done")).await;
+    assert_eq!(
+        step(&r.body, "company-vk-ads", "ads_cabinet_id_v2")["state"],
+        "ready"
+    );
+    let r = mark("company-vk-ads", "ads_rights_v2", json!("done")).await;
+    assert_eq!(
+        step(&r.body, "company-vk-ads", "ads_rights_v2")["state"],
+        "ready"
+    );
+    // Another cabinet: the confirmations made for the old one wait for a new check.
+    let r = values(json!({"vk_account": "124", "pixel_id": "456"})).await;
+    assert_eq!(
+        step(&r.body, "company-vk-ads", "ads_cabinet_id_v2")["state"],
+        "recheck"
+    );
+    assert_eq!(
+        step(&r.body, "company-vk-ads", "ads_rights_v2")["state"],
+        "recheck"
+    );
+
+    // The catalog: 5.2 waits for 5.1; «Не требуется» with a reason takes the section along.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        step(&r.body, "company-vk", "sync_goods")["hint"],
+        "Сначала отметьте шаг 5.1."
+    );
+    let r = mark("company-vk", "sync_goods", json!("done")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = values(json!({"vk_account": "124", "catalog_use": "no"})).await;
+    assert_eq!(step(&r.body, "company-vk", "sync_ready")["state"], "review");
+    let r = values(
+        json!({"vk_account": "124", "catalog_use": "no", "catalog_reason": "Только услуги"}),
+    )
+    .await;
+    assert_eq!(
+        service(&r.body, "company-vk")["sections"][4]["status"],
+        "not_needed"
+    );
+    // «Готово» on 5.4 without a decision means the catalog is needed.
+    values(json!({"vk_account": "124"})).await;
+    let r = mark("company-vk", "sync_ready", json!("done")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["vk"]["catalog_use"], "yes");
+    assert_eq!(step(&r.body, "company-vk", "sync_ready")["state"], "ready");
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

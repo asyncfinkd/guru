@@ -139,3 +139,22 @@ pub async fn set_outcome(
     .await?;
     Ok(())
 }
+
+/// Every product of the project with its «Куда ведёт трафик» (empty = not chosen), in catalog order: the pixel of
+/// the «VK» group is not needed when none leads to the site.
+pub async fn routes(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select p.id, coalesce(s.route, '') from products p
+           left join product_services s on s.product_id = p.id and s.service_id = 'product-landing'
+          where p.project_id = $1 and {} order by p.created_at, p.id",
+        project_access("p.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}

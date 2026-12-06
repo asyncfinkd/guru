@@ -33,6 +33,7 @@ const step = (id: string, done: boolean, title = "", state?: TrafficServiceStep[
   review: "none",
   number: "",
   optional: false,
+  can_pass: true,
 });
 
 describe("traffic readiness view", () => {

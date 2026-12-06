@@ -49,5 +49,6 @@ pub mod text;
 pub mod traffic_services;
 pub mod unit_economics;
 pub mod usp;
+pub mod vk_company;
 
 pub use gate::{GateDefinition, GateSlug, LegacyGateId};
