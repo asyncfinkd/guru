@@ -17,6 +17,7 @@ import { api, errorMessage } from "../../lib/api";
 import { useInvalidateProject, useSerial } from "../../lib/autosave";
 import { jump } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
+import { ProductPhoto } from "./product-comparison-photo";
 import { openPage } from "./product-demand";
 import {
   canGoNext,
@@ -139,7 +140,9 @@ export function ProductComparisonBlock({ projectId, productId }: { projectId: st
           </span>
           <span className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             <StatusPill status={data.status} />
-            <span>{t(`${pk}.answers`, { filled: data.filled, total: data.total, columns: data.competitors.length })}</span>
+            <span>
+              {t(`${pk}.answers`, { filled: data.filled, total: data.total, columns: data.competitors.length })}
+            </span>
             <i className="group-open:hidden">{t(`${pk}.expand`)}</i>
             <i className="hidden group-open:inline">{t(`${pk}.collapse`)}</i>
           </span>
@@ -173,14 +176,18 @@ export function ProductComparisonBlock({ projectId, productId }: { projectId: st
               }}
               onForm={setFormOpen}
               onExpand={(id) => setExpanded((e) => (e === id ? "" : id))}
-              onFinish={() => void run(() => unwrap(api.POST(`${base}/finish`, { ...path, body: { key: current.key } })))}
+              onFinish={() =>
+                void run(() => unwrap(api.POST(`${base}/finish`, { ...path, body: { key: current.key } })))
+              }
               onNext={() => {
                 setChosen(nextPhrase(phrases, current.key)?.key ?? null);
                 setNotice("");
               }}
               onShow={() =>
                 void run(() =>
-                  unwrap(api.PUT(`${base}/selected`, { ...path, body: { key: current.key, selected: !current.selected } })),
+                  unwrap(
+                    api.PUT(`${base}/selected`, { ...path, body: { key: current.key, selected: !current.selected } }),
+                  ),
                 )
               }
               onRelevance={(value) => void setRelevance(current.key, value)}
@@ -225,7 +232,9 @@ export function ProductComparisonBlock({ projectId, productId }: { projectId: st
               }
               onEdit={(c) => {
                 setExpanded(c.id);
-                document.getElementById(`product-match-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                document
+                  .getElementById(`product-match-${c.id}`)
+                  ?.scrollIntoView({ behavior: "smooth", block: "center" });
               }}
             />
           </div>
@@ -247,6 +256,7 @@ type AddBody = {
   landing_url: string;
   product: string;
   ctas: string[];
+  image: string;
   kind?: string | null;
   similar?: boolean | null;
   without_landing: boolean;
@@ -321,12 +331,22 @@ function Guide(props: {
         <button type="button" className={smallButton} disabled={current.finished} onClick={props.onFinish}>
           {current.finished ? t(`${k}.finished`) : t(`${k}.finish`)}
         </button>
-        <button type="button" className={smallButton} disabled={!canGoNext(current, phrases.length)} onClick={props.onNext}>
+        <button
+          type="button"
+          className={smallButton}
+          disabled={!canGoNext(current, phrases.length)}
+          onClick={props.onNext}
+        >
           {t(`${k}.next`)}
         </button>
       </div>
       {props.formOpen && (
-        <CompetitorForm data={data} phraseKey={current.key} onCancel={() => props.onForm(false)} onSubmit={props.onAdd} />
+        <CompetitorForm
+          data={data}
+          phraseKey={current.key}
+          onCancel={() => props.onForm(false)}
+          onSubmit={props.onAdd}
+        />
       )}
       <div className="flex flex-wrap items-center gap-3">
         {current.finished ? (
@@ -378,7 +398,12 @@ function Guide(props: {
       )}
       <div className="rounded-lg border border-line">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-          <button type="button" className="font-medium" aria-expanded={matchesOpen} onClick={() => setMatchesOpen((o) => !o)}>
+          <button
+            type="button"
+            className="font-medium"
+            aria-expanded={matchesOpen}
+            onClick={() => setMatchesOpen((o) => !o)}
+          >
             {t(`${k}.matches`, { count: data.competitors.length })}
           </button>
           <span className="text-xs text-ink-muted" aria-live="polite">
@@ -443,7 +468,10 @@ function QueryNavigator({
         </span>
         <span className="text-ink-muted">{t(`${k}.position`, { index, total: phrases.length })}</span>
         <span className="h-1.5 w-16 overflow-hidden rounded-full bg-canvas" aria-hidden>
-          <span className="block h-full bg-brand" style={{ width: `${phrases.length ? (done / phrases.length) * 100 : 0}%` }} />
+          <span
+            className="block h-full bg-brand"
+            style={{ width: `${phrases.length ? (done / phrases.length) * 100 : 0}%` }}
+          />
         </span>
       </button>
       {open && (
@@ -583,6 +611,7 @@ function CompetitorForm({
     product: "",
   });
   const [ctas, setCtas] = useState<string[]>([""]);
+  const [image, setImage] = useState("");
   const [kind, setKind] = useState("");
   const [similar, setSimilar] = useState("");
   const [error, setError] = useState("");
@@ -598,6 +627,7 @@ function CompetitorForm({
       key: phraseKey,
       ...f,
       ctas,
+      image,
       kind: kind || null,
       similar: similar === "" ? null : similar === "yes",
       without_landing: withoutLanding,
@@ -607,7 +637,13 @@ function CompetitorForm({
     <label className="flex flex-col gap-1 text-xs text-ink-muted">
       {label}
       {multiline ? (
-        <textarea className={`${inputClass} resize-y`} rows={2} placeholder={placeholder} value={f[key]} onChange={set(key)} />
+        <textarea
+          className={`${inputClass} resize-y`}
+          rows={2}
+          placeholder={placeholder}
+          value={f[key]}
+          onChange={set(key)}
+        />
       ) : (
         <input className={inputClass} placeholder={placeholder} value={f[key]} onChange={set(key)} />
       )}
@@ -633,6 +669,16 @@ function CompetitorForm({
             {field("rating", t(`${k}.rating`), "0")}
             {field("reviews", t(`${k}.reviews`), "0")}
             {field("price", `${t(`${k}.price`)}, ₽`, "—")}
+          </div>
+          <div className="flex flex-col gap-1 text-xs text-ink-muted">
+            {t(`${k}.photo.section`)}
+            <ProductPhoto
+              value={image}
+              alt={t(`${k}.photo.alt`)}
+              size="h-20 w-20"
+              removable
+              onChange={async (v) => setImage(v)}
+            />
           </div>
         </div>
       </section>
@@ -687,7 +733,11 @@ function CompetitorForm({
                 )}
               </div>
             ))}
-            <button type="button" className="self-start text-brand hover:underline" onClick={() => setCtas((l) => [...l, ""])}>
+            <button
+              type="button"
+              className="self-start text-brand hover:underline"
+              onClick={() => setCtas((l) => [...l, ""])}
+            >
               {t(`${k}.addCta`)}
             </button>
           </div>
@@ -832,7 +882,9 @@ function Match({
           </div>
         )}
       </div>
-      {expanded && <MatchPanel data={data} competitor={c} current={current} onFoundKey={onFoundKey} onPatch={onPatch} />}
+      {expanded && (
+        <MatchPanel data={data} competitor={c} current={current} onFoundKey={onFoundKey} onPatch={onPatch} />
+      )}
     </div>
   );
 }
@@ -939,6 +991,16 @@ function MatchPanel({
               />,
             )}
           </div>
+          <div className="flex flex-col gap-1 text-xs text-ink-muted">
+            {t(`${k}.photo.section`)}
+            <ProductPhoto
+              value={value("image")}
+              alt={c.name || t(`${k}.photo.alt`)}
+              size="h-20 w-20"
+              removable
+              onChange={saveField("image")}
+            />
+          </div>
         </div>
       </section>
       <section className="flex flex-col gap-2">
@@ -1002,7 +1064,10 @@ function MatchPanel({
       </section>
       <div className="flex flex-col gap-1">
         <strong className="text-xs">
-          {t(`${k}.foundBy`, { found: data.phrases.filter((p) => found.has(p.key)).length, total: data.phrases.length })}
+          {t(`${k}.foundBy`, {
+            found: data.phrases.filter((p) => found.has(p.key)).length,
+            total: data.phrases.length,
+          })}
         </strong>
         <ul className="flex flex-col gap-1">
           {data.phrases
@@ -1010,7 +1075,11 @@ function MatchPanel({
             .map((p) => (
               <li key={p.key}>
                 <label className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" checked={found.has(p.key)} onChange={(e) => onFoundKey(p.key, e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={found.has(p.key)}
+                    onChange={(e) => onFoundKey(p.key, e.target.checked)}
+                  />
                   <span>{p.phrase}</span>
                 </label>
               </li>
@@ -1061,7 +1130,11 @@ function Ctas({ competitor: c, onSave }: { competitor: ProductCompetitor; onSave
           </button>
         </div>
       ))}
-      <button type="button" className="self-start text-brand hover:underline" onClick={() => setList((l) => [...l, ""])}>
+      <button
+        type="button"
+        className="self-start text-brand hover:underline"
+        onClick={() => setList((l) => [...l, ""])}
+      >
         {t(`${k}.addCta`)}
       </button>
     </div>
@@ -1152,7 +1225,11 @@ function Queries({
                 <span>{p.phrase}</span>
                 <span>{relevanceLabel(p.relevance)}</span>
                 <span>
-                  <Trans i18nKey={`${k}.foundCount`} values={{ count: p.counts.total }} components={{ strong: <strong /> }} />
+                  <Trans
+                    i18nKey={`${k}.foundCount`}
+                    values={{ count: p.counts.total }}
+                    components={{ strong: <strong /> }}
+                  />
                 </span>
                 <span>{p.frequency == null ? "—" : p.frequency.toLocaleString("ru-RU")}</span>
               </button>
@@ -1240,7 +1317,11 @@ function Grid({
   );
   const answerLabel = (a: ProductCriterionAnswer) => t(`${c2}.${a === "not_required" ? "notRequired" : a}`);
   const segments = (value: ProductCriterionAnswer, onPick: (v: string) => void, label: string) => (
-    <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-lg border border-line text-xs">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex overflow-hidden rounded-lg border border-line text-xs"
+    >
       {(["yes", "no", "unknown"] as const).map((a) => (
         <button
           key={a}
@@ -1356,7 +1437,8 @@ function Grid({
           {row(
             t(`${k}.search`),
             own.title || own.description ? <SearchCard own={own} /> : empty(),
-            (c) => (c.fields.title || c.fields.description ? <SearchCard competitor={c} /> : empty(c)),
+            (c) =>
+              c.fields.title || c.fields.description || c.fields.image ? <SearchCard competitor={c} /> : empty(c),
             "search",
           )}
           {row(
@@ -1379,7 +1461,12 @@ function Grid({
           {row(
             t(`${k}.landing`),
             own.about || own.url ? <Landing own={own} /> : empty(),
-            (c) => (c.fields.product || c.fields.landingUrl || c.ctas.length ? <Landing competitor={c} /> : empty(c)),
+            (c) =>
+              c.fields.product || c.fields.landingUrl || c.fields.image || c.ctas.length ? (
+                <Landing competitor={c} onPhoto={(image) => onPatch(c, { field: { key: "image", value: image } })} />
+              ) : (
+                empty(c)
+              ),
             "landing",
           )}
           {row(
@@ -1440,7 +1527,9 @@ function Grid({
                         <small>{t(`${c2}.details`)}</small>
                       </button>,
                       criterion.group === 1 ? (
-                        <span className="whitespace-pre-line text-xs">{criterion.source_text || t(`${c2}.sourceEmpty`)}</span>
+                        <span className="whitespace-pre-line text-xs">
+                          {criterion.source_text || t(`${c2}.sourceEmpty`)}
+                        </span>
                       ) : (
                         segments(
                           criterion.own ?? "unknown",
@@ -1465,7 +1554,9 @@ function Grid({
                               (v) => void onPatch(c, { answer: { criterion: criterion.id, value: v } }),
                               `${criterion.title} · ${c.title}`,
                             )}
-                            {signal && <span aria-label={signal === "▲" ? t(`${c2}.advantage`) : t(`${c2}.lag`)}>{signal}</span>}
+                            {signal && (
+                              <span aria-label={signal === "▲" ? t(`${c2}.advantage`) : t(`${c2}.lag`)}>{signal}</span>
+                            )}
                           </span>
                         );
                       },
@@ -1591,7 +1682,7 @@ function SearchCard({ own, competitor }: { own?: ProductComparison["own"]; compe
         reviews: competitor?.fields.reviews ?? "",
         details: competitor?.fields.details ?? "",
         price: competitor?.fields.price ?? "",
-        image: null,
+        image: competitor?.fields.image ?? "",
       };
   return (
     <div className="flex gap-3 rounded-lg border border-line p-2 text-xs">
@@ -1599,22 +1690,27 @@ function SearchCard({ own, competitor }: { own?: ProductComparison["own"]; compe
         <strong className="text-sm text-brand">{d.title || t(`${k}.searchTitle`)}</strong>
         <span className="text-ink-muted">{searchUrl(d.url) || t(`${k}.searchAddress`)}</span>
         <span>{d.description || t(`${k}.searchDescription`)}</span>
-        <span className="text-ink-muted">{t(`${k}.ratingLine`, { rating: d.rating || "0", reviews: d.reviews || "0" })}</span>
+        <span className="text-ink-muted">
+          {t(`${k}.ratingLine`, { rating: d.rating || "0", reviews: d.reviews || "0" })}
+        </span>
         {d.details && <span className="text-ink-muted">{d.details}</span>}
         {d.price && <strong>{d.price} ₽</strong>}
       </div>
-      {d.image ? (
-        <img src={d.image} alt={d.title || t(`${k}.photo`)} className="h-16 w-16 rounded object-cover" loading="lazy" />
-      ) : (
-        <span className="flex h-16 w-16 items-center justify-center rounded bg-canvas text-center text-[10px] text-ink-muted">
-          {t(`${k}.photo`)}
-        </span>
-      )}
+      <ProductPhoto value={d.image ?? ""} alt={d.title || t(`${k}.photo`)} size="h-16 w-16" />
     </div>
   );
 }
 
-function Landing({ own, competitor }: { own?: ProductComparison["own"]; competitor?: ProductCompetitor }) {
+function Landing({
+  own,
+  competitor,
+  onPhoto,
+}: {
+  own?: ProductComparison["own"];
+  competitor?: ProductCompetitor;
+  /** A competitor's card: «Загрузить фото продукта» in its photo tile. */
+  onPhoto?: (value: string) => Promise<unknown>;
+}) {
   const { t } = useTranslation();
   const k = `${pk}.grid`;
   const d = own
@@ -1634,7 +1730,7 @@ function Landing({ own, competitor }: { own?: ProductComparison["own"]; competit
         about: competitor?.fields.product ?? "",
         ctas: competitor?.ctas ?? [],
         price: competitor?.fields.price ?? "",
-        image: null,
+        image: competitor?.fields.image ?? "",
       };
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-line text-xs">
@@ -1643,13 +1739,7 @@ function Landing({ own, competitor }: { own?: ProductComparison["own"]; competit
         <span className="truncate">{d.address}</span>
       </div>
       <div className="flex gap-3 px-2 pb-2">
-        {d.image ? (
-          <img src={d.image} alt={d.name} className="h-20 w-20 rounded object-cover" loading="lazy" />
-        ) : (
-          <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded bg-canvas text-center text-[10px] text-ink-muted">
-            {t(`${k}.photo`)}
-          </span>
-        )}
+        <ProductPhoto value={d.image ?? ""} alt={d.name} size="h-20 w-20" onChange={competitor && onPhoto} />
         <div className="flex min-w-0 flex-col gap-1">
           <small className="text-ink-muted">{t(`${k}.landingName`)}</small>
           <h4 className="font-semibold">{d.name}</h4>
@@ -1673,7 +1763,8 @@ function Landing({ own, competitor }: { own?: ProductComparison["own"]; competit
       </div>
       {own && (
         <div className="border-t border-line px-2 py-1">
-          <small className="text-ink-muted">{t(`${k}.website`)}</small> <span>{own.website || t(`${k}.websiteNone`)}</span>
+          <small className="text-ink-muted">{t(`${k}.website`)}</small>{" "}
+          <span>{own.website || t(`${k}.websiteNone`)}</span>
         </div>
       )}
     </div>

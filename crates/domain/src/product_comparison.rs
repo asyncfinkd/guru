@@ -116,11 +116,12 @@ pub const REQUIRED: &[&str] = &[
 
 /// Free-text keys of a competitor record: the answers above (except `similarity` and `advertisements`, stored
 /// apart) and the search result («Заголовок в выдаче», «Описание», «Доставка / дополнительная строка»,
-/// «Рейтинг ★», «Количество отзывов»).
+/// «Рейтинг ★», «Количество отзывов») and `image`, the uploaded product photo of the search and landing cards
+/// (a `site_image` value; legacy `searchPreviewV569.image`).
 pub fn valid_field(key: &str) -> bool {
     matches!(
         key,
-        "title" | "description" | "details" | "rating" | "reviews"
+        "title" | "description" | "details" | "rating" | "reviews" | "image"
     ) || (REQUIRED.contains(&key) && !matches!(key, "similarity" | "advertisements"))
 }
 
@@ -512,6 +513,7 @@ mod tests {
         assert_eq!(clean_price("1.2.3"), "1.23");
         assert_eq!(clean_price("abc"), "");
         assert!(valid_field("title") && valid_field("evidence") && valid_field("price"));
+        assert!(valid_field("image"));
         assert!(!valid_field("similarity") && !valid_field("advertisements") && !valid_field("x"));
     }
 

@@ -671,6 +671,18 @@ pub async fn get_product_comparison(
     build(&state, &user, pid, product).await
 }
 
+/// The competitor's product photo: empty, or an image uploaded to this project.
+fn image(project: Uuid, value: &str) -> ApiResult<String> {
+    let value = value.trim();
+    if value.is_empty()
+        || guru_domain::site_image::parse_value(&project.to_string(), value).is_some()
+    {
+        Ok(value.to_owned())
+    } else {
+        Err(ApiError::validation("image", "Выберите JPG, PNG или WebP."))
+    }
+}
+
 fn text(field: &'static str, value: &str) -> ApiResult<String> {
     let value = value.trim();
     if value.chars().count() > TEXT_MAX {
@@ -703,6 +715,9 @@ pub struct ProductCompetitorInput {
     pub product: String,
     #[serde(default)]
     pub ctas: Vec<String>,
+    /// «Загрузить фото продукта»: a value of `POST /projects/{id}/site-images` (empty: none).
+    #[serde(default)]
+    pub image: String,
     /// `direct` or `substitute`.
     pub kind: Option<String>,
     pub similar: Option<bool>,
@@ -840,6 +855,10 @@ pub async fn add_product_competitor(
     if !price.is_empty() {
         fields.insert("price".to_owned(), price);
     }
+    let photo = image(pid, &req.image)?;
+    if !photo.is_empty() {
+        fields.insert("image".to_owned(), photo);
+    }
     let mut ctas = Vec::new();
     for c in &req.ctas {
         let c = text("ctas", c)?;
@@ -947,6 +966,8 @@ pub async fn update_product_competitor(
         }
         let value = if f.key == "price" {
             domain::clean_price(&f.value)
+        } else if f.key == "image" {
+            image(pid, &f.value)?
         } else {
             text("field", &f.value)?
         };

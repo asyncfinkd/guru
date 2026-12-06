@@ -14,7 +14,9 @@ export function currentPhrase<T extends Phrase>(phrases: T[], chosen: string | n
   const found = chosen ? phrases.find((p) => p.key === chosen) : undefined;
   if (found) return found;
   return (
-    [...phrases].sort((a, b) => Number(a.finished) - Number(b.finished) || freq(b) - freq(a) || ru(a.phrase, b.phrase))[0] ?? null
+    [...phrases].sort(
+      (a, b) => Number(a.finished) - Number(b.finished) || freq(b) - freq(a) || ru(a.phrase, b.phrase),
+    )[0] ?? null
   );
 }
 
@@ -22,7 +24,8 @@ export function currentPhrase<T extends Phrase>(phrases: T[], chosen: string | n
 export const processed = (p: Phrase) => p.finished && !!p.relevance;
 
 /** «Следующий поисковый запрос»: finished, rated or nobody found, and at least two phrases. */
-export const canGoNext = (p: Phrase, total: number) => p.finished && (!!p.relevance || p.counts.total === 0) && total > 1;
+export const canGoNext = (p: Phrase, total: number) =>
+  p.finished && (!!p.relevance || p.counts.total === 0) && total > 1;
 
 /** The phrase after `current` in list order (cyclic). */
 export function nextPhrase<T extends Phrase>(phrases: T[], current: string): T | null {
@@ -108,4 +111,10 @@ export function sourceUrl(landing: string, domain: string): string {
   } catch {
     return "";
   }
+}
+
+/** «Загрузить фото продукта» (`g1BergenPrepareSearchPhotoV569`): JPG, PNG or WebP of at most 12 MB, else the error key. */
+export function photoProblem(file: { type: string; size: number }): "invalid" | "tooLarge" | null {
+  if (!/^image\/(?:jpeg|png|webp)$/i.test(file.type)) return "invalid";
+  return file.size > 12 * 1024 * 1024 ? "tooLarge" : null;
 }

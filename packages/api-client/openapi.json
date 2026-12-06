@@ -38517,6 +38517,10 @@
           "domain": {
             "type": "string"
           },
+          "image": {
+            "type": "string",
+            "description": "«Загрузить фото продукта»: a value of `POST /projects/{id}/site-images` (empty: none)."
+          },
           "key": {
             "type": "string",
             "description": "The current phrase."

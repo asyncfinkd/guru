@@ -6462,6 +6462,39 @@ async fn product_comparison_workspace(pool: PgPool) {
     )
     .await;
     assert_eq!(r.body["competitors"][0]["fields"]["price"], "1200,5");
+    // «Загрузить фото продукта»: only an image uploaded to this project; empty removes it.
+    let photo = format!("{base}/site-images/{}#dodo.webp", uuid::Uuid::nil());
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"field": {"key": "image", "value": photo}})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["competitors"][0]["fields"]["image"], photo.as_str());
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"field": {"key": "image", "value": "https://evil.example/x.png"}})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PATCH",
+        &one,
+        c,
+        Some(json!({"field": {"key": "image", "value": ""}})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["competitors"][0]["fields"]["image"], "");
     let r = call(
         &app,
         "PATCH",

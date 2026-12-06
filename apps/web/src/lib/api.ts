@@ -295,11 +295,11 @@ export const spreadsheetSheets = async (file: File): Promise<SpreadsheetSheet[]>
 
 /** The file as legacy `guruHubImageFromFileV502` sends it: PNG / JPEG / WebP / GIF only, scaled to at most 1200 px,
  * WebP at 0.82. */
-async function webpImage(file: File, invalid: string): Promise<Blob> {
+async function webpImage(file: File, invalid: string, maxSide: number): Promise<Blob> {
   if (!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)) throw new Error(invalid);
   const bitmap = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -326,9 +326,14 @@ export const uploadOriginalImage = async (projectId: string, file: File): Promis
     )
   ).value;
 
-/** Uploads an image of «Структура сайта — аудит»; resolves to the value its image field keeps. */
-export const uploadSiteImage = async (projectId: string, file: File, invalid: string): Promise<string> => {
-  const blob = await webpImage(file, invalid);
+/** Uploads an image (scaled to `maxSide` px, WebP); resolves to the value its image field keeps. */
+export const uploadSiteImage = async (
+  projectId: string,
+  file: File,
+  invalid: string,
+  maxSide = 1200,
+): Promise<string> => {
+  const blob = await webpImage(file, invalid, maxSide);
   return (
     await unwrap(
       api.POST("/api/projects/{id}/site-images", {

@@ -7,6 +7,7 @@ import {
   currentPhrase,
   looksLikeDomain,
   nextPhrase,
+  photoProblem,
   processed,
   queriesDefault,
   queryRows,
@@ -16,7 +17,13 @@ import {
 } from "./product-comparison-view";
 
 const counts = (total: number) => ({ total, direct: 0, substitute: 0, potential: 0, unrelated: 0, unclassified: 0 });
-const p = (key: string, frequency: number | null, finished = false, relevance: "high" | "low" | null = null, found = 0) => ({
+const p = (
+  key: string,
+  frequency: number | null,
+  finished = false,
+  relevance: "high" | "low" | null = null,
+  found = 0,
+) => ({
   key,
   phrase: key,
   frequency,
@@ -73,5 +80,14 @@ describe("texts", () => {
     expect(searchUrl("")).toBe("");
     expect(sourceUrl("", "dodo.ru")).toBe("https://dodo.ru/");
     expect(sourceUrl("", "")).toBe("");
+  });
+});
+
+describe("Сравнение проектов · Продукт/Услуга · photo upload", () => {
+  it("takes JPG, PNG or WebP up to 12 MB", () => {
+    expect(photoProblem({ type: "image/jpeg", size: 1000 })).toBeNull();
+    expect(photoProblem({ type: "image/webp", size: 12 * 1024 * 1024 })).toBeNull();
+    expect(photoProblem({ type: "image/gif", size: 10 })).toBe("invalid");
+    expect(photoProblem({ type: "image/png", size: 12 * 1024 * 1024 + 1 })).toBe("tooLarge");
   });
 });

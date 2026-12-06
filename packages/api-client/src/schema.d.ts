@@ -9860,6 +9860,8 @@ export interface components {
             ctas?: string[];
             description?: string;
             domain: string;
+            /** @description «Загрузить фото продукта»: a value of `POST /projects/{id}/site-images` (empty: none). */
+            image?: string;
             /** @description The current phrase. */
             key: string;
             /** @description `direct` or `substitute`. */
