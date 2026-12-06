@@ -201,7 +201,7 @@ async fn doc_03_gate_header_exports_files(pool: PgPool) {
     );
     assert!(table(&f["content"], "report_checkpoints").is_empty());
 
-    // Evaluation: the project tables, then its seven report-import tables (empty here).
+    // Evaluation: the project tables, then its seven report-import tables, plan links and iterations (empty here).
     let r = call(
         &app,
         "GET",
@@ -211,7 +211,7 @@ async fn doc_03_gate_header_exports_files(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(r.body["content"].as_array().unwrap().len(), 13);
+    assert_eq!(r.body["content"].as_array().unwrap().len(), 15);
 
     // The calendar has no page (and no header) of its own; unknown gates are not found.
     for gate in ["calendar", "gate-0", "nope"] {

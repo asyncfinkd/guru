@@ -1,6 +1,5 @@
-import type { EvalHistoryItem, EvaluationDataView, EvaluationTool } from "@guru/api-client";
+import type { EvalHistoryItem, EvaluationTool } from "@guru/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,8 +7,9 @@ import { StatusPill } from "../starting-point/status-pill";
 import { type AnalysisData, AnalysisBlocks } from "./analysis-blocks";
 import type { GuidePlace, GuideScope } from "./export-guide";
 import { GuidePanel } from "./guide-panel";
-import { deleteImport, evaluationDataQuery, evaluationKey, fmt, fmtDate, fmtDateTime } from "./import-api";
+import { deleteImport, evaluationDataQuery, evaluationKey, fmtDate, fmtDateTime } from "./import-api";
 import { ImportFlow } from "./import-dialog";
+import { AiButton, CompareSection, FactCard, PlanSection } from "./plan-fact";
 
 const a = "evaluation.active";
 const im = "evaluation.imports";
@@ -38,8 +38,8 @@ export function historyType(t: (key: string) => string, h: EvalHistoryItem): str
 /**
  * The active tool's card (docs/domain/02-gates-3-5.md «Active tool»): the export guide, «Импортировать отчёт» with
  * its preview, «Последняя загрузка», «Дополнительный импорт и история», «История импортов · N», the Gate 3 sources,
- * «Аналитические разделы», «Фактические результаты», «План и прогноз», «План, факт и отклонение». «ИИ · Анализ и
- * оптимизация» is not ported (no AI features, docs/TECH.md).
+ * «Аналитические разделы», «Фактические результаты», «План и прогноз», «План, факт и отклонение» and «ИИ · Анализ и
+ * оптимизация» (disabled: no AI features, docs/TECH.md).
  */
 export function ActiveCard({
   projectId,
@@ -111,61 +111,25 @@ export function ActiveCard({
             })}
           </p>
         ))}
-        <AnalysisBlocks data={data} view={view.data} scope={scope.kind} />
+        <AnalysisBlocks data={data} view={view.data} scope={scope.kind} projectId={projectId} productId={productId} />
       </Step>
       <Step title={t(`${a}.facts.title`)}>
-        <Facts view={view.data} tool={tool} />
+        {state && state.observations.length > 0 ? (
+          state.observations.map((o, n) => <FactCard key={n} o={o} tool={tool} />)
+        ) : (
+          <p className={note}>{t(`${a}.facts.empty`)}</p>
+        )}
       </Step>
       <Step title={t(`${a}.plan.title`)}>
-        <Link
-          to="/projects/$projectId/gates/$gateSlug"
-          params={{ projectId, gateSlug: "implementation" }}
-          className="self-start text-xs font-medium underline underline-offset-2"
-        >
-          {t(`${a}.plan.open`)}
-        </Link>
+        <PlanSection projectId={projectId} tool={tool} view={view.data} />
       </Step>
       <Step title={t(`${a}.compare.title`)}>
-        <p className={note}>{t(`${a}.compare.empty`)}</p>
+        <CompareSection state={state} />
+      </Step>
+      <Step>
+        <AiButton />
       </Step>
     </>
-  );
-}
-
-const FACT_METRICS = ["spend", "impressions", "clicks", "conversions", "visits", "orders", "actual_revenue"] as const;
-
-/** «Фактические результаты»: the tool's observations (canonical snapshots, then business links). */
-function Facts({ view, tool }: { view: EvaluationDataView | undefined; tool: EvaluationTool }) {
-  const { t } = useTranslation();
-  const obs = view?.tools.find((x) => x.tool === tool)?.observations ?? [];
-  if (obs.length === 0) return <p className={note}>{t(`${a}.facts.empty`)}</p>;
-  const metrics = FACT_METRICS.filter((m) => obs.some((o) => o.metrics[m] !== undefined));
-  return (
-    <div className="overflow-x-auto" data-evaluation-facts>
-      <table className="w-full text-left text-xs">
-        <tbody>
-          {obs.map((o, n) => (
-            <tr key={n} className="border-b border-line last:border-0">
-              <td className={cell}>
-                {t(`${im}.observation`, {
-                  campaign: o.campaign,
-                  start: fmtDate(o.period_start),
-                  end: fmtDate(o.period_end),
-                  source: o.source,
-                })}
-              </td>
-              {metrics.map((m) => (
-                <td key={m} className={cell}>
-                  <span className="text-ink-muted">{t(`${im}.metrics.${m}`)}: </span>
-                  {fmt(o.metrics[m])}
-                  {m === "spend" || m === "actual_revenue" ? ` ${o.currency}` : ""}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

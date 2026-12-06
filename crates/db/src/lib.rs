@@ -8,6 +8,7 @@ pub mod comparison;
 pub mod content_plan;
 pub mod demand;
 pub mod evaluation;
+pub mod evaluation_plans;
 pub mod export;
 pub mod forecast_confirmations;
 pub mod forecast_learning;

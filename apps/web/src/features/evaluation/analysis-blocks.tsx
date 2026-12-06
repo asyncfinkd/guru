@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 
 import { StatusPill } from "../starting-point/status-pill";
 import { fmt, fmtDate, fmtDateTime } from "./import-api";
+import { JournalBody } from "./journal";
 
 const b = "evaluation.blocks";
 const card = "flex flex-col gap-1 rounded-md border border-line px-3 py-2";
@@ -77,10 +78,14 @@ export function AnalysisBlocks({
   data,
   view,
   scope,
+  projectId,
+  productId,
 }: {
   data: AnalysisData;
   view: EvaluationDataView | undefined;
   scope: "company" | "product";
+  projectId: string;
+  productId: string | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -103,7 +108,13 @@ export function AnalysisBlocks({
             </span>
           </summary>
           <div className="flex flex-col gap-3 border-t border-line px-4 py-3 text-sm">
-            <BlockBody block={block.block} checks={data.finance_checks} view={view} />
+            <BlockBody
+              block={block.block}
+              checks={data.finance_checks}
+              view={view}
+              projectId={projectId}
+              productId={productId}
+            />
           </div>
         </details>
       ))}
@@ -115,10 +126,14 @@ function BlockBody({
   block,
   checks,
   view,
+  projectId,
+  productId,
 }: {
   block: EvaluationBlock;
   checks: EvaluationFinanceCheckView[];
   view: EvaluationDataView | undefined;
+  projectId: string;
+  productId: string | null;
 }) {
   const { t } = useTranslation();
   const k = `${b}.${block}`;
@@ -276,27 +291,7 @@ function BlockBody({
     case "finance":
       return <FinanceBody checks={checks} view={view} />;
     case "journal":
-      return (
-        <>
-          <p className={note}>{t(`${k}.note`)}</p>
-          {table(
-            view?.journal.map((j) => [
-              fmtDateTime(j.created_at),
-              j.campaign,
-              j.campaign_type || "—",
-              j.level ? t(`${k}.levels.${j.level}`) : "—",
-              j.before || "—",
-              j.after || "—",
-              j.change ? t(`${k}.changes.${j.change}`) : "—",
-              j.source || "—",
-              "—",
-              "—",
-              "—",
-              "—",
-            ]),
-          )}
-        </>
-      );
+      return <JournalBody view={view} projectId={projectId} productId={productId} />;
     case "compare":
       return titled(
         `${k}.auto`,
@@ -391,7 +386,10 @@ function RegistryBody({ view }: { view: EvaluationDataView | undefined }) {
         columns={`${k}.columns`}
         empty={`${k}.empty`}
         rows={shown.map((r) => [
-          `${r.name || "—"} · ${r.external_id}`,
+          <span key="n" className="flex flex-col">
+            {r.name || "—"}
+            <small className="text-ink-muted">{t(`${k}.ids`, { id: r.external_id })}</small>
+          </span>,
           r.tool ? t(`evaluation.tools.${r.tool}.label`) : "—",
           r.campaign_type || "—",
           r.conversion_definition || "—",

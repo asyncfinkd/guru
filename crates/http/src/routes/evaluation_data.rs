@@ -14,11 +14,16 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use guru_db::evaluation::{EvaluationData, ImportRow};
+use guru_db::evaluation_plans::IterationRow;
 use guru_domain::evaluation_card::Facts;
 use guru_domain::evaluation_import::{
     DirectReport, Metric, Metrics, Record, ReportType, StructureRow,
 };
+use guru_domain::evaluation_iteration::{
+    Level as IterationLevel, Status as IterationStatus, TargetMetric,
+};
 use guru_domain::evaluation_ledger::{Change, Level, SearchKind, SearchProof};
+use guru_domain::evaluation_plan::{self as plan, PlanCard, PlanReason};
 use guru_domain::evaluation_tools::Tool;
 use guru_domain::evaluation_view::{
     self as view, AdStatus, Conclusion, Link, Recommendation, SearchDoc, SearchMetric, Snapshot,
@@ -87,17 +92,106 @@ pub struct EvalHistoryItem {
     pub error: Option<serde_json::Value>,
 }
 
-/// «Фактические результаты» line of the active tool (legacy `g5EvalObservations`).
+/// «Фактические результаты» line of the active tool (legacy `g5EvalObservations`) with its plan / fact / deviation
+/// card (legacy `g5EvalCard`, 02 «Plan, fact and deviation»).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalObservationView {
     pub campaign: String,
+    /// The registry campaign (for «Подтверждённая связь с кампанией Gate3»).
+    pub campaign_id: Uuid,
+    /// The cabinet id of the campaign.
+    pub external_id: String,
+    /// What the tool measures: `paid`, `organic`, `owned`, `earned` or `measurement` («Другой источник»).
+    pub kind: String,
+    pub product_id: Option<Uuid>,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
     pub currency: String,
+    pub time_zone: String,
     pub conversion_definition: String,
     #[schema(value_type = BTreeMap<String, String>)]
     pub metrics: Metrics,
     pub source: String,
+    /// The linked Gate 3 plan id.
+    pub plan_key: Option<String>,
+    /// Why the plan column is empty (`null`: a comparable plan).
+    pub plan_reason: Option<PlanReason>,
+    /// «Показатель / единица · План · Факт · Отклонение».
+    pub rows: Vec<EvalPlanFactRow>,
+    /// «Динамика сопоставимого периода» (`null`: no comparable earlier period).
+    pub dynamics: Option<EvalDynamicsView>,
+    pub finance: EvalObservationFinance,
+}
+
+/// A row of the plan / fact / deviation table.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalPlanFactRow {
+    pub metric: Metric,
+    pub plan: Option<Decimal>,
+    pub fact: Option<Decimal>,
+    pub absolute: Option<Decimal>,
+    pub relative: Option<Decimal>,
+}
+
+/// A metric change against the comparable earlier period.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalMetricDelta {
+    pub metric: Metric,
+    pub absolute: Option<Decimal>,
+    pub relative: Option<Decimal>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalDynamicsView {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub metrics: Vec<EvalMetricDelta>,
+}
+
+/// «Финансовая оценка» of one observation.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalObservationFinance {
+    pub revenue: Option<Decimal>,
+    pub orders: Option<Decimal>,
+    pub gross: Option<Decimal>,
+    pub profit: Option<Decimal>,
+    pub cpa: Option<Decimal>,
+    pub cac: Option<Decimal>,
+    pub roas: Option<Decimal>,
+    pub drr: Option<Decimal>,
+    pub romi: Option<Decimal>,
+}
+
+/// «Совокупно · <инструмент>»: compatible slices added up once.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalTotalView {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub currency: String,
+    pub metrics: Vec<EvalTotalMetric>,
+    pub revenue: Option<Decimal>,
+    pub profit: Option<Decimal>,
+    pub romi: Option<Decimal>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalTotalMetric {
+    pub metric: Metric,
+    pub value: Option<Decimal>,
+}
+
+/// A Gate 3 campaign card listed under «План и прогноз» (legacy `g5EvalActivities`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalPlanLine {
+    /// `<card>:<product_id>`, shown as «ID …».
+    pub key: String,
+    pub card: PlanCard,
+    pub product_id: Uuid,
+    pub tool: Tool,
+    pub campaign_name: String,
+    /// The Gate 3 «Статус запуска» (`''`, `draft`, `ready`, `launched`, `paused`).
+    pub launch_status: String,
+    pub budget: String,
 }
 
 /// A tool's import state in the scope.
@@ -111,11 +205,15 @@ pub struct EvalToolData {
     /// Ids of this tool's history entries, newest first.
     pub imports: Vec<Uuid>,
     pub observations: Vec<EvalObservationView>,
+    /// «План, факт и отклонение» · «Совокупно …».
+    pub totals: Vec<EvalTotalView>,
 }
 
 /// «0. Реестр кампаний» row.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalRegistryRow {
+    /// The registry campaign (`null`: a campaign known only from a Direct structure).
+    pub id: Option<Uuid>,
     pub external_id: String,
     pub name: String,
     pub tool: Option<Tool>,
@@ -244,7 +342,7 @@ pub struct EvalFinanceView {
     pub roi: Option<Decimal>,
 }
 
-/// «6. Журнал изменений» row.
+/// «6. Журнал изменений» row: a structure event of an import, or a recorded change (`iteration`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalJournalRow {
     pub created_at: DateTime<Utc>,
@@ -255,6 +353,23 @@ pub struct EvalJournalRow {
     pub before: String,
     pub after: String,
     pub source: String,
+    pub iteration: Option<EvalIterationView>,
+}
+
+/// A recorded change as entered.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalIterationView {
+    pub id: Uuid,
+    pub product_id: Option<Uuid>,
+    pub campaign_id: Option<Uuid>,
+    pub change_date: NaiveDate,
+    pub level: IterationLevel,
+    pub reason: String,
+    pub hypothesis: String,
+    pub target_metric: Option<TargetMetric>,
+    pub check_date: Option<NaiveDate>,
+    pub status: IterationStatus,
+    pub outcome: String,
 }
 
 /// «7. Сравнение до / после» row.
@@ -368,6 +483,8 @@ pub struct EvaluationDataView {
     pub journal: Vec<EvalJournalRow>,
     pub compare: Vec<EvalCompareRow>,
     pub decisions: Vec<EvalDecisionRow>,
+    /// «План и прогноз»: the Gate 3 campaign cards of the scope (company: every product).
+    pub plans: Vec<EvalPlanLine>,
     pub search: Vec<EvalSearchPanel>,
 }
 
@@ -400,6 +517,10 @@ pub(crate) struct Scoped<'a> {
     /// (import, campaign, record).
     pub records: Vec<(Uuid, Uuid, Record)>,
     pub structure: Vec<(String, String, StructureRow)>,
+    /// The recorded changes of the scope (company: all; a product: its own).
+    pub iterations: Vec<&'a IterationRow>,
+    /// `None` = the company.
+    pub product: Option<Uuid>,
 }
 
 impl<'a> Scoped<'a> {
@@ -512,6 +633,11 @@ impl<'a> Scoped<'a> {
                 ))
             })
             .collect();
+        let iterations = data
+            .iterations
+            .iter()
+            .filter(|i| product.is_none() || i.product_id == product)
+            .collect();
         Scoped {
             data,
             imports,
@@ -520,6 +646,28 @@ impl<'a> Scoped<'a> {
             links,
             records,
             structure,
+            iterations,
+            product,
+        }
+    }
+
+    /// Adds rows of further imports (older Search revisions) for the campaigns of the scope.
+    pub fn add_records(&mut self, rows: Vec<guru_db::evaluation::RecordRow>) {
+        let product = self.product;
+        let in_scope: BTreeSet<Uuid> = self
+            .data
+            .campaigns
+            .iter()
+            .filter(|c| product.is_none() || c.product_id == product)
+            .map(|c| c.id)
+            .collect();
+        for r in rows {
+            if !in_scope.contains(&r.campaign_id) {
+                continue;
+            }
+            if let Ok(record) = serde_json::from_value(r.record.0) {
+                self.records.push((r.import_id, r.campaign_id, record));
+            }
         }
     }
 
@@ -589,6 +737,7 @@ impl<'a> Scoped<'a> {
     }
 
     fn journal(&self) -> Vec<EvalJournalRow> {
+        let mut rows = self.recorded();
         let externals: BTreeSet<&str> = self.structure.iter().map(|(e, _, _)| e.as_str()).collect();
         let files: BTreeMap<Uuid, &str> = self
             .data
@@ -597,7 +746,8 @@ impl<'a> Scoped<'a> {
             .map(|i| (i.id, i.file_name.as_str()))
             .collect();
         let scoped_imports: BTreeSet<Uuid> = self.imports.iter().map(|i| i.id).collect();
-        self.data
+        let events = self
+            .data
             .journal
             .iter()
             .filter(|j| {
@@ -620,6 +770,50 @@ impl<'a> Scoped<'a> {
                     .import_id
                     .and_then(|i| files.get(&i).map(|f| (*f).to_owned()))
                     .unwrap_or_default(),
+                iteration: None,
+            });
+        rows.extend(events);
+        rows.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+        rows
+    }
+
+    /// The recorded changes as journal rows.
+    fn recorded(&self) -> Vec<EvalJournalRow> {
+        let campaigns: BTreeMap<Uuid, &guru_db::evaluation::CampaignRow> =
+            self.data.campaigns.iter().map(|c| (c.id, c)).collect();
+        self.iterations
+            .iter()
+            .filter_map(|i| {
+                let campaign = i.campaign_id.and_then(|c| campaigns.get(&c));
+                Some(EvalJournalRow {
+                    created_at: i.created_at,
+                    campaign: match campaign {
+                        Some(c) if !c.name.is_empty() => format!("{} · {}", c.name, c.external_id),
+                        Some(c) => c.external_id.clone(),
+                        None => i.campaign_name.clone(),
+                    },
+                    campaign_type: campaign
+                        .map(|c| c.campaign_type.clone())
+                        .unwrap_or_default(),
+                    level: None,
+                    change: None,
+                    before: i.before.clone(),
+                    after: i.after.clone(),
+                    source: String::new(),
+                    iteration: Some(EvalIterationView {
+                        id: i.id,
+                        product_id: i.product_id,
+                        campaign_id: i.campaign_id,
+                        change_date: i.change_date,
+                        level: parse(&i.level)?,
+                        reason: i.reason.clone(),
+                        hypothesis: i.hypothesis.clone(),
+                        target_metric: i.target_metric.as_deref().and_then(parse),
+                        check_date: i.check_date,
+                        status: parse(&i.status)?,
+                        outcome: i.outcome.clone(),
+                    }),
+                })
             })
             .collect()
     }
@@ -681,6 +875,7 @@ impl<'a> Scoped<'a> {
                 .max_by_key(|i| i.created_at);
             seen.insert(c.external_id.clone());
             rows.push(EvalRegistryRow {
+                id: Some(c.id),
                 external_id: c.external_id.clone(),
                 name: c.name.clone(),
                 tool: tool_of(&c.tool),
@@ -724,6 +919,7 @@ impl<'a> Scoped<'a> {
             };
             let (groups, ads, phrases, landings, regions) = structure_of(external);
             rows.push(EvalRegistryRow {
+                id: None,
                 external_id: external.clone(),
                 name: text("name"),
                 tool: i.tool.as_deref().and_then(tool_of),
@@ -777,190 +973,196 @@ fn history_item(i: &ImportRow, names: &BTreeMap<String, String>) -> EvalHistoryI
 }
 
 fn search_panels(s: &Scoped) -> Vec<EvalSearchPanel> {
+    [SearchKind::Queries, SearchKind::Search]
+        .into_iter()
+        .map(|kind| search_panel(s, kind, None))
+        .collect()
+}
+
+/// A Search panel with the report `open` (opened from «История загрузок»), else the newest active one.
+pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> EvalSearchPanel {
     let names: BTreeMap<&str, &str> = s
         .data
         .campaigns
         .iter()
         .map(|c| (c.external_id.as_str(), c.name.as_str()))
         .collect();
-    [SearchKind::Queries, SearchKind::Search]
-        .into_iter()
-        .map(|kind| {
-            let imports: Vec<&ImportRow> = s
-                .data
-                .imports
-                .iter()
-                .filter(|i| {
-                    i.kind == "report"
-                        && i.status != "unchanged"
-                        && i.search_kind.as_deref().and_then(parse::<SearchKind>) == Some(kind)
-                })
-                .collect();
-            let item = |i: &ImportRow| {
-                let (meta, _) = stored_meta(&i.meta.0);
-                let campaign_id = i.entity_ids.first().cloned().unwrap_or_default();
-                EvalSearchImport {
-                    id: i.id,
-                    file_name: i.file_name.clone(),
-                    created_at: i.created_at,
-                    campaign_name: names
-                        .get(campaign_id.as_str())
-                        .map(|n| (*n).to_owned())
-                        .unwrap_or_default(),
-                    campaign_id,
-                    account_id: meta.account_id,
-                    period_start: meta.period_start,
-                    period_end: meta.period_end,
-                    superseded: i.status == "superseded",
-                }
-            };
-            let records_of = |id: Uuid| -> Vec<&Record> {
-                s.records
+    let imports: Vec<&ImportRow> = s
+        .data
+        .imports
+        .iter()
+        .filter(|i| {
+            i.kind == "report"
+                && i.status != "unchanged"
+                && i.search_kind.as_deref().and_then(parse::<SearchKind>) == Some(kind)
+        })
+        .collect();
+    let item = |i: &ImportRow| {
+        let (meta, _) = stored_meta(&i.meta.0);
+        let campaign_id = i.entity_ids.first().cloned().unwrap_or_default();
+        EvalSearchImport {
+            id: i.id,
+            file_name: i.file_name.clone(),
+            created_at: i.created_at,
+            campaign_name: names
+                .get(campaign_id.as_str())
+                .map(|n| (*n).to_owned())
+                .unwrap_or_default(),
+            campaign_id,
+            account_id: meta.account_id,
+            period_start: meta.period_start,
+            period_end: meta.period_end,
+            superseded: i.status == "superseded",
+        }
+    };
+    let records_of = |id: Uuid| -> Vec<&Record> {
+        s.records
+            .iter()
+            .filter(|(i, _, _)| *i == id)
+            .map(|(_, _, r)| r)
+            .collect()
+    };
+    let direct_of = |i: &ImportRow| {
+        i.direct
+            .as_ref()
+            .and_then(|d| serde_json::from_value::<DirectReport>(d.0.clone()).ok())
+    };
+    let docs: Vec<SearchDoc> = imports
+        .iter()
+        .filter_map(|i| {
+            let (meta, _) = stored_meta(&i.meta.0);
+            let proof = i
+                .meta
+                .0
+                .get("search_proof")
+                .and_then(|p| serde_json::from_value::<SearchProof>(p.clone()).ok());
+            Some(SearchDoc {
+                id: i.id.to_string(),
+                campaign_id: i.entity_ids.first()?.clone(),
+                period_start: meta.period_start?,
+                period_end: meta.period_end?,
+                comparison_key: format!("{}|{}", meta.account_id, i.import_axis),
+                comparable: proof == Some(SearchProof::Xlsx),
+                dimensions: direct_of(i).map(|d| d.dimensions).unwrap_or_default(),
+                groups: records_of(i.id)
                     .iter()
-                    .filter(|(i, _, _)| *i == id)
-                    .map(|(_, _, r)| r)
-                    .collect()
-            };
-            let direct_of = |i: &ImportRow| {
-                i.direct
-                    .as_ref()
-                    .and_then(|d| serde_json::from_value::<DirectReport>(d.0.clone()).ok())
-            };
-            let docs: Vec<SearchDoc> = imports
-                .iter()
-                .filter_map(|i| {
-                    let (meta, _) = stored_meta(&i.meta.0);
-                    let proof = i
-                        .meta
-                        .0
-                        .get("search_proof")
-                        .and_then(|p| serde_json::from_value::<SearchProof>(p.clone()).ok());
-                    Some(SearchDoc {
-                        id: i.id.to_string(),
-                        campaign_id: i.entity_ids.first()?.clone(),
-                        period_start: meta.period_start?,
-                        period_end: meta.period_end?,
-                        comparison_key: format!("{}|{}", meta.account_id, i.import_axis),
-                        comparable: proof == Some(SearchProof::Xlsx),
-                        dimensions: direct_of(i).map(|d| d.dimensions).unwrap_or_default(),
-                        groups: records_of(i.id)
-                            .iter()
-                            .map(|r| r.group_id.clone())
-                            .filter(|g| !g.is_empty())
-                            .collect::<BTreeSet<_>>()
-                            .into_iter()
-                            .collect(),
-                        superseded: i.status == "superseded",
-                    })
-                })
-                .collect();
-            let current = imports.iter().find(|i| i.status != "superseded").map(|i| {
-                let rows = records_of(i.id);
-                let direct = direct_of(i);
-                let total = direct.as_ref().and_then(|d| d.totals.first().cloned());
-                let doc = docs.iter().find(|d| d.id == i.id.to_string());
-                let mut groups: Vec<Option<String>> = vec![None];
-                groups.extend(
-                    rows.iter()
-                        .map(|r| r.group_id.clone())
-                        .filter(|g| !g.is_empty())
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .map(Some),
-                );
-                let levels = groups
+                    .map(|r| r.group_id.clone())
+                    .filter(|g| !g.is_empty())
+                    .collect::<BTreeSet<_>>()
                     .into_iter()
-                    .map(|group| {
-                        let level: Vec<&Record> = rows
-                            .iter()
-                            .copied()
-                            .filter(|r| group.as_ref().is_none_or(|g| &r.group_id == g))
-                            .collect();
-                        let facts = view::search_facts(
-                            &level,
-                            if group.is_none() {
-                                total.as_ref()
+                    .collect(),
+                superseded: i.status == "superseded",
+            })
+        })
+        .collect();
+    let current = imports
+        .iter()
+        .find(|i| open.map_or(i.status != "superseded", |o| i.id == o))
+        .map(|i| {
+            let rows = records_of(i.id);
+            let direct = direct_of(i);
+            let total = direct.as_ref().and_then(|d| d.totals.first().cloned());
+            let doc = docs.iter().find(|d| d.id == i.id.to_string());
+            let mut groups: Vec<Option<String>> = vec![None];
+            groups.extend(
+                rows.iter()
+                    .map(|r| r.group_id.clone())
+                    .filter(|g| !g.is_empty())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .map(Some),
+            );
+            let levels = groups
+                .into_iter()
+                .map(|group| {
+                    let level: Vec<&Record> = rows
+                        .iter()
+                        .copied()
+                        .filter(|r| group.as_ref().is_none_or(|g| &r.group_id == g))
+                        .collect();
+                    let facts = view::search_facts(
+                        &level,
+                        if group.is_none() {
+                            total.as_ref()
+                        } else {
+                            None
+                        },
+                    );
+                    let prev = doc.map(|d| view::previous(d, &docs, group.as_deref()));
+                    let (previous, trend_reason, trend) = match prev {
+                        Some(Ok(p)) => {
+                            let id: Uuid = p.id.parse().unwrap_or_default();
+                            let prev_rows: Vec<&Record> = records_of(id)
+                                .into_iter()
+                                .filter(|r| group.as_ref().is_none_or(|g| &r.group_id == g))
+                                .collect();
+                            let prev_total = if group.is_none() {
+                                imports
+                                    .iter()
+                                    .find(|x| x.id == id)
+                                    .and_then(|x| direct_of(x))
+                                    .and_then(|d| d.totals.first().cloned())
                             } else {
                                 None
-                            },
-                        );
-                        let prev = doc.map(|d| view::previous(d, &docs, group.as_deref()));
-                        let (previous, trend_reason, trend) = match prev {
-                            Some(Ok(p)) => {
-                                let id: Uuid = p.id.parse().unwrap_or_default();
-                                let prev_rows: Vec<&Record> = records_of(id)
-                                    .into_iter()
-                                    .filter(|r| group.as_ref().is_none_or(|g| &r.group_id == g))
-                                    .collect();
-                                let prev_total = if group.is_none() {
-                                    imports
-                                        .iter()
-                                        .find(|x| x.id == id)
-                                        .and_then(|x| direct_of(x))
-                                        .and_then(|d| d.totals.first().cloned())
-                                } else {
-                                    None
-                                };
-                                let before = view::search_facts(&prev_rows, prev_total.as_ref());
-                                let trend = view::SEARCH_METRICS
-                                    .iter()
-                                    .map(|&m| {
-                                        let (b, a) = (
-                                            before.metrics.get(&m).copied(),
-                                            facts.metrics.get(&m).copied(),
-                                        );
-                                        let d = view::delta(m, b, a);
-                                        EvalSearchDelta {
-                                            metric: m,
-                                            before: b,
-                                            after: a,
-                                            absolute: d.absolute,
-                                            relative: d.relative,
-                                        }
-                                    })
-                                    .collect();
-                                (Some(id), None, trend)
-                            }
-                            Some(Err(reason)) => (None, Some(reason), Vec::new()),
-                            None => (None, Some(TrendReason::NotConfirmed), Vec::new()),
-                        };
-                        EvalSearchLevel {
-                            group,
-                            metrics: facts.metrics,
-                            detail: facts.detail,
-                            delta: facts.delta,
-                            total_used: facts.total_used,
-                            previous,
-                            trend_reason,
-                            trend,
+                            };
+                            let before = view::search_facts(&prev_rows, prev_total.as_ref());
+                            let trend = view::SEARCH_METRICS
+                                .iter()
+                                .map(|&m| {
+                                    let (b, a) = (
+                                        before.metrics.get(&m).copied(),
+                                        facts.metrics.get(&m).copied(),
+                                    );
+                                    let d = view::delta(m, b, a);
+                                    EvalSearchDelta {
+                                        metric: m,
+                                        before: b,
+                                        after: a,
+                                        absolute: d.absolute,
+                                        relative: d.relative,
+                                    }
+                                })
+                                .collect();
+                            (Some(id), None, trend)
                         }
-                    })
-                    .collect();
-                EvalSearchCurrent {
-                    import: item(i),
-                    proof: i
-                        .meta
-                        .0
-                        .get("search_proof")
-                        .and_then(|p| serde_json::from_value(p.clone()).ok()),
-                    levels,
-                    columns: i.source_columns.clone(),
-                    rows_without_query: if kind == SearchKind::Queries {
-                        rows.iter().filter(|r| r.query.is_empty()).count() as u64
-                    } else {
-                        0
-                    },
-                    rows: rows.iter().map(|r| r.cells.clone()).collect(),
-                    total: total.map(|t| t.cells),
-                }
-            });
-            EvalSearchPanel {
-                kind,
-                imports: imports.iter().map(|i| item(i)).collect(),
-                current,
+                        Some(Err(reason)) => (None, Some(reason), Vec::new()),
+                        None => (None, Some(TrendReason::NotConfirmed), Vec::new()),
+                    };
+                    EvalSearchLevel {
+                        group,
+                        metrics: facts.metrics,
+                        detail: facts.detail,
+                        delta: facts.delta,
+                        total_used: facts.total_used,
+                        previous,
+                        trend_reason,
+                        trend,
+                    }
+                })
+                .collect();
+            EvalSearchCurrent {
+                import: item(i),
+                proof: i
+                    .meta
+                    .0
+                    .get("search_proof")
+                    .and_then(|p| serde_json::from_value(p.clone()).ok()),
+                levels,
+                columns: i.source_columns.clone(),
+                rows_without_query: if kind == SearchKind::Queries {
+                    rows.iter().filter(|r| r.query.is_empty()).count() as u64
+                } else {
+                    0
+                },
+                rows: rows.iter().map(|r| r.cells.clone()).collect(),
+                total: total.map(|t| t.cells),
             }
-        })
-        .collect()
+        });
+    EvalSearchPanel {
+        kind,
+        imports: imports.iter().map(|i| item(i)).collect(),
+        current,
+    }
 }
 
 /// Build the whole view of a scope.
@@ -987,21 +1189,37 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
                     i.kind != "failed" && i.tool.as_deref().and_then(tool_of) == Some(d.tool)
                 })
                 .collect();
-            let observations = per
+            let found: Vec<view::Observation> = per
                 .keys()
-                .flat_map(|campaign| {
-                    view::observations(campaign, &all, &links, d.tool)
+                .flat_map(|campaign| view::observations(campaign, &all, &links, d.tool))
+                .collect();
+            let observations = found
+                .iter()
+                .map(|o| observation_view(data, &s, o, &found, &links))
+                .collect();
+            let with_finance: Vec<(&view::Observation, plan::ObservationFinance)> = found
+                .iter()
+                .map(|o| {
+                    (
+                        o,
+                        plan::observation_finance(o, plan::observation_link(o, &links)),
+                    )
+                })
+                .collect();
+            let totals = plan::totals(&with_finance)
+                .into_iter()
+                .map(|t| EvalTotalView {
+                    period_start: t.period_start,
+                    period_end: t.period_end,
+                    currency: t.currency,
+                    metrics: t
+                        .metrics
                         .into_iter()
-                        .map(|o| EvalObservationView {
-                            campaign: s.name(&o.campaign_id),
-                            period_start: o.period_start,
-                            period_end: o.period_end,
-                            currency: o.currency,
-                            conversion_definition: o.conversion_definition,
-                            metrics: o.metrics,
-                            source: o.source,
-                        })
-                        .collect::<Vec<_>>()
+                        .map(|(metric, value)| EvalTotalMetric { metric, value })
+                        .collect(),
+                    revenue: t.revenue,
+                    profit: t.profit,
+                    romi: t.romi,
                 })
                 .collect();
             EvalToolData {
@@ -1015,6 +1233,7 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
                     .map(|i| i.id)
                     .collect(),
                 observations,
+                totals,
             }
         })
         .collect();
@@ -1286,7 +1505,127 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
         journal: s.journal(),
         compare,
         decisions,
+        plans: plan_lines(data, product),
         search: search_panels(&s),
+    }
+}
+
+/// The serde name of a tool (`yandex_rsya`), the key of a plan link.
+pub(crate) fn tool_name(tool: Tool) -> String {
+    match serde_json::to_value(tool) {
+        Ok(serde_json::Value::String(s)) => s,
+        _ => String::new(),
+    }
+}
+
+/// The Gate 3 campaign cards that are plan lines (any of name, budget, objective, launch status or notes filled) of
+/// the scope: a product's own, or every product's for the company (legacy `g5EvalActivities`).
+pub(crate) fn plan_lines(data: &EvaluationData, product: Option<Uuid>) -> Vec<EvalPlanLine> {
+    data.plan_cards
+        .iter()
+        .filter(|c| product.is_none_or(|p| p == c.product_id))
+        .filter_map(|c| {
+            let card = PlanCard::from_slug(&c.card)?;
+            let fields = plan::CardFields {
+                campaign_name: c.campaign_name.clone(),
+                objective: c.objective.clone(),
+                launch_status: c.launch_status.clone(),
+                budget: c.budget.clone(),
+                notes: c.notes.clone(),
+            };
+            plan::is_plan_line(&fields).then(|| EvalPlanLine {
+                key: card.key(&c.product_id.to_string()),
+                card,
+                product_id: c.product_id,
+                tool: card.tool(),
+                campaign_name: c.campaign_name.clone(),
+                launch_status: c.launch_status.clone(),
+                budget: c.budget.clone(),
+            })
+        })
+        .collect()
+}
+
+/// An observation with its plan check, plan / fact / deviation rows, comparable earlier period and finance.
+fn observation_view(
+    data: &EvaluationData,
+    s: &Scoped,
+    o: &view::Observation,
+    all: &[view::Observation],
+    links: &[&Link],
+) -> EvalObservationView {
+    let campaign_id: Uuid = o.campaign_id.parse().unwrap_or_default();
+    let campaign = data.campaigns.iter().find(|c| c.id == campaign_id);
+    let tool = tool_name(o.tool);
+    let link = data
+        .plan_links
+        .iter()
+        .find(|l| l.campaign_id == campaign_id && l.tool == tool)
+        .map(|l| l.plan_key.as_str());
+    let card_exists = link.is_some_and(|k| plan_lines(data, None).iter().any(|p| p.key == k));
+    // Gate 3 cards hold no approved plan for a period yet (the approval is not ported).
+    let check = plan::plan_check(link, card_exists, None, o);
+    let rows = plan::plan_fact_rows(o, None, &check)
+        .into_iter()
+        .map(|r| EvalPlanFactRow {
+            metric: r.metric,
+            plan: r.plan,
+            fact: r.fact,
+            absolute: r.deviation.absolute,
+            relative: r.deviation.relative,
+        })
+        .collect();
+    let refs: Vec<&view::Observation> = all.iter().collect();
+    let dynamics = plan::dynamics(o, &refs).map(|d| EvalDynamicsView {
+        period_start: d.period_start,
+        period_end: d.period_end,
+        metrics: d
+            .metrics
+            .into_iter()
+            .filter(|(_, x)| x.absolute.is_some())
+            .map(|(metric, x)| EvalMetricDelta {
+                metric,
+                absolute: x.absolute,
+                relative: x.relative,
+            })
+            .collect(),
+    });
+    let f = plan::observation_finance(o, plan::observation_link(o, links));
+    EvalObservationView {
+        campaign: s.name(&o.campaign_id),
+        campaign_id,
+        external_id: campaign.map(|c| c.external_id.clone()).unwrap_or_default(),
+        kind: match guru_domain::evaluation_tools::def_of(o.tool).kind {
+            guru_domain::evaluation_tools::Kind::Paid => "paid",
+            guru_domain::evaluation_tools::Kind::Organic => "organic",
+            guru_domain::evaluation_tools::Kind::Owned => "owned",
+            guru_domain::evaluation_tools::Kind::Earned => "earned",
+            guru_domain::evaluation_tools::Kind::Measurement => "measurement",
+        }
+        .to_owned(),
+        product_id: campaign.and_then(|c| c.product_id),
+        period_start: o.period_start,
+        period_end: o.period_end,
+        currency: o.currency.clone(),
+        time_zone: o.time_zone.clone(),
+        conversion_definition: o.conversion_definition.clone(),
+        metrics: o.metrics.clone(),
+        source: o.source.clone(),
+        plan_key: check.key,
+        plan_reason: check.reason,
+        rows,
+        dynamics,
+        finance: EvalObservationFinance {
+            revenue: f.revenue,
+            orders: f.orders,
+            gross: f.gross,
+            profit: f.profit,
+            cpa: f.cpa,
+            cac: f.cac,
+            roas: f.roas,
+            drr: f.drr,
+            romi: f.romi,
+        },
     }
 }
 

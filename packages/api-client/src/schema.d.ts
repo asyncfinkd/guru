@@ -599,6 +599,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/evaluation/iterations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a change. */
+        post: operations["add_evaluation_iteration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/evaluation/iterations/{iteration_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edits a recorded change (status, check, outcome …). */
+        put: operations["update_evaluation_iteration"];
+        post?: never;
+        /** Deletes a recorded change. */
+        delete: operations["delete_evaluation_iteration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/evaluation/plan-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets or clears the plan of a campaign for a tool. The plan must be a plan line of the campaign's product. */
+        put: operations["set_evaluation_plan_link"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/evaluation/search/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A Search report of the scope opened from «История загрузок», current or an older revision, with its levels,
+         *     metrics and «Динамика».
+         */
+        get: operations["get_evaluation_search_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/evaluation/tools": {
         parameters: {
             query?: never;
@@ -6281,6 +6353,13 @@ export interface components {
             recommendation: components["schemas"]["EvalRecommendation"];
             spend?: string | null;
         };
+        EvalDynamicsView: {
+            metrics: components["schemas"]["EvalMetricDelta"][];
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+        };
         /** @description «5. Финансовая оценка». */
         EvalFinanceView: {
             cac?: string | null;
@@ -6547,6 +6626,12 @@ export interface components {
             vat: string;
         };
         /**
+         * @description A metric of an evaluation report (legacy `G5_EVAL_METRICS`), then the extra Direct metrics
+         *     (`G5_DIRECT_EXTRA_METRICS`; Direct-attributed revenue and orders are never payment evidence).
+         * @enum {string}
+         */
+        EvalImportMetric: "impressions" | "reach" | "clicks" | "visits" | "conversions" | "spend" | "orders" | "actual_revenue" | "margin" | "sent" | "delivered" | "opens" | "unsubscribes" | "bounces" | "views" | "likes" | "comments" | "shares" | "calls" | "routes" | "direct_revenue" | "direct_orders" | "direct_profit" | "direct_roi" | "direct_drr" | "bounce_rate" | "direct_cr" | "direct_cpa" | "direct_cpc";
+        /**
          * @description «Повторный период»: keep the existing data or replace it, keeping history.
          * @enum {string}
          */
@@ -6801,6 +6886,65 @@ export interface components {
             snapshots: components["schemas"]["EvalSnapshotRow"][];
             structure_loaded: boolean;
         };
+        /** @description A change as entered in «6. Журнал изменений». */
+        EvalIterationInput: {
+            after: string;
+            before?: string;
+            /**
+             * Format: uuid
+             * @description A registry campaign (`null` = «Не указана»).
+             */
+            campaign_id?: string | null;
+            /** Format: date */
+            change_date: string;
+            /** Format: date */
+            check_date?: string | null;
+            hypothesis?: string;
+            level: components["schemas"]["EvalIterationLevel"];
+            outcome?: string;
+            /**
+             * Format: uuid
+             * @description `null` = the company.
+             */
+            product_id?: string | null;
+            reason?: string;
+            status: components["schemas"]["EvalIterationStatus"];
+            target_metric?: null | components["schemas"]["EvalIterationMetric"];
+        };
+        /**
+         * @description «Уровень» of a change.
+         * @enum {string}
+         */
+        EvalIterationLevel: "campaign" | "group" | "ad" | "keyword" | "placement" | "bid" | "budget" | "strategy" | "landing" | "offer";
+        /**
+         * @description «Метрика» the change is meant to move.
+         * @enum {string}
+         */
+        EvalIterationMetric: "cpa" | "cpl" | "ctr" | "cr" | "leads" | "spend" | "roas";
+        /**
+         * @description «Статус» of a change, in its working order.
+         * @enum {string}
+         */
+        EvalIterationStatus: "planned" | "applied" | "checking" | "worked" | "not_worked" | "rollback" | "fixed";
+        /** @description A recorded change as entered. */
+        EvalIterationView: {
+            /** Format: uuid */
+            campaign_id?: string | null;
+            /** Format: date */
+            change_date: string;
+            /** Format: date */
+            check_date?: string | null;
+            hypothesis: string;
+            /** Format: uuid */
+            id: string;
+            level: components["schemas"]["EvalIterationLevel"];
+            outcome: string;
+            /** Format: uuid */
+            product_id?: string | null;
+            reason: string;
+            status: components["schemas"]["EvalIterationStatus"];
+            target_metric?: null | components["schemas"]["EvalIterationMetric"];
+        };
         /**
          * @description «Событие» of a journal event.
          * @enum {string}
@@ -6811,7 +6955,7 @@ export interface components {
          * @enum {string}
          */
         EvalJournalLevel: "campaign" | "group" | "ad" | "keyword";
-        /** @description «6. Журнал изменений» row. */
+        /** @description «6. Журнал изменений» row: a structure event of an import, or a recorded change (`iteration`). */
         EvalJournalRow: {
             after: string;
             before: string;
@@ -6820,14 +6964,47 @@ export interface components {
             change?: null | components["schemas"]["EvalJournalChange"];
             /** Format: date-time */
             created_at: string;
+            iteration?: null | components["schemas"]["EvalIterationView"];
             level?: null | components["schemas"]["EvalJournalLevel"];
             source: string;
         };
-        /** @description «Фактические результаты» line of the active tool (legacy `g5EvalObservations`). */
+        /** @description A metric change against the comparable earlier period. */
+        EvalMetricDelta: {
+            absolute?: string | null;
+            metric: components["schemas"]["EvalImportMetric"];
+            relative?: string | null;
+        };
+        /** @description «Финансовая оценка» of one observation. */
+        EvalObservationFinance: {
+            cac?: string | null;
+            cpa?: string | null;
+            drr?: string | null;
+            gross?: string | null;
+            orders?: string | null;
+            profit?: string | null;
+            revenue?: string | null;
+            roas?: string | null;
+            romi?: string | null;
+        };
+        /**
+         * @description «Фактические результаты» line of the active tool (legacy `g5EvalObservations`) with its plan / fact / deviation
+         *     card (legacy `g5EvalCard`, 02 «Plan, fact and deviation»).
+         */
         EvalObservationView: {
             campaign: string;
+            /**
+             * Format: uuid
+             * @description The registry campaign (for «Подтверждённая связь с кампанией Gate3»).
+             */
+            campaign_id: string;
             conversion_definition: string;
             currency: string;
+            dynamics?: null | components["schemas"]["EvalDynamicsView"];
+            /** @description The cabinet id of the campaign. */
+            external_id: string;
+            finance: components["schemas"]["EvalObservationFinance"];
+            /** @description What the tool measures: `paid`, `organic`, `owned`, `earned` or `measurement` («Другой источник»). */
+            kind: string;
             metrics: {
                 [key: string]: string;
             };
@@ -6835,8 +7012,58 @@ export interface components {
             period_end: string;
             /** Format: date */
             period_start: string;
+            /** @description The linked Gate 3 plan id. */
+            plan_key?: string | null;
+            plan_reason?: null | components["schemas"]["EvalPlanReason"];
+            /** Format: uuid */
+            product_id?: string | null;
+            /** @description «Показатель / единица · План · Факт · Отклонение». */
+            rows: components["schemas"]["EvalPlanFactRow"][];
             source: string;
+            time_zone: string;
         };
+        /**
+         * @description A Gate 3 campaign card that can be a tool's plan (legacy `gate4Production.campaigns`): «Яндекс Директ / Мастер
+         *     кампаний · Продукт/Услуга» and «Таргет · VK Реклама · Продукт/Услуга».
+         * @enum {string}
+         */
+        EvalPlanCard: "master" | "vk_target";
+        /** @description A row of the plan / fact / deviation table. */
+        EvalPlanFactRow: {
+            absolute?: string | null;
+            fact?: string | null;
+            metric: components["schemas"]["EvalImportMetric"];
+            plan?: string | null;
+            relative?: string | null;
+        };
+        /** @description A Gate 3 campaign card listed under «План и прогноз» (legacy `g5EvalActivities`). */
+        EvalPlanLine: {
+            budget: string;
+            campaign_name: string;
+            card: components["schemas"]["EvalPlanCard"];
+            /** @description `<card>:<product_id>`, shown as «ID …». */
+            key: string;
+            /** @description The Gate 3 «Статус запуска» (`''`, `draft`, `ready`, `launched`, `paused`). */
+            launch_status: string;
+            /** Format: uuid */
+            product_id: string;
+            tool: components["schemas"]["EvaluationTool"];
+        };
+        /**
+         * @description «Подтверждённая связь с кампанией Gate3»: a registry campaign's plan for one tool (`plan_key` `null` = «Связь не
+         *     подтверждена»).
+         */
+        EvalPlanLinkInput: {
+            /** Format: uuid */
+            campaign_id: string;
+            plan_key?: string | null;
+            tool: components["schemas"]["EvaluationTool"];
+        };
+        /**
+         * @description Why the plan column stays empty.
+         * @enum {string}
+         */
+        EvalPlanReason: "no_link" | "mismatch" | "scope_unconfirmed";
         /** @description «Проблемные зоны» row. */
         EvalProblemRow: {
             campaign: string;
@@ -6870,6 +7097,11 @@ export interface components {
             external_id: string;
             /** Format: int64 */
             groups: number;
+            /**
+             * Format: uuid
+             * @description The registry campaign (`null`: a campaign known only from a Direct structure).
+             */
+            id?: string | null;
             /** Format: int64 */
             landings: number;
             /** Format: date-time */
@@ -7025,6 +7257,24 @@ export interface components {
             loaded: boolean;
             observations: components["schemas"]["EvalObservationView"][];
             tool: components["schemas"]["EvaluationTool"];
+            /** @description «План, факт и отклонение» · «Совокупно …». */
+            totals: components["schemas"]["EvalTotalView"][];
+        };
+        EvalTotalMetric: {
+            metric: components["schemas"]["EvalImportMetric"];
+            value?: string | null;
+        };
+        /** @description «Совокупно · <инструмент>»: compatible slices added up once. */
+        EvalTotalView: {
+            currency: string;
+            metrics: components["schemas"]["EvalTotalMetric"][];
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            profit?: string | null;
+            revenue?: string | null;
+            romi?: string | null;
         };
         /**
          * @description One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).
@@ -7071,6 +7321,8 @@ export interface components {
             history: components["schemas"]["EvalHistoryItem"][];
             input: components["schemas"]["EvalInput"];
             journal: components["schemas"]["EvalJournalRow"][];
+            /** @description «План и прогноз»: the Gate 3 campaign cards of the scope (company: every product). */
+            plans: components["schemas"]["EvalPlanLine"][];
             /** @description The first 200 «Проблемные зоны». */
             problems: components["schemas"]["EvalProblemRow"][];
             registry: components["schemas"]["EvalRegistryRow"][];
@@ -15230,6 +15482,229 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_evaluation_iteration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalIterationInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalIterationView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_evaluation_iteration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iteration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalIterationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalIterationView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_evaluation_iteration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                iteration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_evaluation_plan_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalPlanLinkInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_evaluation_search_report: {
+        parameters: {
+            query?: {
+                /** @description The product subsection; absent = the company. */
+                product_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalSearchCurrent"];
+                };
             };
             401: {
                 headers: {

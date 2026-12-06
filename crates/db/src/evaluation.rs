@@ -119,6 +119,12 @@ pub struct EvaluationData {
     pub records: Vec<RecordRow>,
     pub structure_rows: Vec<StructureRowRow>,
     pub journal: Vec<JournalRow>,
+    /// The recorded changes of «6. Журнал изменений» (`crate::evaluation_plans`).
+    pub iterations: Vec<crate::evaluation_plans::IterationRow>,
+    /// The confirmed plan links of registry campaigns.
+    pub plan_links: Vec<crate::evaluation_plans::PlanLinkRow>,
+    /// The Gate 3 campaign cards that can be plans.
+    pub plan_cards: Vec<crate::evaluation_plans::PlanCardRow>,
 }
 
 const IMPORT_COLUMNS: &str = "i.id, i.product_id, i.kind, i.source, i.tool, i.report_type, i.search_kind, i.file_name,
@@ -201,6 +207,9 @@ pub async fn load(
     .bind(user_id)
     .fetch_all(pool)
     .await?;
+    let iterations = crate::evaluation_plans::iterations(pool, user_id, project_id).await?;
+    let plan_links = crate::evaluation_plans::plan_links(pool, user_id, project_id).await?;
+    let plan_cards = crate::evaluation_plans::plan_cards(pool, user_id, project_id).await?;
     Ok(EvaluationData {
         imports,
         campaigns,
@@ -209,6 +218,9 @@ pub async fn load(
         records,
         structure_rows,
         journal,
+        iterations,
+        plan_links,
+        plan_cards,
     })
 }
 

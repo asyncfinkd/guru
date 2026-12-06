@@ -2408,6 +2408,350 @@
         }
       }
     },
+    "/api/projects/{id}/evaluation/iterations": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Records a change.",
+        "operationId": "add_evaluation_iteration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalIterationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalIterationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/iterations/{iteration_id}": {
+      "put": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Edits a recorded change (status, check, outcome …).",
+        "operationId": "update_evaluation_iteration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "iteration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalIterationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalIterationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Deletes a recorded change.",
+        "operationId": "delete_evaluation_iteration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "iteration_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/plan-links": {
+      "put": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Sets or clears the plan of a campaign for a tool. The plan must be a plan line of the campaign's product.",
+        "operationId": "set_evaluation_plan_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalPlanLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/search/{import_id}": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "A Search report of the scope opened from «История загрузок», current or an older revision, with its levels,\nmetrics and «Динамика».",
+        "operationId": "get_evaluation_search_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "The product subsection; absent = the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalSearchCurrent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/evaluation/tools": {
       "get": {
         "tags": [
@@ -26361,6 +26705,30 @@
           }
         }
       },
+      "EvalDynamicsView": {
+        "type": "object",
+        "required": [
+          "period_start",
+          "period_end",
+          "metrics"
+        ],
+        "properties": {
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalMetricDelta"
+            }
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "EvalFinanceView": {
         "type": "object",
         "description": "«5. Финансовая оценка».",
@@ -27451,6 +27819,41 @@
           }
         }
       },
+      "EvalImportMetric": {
+        "type": "string",
+        "description": "A metric of an evaluation report (legacy `G5_EVAL_METRICS`), then the extra Direct metrics\n(`G5_DIRECT_EXTRA_METRICS`; Direct-attributed revenue and orders are never payment evidence).",
+        "enum": [
+          "impressions",
+          "reach",
+          "clicks",
+          "visits",
+          "conversions",
+          "spend",
+          "orders",
+          "actual_revenue",
+          "margin",
+          "sent",
+          "delivered",
+          "opens",
+          "unsubscribes",
+          "bounces",
+          "views",
+          "likes",
+          "comments",
+          "shares",
+          "calls",
+          "routes",
+          "direct_revenue",
+          "direct_orders",
+          "direct_profit",
+          "direct_roi",
+          "direct_drr",
+          "bounce_rate",
+          "direct_cr",
+          "direct_cpa",
+          "direct_cpc"
+        ]
+      },
       "EvalImportMode": {
         "type": "string",
         "description": "«Повторный период»: keep the existing data or replace it, keeping history.",
@@ -28459,6 +28862,187 @@
           }
         }
       },
+      "EvalIterationInput": {
+        "type": "object",
+        "description": "A change as entered in «6. Журнал изменений».",
+        "required": [
+          "change_date",
+          "level",
+          "after",
+          "status"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A registry campaign (`null` = «Не указана»)."
+          },
+          "change_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "check_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/EvalIterationLevel"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` = the company."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalIterationStatus"
+          },
+          "target_metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalIterationMetric"
+              }
+            ]
+          }
+        }
+      },
+      "EvalIterationLevel": {
+        "type": "string",
+        "description": "«Уровень» of a change.",
+        "enum": [
+          "campaign",
+          "group",
+          "ad",
+          "keyword",
+          "placement",
+          "bid",
+          "budget",
+          "strategy",
+          "landing",
+          "offer"
+        ]
+      },
+      "EvalIterationMetric": {
+        "type": "string",
+        "description": "«Метрика» the change is meant to move.",
+        "enum": [
+          "cpa",
+          "cpl",
+          "ctr",
+          "cr",
+          "leads",
+          "spend",
+          "roas"
+        ]
+      },
+      "EvalIterationStatus": {
+        "type": "string",
+        "description": "«Статус» of a change, in its working order.",
+        "enum": [
+          "planned",
+          "applied",
+          "checking",
+          "worked",
+          "not_worked",
+          "rollback",
+          "fixed"
+        ]
+      },
+      "EvalIterationView": {
+        "type": "object",
+        "description": "A recorded change as entered.",
+        "required": [
+          "id",
+          "change_date",
+          "level",
+          "reason",
+          "hypothesis",
+          "status",
+          "outcome"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "change_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "check_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "level": {
+            "$ref": "#/components/schemas/EvalIterationLevel"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalIterationStatus"
+          },
+          "target_metric": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalIterationMetric"
+              }
+            ]
+          }
+        }
+      },
       "EvalJournalChange": {
         "type": "string",
         "description": "«Событие» of a journal event.",
@@ -28491,7 +29075,7 @@
       },
       "EvalJournalRow": {
         "type": "object",
-        "description": "«6. Журнал изменений» row.",
+        "description": "«6. Журнал изменений» row: a structure event of an import, or a recorded change (`iteration`).",
         "required": [
           "created_at",
           "campaign",
@@ -28527,6 +29111,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "iteration": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalIterationView"
+              }
+            ]
+          },
           "level": {
             "oneOf": [
               {
@@ -28542,27 +29136,144 @@
           }
         }
       },
+      "EvalMetricDelta": {
+        "type": "object",
+        "description": "A metric change against the comparable earlier period.",
+        "required": [
+          "metric"
+        ],
+        "properties": {
+          "absolute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metric": {
+            "$ref": "#/components/schemas/EvalImportMetric"
+          },
+          "relative": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalObservationFinance": {
+        "type": "object",
+        "description": "«Финансовая оценка» of one observation.",
+        "properties": {
+          "cac": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gross": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orders": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revenue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roas": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "romi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "EvalObservationView": {
         "type": "object",
-        "description": "«Фактические результаты» line of the active tool (legacy `g5EvalObservations`).",
+        "description": "«Фактические результаты» line of the active tool (legacy `g5EvalObservations`) with its plan / fact / deviation\ncard (legacy `g5EvalCard`, 02 «Plan, fact and deviation»).",
         "required": [
           "campaign",
+          "campaign_id",
+          "external_id",
+          "kind",
           "period_start",
           "period_end",
           "currency",
+          "time_zone",
           "conversion_definition",
           "metrics",
-          "source"
+          "source",
+          "rows",
+          "finance"
         ],
         "properties": {
           "campaign": {
             "type": "string"
+          },
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The registry campaign (for «Подтверждённая связь с кампанией Gate3»)."
           },
           "conversion_definition": {
             "type": "string"
           },
           "currency": {
             "type": "string"
+          },
+          "dynamics": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalDynamicsView",
+                "description": "«Динамика сопоставимого периода» (`null`: no comparable earlier period)."
+              }
+            ]
+          },
+          "external_id": {
+            "type": "string",
+            "description": "The cabinet id of the campaign."
+          },
+          "finance": {
+            "$ref": "#/components/schemas/EvalObservationFinance"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the tool measures: `paid`, `organic`, `owned`, `earned` or `measurement` («Другой источник»)."
           },
           "metrics": {
             "type": "object",
@@ -28581,10 +29292,160 @@
             "type": "string",
             "format": "date"
           },
+          "plan_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The linked Gate 3 plan id."
+          },
+          "plan_reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvalPlanReason",
+                "description": "Why the plan column is empty (`null`: a comparable plan)."
+              }
+            ]
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalPlanFactRow"
+            },
+            "description": "«Показатель / единица · План · Факт · Отклонение»."
+          },
           "source": {
+            "type": "string"
+          },
+          "time_zone": {
             "type": "string"
           }
         }
+      },
+      "EvalPlanCard": {
+        "type": "string",
+        "description": "A Gate 3 campaign card that can be a tool's plan (legacy `gate4Production.campaigns`): «Яндекс Директ / Мастер\nкампаний · Продукт/Услуга» and «Таргет · VK Реклама · Продукт/Услуга».",
+        "enum": [
+          "master",
+          "vk_target"
+        ]
+      },
+      "EvalPlanFactRow": {
+        "type": "object",
+        "description": "A row of the plan / fact / deviation table.",
+        "required": [
+          "metric"
+        ],
+        "properties": {
+          "absolute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metric": {
+            "$ref": "#/components/schemas/EvalImportMetric"
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relative": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalPlanLine": {
+        "type": "object",
+        "description": "A Gate 3 campaign card listed under «План и прогноз» (legacy `g5EvalActivities`).",
+        "required": [
+          "key",
+          "card",
+          "product_id",
+          "tool",
+          "campaign_name",
+          "launch_status",
+          "budget"
+        ],
+        "properties": {
+          "budget": {
+            "type": "string"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "card": {
+            "$ref": "#/components/schemas/EvalPlanCard"
+          },
+          "key": {
+            "type": "string",
+            "description": "`<card>:<product_id>`, shown as «ID …»."
+          },
+          "launch_status": {
+            "type": "string",
+            "description": "The Gate 3 «Статус запуска» (`''`, `draft`, `ready`, `launched`, `paused`)."
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "EvalPlanLinkInput": {
+        "type": "object",
+        "description": "«Подтверждённая связь с кампанией Gate3»: a registry campaign's plan for one tool (`plan_key` `null` = «Связь не\nподтверждена»).",
+        "required": [
+          "campaign_id",
+          "tool"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "EvalPlanReason": {
+        "type": "string",
+        "description": "Why the plan column stays empty.",
+        "enum": [
+          "no_link",
+          "mismatch",
+          "scope_unconfirmed"
+        ]
       },
       "EvalProblemRow": {
         "type": "object",
@@ -28715,6 +29576,14 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The registry campaign (`null`: a campaign known only from a Direct structure)."
           },
           "landings": {
             "type": "integer",
@@ -29238,7 +30107,8 @@
           "tool",
           "loaded",
           "imports",
-          "observations"
+          "observations",
+          "totals"
         ],
         "properties": {
           "imports": {
@@ -29269,6 +30139,77 @@
           },
           "tool": {
             "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalTotalView"
+            },
+            "description": "«План, факт и отклонение» · «Совокупно …»."
+          }
+        }
+      },
+      "EvalTotalMetric": {
+        "type": "object",
+        "required": [
+          "metric"
+        ],
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/EvalImportMetric"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalTotalView": {
+        "type": "object",
+        "description": "«Совокупно · <инструмент>»: compatible slices added up once.",
+        "required": [
+          "period_start",
+          "period_end",
+          "currency",
+          "metrics"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalTotalMetric"
+            }
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revenue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "romi": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -29419,6 +30360,7 @@
           "journal",
           "compare",
           "decisions",
+          "plans",
           "search"
         ],
         "properties": {
@@ -29463,6 +30405,13 @@
             "items": {
               "$ref": "#/components/schemas/EvalJournalRow"
             }
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalPlanLine"
+            },
+            "description": "«План и прогноз»: the Gate 3 campaign cards of the scope (company: every product)."
           },
           "problems": {
             "type": "array",

@@ -180,6 +180,8 @@ pub const TABLES: &[Table] = &[
     t("evaluation_links", G4),
     t("evaluation_structure_rows", G4),
     t("evaluation_journal", G4),
+    t("evaluation_plan_links", G4),
+    t("evaluation_iterations", G4),
     // 5. Стратегия и прогнозирование.
     t("forecast_periods", G5),
     t("forecast_recommendation_confirmations", G5),

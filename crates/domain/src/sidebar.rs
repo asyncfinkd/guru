@@ -278,18 +278,25 @@ pub fn traffic(
     units
 }
 
-// ---------- Gates without ported blocks ----------
+// ---------- Gate 4 ----------
 
-/// Gate 4 «Оценка и оптимизация»: exactly 6 units; nothing of Evaluation is stored yet, so all «Не начато».
+/// Gate 4 «Оценка и оптимизация»: exactly 6 units (the counted blocks of 02 «Navigator block statuses»).
 pub const EVALUATION_BLOCKS: [&str; 6] = ["setup", "input", "ad", "bridge", "finance", "journal"];
 
-pub fn evaluation() -> GateList {
+/// Gate 4 from the six block statuses of the **selected product's** evaluation data (legacy `getGate5BlockStatus`
+/// runs inside the selected product's projection; without a selected product every block is «Не начато»). The
+/// caller passes `None` without a selected product.
+pub fn evaluation(product: Option<[BlockStatus; 6]>) -> GateList {
+    let statuses = product.unwrap_or([BlockStatus::NotStarted; 6]);
     let units: Vec<Unit> = EVALUATION_BLOCKS
         .into_iter()
-        .map(|k| Unit::new(k, Owner::Company, BlockStatus::NotStarted))
+        .zip(statuses)
+        .map(|(k, s)| Unit::new(k, Owner::Company, s))
         .collect();
     from_units(GateSlug::Evaluation, &units)
 }
+
+// ---------- Gates without ported blocks ----------
 
 /// The 5A stages in order.
 pub const STAGES: [&str; 5] = ["aware", "appeal", "ask", "act", "advocate"];
@@ -494,10 +501,11 @@ mod tests {
         assert_eq!(vk_status(&[S::NotStarted, S::NotNeeded]), S::NotStarted);
     }
 
-    /// 00 «Gate progress in the sidebar»: Evaluation 6 / 0%, Forecasting 5 / 50% with a product, Reports 0 / 0%.
+    /// 00 «Gate progress in the sidebar»: Evaluation 6 / 0% without a product and counted from the product's data
+    /// with one, Forecasting 5 / 50% with a product, Reports 0 / 0%.
     #[test]
     fn gate_progress_in_the_sidebar_unported_gates() {
-        let e = evaluation();
+        let e = evaluation(None);
         assert_eq!(
             e.summary,
             Some(Summary {
@@ -506,6 +514,28 @@ mod tests {
             })
         );
         assert_eq!(e.steps.len(), 6);
+        use BlockStatus as B;
+        let p = evaluation(Some([
+            B::Ready,
+            B::Ready,
+            B::Ready,
+            B::NotStarted,
+            B::InProgress,
+            B::Ready,
+        ]));
+        assert_eq!(p.summary.map(|s| s.blocks), Some(6));
+        assert_eq!(
+            p.summary.map(|s| s.progress),
+            Some(gate0::percent(&[
+                B::Ready,
+                B::Ready,
+                B::Ready,
+                B::NotStarted,
+                B::InProgress,
+                B::Ready
+            ]))
+        );
+        assert_eq!(p.steps[0].status, B::Ready);
         let f = forecasting(true, [false; 5]);
         assert_eq!(
             f.summary,

@@ -23,6 +23,7 @@ import {
   readImportFile,
 } from "./import-api";
 import { Notice } from "./import-dialog";
+import { searchReportQuery } from "./plan-api";
 
 const s = "evaluation.search";
 const btn = "self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
@@ -57,15 +58,21 @@ const link = "text-xs font-medium underline underline-offset-2";
 /**
  * «Яндекс Директ → Поиск» as the active tool (docs/domain/02-gates-3-5.md «Yandex Direct «Search» workspace»): the
  * «Поисковые запросы» and «Эффективность» panels, each with «Загрузить XLSX», the check before saving, the loaded
- * report with «Уровень анализа», «История загрузок», «Все показатели» and «Динамика». «Результаты анализа» (AI) is
- * not ported (no AI features).
+ * report with «Уровень анализа», «История загрузок» (any saved revision opens with «Открыть»), «Все показатели» and
+ * «Динамика». «Результаты анализа» shows live's texts with the AI call disabled (no AI features, docs/TECH.md).
  */
 export function SearchWorkspace({ projectId, productId }: { projectId: string; productId: string | null }) {
   const view = useQuery(evaluationDataQuery(projectId, productId));
   return (
     <div className="flex flex-col gap-3" data-evaluation-search-workspace>
       {PANELS.map((panel) => (
-        <Panel key={panel} projectId={projectId} kind={panel} data={view.data?.search.find((p) => p.kind === panel)} />
+        <Panel
+          key={panel}
+          projectId={projectId}
+          productId={productId}
+          kind={panel}
+          data={view.data?.search.find((p) => p.kind === panel)}
+        />
       ))}
     </div>
   );
@@ -75,10 +82,12 @@ type Pending = { fileName: string; sheets: EvalImportSheetInput[]; preview: Eval
 
 function Panel({
   projectId,
+  productId,
   kind,
   data,
 }: {
   projectId: string;
+  productId: string | null;
   kind: EvalImportSearchKind;
   data: EvalSearchPanel | undefined;
 }) {
@@ -90,7 +99,11 @@ function Panel({
   const [pending, setPending] = useState<Pending | null>(null);
   const [placement, setPlacement] = useState(false);
   const [revision, setRevision] = useState(false);
-  const current = data?.current ?? null;
+  const newest = data?.current ?? null;
+  const [opened, setOpened] = useState<string | null>(null);
+  const older = opened !== null && newest !== null && opened !== newest.import.id ? opened : null;
+  const report = useQuery({ ...searchReportQuery(projectId, productId, older ?? ""), enabled: older !== null });
+  const current = older && report.data ? report.data : newest;
 
   const fail = (file: string, messages: string[]) =>
     setLines({ tone: "error", text: [...messages.map((m) => `${file} — ${m}`), t(`${s}.checkParams`)] });
@@ -139,9 +152,9 @@ function Panel({
     }
   };
 
-  const report = pending?.preview.report;
-  const needsPlacement = report?.search_proof === "confirmation";
-  const needsRevision = (report?.duplicates ?? 0) > 0;
+  const checked = pending?.preview.report;
+  const needsPlacement = checked?.search_proof === "confirmation";
+  const needsRevision = (checked?.duplicates ?? 0) > 0;
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3" data-search-panel={kind}>
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -173,16 +186,16 @@ function Panel({
         </p>
       )}
       {lines && <Notice tone={lines.tone} lines={lines.text} />}
-      {pending && report && (
+      {pending && checked && (
         <section className="flex flex-col gap-2 rounded-md border border-line px-3 py-2" data-search-preview>
           <h5 className="text-sm font-medium">{t(`${s}.previewTitle`)}</h5>
           <p className="text-xs">
             {t(`${s}.previewLine`, {
               file: pending.fileName,
-              id: report.entity_ids[0] ?? "",
-              from: fmtDate(report.meta.period_start),
-              to: fmtDate(report.meta.period_end),
-              count: report.rows,
+              id: checked.entity_ids[0] ?? "",
+              from: fmtDate(checked.meta.period_start),
+              to: fmtDate(checked.meta.period_end),
+              count: checked.rows,
             })}
           </p>
           {needsPlacement && (
@@ -213,7 +226,13 @@ function Panel({
         </section>
       )}
       {current ? (
-        <Loaded panel={data as EvalSearchPanel} current={current} />
+        <Loaded
+          key={current.import.id}
+          panel={data as EvalSearchPanel}
+          current={current}
+          opening={older !== null && report.isFetching}
+          onOpen={setOpened}
+        />
       ) : (
         (["history", "metrics", "trend", "analysis"] as const).map((section) => (
           <details key={section} className={disclosure}>
@@ -228,7 +247,17 @@ function Panel({
 }
 
 /** The loaded report: its source, «Уровень анализа», the key metrics and the disclosures. */
-function Loaded({ panel, current }: { panel: EvalSearchPanel; current: EvalSearchCurrent }) {
+function Loaded({
+  panel,
+  current,
+  opening,
+  onOpen,
+}: {
+  panel: EvalSearchPanel;
+  current: EvalSearchCurrent;
+  opening: boolean;
+  onOpen: (importId: string) => void;
+}) {
   const { t } = useTranslation();
   const [level, setLevel] = useState(0);
   const [page, setPage] = useState(0);
@@ -283,18 +312,36 @@ function Loaded({ panel, current }: { panel: EvalSearchPanel; current: EvalSearc
       )}
       {section(
         "history",
-        <ul className="flex flex-col gap-1">
-          {panel.imports.map((i) => (
-            <li key={i.id} className="flex flex-wrap gap-2">
-              <span>
-                {t(`${s}.sourceFile`, { file: i.file_name, at: fmtDateTime(i.created_at) })} · {fmtDate(i.period_start)}{" "}
-                — {fmtDate(i.period_end)}
-                {i.superseded && t(`${s}.historical`)}
-              </span>
-              <span className="text-ink-muted">{i.id === imp.id ? t(`${s}.opened`) : ""}</span>
-            </li>
-          ))}
-        </ul>,
+        <>
+          {opening && (
+            <p role="status" className={note}>
+              {t(`${s}.opening`)}
+            </p>
+          )}
+          <ul className="flex flex-col gap-2">
+            {panel.imports.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-start justify-between gap-2" data-search-history={i.id}>
+                <span className="flex flex-col gap-0.5">
+                  <strong className="font-medium">{i.file_name}</strong>
+                  <span className="text-ink-muted">
+                    {t(`${s}.historyMeta`, {
+                      account: i.account_id,
+                      id: i.campaign_id,
+                      from: fmtDate(i.period_start),
+                      to: fmtDate(i.period_end),
+                      at: fmtDateTime(i.created_at),
+                    })}
+                    {i.superseded && t(`${s}.archive`)}
+                  </span>
+                </span>
+                <button type="button" className={btn} disabled={i.id === imp.id} onClick={() => onOpen(i.id)}>
+                  {i.id === imp.id ? t(`${s}.opened`) : t(`${s}.open`)}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className={note}>{t(`${s}.noOriginal`)}</p>
+        </>,
       )}
       {lv &&
         section(
@@ -385,7 +432,16 @@ function Loaded({ panel, current }: { panel: EvalSearchPanel; current: EvalSearc
             <Trend trend={lv.trend} />
           ),
         )}
-      {section("analysis", <p className={note}>{t(`${s}.analysisUnavailable`)}</p>)}
+      {section(
+        "analysis",
+        <>
+          <button type="button" className={btn} disabled title={t(`${s}.analysisUnavailable`)}>
+            {t(`${s}.analyze`)}
+          </button>
+          <p className={note}>{t(`${s}.analysisPrompt`)}</p>
+          <p className={note}>{t(`${s}.analysisUnavailable`)}</p>
+        </>,
+      )}
     </div>
   );
 }

@@ -14751,3 +14751,286 @@ async fn account_roles_admin_sees_every_project(pool: PgPool) {
             .unwrap()
     );
 }
+
+/// «Plan, fact and deviation» · a product's Direct import, the Gate 3 «Мастер кампаний» card as its plan line, the
+/// confirmed link and the reason the plan column stays empty; the Gate 4 sidebar counts the product's blocks.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_plan_fact_deviation_links(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "eval-plan@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Арабика"})),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    for (field, value) in [
+        ("campaign_name", "Мастер · Арабика"),
+        ("launch_status", "ready"),
+        ("budget", "30 000"),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{base}/products/{product}/implementation/master/field"),
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{field}: {:?}", r.body);
+    }
+
+    let eval = format!("{base}/evaluation");
+    let entry = json!({"tool": "yandex_rsya", "product_id": product});
+    let sheets = json!([{"name": "rsya", "rows": [
+        ["ID кампании", "Дата", "Показы", "Клики", "Расход", "Конверсия по цели «Заявка»", "product_id"],
+        ["7200001", "01.11.2026", "1000", "40", "2000", "2", product],
+        ["7200001", "02.11.2026", "800", "20", "1000", "1", product]
+    ]}]);
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &format!("{eval}/imports/preview"),
+        json!({"file_name": "rsya.csv", "sheets": sheets, "entry": entry}),
+    )
+    .await;
+    assert_eq!(preview.status, StatusCode::OK, "{:?}", preview.body);
+    let mut meta = preview.body["report"]["meta"].clone();
+    meta["account_id"] = json!("rsya-1");
+    meta["currency"] = json!("RUB");
+    meta["time_zone"] = json!("Europe/Moscow");
+    meta["confirmed"] = json!(true);
+    let saved = eval_post(
+        &app,
+        &cookie,
+        &format!("{eval}/imports"),
+        json!({"file_name": "rsya.csv", "sheets": sheets, "entry": entry, "meta": meta}),
+    )
+    .await;
+    assert_eq!(
+        saved.body["outcome"],
+        json!({"kind": "imported"}),
+        "{:?} {:?}",
+        saved.body,
+        preview.body["report"]
+    );
+
+    let data_uri = format!("{eval}/data?product_id={product}");
+    let data = call(&app, "GET", &data_uri, c, None, None).await;
+    assert_eq!(data.status, StatusCode::OK, "{:?}", data.body);
+    let plans = data.body["plans"].as_array().unwrap();
+    assert_eq!(plans.len(), 1, "{plans:?}");
+    let key = format!("master:{product}");
+    assert_eq!(plans[0]["key"], key.as_str());
+    assert_eq!(plans[0]["tool"], "yandex_rsya");
+    assert_eq!(plans[0]["campaign_name"], "Мастер · Арабика");
+    let observation = |body: &Value| {
+        body["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["tool"] == "yandex_rsya")
+            .unwrap()["observations"][0]
+            .clone()
+    };
+    let o = observation(&data.body);
+    assert_eq!(o["plan_reason"], "no_link", "{o:?}");
+    assert_eq!(o["product_id"], product.as_str());
+    let spend = o["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["metric"] == "spend")
+        .unwrap()
+        .clone();
+    assert_eq!(spend["plan"], Value::Null);
+    assert_eq!(spend["absolute"], Value::Null);
+    let campaign = o["campaign_id"].as_str().unwrap().to_owned();
+
+    let link_uri = format!("{eval}/plan-links");
+    let link =
+        |plan: Value| json!({"campaign_id": campaign, "tool": "yandex_rsya", "plan_key": plan});
+    let r = call(
+        &app,
+        "PUT",
+        &link_uri,
+        c,
+        Some(link(json!("vk_target:x"))),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = call(&app, "PUT", &link_uri, c, Some(link(json!(key))), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let data = call(&app, "GET", &data_uri, c, None, None).await;
+    let o = observation(&data.body);
+    assert_eq!(o["plan_key"], key.as_str());
+    // No approved comparable plan (the Gate 3 plan approval is not ported) → «не совпадают».
+    assert_eq!(o["plan_reason"], "mismatch", "{o:?}");
+    let r = call(&app, "PUT", &link_uri, c, Some(link(Value::Null)), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+
+    // Gate 4 in the sidebar: the selected product's blocks.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/product-selection"),
+        c,
+        Some(json!({"category_id": null, "uncategorized": true, "product_id": product})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &format!("{base}/sidebar"), c, None, None).await;
+    let gate4 = &r.body[4];
+    assert_eq!(gate4["slug"], "evaluation");
+    assert_eq!(gate4["blocks"], 6);
+    let started = gate4["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["status"] != "not_started")
+        .count();
+    assert!(started > 0, "{gate4:?}");
+
+    let other = register(&app, "eval-plan-other@example.com").await;
+    let r = call(
+        &app,
+        "PUT",
+        &link_uri,
+        Some(other.as_str()),
+        Some(link(json!(key))),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// «Change journal» · «Добавить изменение»: create, validate, edit and delete a recorded change; it joins the import
+/// events in «6. Журнал изменений».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_change_journal_iterations(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "eval-journal@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let eval = format!("/api/projects/{project}/evaluation");
+    let uri = format!("{eval}/iterations");
+    let body = |after: &str, check: Value| {
+        json!({"product_id": null, "campaign_id": null, "change_date": "2026-11-15", "level": "bid",
+               "before": "30 ₽", "after": after, "reason": "CPA выше цели", "hypothesis": "снизить CPA",
+               "target_metric": "cpa", "check_date": check, "status": "applied", "outcome": ""})
+    };
+    let r = call(&app, "POST", &uri, c, Some(body("", Value::Null)), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = call(
+        &app,
+        "POST",
+        &uri,
+        c,
+        Some(body("25 ₽", json!("2026-11-01"))),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let r = call(
+        &app,
+        "POST",
+        &uri,
+        c,
+        Some(body("25 ₽", json!("2026-11-29"))),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let id = r.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(r.body["level"], "bid");
+
+    let data = call(&app, "GET", &format!("{eval}/data"), c, None, None).await;
+    let journal = data.body["journal"].as_array().unwrap();
+    assert_eq!(journal.len(), 1, "{journal:?}");
+    assert_eq!(journal[0]["after"], "25 ₽");
+    assert_eq!(journal[0]["iteration"]["target_metric"], "cpa");
+    assert_eq!(journal[0]["iteration"]["check_date"], "2026-11-29");
+
+    let mut edited = body("20 ₽", json!("2026-11-29"));
+    edited["status"] = json!("worked");
+    edited["outcome"] = json!("CPA −12%");
+    let item = format!("{uri}/{id}");
+    let r = call(&app, "PUT", &item, c, Some(edited.clone()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["status"], "worked");
+
+    let other = register(&app, "eval-journal-other@example.com").await;
+    let o = Some(other.as_str());
+    let r = call(&app, "PUT", &item, o, Some(edited), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(&app, "DELETE", &item, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    let r = call(&app, "DELETE", &item, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let data = call(&app, "GET", &format!("{eval}/data"), c, None, None).await;
+    assert_eq!(data.body["journal"], json!([]));
+}
+
+/// «Yandex Direct «Search» workspace» · «История загрузок → Открыть»: an older revision opens with its own rows.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_search_history_open(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "eval-search-open@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let eval = format!("/api/projects/{project}/evaluation");
+    let commit = format!("{eval}/imports");
+    let body = |spend: &str, mode: &str| json!({"file_name": "s.xlsx", "sheets": eval_direct_search(spend), "search_kind": "search", "mode": mode});
+    let first = eval_post(&app, &cookie, &commit, body("3 000,50", "skip")).await;
+    assert_eq!(
+        first.body["outcome"],
+        json!({"kind": "imported"}),
+        "{:?}",
+        first.body
+    );
+    let old = first.body["import_id"].as_str().unwrap().to_owned();
+    let second = eval_post(&app, &cookie, &commit, body("2 000", "update")).await;
+    assert_eq!(
+        second.body["outcome"]["kind"], "updated",
+        "{:?}",
+        second.body
+    );
+
+    let data = call(&app, "GET", &format!("{eval}/data"), c, None, None).await;
+    let panel = &data.body["search"][1];
+    assert_eq!(panel["imports"].as_array().unwrap().len(), 2, "{panel:?}");
+    assert_ne!(panel["current"]["import"]["id"], old.as_str());
+
+    let opened = format!("{eval}/search/{old}");
+    let r = call(&app, "GET", &opened, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["import"]["id"], old.as_str());
+    assert_eq!(r.body["import"]["superseded"], true);
+    assert_eq!(r.body["rows"].as_array().unwrap().len(), 2);
+
+    let missing = uuid::Uuid::now_v7();
+    let r = call(
+        &app,
+        "GET",
+        &format!("{eval}/search/{missing}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let other = register(&app, "eval-search-open-other@example.com").await;
+    let r = call(&app, "GET", &opened, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

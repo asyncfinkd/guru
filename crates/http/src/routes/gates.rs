@@ -184,6 +184,8 @@ pub(crate) struct Collected {
     pub gate0: Vec<sidebar::Unit>,
     pub gate1: Vec<sidebar::Unit>,
     pub gate2: Vec<sidebar::Unit>,
+    /// Gate 4: the six counted block statuses of the selected product's evaluation data (`None`: no product).
+    pub gate4: Option<[gate0::BlockStatus; 6]>,
     /// The company «Маркетинговая воронка 5A» stages, complete or not.
     pub company_complete: [bool; 5],
     pub tasks: Vec<guru_domain::journal::Task>,
@@ -298,6 +300,24 @@ pub(crate) async fn collect(
     };
     let gate2_units = sidebar::traffic(&company, &product_services);
 
+    // Gate 4: the selected product's imported data (02 «Navigator block statuses»).
+    let gate4 = match selected {
+        Some(pid) => {
+            let data = guru_db::evaluation::load(&state.pool, user.id, project_id).await?;
+            let facts = crate::routes::evaluation_data::Scoped::new(&data, Some(pid)).facts();
+            let blocks = guru_domain::evaluation_card::BLOCKS
+                .into_iter()
+                .filter(|b| guru_domain::evaluation_card::counted(*b))
+                .map(|b| guru_domain::evaluation_card::status(b, &facts));
+            let mut out = [gate0::BlockStatus::NotStarted; 6];
+            for (slot, status) in out.iter_mut().zip(blocks) {
+                *slot = status;
+            }
+            Some(out)
+        }
+        None => None,
+    };
+
     // Gate 5: the company steps are the «Маркетинговая воронка 5A» stages.
     let funnel = crate::routes::forecasting::company_funnel(
         state,
@@ -319,6 +339,7 @@ pub(crate) async fn collect(
         gate0: gate0_units,
         gate1: gate1_units,
         gate2: gate2_units,
+        gate4,
         company_complete,
         tasks,
         extra,
@@ -333,7 +354,7 @@ impl Collected {
             sidebar::from_units(GateSlug::Analytics, &self.gate1),
             sidebar::from_units(GateSlug::TrafficReadiness, &self.gate2),
             sidebar::implementation(),
-            sidebar::evaluation(),
+            sidebar::evaluation(self.gate4),
             sidebar::forecasting(product_selected, self.company_complete),
             sidebar::reports(&journal::sidebar_units(&self.tasks)),
         ]
