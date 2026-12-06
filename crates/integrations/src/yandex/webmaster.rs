@@ -66,6 +66,18 @@ impl Yandex {
             )
             .await?;
         if raw.status != 200 {
+            // Which call failed: `/v4/user`, or the last segment of a per-host call (no ids logged).
+            let call = if path == "/v4/user" {
+                "user"
+            } else {
+                path.rsplit('/').next().unwrap_or("")
+            };
+            let call = if call.contains(':') || call.contains('%') {
+                "host"
+            } else {
+                call
+            };
+            tracing::warn!(provider = "webmaster", call, "yandex webmaster call failed");
             return Err(map_error(&raw));
         }
         raw.json()
