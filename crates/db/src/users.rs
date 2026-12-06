@@ -10,6 +10,8 @@ pub struct UserRow {
     pub email: String,
     pub name: String,
     pub password_hash: String,
+    /// `admin` or `user`.
+    pub role: String,
     pub created_at: DateTime<Utc>,
 }
 
@@ -25,7 +27,7 @@ pub async fn create_with_personal_org(
     let mut tx = pool.begin().await?;
     let user: UserRow = sqlx::query_as(
         "insert into users (id, email, name, password_hash) values ($1, $2, $3, $4)
-         returning id, email, name, password_hash, created_at",
+         returning id, email, name, password_hash, role, created_at",
     )
     .bind(new_id())
     .bind(email)
@@ -53,7 +55,7 @@ pub async fn create_with_personal_org(
 
 pub async fn find_by_email(pool: &PgPool, email: &str) -> Result<Option<UserRow>, sqlx::Error> {
     sqlx::query_as(
-        "select id, email, name, password_hash, created_at from users where lower(email) = lower($1)",
+        "select id, email, name, password_hash, role, created_at from users where lower(email) = lower($1)",
     )
     .bind(email)
     .fetch_optional(pool)

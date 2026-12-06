@@ -111,6 +111,7 @@ pub async fn register(
             id: user.id,
             email: user.email,
             name: user.name,
+            role: user.role,
         }),
     ))
 }
@@ -143,6 +144,7 @@ pub async fn login(
             id: user.id,
             email: user.email,
             name: user.name,
+            role: user.role,
         }),
     ))
 }
