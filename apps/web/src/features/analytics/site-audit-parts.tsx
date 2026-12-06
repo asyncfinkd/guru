@@ -1,7 +1,6 @@
 import {
   type BlockStatus,
   type CtaChoice,
-  type HomeCategory,
   type HubLink,
   type LinkGroup,
   type LinkSource,
@@ -9,16 +8,15 @@ import {
   type SiteAudit,
   type SiteDecision,
   type TildaBlock,
-  unwrap,
 } from "@guru/api-client";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { api, apiUrl } from "../../lib/api";
+import { apiUrl } from "../../lib/api";
 import { jump } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
-import { charCount, imageSrc, isUploaded, pagination, tildaCodes, uploadedName } from "./site-audit-view";
+import { imageSrc, isUploaded, pagination, tildaCodes, uploadedName } from "./site-audit-view";
 
 /** Shared parts of the «Структура сайта — аудит» page cards (docs/domain/01-gates-0-2.md). */
 export const k = "analytics.siteAudit";
@@ -609,12 +607,17 @@ export function Image({
   value,
   summary,
   label,
+  site = false,
+  className = "",
   onSave,
 }: {
   value: string;
   summary: string;
   /** Overrides «Изображение · прямая ссылка на файл». */
   label?: string;
+  /** On a site-like page (legacy `guru-hub-inline-image-v507`): a grey picture area with «Вставить URL» on it. */
+  site?: boolean;
+  className?: string;
   onSave: (value: string) => void;
 }) {
   const { t } = useTranslation();
@@ -638,6 +641,70 @@ export function Image({
       setBusy(false);
     }
   };
+  const url = (
+    <Text
+      label={label ?? t(`${k}.image.label`)}
+      hint={label ? undefined : t(`${k}.image.hint`)}
+      value={isUploaded(value) ? "" : value}
+      placeholder="https://..."
+      onSave={(v) => {
+        setBroken(false);
+        onSave(v);
+      }}
+    />
+  );
+  const file = (
+    <input
+      type="file"
+      className="sr-only"
+      accept="image/png,image/jpeg,image/webp,image/gif"
+      aria-label={t(`${k}.image.upload`)}
+      disabled={busy || !upload}
+      onChange={(e) => {
+        const picked = e.target.files?.[0];
+        e.target.value = "";
+        if (picked) void pick(picked);
+      }}
+    />
+  );
+  const failed = error && (
+    <small role="alert" className="text-xs text-danger">
+      {error}
+    </small>
+  );
+  if (site)
+    return (
+      <div className={`relative flex min-w-0 flex-col ${className}`}>
+        <label
+          className="grid min-h-40 w-full flex-1 cursor-pointer place-content-center gap-1 overflow-hidden rounded-[10px] bg-ink/[0.07] p-3 text-center text-xs font-bold text-ink-muted hover:bg-ink/10"
+          title={t(`${k}.image.upload`)}
+        >
+          {src && !broken ? (
+            <>
+              <img
+                src={src}
+                alt=""
+                className="max-h-64 w-full rounded-lg object-cover"
+                onError={() => setBroken(true)}
+              />
+              {name && <small className="font-normal">{name}</small>}
+            </>
+          ) : (
+            <span>{busy ? t(`${k}.image.uploading`) : t(`${k}.image.add`)}</span>
+          )}
+          {file}
+        </label>
+        {failed}
+        <details className="absolute right-2 bottom-2">
+          <summary className="cursor-pointer list-none rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-bold text-ink [&::-webkit-details-marker]:hidden">
+            {summary}
+          </summary>
+          <div className="absolute right-0 bottom-full z-10 mb-1 w-72 max-w-[80vw] rounded-lg border border-line bg-surface p-2 shadow-lg">
+            {url}
+          </div>
+        </details>
+      </div>
+    );
   return (
     <div className="flex flex-col gap-1">
       <label
@@ -652,149 +719,14 @@ export function Image({
         ) : (
           <span>{busy ? t(`${k}.image.uploading`) : t(`${k}.image.add`)}</span>
         )}
-        <input
-          type="file"
-          className="sr-only"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          aria-label={t(`${k}.image.upload`)}
-          disabled={busy || !upload}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void pick(file);
-          }}
-        />
+        {file}
       </label>
-      {error && (
-        <small role="alert" className="text-xs text-danger">
-          {error}
-        </small>
-      )}
+      {failed}
       <details>
         <summary className="cursor-pointer text-xs text-ink-muted">{summary}</summary>
-        <div className="pt-1">
-          <Text
-            label={label ?? t(`${k}.image.label`)}
-            hint={label ? undefined : t(`${k}.image.hint`)}
-            value={isUploaded(value) ? "" : value}
-            placeholder="https://..."
-            onSave={(v) => {
-              setBroken(false);
-              onSave(v);
-            }}
-          />
-        </div>
+        <div className="pt-1">{url}</div>
       </details>
     </div>
-  );
-}
-
-/** A category card of «Навигация по сегментам» / «Витрина категорий»: photo, name, registry description, shared CTA. */
-export function CategoryCard({
-  projectId,
-  category: c,
-  move: order,
-  imageSummary,
-  imageLabel,
-  ctaTitle,
-  onImage,
-  save,
-}: {
-  projectId: string;
-  category: HomeCategory;
-  /** «↑ / ↓» of the registry (only on «Главная»). */
-  move?: { first: boolean; last: boolean };
-  imageSummary: string;
-  imageLabel?: string;
-  ctaTitle: string;
-  onImage: (value: string) => void;
-  save: Save;
-}) {
-  const { t } = useTranslation();
-  const [count, setCount] = useState(charCount(c.description));
-  const path = { params: { path: { id: projectId, category_id: c.id } } };
-  const move = (direction: "up" | "down") =>
-    void save(() =>
-      unwrap(api.POST("/api/projects/{id}/site-audit/categories/{category_id}/move", { ...path, body: { direction } })),
-    );
-  const hub = { params: { path: { id: projectId, card: "catalog-hub" as const } } };
-  return (
-    <article className="flex flex-col gap-2 rounded-lg border border-line p-3">
-      <Image value={c.image} summary={imageSummary} label={imageLabel} onSave={onImage} />
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h4 className="font-semibold">{c.name}</h4>
-          <span className="text-xs text-ink-faint">{t(`${k}.home.categoryName`)}</span>
-        </div>
-        {order && (
-          <div className="flex gap-1">
-            <button
-              type="button"
-              className="rounded border border-line px-1.5 text-xs disabled:opacity-40"
-              title={t(`${k}.home.up`)}
-              aria-label={t(`${k}.home.moveUp`, { name: c.name })}
-              disabled={order.first}
-              onClick={() => move("up")}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              className="rounded border border-line px-1.5 text-xs disabled:opacity-40"
-              title={t(`${k}.home.down`)}
-              aria-label={t(`${k}.home.moveDown`, { name: c.name })}
-              disabled={order.last}
-              onClick={() => move("down")}
-            >
-              ↓
-            </button>
-          </div>
-        )}
-      </div>
-      <label className="flex flex-col gap-1">
-        <span className="flex justify-between gap-2 text-xs text-ink-muted">
-          <span className="font-medium text-ink">{t(`${k}.home.categoryDescription`)}</span>
-          <small aria-hidden="true">{t(`${k}.home.meter`, { count })}</small>
-        </span>
-        <textarea
-          key={c.description}
-          className="w-full rounded-lg border border-line bg-surface px-2 py-1.5"
-          rows={2}
-          placeholder={t(`${k}.home.categoryPlaceholder`)}
-          defaultValue={c.description}
-          onChange={(e) => setCount(charCount(e.target.value))}
-          onBlur={(e) => {
-            const value = e.target.value;
-            if (value !== c.description)
-              void save(() =>
-                unwrap(
-                  api.PUT("/api/projects/{id}/site-audit/categories/{category_id}/description", {
-                    ...path,
-                    body: { value },
-                  }),
-                ),
-              );
-          }}
-        />
-      </label>
-      <Text
-        label={t(`${k}.cta`)}
-        title={ctaTitle}
-        value={c.cta}
-        placeholder={t(`${k}.home.ctaPlaceholder`)}
-        pickCta
-        onSave={(value) =>
-          void save(() =>
-            unwrap(
-              api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", {
-                ...hub,
-                body: { key: `cta:${c.id}`, value },
-              }),
-            ),
-          )
-        }
-      />
-    </article>
   );
 }
 

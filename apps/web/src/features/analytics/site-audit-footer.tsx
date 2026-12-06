@@ -46,10 +46,13 @@ export function FooterCard({
   const [copied, setCopied] = useState("");
   const params = { params: { path: { id: projectId, card: "footer" as const } } };
   const setField = (key: string, value: string) =>
-    void save(() => unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })));
+    void save(() =>
+      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+    );
   const title = t(`${k}.cards.footer`);
   const checked = (key: string) => footer.fields[`check:${key}`] === "yes";
-  const name = (i: Item) => i.name ?? (i.page ? t(`startingPoint.platform.legalPages.${i.page}`) : t(`${fk}.items.${i.key}`));
+  const name = (i: Item) =>
+    i.name ?? (i.page ? t(`startingPoint.platform.legalPages.${i.page}`) : t(`${fk}.items.${i.key}`));
   const itemName = (key: string) => {
     const i = footer.items.find((x) => x.key === key);
     return i ? name(i) : key;
@@ -145,7 +148,8 @@ export function FooterCard({
       case "no_categories":
         return (
           <>
-            {t(`${fk}.reasons.noCategories`)} {action(t(`${fk}.actions.addCategory`), () => openAuditCard("catalog-hub"))}
+            {t(`${fk}.reasons.noCategories`)}{" "}
+            {action(t(`${fk}.actions.addCategory`), () => openAuditCard("catalog-hub"))}
           </>
         );
       case "showcase_url":
@@ -211,7 +215,10 @@ export function FooterCard({
     const n = name(i);
     const [first, ...rest] = i.reasons;
     return (
-      <li key={i.key} className={`flex flex-col gap-1 ${nested ? "pl-6" : ""}`}>
+      <li
+        key={i.key}
+        className={`flex flex-col gap-1 rounded-[10px] border border-line px-3 py-2 ${nested ? "bg-canvas" : "bg-surface"}`}
+      >
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <input
             id={checkId(i.key)}
@@ -220,7 +227,7 @@ export function FooterCard({
             checked={checked(i.key)}
             onChange={(e) => setField(`check:${i.key}`, e.target.checked ? "yes" : "")}
           />
-          <span>{n}</span>
+          <span className="font-bold">{n}</span>
           {i.status && copyButton(n, t(`${fk}.copyName`, { name: n }))}
           {pill(i)}
           {i.status && i.show_url && (
@@ -229,7 +236,9 @@ export function FooterCard({
               {i.url && copyButton(i.url, t(`${fk}.copyUrl`, { name: n }))}
             </>
           )}
-          <small className="text-xs text-ink-muted">{t(`${fk}.${checked(i.key) ? "onSite" : "notOnSite"}`)}</small>
+          <small className="ml-auto text-xs text-ink-muted">
+            {t(`${fk}.${checked(i.key) ? "onSite" : "notOnSite"}`)}
+          </small>
         </div>
         {i.copy_text && (
           <p className="flex items-center gap-2 text-xs">
@@ -243,7 +252,9 @@ export function FooterCard({
             <p>{reason(first)}</p>
             {rest.length > 0 && (
               <details>
-                <summary className="cursor-pointer text-ink-muted">{t(`${fk}.otherReasons`, { count: rest.length })}</summary>
+                <summary className="cursor-pointer text-ink-muted">
+                  {t(`${fk}.otherReasons`, { count: rest.length })}
+                </summary>
                 <ul className="list-disc pl-5">
                   {rest.map((r, idx) => (
                     <li key={idx}>{reason(r)}</li>
@@ -282,7 +293,10 @@ export function FooterCard({
       }
     >
       {decision !== "excluded" && footer.checks.length > 0 && (
-        <aside className="flex flex-col gap-1 rounded-lg border border-line bg-canvas p-3 text-xs" aria-label={t(`${fk}.checks`)}>
+        <aside
+          className="flex flex-col gap-1 rounded-[10px] border border-line bg-surface p-3 text-xs"
+          aria-label={t(`${fk}.checks`)}
+        >
           <strong>{t(`${fk}.checks`)}</strong>
           <ul className="list-disc pl-5">
             {footer.checks.map((r, idx) => (
@@ -291,22 +305,24 @@ export function FooterCard({
           </ul>
         </aside>
       )}
-      <section className="flex flex-col gap-2">
-        <h4 className="font-medium">{t(`${fk}.reference`)}</h4>
-        <div className="grid gap-3 rounded-lg border border-line bg-canvas p-3 text-sm sm:grid-cols-4">
+      <section className="flex flex-col gap-2 rounded-[14px] border border-line bg-surface p-4">
+        <h4 className="font-bold">{t(`${fk}.reference`)}</h4>
+        <div className="grid gap-3 rounded-[10px] border border-line bg-surface p-3 text-xs sm:grid-cols-4">
           {(t(`${fk}.referenceColumns`, { returnObjects: true }) as [string, string[]][]).map(([head, items]) => (
             <div key={head} className="flex flex-col gap-1">
-              <strong>{head}</strong>
+              <strong className="text-[13px]">{head}</strong>
               {items.map((x) => (
-                <span key={x}>{x}</span>
+                <span key={x} className="text-ink-muted">
+                  {x}
+                </span>
               ))}
             </div>
           ))}
         </div>
         <p className="text-xs text-ink-muted">{t(`${fk}.referenceNote`)}</p>
       </section>
-      <section className="flex flex-col gap-3">
-        <h4 className="font-medium">{t(`${fk}.proposal`)}</h4>
+      <section className="flex flex-col gap-3 rounded-[14px] border border-line bg-surface p-4">
+        <h4 className="font-bold">{t(`${fk}.proposal`)}</h4>
         <p className="text-xs text-ink-muted">{t(`${fk}.proposalIntro`)}</p>
         {copied && (
           <span className="sr-only" role="status">
@@ -318,9 +334,12 @@ export function FooterCard({
           if (!items.length) return null;
           return (
             <div key={g} className="flex flex-col gap-2">
-              <h5 className="text-sm font-medium">{t(`${fk}.groups.${g}`)}</h5>
+              <h5 className="text-sm font-bold">{t(`${fk}.groups.${g}`)}</h5>
               <ul className="flex flex-col gap-2">
-                {items.flatMap((i) => [row(i), ...footer.items.filter((c) => c.parent === i.key).map((c) => row(c, true))])}
+                {items.flatMap((i) => [
+                  row(i),
+                  ...footer.items.filter((c) => c.parent === i.key).map((c) => row(c, true)),
+                ])}
               </ul>
             </div>
           );
@@ -377,7 +396,9 @@ export function FooterCard({
         decision={decision}
         onChange={(next) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+            ),
           )
         }
       />
@@ -387,6 +408,8 @@ export function FooterCard({
 
 function Badge({ children }: { children: ReactNode }) {
   return (
-    <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">{children}</span>
+    <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
+      {children}
+    </span>
   );
 }

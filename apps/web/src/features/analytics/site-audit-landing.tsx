@@ -1,10 +1,16 @@
-import { type BlockStatus, type LandingAudit, type LandingPageAudit, type SiteDecision, unwrap } from "@guru/api-client";
+import {
+  type BlockStatus,
+  type LandingAudit,
+  type LandingPageAudit,
+  type SiteDecision,
+  unwrap,
+} from "@guru/api-client";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { StatusPill } from "../starting-point/status-pill";
-import { Flagged } from "./site-audit-generic";
+import { ElementField, ElementGrid } from "./site-audit-generic";
 import { AuditPill, Decisions, k, LocField, PageTop, type Save, SectionFrame, type SetField } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
 
@@ -60,7 +66,9 @@ export function LandingCard({
           decision={decision}
           onChange={(next) =>
             void save(() =>
-              unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+              unwrap(
+                api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+              ),
             )
           }
         />
@@ -111,7 +119,12 @@ function LandingPage({
             const value = e.target.value.trim();
             if (!page.linked && value !== name)
               void save(() =>
-                unwrap(api.PUT("/api/projects/{id}/site-audit/landing-pages/{page}/name", { ...path, body: { name: value } })),
+                unwrap(
+                  api.PUT("/api/projects/{id}/site-audit/landing-pages/{page}/name", {
+                    ...path,
+                    body: { name: value },
+                  }),
+                ),
               );
           }}
         />
@@ -123,7 +136,9 @@ function LandingPage({
             className="rounded border border-line px-1.5 text-ink-muted hover:text-ink disabled:opacity-40"
             aria-label={t(`${lk}.remove`, { name })}
             disabled={!removable}
-            onClick={() => void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/landing-pages/{page}/remove", path)))}
+            onClick={() =>
+              void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/landing-pages/{page}/remove", path)))
+            }
           >
             ×
           </button>
@@ -134,7 +149,12 @@ function LandingPage({
         url={page.url}
         onChange={(page_needed) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/landing-pages/{page}/page-needed", { ...path, body: { page_needed } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/landing-pages/{page}/page-needed", {
+                ...path,
+                body: { page_needed },
+              }),
+            ),
           )
         }
       />
@@ -150,17 +170,18 @@ function LandingPage({
                 status={s.status}
                 block={`landing:${s.key}`}
               >
-                {s.fields.map((f) => (
-                  <Flagged
-                    key={f}
-                    name={f}
-                    label={t(`${lk}.fields.${f}.label`)}
-                    hint={t(`${lk}.fields.${f}.hint`)}
-                    multiline={f !== "h1"}
-                    fields={page.fields}
-                    setField={setField}
-                  />
-                ))}
+                <ElementGrid>
+                  {s.fields.map((f) => (
+                    <ElementField
+                      key={f}
+                      name={f}
+                      label={t(`${lk}.fields.${f}.label`)}
+                      hint={t(`${lk}.fields.${f}.hint`)}
+                      fields={page.fields}
+                      setField={setField}
+                    />
+                  ))}
+                </ElementGrid>
               </SectionFrame>
             ))}
           <PageSemanticsSection page={`landing:${page.id}`} name={name} />

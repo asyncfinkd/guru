@@ -31,10 +31,11 @@ import {
   type Save,
   SectionFrame,
   type SetField,
-  Text,
 } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
+import { SiteCtaField, SiteFrame, type SiteLook, SiteLocField, SiteText } from "./site-audit-site";
 import { imageSrc } from "./site-audit-view";
+import { siteEmpty, SiteGrid, siteKicker, SiteSetting, SiteSettings } from "./site-audit-company";
 
 const ct = `${k}.categories`;
 type PageSection = Exclude<CategorySection, "page_heading" | "seo">;
@@ -89,7 +90,9 @@ export function CategoriesCard({
         decision={decision}
         onChange={(next) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+            ),
           )
         }
       />
@@ -115,14 +118,22 @@ function CategoryPage({
   const isCategory = page.category_id != null;
   const setField: SetField = (key, value) =>
     void save(() =>
-      unwrap(api.PATCH("/api/projects/{id}/site-audit/category-pages/{page}/fields", { ...path, body: { key, value } })),
+      unwrap(
+        api.PATCH("/api/projects/{id}/site-audit/category-pages/{page}/fields", { ...path, body: { key, value } }),
+      ),
     );
   const statusOf = (s: CategorySection) => page.sections.find((x) => x.section === s)?.status ?? "not_started";
-  const field = (name: string, extra: { multiline?: boolean; cta?: boolean } = {}) => (
-    <LocField base={`${ct}.fields`} name={name} fields={page.fields} setField={setField} {...extra} />
+  const field = (name: string, look: SiteLook = "area", extra: { cta?: boolean; className?: string } = {}) => (
+    <SiteLocField base={`${ct}.fields`} name={name} fields={page.fields} setField={setField} look={look} {...extra} />
   );
   const settings = (name: string) => (
-    <LocField base={`${k}.home.fields`} name={name} fields={page.fields} setField={setField} multiline={name !== "page_title"} />
+    <LocField
+      base={`${k}.home.fields`}
+      name={name}
+      fields={page.fields}
+      setField={setField}
+      multiline={name !== "page_title"}
+    />
   );
   const section = (s: PageSection, body: ReactNode, label?: string) => (
     <SectionFrame
@@ -176,7 +187,10 @@ function CategoryPage({
                 if (value.trim() !== page.name)
                   void save(() =>
                     unwrap(
-                      api.PUT("/api/projects/{id}/site-audit/category-pages/{page}/name", { ...path, body: { name: value } }),
+                      api.PUT("/api/projects/{id}/site-audit/category-pages/{page}/name", {
+                        ...path,
+                        body: { name: value },
+                      }),
                     ),
                   );
               }}
@@ -221,7 +235,9 @@ function CategoryPage({
             type="button"
             className="rounded border border-line px-1.5 text-ink-muted hover:text-ink"
             aria-label={t(`${ct}.remove`, { name })}
-            onClick={() => void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/category-pages/{page}/remove", path)))}
+            onClick={() =>
+              void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/category-pages/{page}/remove", path)))
+            }
           >
             ×
           </button>
@@ -237,7 +253,11 @@ function CategoryPage({
               ) : (
                 <span className="text-ink-faint">{t(`${k}.noUrl`)}</span>
               )}
-              <button type="button" className="text-xs text-ink-muted hover:underline" onClick={() => jump("marketing-system")}>
+              <button
+                type="button"
+                className="text-xs text-ink-muted hover:underline"
+                onClick={() => jump("marketing-system")}
+              >
                 {t(`${k}.fromPlatform`)}
               </button>
             </span>
@@ -248,16 +268,17 @@ function CategoryPage({
               <Group title={t(`${k}.home.first`)}>
                 {section(
                   "hero",
-                  <>
-                    {field("breadcrumbs_path")}
-                    {field("h1", { multiline: true })}
+                  <SiteFrame>
+                    {field("breadcrumbs_path", "path")}
+                    {field("h1", "h1")}
                     {isCategory ? (
-                      <Text
+                      <SiteText
                         label={t(`${ct}.fields.intro.label`)}
                         hint={t(`${ct}.fields.intro.hint`)}
                         value={page.description}
                         placeholder={t(`${ct}.fields.intro.placeholder`)}
-                        multiline
+                        look="area"
+                        className="@2xl:max-w-[66%]"
                         onSave={(value) =>
                           void save(() =>
                             unwrap(
@@ -270,77 +291,84 @@ function CategoryPage({
                         }
                       />
                     ) : (
-                      field("intro", { multiline: true })
+                      field("intro", "area", { className: "@2xl:max-w-[66%]" })
                     )}
-                  </>,
+                  </SiteFrame>,
                 )}
               </Group>
               <Group title={t(`${k}.home.below`)}>
-                {section("products", <Products projectId={projectId} page={page} setField={setField} save={save} />)}
+                {section(
+                  "products",
+                  <SiteFrame>
+                    <Products projectId={projectId} page={page} setField={setField} save={save} />
+                  </SiteFrame>,
+                )}
                 {section(
                   "lead_magnet",
-                  <>
-                    <small className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-                      {t(`${ct}.leadKicker`)}
-                    </small>
-                    {field("lead_title")}
-                    {field("lead_body", { multiline: true })}
-                    {field("lead_button", { cta: true })}
-                    <Text
-                      label={t(`${k}.cta`)}
-                      title={`${t(`${ct}.fields.lead_call.label`)} · ${t(`${ct}.fields.lead_call.hint`)}`}
-                      value={page.lead_call}
-                      placeholder={t(`${ct}.fields.lead_call.placeholder`)}
-                      onSave={(v) => setField("lead_call", v)}
-                    />
-                  </>,
+                  <SiteFrame>
+                    <small className={siteKicker}>{t(`${ct}.leadKicker`)}</small>
+                    {field("lead_title", "h2")}
+                    {field("lead_body", "area", { className: "@2xl:max-w-[66%]" })}
+                    <div className="flex flex-wrap gap-3">
+                      {field("lead_button", "text", { cta: true })}
+                      <span className="flex">
+                        <SiteCtaField
+                          label={t(`${ct}.fields.lead_call.label`)}
+                          caption={t(`${k}.cta`)}
+                          title={`${t(`${ct}.fields.lead_call.label`)} · ${t(`${ct}.fields.lead_call.hint`)}`}
+                          value={page.lead_call}
+                          placeholder={t(`${ct}.fields.lead_call.placeholder`)}
+                          variant="secondary"
+                          onSave={(v) => setField("lead_call", v)}
+                        />
+                      </span>
+                    </div>
+                  </SiteFrame>,
                 )}
                 {section(
                   "trust",
                   <>
-                    <small className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-                      {t(`${ct}.trustKicker`)}
-                    </small>
-                    {field("trust_title")}
-                    <div className="grid gap-3 lg:grid-cols-3">
-                      {[1, 2, 3].map((n) => (
-                        <article key={n} className="flex flex-col gap-2 rounded-lg border border-line p-2">
-                          <Image
-                            value={page.fields[`review${n}_photo`] ?? ""}
-                            summary={t(`${ct}.review.photo`)}
-                            label={t(`${ct}.review.photoLabel`)}
-                            onSave={(v) => setField(`review${n}_photo`, v)}
-                          />
-                          {(["name", "caption", "text"] as const).map((part) => (
-                            <Text
-                              key={part}
-                              label={t(`${ct}.review.${part}.label`)}
-                              hint={t(`${ct}.review.${part}.hint`)}
-                              value={page.fields[`review${n}_${part}`] ?? ""}
-                              placeholder={t(`${ct}.review.${part}.placeholder`)}
-                              multiline={part === "text"}
-                              rows={4}
-                              onSave={(v) => setField(`review${n}_${part}`, v)}
+                    <SiteFrame>
+                      <small className={siteKicker}>{t(`${ct}.trustKicker`)}</small>
+                      {field("trust_title", "h2")}
+                      <SiteGrid>
+                        {[1, 2, 3].map((n) => (
+                          <article
+                            key={n}
+                            className="flex min-w-0 flex-col gap-3 rounded-[14px] border border-line p-3.5"
+                          >
+                            <Image
+                              site
+                              className="[&>label]:aspect-square [&>label]:min-h-0 [&>label]:max-w-28 [&>label]:rounded-full"
+                              value={page.fields[`review${n}_photo`] ?? ""}
+                              summary={t(`${ct}.review.photo`)}
+                              label={t(`${ct}.review.photoLabel`)}
+                              onSave={(v) => setField(`review${n}_photo`, v)}
                             />
-                          ))}
-                        </article>
-                      ))}
-                    </div>
-                    {reviews === "no" && <small className="text-xs text-ink-faint">{t(`${ct}.trustOff`)}</small>}
-                    <label className="flex items-center gap-2 text-xs text-ink-muted">
-                      {t(`${k}.hub.hasReviews`)}
-                      <select
-                        className="rounded-lg border border-line bg-surface px-2 py-1"
-                        value={reviews}
-                        onChange={(e) => setField("trust_has_reviews", e.target.value)}
-                      >
-                        {(["", "yes", "no"] as const).map((v) => (
-                          <option key={v} value={v}>
-                            {t(`${k}.hub.reviews.${v}`)}
-                          </option>
+                            {(["name", "caption", "text"] as const).map((part) => (
+                              <SiteText
+                                key={part}
+                                label={t(`${ct}.review.${part}.label`)}
+                                hint={t(`${ct}.review.${part}.hint`)}
+                                value={page.fields[`review${n}_${part}`] ?? ""}
+                                placeholder={t(`${ct}.review.${part}.placeholder`)}
+                                look={part === "text" ? "area" : "text"}
+                                onSave={(v) => setField(`review${n}_${part}`, v)}
+                              />
+                            ))}
+                          </article>
                         ))}
-                      </select>
-                    </label>
+                      </SiteGrid>
+                      {reviews === "no" && <p className={siteEmpty}>{t(`${ct}.trustOff`)}</p>}
+                    </SiteFrame>
+                    <SiteSettings>
+                      <SiteSetting
+                        label={t(`${k}.hub.hasReviews`)}
+                        value={reviews}
+                        options={(["", "yes", "no"] as const).map((v) => [v, t(`${k}.hub.reviews.${v}`)])}
+                        onChange={(v) => setField("trust_has_reviews", v)}
+                      />
+                    </SiteSettings>
                   </>,
                 )}
                 {section(
@@ -350,11 +378,11 @@ function CategoryPage({
                 )}
                 {section(
                   "final_cta",
-                  <>
-                    {field("final_title")}
-                    {field("final_cta", { cta: true })}
-                    {field("final_target", { multiline: true })}
-                  </>,
+                  <SiteFrame>
+                    {field("final_title", "h2")}
+                    {field("final_cta", "text", { cta: true })}
+                    {field("final_target", "area", { className: "@2xl:max-w-[40%]" })}
+                  </SiteFrame>,
                 )}
                 <PageSemanticsSection page={`categories:${page.id}`} name={name} />
                 <SectionFrame
@@ -365,7 +393,11 @@ function CategoryPage({
                   {settings("page_title")}
                   {settings("page_description")}
                 </SectionFrame>
-                <SectionFrame title={t(`${k}.home.sections.seo`)} tilda={t(`${k}.home.tilda.seo`)} status={statusOf("seo")}>
+                <SectionFrame
+                  title={t(`${k}.home.sections.seo`)}
+                  tilda={t(`${k}.home.tilda.seo`)}
+                  status={statusOf("seo")}
+                >
                   {settings("seo_title")}
                   {settings("seo_description")}
                   {settings("seo_keywords")}
@@ -425,7 +457,7 @@ function Products({
             ]),
       ])
     : [];
-  if (page.products.length === 0) return <p className="text-ink-faint">{t(`${p}.empty`)}</p>;
+  if (page.products.length === 0) return <p className={siteEmpty}>{t(`${p}.empty`)}</p>;
   return (
     <div className="flex flex-col gap-3">
       {issues.length > 0 && (
@@ -434,7 +466,7 @@ function Products({
           <ul className="mt-1 list-disc pl-4">{issues}</ul>
         </aside>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <SiteGrid>
         {page.products.map((x, i) => (
           <ProductCard
             key={x.id}
@@ -447,7 +479,7 @@ function Products({
             save={save}
           />
         ))}
-      </div>
+      </SiteGrid>
     </div>
   );
 }
@@ -498,13 +530,13 @@ function ProductCard({
     </label>
   );
   return (
-    <article className="flex flex-col gap-2 rounded-lg border border-line p-3">
-      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint">
+    <article className="flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-line bg-surface p-3.5">
+      <div className="grid aspect-[4/3] place-content-center overflow-hidden rounded-[10px] bg-ink/[0.07] text-center text-xs font-bold text-ink-muted">
         {x.image && !broken ? (
           <img
             src={imageSrc(x.image, apiUrl)}
             alt={x.name}
-            className="max-h-40 rounded-lg object-contain"
+            className="h-full w-full object-cover"
             onError={() => setBroken(true)}
           />
         ) : (
@@ -512,7 +544,7 @@ function ProductCard({
         )}
       </div>
       <div className="flex items-start justify-between gap-2">
-        <h4 className="font-semibold">
+        <h3 className="text-base leading-snug font-bold">
           {x.name}{" "}
           <button
             type="button"
@@ -523,7 +555,7 @@ function ProductCard({
           >
             ↗
           </button>
-        </h4>
+        </h3>
         <div className="flex gap-1">
           <button
             type="button"
@@ -547,19 +579,31 @@ function ProductCard({
           </button>
         </div>
       </div>
-      <p className={x.description ? "text-sm" : "text-sm text-ink-faint"}>{x.description || t(`${p}.descriptionMissing`)}</p>
-      {x.price && <strong>{x.price}</strong>}
-      <div className="flex flex-wrap gap-2 text-xs">
-        <span className="rounded bg-brand-soft px-2 py-1">{x.order}</span>
-        <span className="rounded border border-line px-2 py-1">{x.details}</span>
+      <p className={x.description ? "text-sm" : "text-sm font-semibold text-ink-muted"}>
+        {x.description || t(`${p}.descriptionMissing`)}
+      </p>
+      {x.price && <strong className="text-base">{x.price}</strong>}
+      <div className="flex flex-wrap gap-2 text-[13px] font-semibold">
+        <span className="rounded-[7px] border border-brand bg-brand px-3 py-1.5 text-on-brand">{x.order}</span>
+        <span className="rounded-[7px] border border-brand px-3 py-1.5 text-brand">{x.details}</span>
       </div>
       <details>
         <summary className="cursor-pointer text-xs text-ink-muted">{t(`${p}.customize`)}</summary>
         <div className="flex flex-col gap-2 pt-2">
           {input("image", t(`${p}.image`), x.image, "https://...")}
-          {input("description", t(`${p}.description`), x.description_input, x.description || t(`${p}.descriptionPlaceholder`))}
+          {input(
+            "description",
+            t(`${p}.description`),
+            x.description_input,
+            x.description || t(`${p}.descriptionPlaceholder`),
+          )}
           {input("price", t(`${p}.price`), x.price, t(`${p}.pricePlaceholder`))}
-          <CtaInput label={t(`${p}.order`)} value={x.order} choices={x.cta_choices} onSave={(v) => setField(key("order"), v)} />
+          <CtaInput
+            label={t(`${p}.order`)}
+            value={x.order}
+            choices={x.cta_choices}
+            onSave={(v) => setField(key("order"), v)}
+          />
           <CtaInput
             label={t(`${p}.details`)}
             value={x.details}

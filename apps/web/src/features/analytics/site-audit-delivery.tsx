@@ -14,8 +14,8 @@ import {
   type Save,
   SectionFrame,
   type SetField,
-  Text,
 } from "./site-audit-parts";
+import { LegalPage } from "./site-audit-generic";
 import { PageSemanticsSection } from "./site-audit-semantics";
 
 const dl = `${k}.delivery`;
@@ -98,33 +98,29 @@ export function DeliveryCard({
         >
           {t(`${lg}.copyAll`)}
         </button>
-        {!hero && <h4 className="font-medium">{t(`${dl}.headings.${s.key}`)}</h4>}
-        {s.fields.map((f) => (
-          <Text
-            key={f}
-            label={t(`${dl}.fields.${f}.label`)}
-            hint={t(`${dl}.fields.${f}.hint`)}
-            value={value(f)}
-            multiline={f !== "h1"}
-            onSave={(v) => setField(f, v)}
-          />
-        ))}
-        {s.key === "contacts" && (
-          <div className="flex flex-col gap-1 text-xs">
-            {delivery.contacts.map((c) => (
-              <p key={c}>{c}</p>
-            ))}
-            {delivery.contacts_url && <p>{link(delivery.contacts_url, t(`${dl}.sellerContacts`))}</p>}
-            {delivery.documents.map((d) => (
-              <p key={d.page}>{link(d.url, t(`${dl}.documents.${d.page}`))}</p>
-            ))}
-          </div>
-        )}
-        {refs.length > 0 && (
-          <aside className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
-            {t(`${dl}.basesLabel`)} {refs.map((r) => link(r.url, r.name))}
-          </aside>
-        )}
+        <LegalPage
+          title={hero ? null : t(`${dl}.headings.${s.key}`)}
+          fields={s.fields.map((key) => ({ key, label: t(`${dl}.fields.${key}.label`) }))}
+          value={value}
+          setField={setField}
+        >
+          {s.key === "contacts" && (
+            <div className="flex flex-col gap-1 text-sm">
+              {delivery.contacts.map((c) => (
+                <p key={c}>{c}</p>
+              ))}
+              {delivery.contacts_url && <p>{link(delivery.contacts_url, t(`${dl}.sellerContacts`))}</p>}
+              {delivery.documents.map((d) => (
+                <p key={d.page}>{link(d.url, t(`${dl}.documents.${d.page}`))}</p>
+              ))}
+            </div>
+          )}
+          {refs.length > 0 && (
+            <aside className="flex flex-wrap gap-x-2 text-xs text-ink-muted">
+              {t(`${dl}.basesLabel`)} {refs.map((r) => link(r.url, r.name))}
+            </aside>
+          )}
+        </LegalPage>
         <details className="rounded-lg border border-line">
           <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${lg}.purpose`)}</summary>
           <div className="flex flex-col gap-2 border-t border-line p-3 text-xs">

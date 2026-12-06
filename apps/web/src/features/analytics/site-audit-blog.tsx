@@ -16,7 +16,9 @@ import {
   SectionFrame,
   type SetField,
 } from "./site-audit-parts";
+import { siteEmpty, SiteSetting, SiteSettings } from "./site-audit-company";
 import { PageSemanticsSection } from "./site-audit-semantics";
+import { SiteFrame, type SiteLook, SiteLocField } from "./site-audit-site";
 
 const bl = `${k}.blog`;
 const HELP = {
@@ -42,31 +44,29 @@ export function BlogCard({
   const { t } = useTranslation();
   const params = { params: { path: { id: projectId, card: "blog" as const } } };
   const setField: SetField = (key, value) =>
-    void save(() => unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })));
+    void save(() =>
+      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+    );
   const o = blog.options;
   const state = (s: BlogSection) => blog.sections.find((x) => x.section === s);
   const field = (name: string, multiline = false) => (
     <LocField base={`${bl}.fields`} name={name} fields={blog.fields} setField={setField} multiline={multiline} />
   );
   const settings = (name: string) => (
-    <LocField base={`${k}.home.fields`} name={name} fields={blog.fields} setField={setField} multiline={name !== "page_title"} />
+    <LocField
+      base={`${k}.home.fields`}
+      name={name}
+      fields={blog.fields}
+      setField={setField}
+      multiline={name !== "page_title"}
+    />
+  );
+  /** A text of the blog page typed in place. */
+  const page = (name: string, look: SiteLook) => (
+    <SiteLocField base={`${bl}.fields`} name={name} fields={blog.fields} setField={setField} look={look} />
   );
   const option = (key: string, value: string, values: [string, string][]) => (
-    <label className="flex items-center gap-2 text-xs text-ink-muted">
-      {t(`${bl}.options.${key}`)}
-      <select
-        aria-label={t(`${bl}.options.${key}`)}
-        className="rounded-lg border border-line bg-surface px-2 py-1"
-        value={value}
-        onChange={(e) => setField(key, e.target.value)}
-      >
-        {values.map(([v, label]) => (
-          <option key={v} value={v}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SiteSetting label={t(`${bl}.options.${key}`)} value={value} options={values} onChange={(v) => setField(key, v)} />
   );
   const yesNo: [string, string][] = [
     ["no", t(`${bl}.values.no`)],
@@ -93,8 +93,8 @@ export function BlogCard({
         <a className="self-start text-xs underline" href={link[1]} target="_blank" rel="noopener noreferrer">
           {link[0]}
         </a>
-        {st?.off ? <p className="text-ink-faint">{t(`${bl}.off`)}</p> : body}
-        <div className="flex flex-wrap gap-3 border-t border-line pt-2">{controls}</div>
+        {st?.off ? <p className="text-sm text-ink-muted">{t(`${bl}.off`)}</p> : <SiteFrame>{body}</SiteFrame>}
+        <SiteSettings>{controls}</SiteSettings>
       </SectionFrame>
     );
   };
@@ -117,7 +117,9 @@ export function BlogCard({
         url={blog.url}
         onChange={(page_needed) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } }),
+            ),
           )
         }
       />
@@ -128,11 +130,13 @@ export function BlogCard({
               "hero",
               [t(`${bl}.cover`), HELP.cover],
               <>
-                {o.breadcrumbs && field("breadcrumbs")}
-                {field("h1", true)}
-                {field("summary", true)}
+                {o.breadcrumbs && page("breadcrumbs", "path")}
+                {page("h1", "h1")}
+                {page("summary", "area")}
                 {o.cover && (
                   <Image
+                    site
+                    className="[&>label]:aspect-[16/7]"
                     value={blog.fields.cover_url ?? ""}
                     summary={t(`${k}.image.url`)}
                     onSave={(v) => setField("cover_url", v)}
@@ -168,8 +172,8 @@ export function BlogCard({
               "feed",
               [component, help],
               <>
-                {field("feed_title")}
-                <p className="text-ink-faint">{t(`${bl}.noArticles`)}</p>
+                {page("feed_title", "h2")}
+                <p className={siteEmpty}>{t(`${bl}.noArticles`)}</p>
               </>,
               <>
                 {option("opt_method", o.method, [
@@ -234,7 +238,9 @@ export function BlogCard({
         decision={decision}
         onChange={(next) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+            ),
           )
         }
       />

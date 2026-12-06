@@ -27,9 +27,9 @@ import { LandingCard } from "./site-audit-landing";
 import { CategoriesCard } from "./site-audit-categories";
 import { HubCard } from "./site-audit-hub";
 import { PageSemanticsCtx, PageSemanticsSection } from "./site-audit-semantics";
+import { CategoryCard, FactCard, pageButton, siteEmpty, SiteGrid } from "./site-audit-company";
 import {
   AuditPill,
-  CategoryCard,
   CtaChoices,
   ImageUpload,
   Decisions,
@@ -41,9 +41,9 @@ import {
   type Save,
   SectionFrame,
   type SetField,
-  Text,
   TildaBlocks,
 } from "./site-audit-parts";
+import { siteCard, SiteFrame, type SiteLook, SiteLocField, SiteText } from "./site-audit-site";
 import { facts, firstOpen, joinFacts } from "./site-audit-view";
 
 export const siteAuditQuery = (projectId: string) =>
@@ -112,9 +112,13 @@ export function SiteAuditContext({
             value={{
               pages: data.semantics,
               save: (page, keywords) =>
-                save(() => unwrap(api.PUT("/api/projects/{id}/site-audit/semantics", { ...path, body: { page, keywords } }))),
+                save(() =>
+                  unwrap(api.PUT("/api/projects/{id}/site-audit/semantics", { ...path, body: { page, keywords } })),
+                ),
               analyze: (page) =>
-                save(() => unwrap(api.POST("/api/projects/{id}/site-audit/semantics/analyze", { ...path, body: { page } }))),
+                save(() =>
+                  unwrap(api.POST("/api/projects/{id}/site-audit/semantics/analyze", { ...path, body: { page } })),
+                ),
               preview: async (rows) => {
                 setError(null);
                 try {
@@ -128,7 +132,9 @@ export function SiteAuditContext({
               },
               apply: (page, mode, rows) =>
                 save(() =>
-                  unwrap(api.POST("/api/projects/{id}/site-audit/semantics/import", { ...path, body: { page, mode, rows } })),
+                  unwrap(
+                    api.POST("/api/projects/{id}/site-audit/semantics/import", { ...path, body: { page, mode, rows } }),
+                  ),
                 ),
             }}
           >
@@ -167,11 +173,23 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
         </button>
         {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
         {home && (
-          <HomeCard projectId={projectId} status={home.status} decision={home.decision ?? null} home={data.home} save={save} />
+          <HomeCard
+            projectId={projectId}
+            status={home.status}
+            decision={home.decision ?? null}
+            home={data.home}
+            save={save}
+          />
         )}
         {hub && (
           <div id="site-audit-catalog-hub">
-            <HubCard projectId={projectId} status={hub.status} decision={hub.decision ?? null} hub={data.hub} save={save} />
+            <HubCard
+              projectId={projectId}
+              status={hub.status}
+              decision={hub.decision ?? null}
+              hub={data.hub}
+              save={save}
+            />
           </div>
         )}
         {categories && (
@@ -187,7 +205,13 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
           </div>
         )}
         {blog && (
-          <BlogCard projectId={projectId} status={blog.status} decision={blog.decision ?? null} blog={data.blog} save={save} />
+          <BlogCard
+            projectId={projectId}
+            status={blog.status}
+            decision={blog.decision ?? null}
+            blog={data.blog}
+            save={save}
+          />
         )}
         {data.pages.map((page) => {
           const card = data.cards.find((c) => c.card === page.card);
@@ -282,7 +306,9 @@ function HomeCard({
   const card: AuditCard = "home";
   const params = { params: { path: { id: projectId, card } } };
   const setField = (key: string, value: string) =>
-    void save(() => unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })));
+    void save(() =>
+      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+    );
   const sectionStatus = (s: HomeSection) => home.sections.find((x) => x.section === s)?.status ?? "not_started";
   const page: HomeSection[] = ["hero", "segments", "about", "cases", "process", "benefits", "reviews", "final_cta"];
   const open = firstOpen(page.map(sectionStatus));
@@ -306,7 +332,9 @@ function HomeCard({
         url={home.url}
         onChange={(page_needed) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } }),
+            ),
           )
         }
       />
@@ -339,10 +367,10 @@ function HomeCard({
             ))}
             <PageSemanticsSection page="home" name={title} />
             <Section section="page_heading" status={sectionStatus("page_heading")}>
-              <Generic section="page_heading" home={home} setField={setField} />
+              <Settings section="page_heading" home={home} setField={setField} />
             </Section>
             <Section section="seo" status={sectionStatus("seo")}>
-              <Generic section="seo" home={home} setField={setField} />
+              <Settings section="seo" home={home} setField={setField} />
             </Section>
           </Group>
         </div>
@@ -353,7 +381,9 @@ function HomeCard({
         decision={decision}
         onChange={(next) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+            ),
           )
         }
       />
@@ -389,51 +419,86 @@ function Section({
       open={open}
       block={`home:${section}`}
     >
-      {children}
+      {section === "page_heading" || section === "seo" ? children : <SiteFrame>{children}</SiteFrame>}
     </SectionFrame>
   );
 }
 
-function Field(props: { name: string; home: HomeAudit; setField: SetField; multiline?: boolean; cta?: boolean; rows?: number }) {
+function Field(props: {
+  name: string;
+  home: HomeAudit;
+  setField: SetField;
+  multiline?: boolean;
+  cta?: boolean;
+  rows?: number;
+}) {
   const { home, ...rest } = props;
   return <LocField base={`${h}.fields`} fields={home.fields} {...rest} />;
 }
 
+/** A text of «Главная» typed in place on the page (docs «Главная · Компания»). */
+function At(props: {
+  name: string;
+  home: HomeAudit;
+  setField: SetField;
+  look?: SiteLook;
+  cta?: boolean;
+  variant?: "primary" | "secondary";
+  className?: string;
+}) {
+  const { home, ...rest } = props;
+  return <SiteLocField base={`${h}.fields`} fields={home.fields} {...rest} />;
+}
+
 function Hero({ home, setField }: { home: HomeAudit; setField: SetField }) {
   const { t } = useTranslation();
-  const field = (name: string, extra: { multiline?: boolean; cta?: boolean; rows?: number } = {}) => (
-    <Field name={name} home={home} setField={setField} {...extra} />
-  );
+  const at = (name: string, look: SiteLook = "area") => <At name={name} home={home} setField={setField} look={look} />;
   return (
-    <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
-      <div className="flex flex-col gap-3">
-        {field("h1", { multiline: true })}
-        {field("hero_usp")}
-        {field("hero_proof")}
-        {field("hero_mini_blocks")}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {field("primary_button", { cta: true })}
-          {field("secondary_button", { cta: true })}
+    <div className="grid min-w-0 items-start gap-6 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+      <div className="flex min-w-0 flex-col gap-3">
+        {at("h1", "h1")}
+        {at("hero_usp")}
+        <div className={siteCard}>{at("hero_proof", "text")}</div>
+        <div className={siteCard}>{at("hero_mini_blocks")}</div>
+        <div className="grid gap-3 @xl:grid-cols-2 [&_span.inline-flex]:w-full">
+          <At name="primary_button" home={home} setField={setField} cta />
+          <At name="secondary_button" home={home} setField={setField} cta variant="secondary" />
         </div>
       </div>
-      <div className="flex flex-col gap-3">
-        <Image value={home.fields.hero_image ?? ""} summary={t(`${k}.image.url`)} onSave={(v) => setField("hero_image", v)} />
-        {field("hero_visual")}
+      <div className="flex min-w-0 flex-col gap-3">
+        <Image
+          site
+          className="[&>label]:min-h-56"
+          value={home.fields.hero_image ?? ""}
+          summary={t(`${k}.image.url`)}
+          onSave={(v) => setField("hero_image", v)}
+        />
+        {at("hero_visual", "text")}
       </div>
     </div>
   );
 }
 
-function Segments({ projectId, home, setField, save }: { projectId: string; home: HomeAudit; setField: SetField; save: Save }) {
+function Segments({
+  projectId,
+  home,
+  setField,
+  save,
+}: {
+  projectId: string;
+  home: HomeAudit;
+  setField: SetField;
+  save: Save;
+}) {
   const { t } = useTranslation();
   return (
     <>
-      <Field name="segment_title" home={home} setField={setField} />
-      <Field name="segment_description" home={home} setField={setField} multiline />
+      <At name="segment_title" home={home} setField={setField} look="h2" />
+      <At name="segment_description" home={home} setField={setField} className="@2xl:max-w-[66%]" />
       {home.categories.length === 0 ? (
-        <p className="text-ink-faint">{t(`${h}.noCategories`)}</p>
+        <p className={siteEmpty}>{t(`${h}.noCategories`)}</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <SiteGrid>
           {home.categories.map((c, i) => (
             <CategoryCard
               key={c.id}
@@ -446,7 +511,7 @@ function Segments({ projectId, home, setField, save }: { projectId: string; home
               save={save}
             />
           ))}
-        </div>
+        </SiteGrid>
       )}
     </>
   );
@@ -458,53 +523,72 @@ function About({ home, setField }: { home: HomeAudit; setField: SetField }) {
   const three = facts(raw);
   return (
     <>
-      <Field name="about_title" home={home} setField={setField} />
+      <At name="about_title" home={home} setField={setField} look="h2" />
       {three ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          {three.map((value, i) => (
-            <Text
-              key={i}
-              label={t(`${h}.fact`, { n: i + 1 })}
-              hint={t(`${h}.fields.about_facts.hint`)}
-              value={value}
-              placeholder={t(`${h}.factPlaceholder`, { n: i + 1 })}
-              onSave={(v) => setField("about_facts", joinFacts(three.map((x, j) => (j === i ? v : x))))}
-            />
-          ))}
+        <div className="rounded-[14px] border border-line p-3">
+          <SiteGrid cols={2}>
+            {three.map((value, i) => (
+              <FactCard
+                key={i}
+                label={t(`${h}.fact`, { n: i + 1 })}
+                hint={t(`${h}.fields.about_facts.hint`)}
+                value={value}
+                placeholder={t(`${h}.factPlaceholder`, { n: i + 1 })}
+                onSave={(v) => setField("about_facts", joinFacts(three.map((x, j) => (j === i ? v : x))))}
+              />
+            ))}
+          </SiteGrid>
         </div>
       ) : (
-        <Field name="about_facts" home={home} setField={setField} multiline rows={3} />
+        <At name="about_facts" home={home} setField={setField} />
       )}
-      <Field name="about_text" home={home} setField={setField} multiline />
+      <At name="about_text" home={home} setField={setField} className="@2xl:max-w-[66%]" />
     </>
   );
 }
 
-function Cases({ projectId, home, setField, save }: { projectId: string; home: HomeAudit; setField: SetField; save: Save }) {
+function Cases({
+  projectId,
+  home,
+  setField,
+  save,
+}: {
+  projectId: string;
+  home: HomeAudit;
+  setField: SetField;
+  save: Save;
+}) {
   const { t } = useTranslation();
   const params = { params: { path: { id: projectId, card: "home" as const } } };
   const one = (id: string) => ({ params: { path: { id: projectId, card: "home" as const, case_id: id } } });
   const update = (item: SiteCase, field: CaseField, value: string) =>
     void save(() =>
       unwrap(
-        api.PATCH("/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}", { ...one(item.id), body: { field, value } }),
+        api.PATCH("/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}", {
+          ...one(item.id),
+          body: { field, value },
+        }),
       ),
     );
   return (
     <>
-      <Field name="cases_title" home={home} setField={setField} />
+      <At name="cases_title" home={home} setField={setField} look="h2" />
       {home.cases.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <SiteGrid cols={2}>
           {home.cases.map((item, i) => (
-            <article key={item.id} className="flex flex-col gap-2 rounded-lg border border-line p-3">
+            <article key={item.id} className="flex min-w-0 flex-col gap-3 rounded-[14px] border border-line p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <strong>{t(`${h}.case`, { n: i + 1 })}</strong>
+                <strong className="text-[11px] font-extrabold tracking-[0.04em] text-ink-muted uppercase">
+                  {t(`${h}.case`, { n: i + 1 })}
+                </strong>
                 <button
                   type="button"
-                  className="rounded border border-line px-2 py-0.5 text-xs"
+                  className={pageButton}
                   onClick={() =>
                     void save(() =>
-                      unwrap(api.POST("/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}/remove", one(item.id))),
+                      unwrap(
+                        api.POST("/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}/remove", one(item.id)),
+                      ),
                     )
                   }
                 >
@@ -512,72 +596,92 @@ function Cases({ projectId, home, setField, save }: { projectId: string; home: H
                 </button>
               </div>
               {(["title", "category", "result"] as const).map((field) => (
-                <Text
+                <SiteText
                   key={field}
                   label={t(`${h}.caseFields.${field}.label`)}
                   hint={t(`${h}.caseFields.${field}.hint`)}
                   value={item[field] ?? ""}
                   placeholder={t(`${h}.caseFields.${field}.placeholder`)}
-                  multiline={field === "result"}
+                  look={field === "result" ? "area" : field === "title" ? "text" : "path"}
                   onSave={(v) => update(item, field, v)}
                 />
               ))}
             </article>
           ))}
-        </div>
+        </SiteGrid>
       )}
-      <button
-        type="button"
-        className="self-start rounded border border-line px-2 py-1 text-xs"
-        onClick={() => void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/cards/{card}/cases", params)))}
-      >
-        {t(`${h}.addCase`)}
-      </button>
-      <Field name="portfolio_button" home={home} setField={setField} cta />
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={pageButton}
+          onClick={() => void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/cards/{card}/cases", params)))}
+        >
+          {t(`${h}.addCase`)}
+        </button>
+        <At name="portfolio_button" home={home} setField={setField} cta />
+      </div>
     </>
   );
 }
 
-/** Sections drawn as their field list: the first is the section heading. */
+/** Sections 5–7 and «Финальный CTA» (legacy `guru-home-generic-v509`): the H2 typed in place, then each text in its
+ * own card. */
 const GENERIC: Record<
-  "process" | "benefits" | "reviews" | "final_cta" | "page_heading" | "seo",
-  [string, "text" | "area" | "cta"][]
+  "process" | "benefits" | "reviews" | "final_cta",
+  [string, ...[string, "area" | "text" | "cta"][]]
 > = {
-  process: [
-    ["process_title", "text"],
-    ["process_steps", "area"],
-    ["process_button", "text"],
-  ],
-  benefits: [
-    ["benefits_title", "text"],
-    ["benefits", "area"],
-  ],
-  reviews: [
-    ["reviews_title", "text"],
-    ["reviews", "area"],
-    ["reviews_button", "text"],
-  ],
-  final_cta: [
-    ["final_headline", "text"],
-    ["final_button", "cta"],
-    ["final_alt", "cta"],
-  ],
-  page_heading: [
-    ["page_title", "text"],
-    ["page_description", "area"],
-  ],
-  seo: [
-    ["seo_title", "area"],
-    ["seo_description", "area"],
-    ["seo_keywords", "area"],
-  ],
+  process: ["process_title", ["process_steps", "area"], ["process_button", "text"]],
+  benefits: ["benefits_title", ["benefits", "area"]],
+  reviews: ["reviews_title", ["reviews", "area"], ["reviews_button", "text"]],
+  final_cta: ["final_headline", ["final_button", "cta"], ["final_alt", "cta"]],
 };
 
 function Generic({ section, home, setField }: { section: keyof typeof GENERIC; home: HomeAudit; setField: SetField }) {
+  const [title, ...items] = GENERIC[section];
   return (
     <>
-      {GENERIC[section].map(([name, kind]) => (
-        <Field key={name} name={name} home={home} setField={setField} multiline={kind === "area"} cta={kind === "cta"} />
+      <At name={title} home={home} setField={setField} look="h2" />
+      <SiteGrid cols={2}>
+        {items.map(([name, kind], i) => (
+          <div key={name} className="flex min-w-0 flex-col gap-2 rounded-[14px] border border-line p-3.5">
+            {kind === "cta" ? (
+              <At name={name} home={home} setField={setField} cta variant={i === 0 ? "primary" : "secondary"} />
+            ) : (
+              <At name={name} home={home} setField={setField} look={kind} />
+            )}
+          </div>
+        ))}
+      </SiteGrid>
+    </>
+  );
+}
+
+/** «Заголовок и описание страницы» and «SEO-сниппет»: page settings, not page blocks. */
+const SETTINGS: Record<"page_heading" | "seo", [string, boolean][]> = {
+  page_heading: [
+    ["page_title", false],
+    ["page_description", true],
+  ],
+  seo: [
+    ["seo_title", true],
+    ["seo_description", true],
+    ["seo_keywords", true],
+  ],
+};
+
+function Settings({
+  section,
+  home,
+  setField,
+}: {
+  section: keyof typeof SETTINGS;
+  home: HomeAudit;
+  setField: SetField;
+}) {
+  return (
+    <>
+      {SETTINGS[section].map(([name, multiline]) => (
+        <Field key={name} name={name} home={home} setField={setField} multiline={multiline} />
       ))}
     </>
   );

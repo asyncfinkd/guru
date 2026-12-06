@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { CtaPicker, k } from "./site-audit-parts";
+import { CtaPicker, isCtaKey, k, SiteCaption } from "./site-audit-parts";
 
 /** Building blocks of the site-like page cards («Карточка товара», «Страница услуги»): each section is drawn as the
  * page the visitor sees, with its fields typed in place. Presentation only. */
@@ -63,12 +63,18 @@ export function SiteCtaField({
   value,
   placeholder,
   variant = "primary",
+  caption,
+  title,
   onSave,
 }: {
   label: string;
   value: string;
   placeholder?: string;
   variant?: "primary" | "secondary" | "inverse";
+  /** A small caption inside the button before its text («CTA» on the company pages). */
+  caption?: string;
+  /** The full name of the CTA as a tooltip. */
+  title?: string;
   onSave: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -79,8 +85,10 @@ export function SiteCtaField({
   }[variant];
   return (
     <span
+      title={title}
       className={`relative inline-flex min-h-[38px] max-w-full items-center gap-[7px] rounded-[7px] border px-[14px] py-[9px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${look}`}
     >
+      {caption && <span className="text-[11px] leading-snug font-[650] opacity-90">{caption}</span>}
       <input
         key={value}
         aria-label={label}
@@ -156,6 +164,134 @@ export function SiteInput({
       defaultValue={value}
       className={className}
       onBlur={(e) => blur(e.target.value)}
+    />
+  );
+}
+
+/** The box of a company page text: the placeholder keeps the weight of the page element it stands for. */
+const pageBox = "min-w-0 rounded-lg border border-line bg-surface placeholder:text-ink-muted";
+
+/** Looks of a page text typed in place on the company pages (legacy `guru-site-editor-canvas-v543`): the H1 and H2 of
+ * the page, a breadcrumb path and the page's body texts (14 px bold in a box). */
+export const siteLook = {
+  h1: `${pageBox} w-full resize-none ${siteHeading.h1}`,
+  h2: `${pageBox} w-full resize-none ${siteHeading.h2}`,
+  text: `${pageBox} w-full min-h-[42px] px-[11px] py-[9px] text-sm leading-[1.45] font-bold`,
+  area: `${pageBox} w-full min-h-[52px] resize-y px-2.5 py-2 text-sm leading-[1.45] font-bold`,
+  path: `${pageBox} w-full min-h-9 px-2.5 py-1.5 text-[13px] font-semibold text-ink-muted`,
+} as const;
+
+export type SiteLook = keyof typeof siteLook;
+
+/** A text of a company page typed in place (legacy `guru-hub-inline-edit-v507`): the caption (bold label, muted
+ * hint) over the text drawn as the page element `look`. Saves on blur when changed. */
+export function SiteText({
+  label,
+  hint,
+  value,
+  placeholder,
+  look,
+  title,
+  pickCta = false,
+  className = "",
+  onSave,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  placeholder?: string;
+  look: SiteLook;
+  title?: string;
+  /** «⌄» with the CTAs of the strategic foundation (a text that names a CTA, e.g. «CTA под схемой»). */
+  pickCta?: boolean;
+  className?: string;
+  onSave: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const input = (
+    <SiteInput
+      label={label}
+      value={value}
+      placeholder={placeholder || label}
+      multiline={look !== "text" && look !== "path"}
+      className={siteLook[look]}
+      onSave={onSave}
+    />
+  );
+  return (
+    <div role="group" aria-label={label} title={title} className={`flex min-w-0 flex-col gap-1 ${className}`}>
+      <SiteCaption label={label} hint={hint} />
+      {pickCta ? (
+        <span className="relative flex min-w-0 items-center gap-1">
+          {input}
+          <CtaPicker
+            open={open}
+            value={value}
+            onOpen={setOpen}
+            onPick={onSave}
+            triggerClassName="absolute right-2 rounded px-1 text-ink-muted hover:text-ink"
+          />
+        </span>
+      ) : (
+        input
+      )}
+    </div>
+  );
+}
+
+/** A boxed group of the page (legacy `guru-home-hero-proof-v509`, a fact card, a case card…). */
+export const siteCard = "flex min-w-0 flex-col gap-2 rounded-[10px] border border-line bg-surface p-3";
+
+/** A page text by key on a company page, labelled from `<base>.<name>.{label,hint,placeholder}` (as `LocField`):
+ * typed in place as `look`, or, with `cta`, as the page's button with «CTA» in it (`variant` for the second one). */
+export function SiteLocField({
+  base,
+  name,
+  fields,
+  setField,
+  look = "text",
+  cta = false,
+  variant = "primary",
+  className,
+}: {
+  base: string;
+  name: string;
+  fields: Record<string, string>;
+  setField: (key: string, value: string) => void;
+  look?: SiteLook;
+  cta?: boolean;
+  variant?: "primary" | "secondary";
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const f = `${base}.${name}`;
+  const label = t(`${f}.label`);
+  const hint = t(`${f}.hint`);
+  const value = fields[name] ?? "";
+  if (cta)
+    return (
+      <span className={`flex min-w-0 ${className ?? ""}`}>
+        <SiteCtaField
+          label={label}
+          caption={t(`${k}.cta`)}
+          title={`${label} · ${hint}`}
+          value={value}
+          placeholder={t(`${f}.placeholder`)}
+          variant={variant}
+          onSave={(v) => setField(name, v)}
+        />
+      </span>
+    );
+  return (
+    <SiteText
+      label={label}
+      hint={hint}
+      value={value}
+      placeholder={t(`${f}.placeholder`)}
+      look={look}
+      pickCta={isCtaKey(name)}
+      className={className}
+      onSave={(v) => setField(name, v)}
     />
   );
 }

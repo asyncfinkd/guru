@@ -7,6 +7,7 @@ import { jump } from "../starting-point/company-foundation";
 import { LazyDetails } from "../starting-point/lazy-details";
 import {
   AuditPill,
+  CtaPicker,
   Decisions,
   isCtaKey,
   k,
@@ -19,7 +20,7 @@ import {
   Text,
 } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
-import { siteBox, siteField, SiteInput } from "./site-audit-site";
+import { siteBox, siteField, SiteFrame, SiteInput, SiteText } from "./site-audit-site";
 
 const g = `${k}.generic`;
 const lg = `${g}.legal`;
@@ -71,15 +72,6 @@ export function GenericPageCard({
       setField={setField}
     />
   );
-  const plain = (key: string) => (
-    <Text
-      key={key}
-      label={t(`${c}.fields.${key}.label`)}
-      value={value(key)}
-      multiline={key !== "h1"}
-      onSave={(v) => setField(key, v)}
-    />
-  );
   const choice = (key: string, label: string, options: Record<string, string>, fallback: string) => (
     <label className="flex flex-col gap-1">
       <span className="text-xs text-ink-muted">{label}</span>
@@ -111,8 +103,12 @@ export function GenericPageCard({
         block={`${page.card}:${s.key}`}
       >
         <CopyAll texts={s.fields.map(value)} />
-        {!hero && <h4 className="font-medium">{t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, "")}</h4>}
-        {s.fields.map(plain)}
+        <LegalPage
+          title={hero ? null : t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, "")}
+          fields={s.fields.map((key) => ({ key, label: t(`${c}.fields.${key}.label`) }))}
+          value={value}
+          setField={setField}
+        />
         <details className="rounded-lg border border-line">
           <summary className="cursor-pointer px-3 py-2 text-xs text-ink-muted">{t(`${lg}.purpose`)}</summary>
           <div className="flex flex-col gap-2 border-t border-line p-3 text-xs">
@@ -248,9 +244,18 @@ export function GenericPageCard({
                       status={s.status}
                       block={`${page.card}:${s.key}`}
                     >
-                      {s.fields.map((f) =>
-                        flagged(f, t(`${c}.fields.${f}.label`), t(`${c}.fields.${f}.hint`), f !== "h1"),
-                      )}
+                      <ElementGrid>
+                        {s.fields.map((f) => (
+                          <ElementField
+                            key={f}
+                            name={f}
+                            label={t(`${c}.fields.${f}.label`)}
+                            hint={t(`${c}.fields.${f}.hint`)}
+                            fields={page.fields}
+                            setField={setField}
+                          />
+                        ))}
+                      </ElementGrid>
                     </SectionFrame>
                   ),
                 )}
@@ -586,5 +591,178 @@ export function SiteFlagged({
         />
       )}
     </div>
+  );
+}
+
+/** The kind of a page element on the field-card pages («О нас», «Thank you page», «404», «Лендинг»; legacy
+ * `page-element-<kind>`): its width on the page grid. Others are `content`. */
+const ELEMENT_KIND: Record<string, "heading" | "media" | "action" | "standard" | "compact"> = {
+  h1: "heading",
+  landing_subhead: "heading",
+  landing_pain_title: "heading",
+  landing_solution_title: "heading",
+  landing_process_title: "heading",
+  landing_final_cta_headline: "heading",
+  about_hero_photo: "media",
+  landing_visual: "media",
+  about_final_cta: "action",
+  notfound_home_button: "action",
+  landing_main_button: "action",
+  landing_solution_cta: "action",
+  landing_cases_cta: "action",
+  landing_faq_button: "action",
+  landing_final_cta_button: "action",
+  landing_final_cta_alt: "action",
+  thankyou_goal: "standard",
+  notfound_search: "standard",
+  landing_result_formula: "standard",
+  landing_recommended: "standard",
+  landing_form: "standard",
+  landing_answer_promise: "standard",
+  landing_price: "compact",
+};
+
+/** Columns of the 12-column page grid each kind takes (legacy `guru-site-editor-canvas-v543 .page-element-*`). */
+const ELEMENT_SPAN = {
+  heading: "@2xl:col-span-7",
+  content: "@2xl:col-span-8",
+  media: "@2xl:col-span-5",
+  action: "@2xl:col-span-4",
+  standard: "@2xl:col-span-6",
+  compact: "@2xl:col-span-4",
+} as const;
+
+/** The page of a field-card section (legacy `route-section-grid v22-site-canvas`): a 12-column grid of element cards. */
+export function ElementGrid({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container min-w-0">
+      <div className="grid min-w-0 gap-3 rounded-2xl border border-line bg-surface p-3 @2xl:grid-cols-12">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** One element of the page as its own card (legacy `page-element`): name, hint, «Статус элемента» and the text, as
+ * `Flagged` («Требует улучшения» adds the note, «Не работает» / «Отсутствует» edit it, «Не требуется» dims it). */
+export function ElementField({
+  name,
+  label,
+  hint,
+  fields,
+  setField,
+}: {
+  name: string;
+  label: string;
+  hint: string;
+  fields: Record<string, string>;
+  setField: SetField;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const kind = ELEMENT_KIND[name] ?? "content";
+  const value = (key: string) => fields[key] ?? "";
+  const flag = value(`${name}__flag`);
+  const note = `${name}__flagNote`;
+  const inline = flag === "broken" || flag === "missing";
+  const target = inline ? note : name;
+  const pick = isCtaKey(target);
+  const box =
+    "w-full min-h-[52px] resize-y rounded-[10px] border border-line bg-surface px-3 py-2 leading-snug placeholder:text-ink-muted";
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={`flex min-w-0 flex-col gap-1.5 self-start rounded-[14px] border border-line bg-surface/90 p-3 ${ELEMENT_SPAN[kind]} ${
+        flag === "not_needed" ? "opacity-60" : ""
+      }`}
+    >
+      <span className="text-[14.5px] leading-snug font-semibold">{label}</span>
+      <small className="text-[11px] text-ink-muted">{hint}</small>
+      <FlagSelect
+        label={label}
+        flag={flag}
+        className={`h-[42px] w-[210px] max-w-full rounded-[10px] border bg-surface px-2 text-[13px] font-semibold ${
+          FLAG_TONE[flag] ?? "border-line text-ink"
+        }`}
+        onChange={(next) => setField(`${name}__flag`, next)}
+      />
+      <span className={pick ? "relative flex items-start" : "contents"}>
+        <SiteInput
+          label={label}
+          value={value(target)}
+          multiline
+          className={`${box} ${kind === "heading" && !inline ? "text-[25.6px] font-bold tracking-[-0.02em]" : "text-[15px] font-bold"}`}
+          onSave={(v) => setField(target, v)}
+        />
+        {pick && (
+          <CtaPicker
+            open={open}
+            value={value(target)}
+            onOpen={setOpen}
+            onPick={(v) => setField(target, v)}
+            triggerClassName="absolute top-2 right-2 rounded px-1 text-ink-muted hover:text-ink"
+          />
+        )}
+      </span>
+      {flag === "needs_improvement" && (
+        <SiteInput
+          label={t(`${g}.improvement`)}
+          value={value(note)}
+          placeholder={t(`${g}.improvementPlaceholder`)}
+          multiline
+          className={`${box} border-dashed border-status-work/70! text-[13px]`}
+          onSave={(v) => setField(note, v)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A section of a document page («Контакты», the legal cards, «Доставка / гарантии»; legacy
+ * `guruLegalPageSectionHtml`) drawn as the page: the first screen is the H1 and the short description typed in place;
+ * a content section is its H2, then each text under its H3. `children` go under the texts (legal bases…). */
+export function LegalPage({
+  title,
+  fields,
+  value,
+  setField,
+  children,
+}: {
+  /** The H2 of a content section; `null` on the first screen. */
+  title: string | null;
+  fields: { key: string; label: string }[];
+  value: (key: string) => string;
+  setField: SetField;
+  children?: ReactNode;
+}) {
+  const text = (f: { key: string; label: string }, look: "h1" | "area") => (
+    <SiteText
+      key={f.key}
+      label={f.label}
+      value={value(f.key)}
+      placeholder={f.label}
+      look={look}
+      className={look === "area" ? "[&_textarea]:font-semibold" : ""}
+      onSave={(v) => setField(f.key, v)}
+    />
+  );
+  return (
+    <SiteFrame>
+      {title === null ? (
+        fields.map((f, i) => text(f, i === 0 ? "h1" : "area"))
+      ) : (
+        <>
+          <h2 className="text-[clamp(24px,2.2vw,32px)] leading-[1.2] font-bold tracking-[-0.025em]">{title}</h2>
+          {fields.map((f) => (
+            <div key={f.key} className="flex min-w-0 flex-col gap-2">
+              <h3 className="text-[clamp(18px,1.6vw,22px)] leading-snug font-bold tracking-[-0.015em]">{f.label}</h3>
+              {text(f, "area")}
+            </div>
+          ))}
+        </>
+      )}
+      {children}
+    </SiteFrame>
   );
 }

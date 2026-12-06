@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
+import { CategoryCard, SiteGrid, siteEmpty, SiteSetting, SiteSettings } from "./site-audit-company";
 import {
   AuditPill,
-  CategoryCard,
   Decisions,
   Group,
   k,
@@ -20,6 +20,7 @@ import {
   type SetField,
 } from "./site-audit-parts";
 import { PageSemanticsSection } from "./site-audit-semantics";
+import { SiteFrame, type SiteLook, SiteLocField } from "./site-audit-site";
 
 const hb = `${k}.hub`;
 
@@ -40,13 +41,21 @@ export function HubCard({
   const { t } = useTranslation();
   const params = { params: { path: { id: projectId, card: "catalog-hub" as const } } };
   const setField: SetField = (key, value) =>
-    void save(() => unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })));
+    void save(() =>
+      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+    );
   const statusOf = (s: HubSection) => hub.sections.find((x) => x.section === s)?.status ?? "not_started";
-  const field = (name: string, extra: { multiline?: boolean; cta?: boolean } = {}) => (
-    <LocField base={`${hb}.fields`} name={name} fields={hub.fields} setField={setField} {...extra} />
+  const field = (name: string, look: SiteLook = "area", extra: { cta?: boolean; className?: string } = {}) => (
+    <SiteLocField base={`${hb}.fields`} name={name} fields={hub.fields} setField={setField} look={look} {...extra} />
   );
   const page = (name: string) => (
-    <LocField base={`${k}.home.fields`} name={name} fields={hub.fields} setField={setField} multiline={name !== "page_title"} />
+    <LocField
+      base={`${k}.home.fields`}
+      name={name}
+      fields={hub.fields}
+      setField={setField}
+      multiline={name !== "page_title"}
+    />
   );
   const section = (s: Exclude<HubSection, "page_heading" | "seo">, body: ReactNode, label?: string) => (
     <SectionFrame
@@ -79,7 +88,9 @@ export function HubCard({
         url={hub.url}
         onChange={(page_needed) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } }),
+            ),
           )
         }
       />
@@ -92,65 +103,63 @@ export function HubCard({
           <Group title={t(`${k}.home.first`)}>
             {section(
               "hero",
-              <>
-                {field("breadcrumbs_path")}
-                {field("h1", { multiline: true })}
-                {field("intro", { multiline: true })}
-              </>,
+              <SiteFrame>
+                {field("breadcrumbs_path", "path")}
+                {field("h1", "h1")}
+                {field("intro", "area", { className: "@2xl:max-w-[66%]" })}
+              </SiteFrame>,
             )}
           </Group>
           <Group title={t(`${k}.home.below`)}>
             {section(
               "showcase",
-              hub.categories.length === 0 ? (
-                <p className="text-ink-faint">{t(`${hb}.noCategories`)}</p>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {hub.categories.map((c) => (
-                    <CategoryCard
-                      key={c.id}
-                      projectId={projectId}
-                      category={c}
-                      imageSummary={t(`${k}.image.url`)}
-                      imageLabel={t(`${hb}.imageLabel`)}
-                      ctaTitle={t(`${hb}.ctaTitle`)}
-                      onImage={(v) => setField(`image:${c.id}`, v)}
-                      save={save}
-                    />
-                  ))}
-                </div>
-              ),
+              <SiteFrame>
+                {hub.categories.length === 0 ? (
+                  <p className={siteEmpty}>{t(`${hb}.noCategories`)}</p>
+                ) : (
+                  <SiteGrid>
+                    {hub.categories.map((c) => (
+                      <CategoryCard
+                        key={c.id}
+                        projectId={projectId}
+                        category={c}
+                        imageSummary={t(`${k}.image.url`)}
+                        imageLabel={t(`${hb}.imageLabel`)}
+                        ctaTitle={t(`${hb}.ctaTitle`)}
+                        onImage={(v) => setField(`image:${c.id}`, v)}
+                        save={save}
+                      />
+                    ))}
+                  </SiteGrid>
+                )}
+              </SiteFrame>,
             )}
             {section(
               "lead_magnet",
-              <>
-                {field("lead_title")}
-                {field("lead_body", { multiline: true })}
-                {field("lead_button", { cta: true })}
-              </>,
+              <SiteFrame>
+                {field("lead_title", "h2")}
+                {field("lead_body", "area", { className: "@2xl:max-w-[66%]" })}
+                {field("lead_button", "text", { cta: true })}
+              </SiteFrame>,
             )}
             {section(
               "trust",
               <>
-                {reviews === "yes" ? (
-                  field("trust_reference", { multiline: true })
-                ) : (
-                  <p className="text-ink-faint">{t(reviews === "no" ? `${hb}.trustHidden` : `${hb}.trustAsk`)}</p>
-                )}
-                <label className="flex items-center gap-2 text-xs text-ink-muted">
-                  {t(`${hb}.hasReviews`)}
-                  <select
-                    className="rounded-lg border border-line bg-surface px-2 py-1"
+                <SiteFrame>
+                  {reviews === "yes" ? (
+                    field("trust_reference")
+                  ) : (
+                    <p className={siteEmpty}>{t(reviews === "no" ? `${hb}.trustHidden` : `${hb}.trustAsk`)}</p>
+                  )}
+                </SiteFrame>
+                <SiteSettings>
+                  <SiteSetting
+                    label={t(`${hb}.hasReviews`)}
                     value={reviews}
-                    onChange={(e) => setField("trust_has_reviews", e.target.value)}
-                  >
-                    {(["", "yes", "no"] as const).map((v) => (
-                      <option key={v} value={v}>
-                        {t(`${hb}.reviews.${v}`)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={(["", "yes", "no"] as const).map((v) => [v, t(`${hb}.reviews.${v}`)])}
+                    onChange={(v) => setField("trust_has_reviews", v)}
+                  />
+                </SiteSettings>
               </>,
             )}
             {section(
@@ -160,10 +169,10 @@ export function HubCard({
             )}
             {section(
               "final_cta",
-              <>
-                {field("final_cta", { cta: true })}
-                {field("final_target")}
-              </>,
+              <SiteFrame>
+                {field("final_cta", "text", { cta: true })}
+                {field("final_target", "text", { className: "@2xl:max-w-[40%]" })}
+              </SiteFrame>,
             )}
             <PageSemanticsSection page="catalog-hub" name={hub.name} />
             <SectionFrame
@@ -187,7 +196,9 @@ export function HubCard({
         decision={decision}
         onChange={(next) =>
           void save(() =>
-            unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } })),
+            unwrap(
+              api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+            ),
           )
         }
       />
@@ -204,7 +215,9 @@ function Links({ projectId, hub, save }: { projectId: string; hub: HubAudit; sav
   const params = { params: { path: { id: projectId, card: "catalog-hub" as const } } };
   const keys = hub.links.map((x) => x.key);
   const put = (links: string[]) =>
-    void save(() => unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/links", { ...params, body: { links } })));
+    void save(() =>
+      unwrap(api.PUT("/api/projects/{id}/site-audit/cards/{card}/links", { ...params, body: { links } })),
+    );
   const selected = new Set(hub.links.filter((x) => x.available).map((x) => x.key)).size;
   const valid = hub.links.every((x) => x.available && x.path);
   const used = new Set([...keys, "fixed:catalog"]);
@@ -235,7 +248,9 @@ function Links({ projectId, hub, save }: { projectId: string; hub: HubAudit; sav
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-ink-muted">{t(`${l}.progress`, { selected, left: Math.max(0, 6 - selected) })}</span>
+        <span className="text-xs text-ink-muted">
+          {t(`${l}.progress`, { selected, left: Math.max(0, 6 - selected) })}
+        </span>
         {keys.length > 0 &&
           selected < 6 &&
           (hub.links_approved && valid ? (
