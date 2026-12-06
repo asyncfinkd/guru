@@ -29,8 +29,8 @@ export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId
         </div>
         <div className="flex flex-col gap-2">
           <MessageBlock projectId={projectId} />
-          <ContentPlanBlock projectId={projectId} priority={priority} onPriority={setPriority} />
-          <VisualizationBlock projectId={projectId} priority={priority} onPriority={setPriority} />
+          <ContentPlanBlock scope={{ projectId }} priority={priority} onPriority={setPriority} />
+          <VisualizationBlock scope={{ projectId }} priority={priority} onPriority={setPriority} />
           <Card className="px-6 py-6">
             <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
           </Card>
@@ -51,6 +51,7 @@ export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId
                   productId={selected.id}
                   productName={selected.name}
                 />
+                <ProductPlan key={`plan-${selected.id}`} projectId={projectId} productId={selected.id} />
                 <Card className="px-6 py-6">
                   <p className="text-sm text-ink-muted">{t(`${k}.notBuilt`)}</p>
                 </Card>
@@ -60,5 +61,18 @@ export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId
         </ProductPicker>
       </section>
     </div>
+  );
+}
+
+/** «Контент-план · Продукт/Услуга» and its visualization for the selected product; each product's plan keeps its own
+ * «Приоритеты продвижения» (legacy keys the view setting by project and product). */
+function ProductPlan({ projectId, productId }: { projectId: string; productId: string }) {
+  const [priority, setPriority] = useState<PlanPriority>("base");
+  const scope = { projectId, productId };
+  return (
+    <>
+      <ContentPlanBlock scope={scope} priority={priority} onPriority={setPriority} />
+      <VisualizationBlock scope={scope} priority={priority} onPriority={setPriority} />
+    </>
   );
 }

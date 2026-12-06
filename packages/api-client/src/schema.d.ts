@@ -1640,6 +1640,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Контент-план · Продукт/Услуга»: the product's own plan for the priority (paid activities only, the product's
+         *     final message, «Продукт / Услуга · 100%»).
+         */
+        get: operations["get_product_content_plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/plan/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Запланировать» in the product's plan: a paid activity with the product's chosen final message. */
+        post: operations["add_product_plan_activity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** «Удалить активность» of the product's plan. */
+        delete: operations["delete_product_plan_activity"];
+        options?: never;
+        head?: never;
+        /** «Дата планирования» of an activity of the product's plan. */
+        patch: operations["set_product_plan_activity_date"];
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/plan/base": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Состав базового плана» of the product's plan. */
+        put: operations["set_product_plan_base"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/plan/period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Период планирования» of the product's plan. */
+        put: operations["set_product_plan_period"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/plan/visualization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Визуализация идей контент-плана · Продукт/Услуга»: the product plan's activities for its priority and a week. */
+        get: operations["get_product_plan_visualization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/jtbd": {
         parameters: {
             query?: never;
@@ -3969,7 +4075,7 @@ export interface components {
             /** @description «Формат для этапа «Выбор»». */
             base_format: components["schemas"]["PlanBaseFormat"];
             directions: components["schemas"]["PlanDirectionView"][];
-            /** @description Tool groups docked under activities; the others are parked. */
+            /** @description Tool groups docked under activities; the others are parked (a product plan docks none). */
             docks: components["schemas"]["PlanDockView"][];
             period: components["schemas"]["PlanPeriodView"];
             priority: components["schemas"]["PlanPriority"];
@@ -5666,7 +5772,7 @@ export interface components {
             message: string;
             /**
              * Format: int32
-             * @description «Идея №N»: the place among the project's planned activities.
+             * @description «Идея №N»: the place among the plan's planned activities.
              */
             number: number;
             /** @description «Запланировано» (with a date), else «Черновик». */
@@ -5757,8 +5863,8 @@ export interface components {
             /** @description «Знакомство», «Выбор», «Удержание». */
             direction: components["schemas"]["MessageStage"];
             /**
-             * @description The chosen final message of the stage («Что мы доносим до клиента · Компания»); `null` = «Сообщение не
-             *     выбрано» and «Перейти к этапу ↗».
+             * @description The chosen final message of the stage («Что мы доносим до клиента · Компания», a product plan: «… ·
+             *     Продукт/Услуга»); `null` = «Сообщение не выбрано» and «Перейти к этапу ↗».
              */
             message?: string | null;
             rows: components["schemas"]["PlanRowView"][];
@@ -5826,12 +5932,16 @@ export interface components {
         PlanPriority: "base" | "improve" | "scale" | "all";
         /** @description «Базовая норма: N публикаций за период» and its split. */
         PlanProgress: {
-            company: components["schemas"]["PlanProgressLine"];
+            company?: null | components["schemas"]["PlanProgressLine"];
+            /** @description «Продукт / Услуга · всего · 60%» in the company plan, «Продукт / Услуга · 100%» in a product plan. */
             product: components["schemas"]["PlanProgressLine"];
             /** Format: int32 */
             total: number;
         };
-        /** @description One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»). */
+        /**
+         * @description One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»; a product plan: «Продукт / Услуга ·
+         *     100%»).
+         */
         PlanProgressLine: {
             /**
              * Format: int32
@@ -12666,6 +12776,306 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_content_plan: {
+        parameters: {
+            query?: {
+                /** @description «Приоритеты продвижения» (a view setting; default «Обязательный минимум»). */
+                priority?: null | components["schemas"]["PlanPriority"];
+            };
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_product_plan_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanActivityInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanActivityCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_product_plan_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                activity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_plan_activity_date: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                activity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanActivityDateInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_plan_base: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanBaseInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_plan_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPeriodInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_plan_visualization: {
+        parameters: {
+            query?: {
+                /** @description «Приоритеты продвижения» of the plan (default «Обязательный минимум»). */
+                priority?: null | components["schemas"]["PlanPriority"];
+                /** @description A day of the week to show (default: the current week). */
+                week?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanVisualization"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -15,12 +15,15 @@ const field = "rounded-lg border border-line bg-surface px-2 py-1 text-sm";
 export function PlanActivityCard({
   projectId,
   activity,
+  product,
   docked,
   group,
   mutations,
 }: {
   projectId: string;
   activity: PlanActivityView;
+  /** An activity of a product plan. */
+  product: boolean;
   docked: boolean;
   group: ImplementationToolGroupView | undefined;
   mutations: ReturnType<typeof usePlanMutations>;
@@ -39,7 +42,11 @@ export function PlanActivityCard({
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <strong>{t(`${kp}.ideaTitle`, { n: activity.number })}</strong>
             <span className="text-xs text-ink-muted">
-              {t(`${kp}.ideaMeta`, { n: activity.number, label: t(`${r}.label`), topic })}
+              {t(`${kp}.${product ? "ideaMetaProduct" : "ideaMeta"}`, {
+                n: activity.number,
+                label: t(`${r}.label`),
+                topic,
+              })}
             </span>
             <span className="text-xs">
               ✓ <strong>{topic}</strong> → {activity.message}

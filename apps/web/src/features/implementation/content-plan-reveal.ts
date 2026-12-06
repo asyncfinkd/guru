@@ -4,7 +4,7 @@ function openAncestors(node: Element) {
     parent.open = true;
 }
 
-/** Opens (and scrolls to) a planned activity card of «Контент-план · Компания». */
+/** Opens (and scrolls to) a planned activity card (activity ids are unique across the company and product plans). */
 export function reveal(id: string) {
   const card = document.querySelector<HTMLDetailsElement>(`[data-plan-activity="${id}"] > details`);
   if (!card) return false;
@@ -41,9 +41,10 @@ export function revealArticle(id: string) {
   article.scrollIntoView({ block: "nearest" });
 }
 
-/** Scrolls to a row of the plan tables and marks it for a moment («Формат / активность» buttons). */
-export function focusPlanRow(row: string) {
-  const tr = document.querySelector<HTMLElement>(`[data-plan-row="${row}"]`);
+/** Scrolls to a row of a plan's tables (`anchor`: the plan's DOM id prefix) and marks it for a moment («Формат /
+ * активность» buttons). */
+export function focusPlanRow(anchor: string, row: string) {
+  const tr = document.querySelector<HTMLElement>(`#${anchor}-plan [data-plan-row="${row}"]`);
   if (!tr) return;
   openAncestors(tr);
   tr.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -51,9 +52,9 @@ export function focusPlanRow(row: string) {
   setTimeout(() => tr.classList.remove("bg-brand-soft"), 1400);
 }
 
-/** «К плану и календарю ↓»: opens the visualization and scrolls to «Что нужно сделать». */
-export function openVisualization() {
-  const block = document.querySelector<HTMLDetailsElement>("#g4-company-visualization");
+/** «К плану и календарю ↓»: opens the plan's visualization and scrolls to «Что нужно сделать». */
+export function openVisualization(anchor: string) {
+  const block = document.querySelector<HTMLDetailsElement>(`#${anchor}-visualization`);
   if (!block) return;
   block.open = true;
   block.querySelector("[data-viz-summary]")?.scrollIntoView({ block: "start" });

@@ -209,7 +209,7 @@ async fn save(
 }
 
 /// The project (and, for a product, the product in it) must be open to the user.
-async fn require_scope(
+pub(crate) async fn require_scope(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

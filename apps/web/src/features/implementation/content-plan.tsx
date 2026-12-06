@@ -10,7 +10,7 @@ import { smallBtn } from "./blog-parts";
 import { CompanyBlogBlock } from "./company-blog";
 import { CompanyToolsGuide, ToolGroup, companyToolsQuery } from "./company-tools";
 import { PlanDirection, pressed } from "./content-plan-direction";
-import { contentPlanQuery, kp, periodParts, usePlanMutations } from "./content-plan-query";
+import { type PlanScope, contentPlanQuery, kp, periodParts, planAnchor, usePlanMutations } from "./content-plan-query";
 import { openVisualization } from "./content-plan-reveal";
 
 const PRIORITIES: PlanPriority[] = ["base", "improve", "scale", "all"];
@@ -22,29 +22,35 @@ const field = "rounded-lg border border-line bg-surface px-2 py-1 text-sm";
 /**
  * «Контент-план · Компания» «Единый план продвижения» (docs/domain/02-gates-3-5.md «Контент-план · Компания»): the
  * period, the priorities, the base composition, the progress, the three direction tables with their activities,
- * «Блог / SEO-статья · Инструменты реализации» under the plan and «Рекомендации по работе с инструментами».
+ * «Блог / SEO-статья · Инструменты реализации» under the plan and «Рекомендации по работе с инструментами». With a
+ * `productId` it is «Контент-план · Продукт/Услуга» (docs «Контент-план · Продукт/Услуга»): the product's own plan,
+ * paid activities only, without the company's tool groups.
  */
 export function ContentPlanBlock({
-  projectId,
+  scope,
   priority,
   onPriority: setPriority,
 }: {
-  projectId: string;
+  scope: PlanScope;
   priority: PlanPriority;
   onPriority: (p: PlanPriority) => void;
 }) {
   const { t } = useTranslation();
-  const query = useQuery(contentPlanQuery(projectId, priority));
-  const tools = useQuery(companyToolsQuery(projectId));
-  const mutations = usePlanMutations(projectId);
+  const { projectId, productId } = scope;
+  const company = !productId;
+  const anchor = planAnchor(scope);
+  const query = useQuery(contentPlanQuery(scope, priority));
+  const tools = useQuery({ ...companyToolsQuery(projectId), enabled: company });
+  const mutations = usePlanMutations(scope);
   const plan = query.data;
-  const article = tools.data?.groups.find((g) => g.group === "article");
+  const groups = company ? (tools.data?.groups ?? []) : [];
+  const article = groups.find((g) => g.group === "article");
   const error = Object.values(mutations).find((m) => m.error)?.error;
 
   return (
-    <details id="g4-company-plan" className="rounded-xl border border-line bg-surface">
+    <details id={`${anchor}-plan`} className="rounded-xl border border-line bg-surface">
       <summary className="flex cursor-pointer flex-col px-5 py-4">
-        <span className="text-sm font-medium">{t(`${kp}.title`)}</span>
+        <span className="text-sm font-medium">{t(`${kp}.${company ? "title" : "titleProduct"}`)}</span>
         <span className="text-xs text-ink-muted">{t(`${kp}.subtitle`)}</span>
       </summary>
       <div className="flex flex-col gap-5 border-t border-line px-5 py-4 text-sm">
@@ -54,16 +60,24 @@ export function ContentPlanBlock({
           <>
             <h4 className="font-semibold">{t(`${kp}.heading`)}</h4>
             <PeriodBar key={plan.period.count} plan={plan} mutations={mutations} />
-            <Priorities projectId={projectId} plan={plan} mutations={mutations} onPriority={setPriority} />
+            <Priorities
+              projectId={projectId}
+              anchor={anchor}
+              plan={plan}
+              mutations={mutations}
+              onPriority={setPriority}
+            />
             <Progress plan={plan} />
             {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
             {plan.directions.map((d) => (
               <PlanDirection
                 key={d.direction}
                 projectId={projectId}
+                anchor={anchor}
+                product={!company}
                 direction={d}
                 docks={plan.docks}
-                groups={tools.data?.groups ?? []}
+                groups={groups}
                 mutations={mutations}
               />
             ))}
@@ -92,7 +106,7 @@ export function ContentPlanBlock({
             )}
           </>
         )}
-        <CompanyToolsGuide projectId={projectId} />
+        {company && <CompanyToolsGuide projectId={projectId} />}
       </div>
     </details>
   );
@@ -154,11 +168,13 @@ function PeriodBar({ plan, mutations }: { plan: ContentPlan; mutations: Mutation
 
 function Priorities({
   projectId,
+  anchor,
   plan,
   mutations,
   onPriority,
 }: {
   projectId: string;
+  anchor: string;
   plan: ContentPlan;
   mutations: Mutations;
   onPriority: (p: PlanPriority) => void;
@@ -184,7 +200,7 @@ function Priorities({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {hint && <small className="text-ink-muted">{hint}</small>}
-        <button type="button" className={smallBtn} onClick={openVisualization}>
+        <button type="button" className={smallBtn} onClick={() => openVisualization(anchor)}>
           {t(`${kp}.toCalendar`)}
         </button>
       </div>
@@ -235,13 +251,17 @@ function Priorities({
   );
 }
 
-/** «Базовая норма: N публикаций за период» and the company / product lines (also in the visualization). */
+/** «Базовая норма: N публикаций за период» and the company / product lines (also in the visualization); a product
+ * plan has the one line «Продукт / Услуга · 100%». */
 export function Progress({ plan }: { plan: ContentPlan }) {
   const { t } = useTranslation();
-  const lines = [
-    ["progressCompany", plan.progress.company],
-    ["progressProduct", plan.progress.product],
-  ] as const;
+  const { company, product } = plan.progress;
+  const lines = company
+    ? ([
+        ["progressCompany", company],
+        ["progressProduct", product],
+      ] as const)
+    : ([["progressProductOnly", product]] as const);
   return (
     <div className="flex flex-col gap-2" role="group" aria-label={t(`${kp}.progressLabel`)}>
       <strong>{t(`${kp}.progressTotal`, { n: plan.progress.total })}</strong>

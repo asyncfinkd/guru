@@ -3,6 +3,8 @@
 //! against the base norm, and the three directions (Знакомство / Выбор / Удержание), each a table of content formats
 //! and promotion activities with their topics, the chosen final message, the volume and the platforms. Activities are
 //! planned per row and topic («Запланировать»); a planned activity can dock its tool group («Открыть инструмент»).
+//! Every catalog product has its own plan («Контент-план · Продукт/Услуга», [`PlanScope::Product`]): the same model
+//! with only the paid activities and the whole base norm.
 
 use std::collections::BTreeSet;
 
@@ -25,6 +27,17 @@ pub const CHOICE_WEEKLY: u32 = 1;
 pub const ARTICLE_WEEKLY: u32 = 3;
 /// The company's share of the base norm, in percent (the rest belongs to the products).
 pub const COMPANY_SHARE: u32 = 40;
+
+/// Whose plan it is: the company's or one catalog product's (docs «Контент-план · Продукт/Услуга»).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanScope {
+    Company,
+    Product,
+}
+
+/// The activities a product plan keeps (legacy `G4_PRODUCT_PROMOTION_ROWS_V1`): the paid ones. PR, the abandoned
+/// cart, email and loyalty belong to the company.
+pub const PRODUCT_ACTIVITIES: [Row; 3] = [Row::PaidReach, Row::PaidSearch, Row::Retarget];
 
 /// «Единица периода».
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, utoipa::ToSchema)]
@@ -531,10 +544,14 @@ pub fn platforms(row: Row, disabled: &BTreeSet<String>) -> Vec<Platform> {
 }
 
 /// An activity row is left out of the plan when Gate 0 switched its tool off; «Перфоманс-реклама» also when both
-/// Yandex Search and РСЯ are off (legacy `g4PromotionExcludedV1`). Formats are never left out.
-pub fn excluded(row: Row, disabled: &BTreeSet<String>) -> bool {
+/// Yandex Search and РСЯ are off; a product plan also leaves out every activity but the paid ones (legacy
+/// `g4PromotionExcludedV1`). Formats are never left out.
+pub fn excluded(row: Row, scope: PlanScope, disabled: &BTreeSet<String>) -> bool {
     if row.is_format() {
         return false;
+    }
+    if scope == PlanScope::Product && !PRODUCT_ACTIVITIES.contains(&row) {
+        return true;
     }
     if disabled.contains(&tool_key(row.visibility_key())) {
         return true;
@@ -763,7 +780,8 @@ pub fn period(count: u32, unit: PeriodUnit, today: NaiveDate) -> Period {
     }
 }
 
-/// One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»).
+/// One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»; a product plan: «Продукт / Услуга ·
+/// 100%»).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[schema(as = PlanProgressLine)]
 pub struct ProgressLine {
@@ -798,21 +816,33 @@ fn progress_line(plan: u32, created: u32, published: u32) -> ProgressLine {
 #[schema(as = PlanProgress)]
 pub struct Progress {
     pub total: u32,
-    pub company: ProgressLine,
+    /// «Компания · 40%»; `null` in a product plan.
+    pub company: Option<ProgressLine>,
+    /// «Продукт / Услуга · всего · 60%» in the company plan, «Продукт / Услуга · 100%» in a product plan.
     pub product: ProgressLine,
 }
 
 /// docs «Выполнение плана»: the base norm is the period's short videos (2 a week), «Выбор» format posts (1 a week)
-/// and SEO articles (3 a week); the company plans 40% of it (rounded), the products the rest. `created` and
-/// `published` count the materials of each side made in the period.
-pub fn progress(weeks: f64, company: (u32, u32), product: (u32, u32)) -> Progress {
+/// and SEO articles (3 a week); the company plans 40% of it (rounded), the products the rest; a product plan
+/// (docs «Контент-план · Продукт/Услуга») plans all of it on the product line. `created` and `published` count the
+/// materials of each side made in the period.
+pub fn progress(
+    weeks: f64,
+    scope: PlanScope,
+    company: (u32, u32),
+    product: (u32, u32),
+) -> Progress {
     let total = per_period(weeks, VIDEO_WEEKLY)
         + per_period(weeks, CHOICE_WEEKLY)
         + per_period(weeks, ARTICLE_WEEKLY);
-    let company_plan = (f64::from(total) * f64::from(COMPANY_SHARE) / 100.0).round() as u32;
+    let company_plan = match scope {
+        PlanScope::Company => (f64::from(total) * f64::from(COMPANY_SHARE) / 100.0).round() as u32,
+        PlanScope::Product => 0,
+    };
     Progress {
         total,
-        company: progress_line(company_plan, company.0, company.1),
+        company: (scope == PlanScope::Company)
+            .then(|| progress_line(company_plan, company.0, company.1)),
         product: progress_line(total - company_plan, product.0, product.1),
     }
 }
@@ -882,19 +912,21 @@ pub fn existing<'a>(
         .find(|a| a.row == row && a.topic == topic && a.message == message)
 }
 
-/// docs «Запланировать»: an activity row not switched off, one of its topics and the chosen final message of its
-/// direction; the same row, topic and message cannot be planned twice. Returns the message the activity keeps.
+/// docs «Запланировать»: an activity row not left out of the plan, one of its topics and the chosen final message of
+/// its direction (in a product plan: of the product's message); the same row, topic and message cannot be planned
+/// twice. Returns the message the activity keeps.
 pub fn plan(
     row: Row,
     topic: Topic,
     message: Option<&str>,
     activities: &[Activity],
+    scope: PlanScope,
     disabled: &BTreeSet<String>,
 ) -> Result<String, PlanError> {
     if row.is_format() {
         return Err(PlanError::NotAnActivity);
     }
-    if excluded(row, disabled) {
+    if excluded(row, scope, disabled) {
         return Err(PlanError::Excluded);
     }
     if !topics(row, disabled).contains(&topic) {
@@ -1106,23 +1138,98 @@ mod tests {
     #[test]
     fn content_plan_progress_base_norm() {
         // One week: 2 + 1 + 3 = 6; company 40% → 2, products 4 (live).
-        let p = progress(1.0, (0, 0), (0, 0));
+        let p = progress(1.0, PlanScope::Company, (0, 0), (0, 0));
         assert_eq!(p.total, 6);
         assert_eq!(
             p.company,
-            ProgressLine {
+            Some(ProgressLine {
                 plan: 2,
                 created: 0,
                 percent: 0,
                 remaining: 2,
                 published: 0
-            }
+            })
         );
         assert_eq!(p.product.plan, 4);
-        let p = progress(1.0, (3, 1), (0, 0));
-        assert_eq!((p.company.percent, p.company.remaining), (150, 0));
+        let p = progress(1.0, PlanScope::Company, (3, 1), (0, 0));
+        let company = p.company.unwrap();
+        assert_eq!((company.percent, company.remaining), (150, 0));
         // Nothing planned reads 100%.
-        assert_eq!(progress(0.0, (0, 0), (0, 0)).company.percent, 100);
+        assert_eq!(
+            progress(0.0, PlanScope::Company, (0, 0), (0, 0))
+                .product
+                .percent,
+            100
+        );
+    }
+
+    #[test]
+    fn content_plan_product_progress_whole_norm() {
+        // «Контент-план · Продукт/Услуга»: one line «Продукт / Услуга · 100%» with the whole base norm (live: 6).
+        let p = progress(1.0, PlanScope::Product, (5, 5), (0, 0));
+        assert_eq!(p.company, Option::None);
+        assert_eq!(
+            p.product,
+            ProgressLine {
+                plan: 6,
+                created: 0,
+                percent: 0,
+                remaining: 6,
+                published: 0
+            }
+        );
+        assert_eq!(
+            progress(4.0, PlanScope::Product, (0, 0), (0, 0))
+                .product
+                .plan,
+            24
+        );
+    }
+
+    #[test]
+    fn content_plan_product_activities() {
+        // A product plan keeps the formats and only «Охватная реклама», «Перфоманс-реклама», «Ретаргетинг».
+        for row in ACTIVITIES {
+            assert_eq!(
+                excluded(row, PlanScope::Product, &none()),
+                !PRODUCT_ACTIVITIES.contains(&row),
+                "{row:?}"
+            );
+            assert!(!excluded(row, PlanScope::Company, &none()));
+        }
+        assert!(
+            FORMATS
+                .iter()
+                .all(|r| !excluded(*r, PlanScope::Product, &none()))
+        );
+        // Gate 0 visibility still applies.
+        assert!(excluded(
+            Row::Retarget,
+            PlanScope::Product,
+            &set(&["retarget"])
+        ));
+        assert_eq!(
+            plan(
+                Row::Pr,
+                Topic::Newsbreak,
+                Some("x"),
+                &[],
+                PlanScope::Product,
+                &none()
+            ),
+            Err(PlanError::Excluded)
+        );
+        assert_eq!(
+            plan(
+                Row::Retarget,
+                Topic::ProductCase,
+                Some(" Маргарита "),
+                &[],
+                PlanScope::Product,
+                &none()
+            ),
+            Ok("Маргарита".into())
+        );
     }
 
     #[test]
@@ -1167,19 +1274,28 @@ mod tests {
                 Platform::YoutubeShorts
             ]
         );
-        assert!(!excluded(Row::Pr, &none()));
-        assert!(excluded(Row::Pr, &set(&["pr"])));
-        assert!(excluded(Row::Cart, &set(&["abandoned_cart"])));
-        assert!(excluded(Row::Email, &set(&["email"])));
+        assert!(!excluded(Row::Pr, PlanScope::Company, &none()));
+        assert!(excluded(Row::Pr, PlanScope::Company, &set(&["pr"])));
+        assert!(excluded(
+            Row::Cart,
+            PlanScope::Company,
+            &set(&["abandoned_cart"])
+        ));
+        assert!(excluded(Row::Email, PlanScope::Company, &set(&["email"])));
         assert_eq!(
             topics(Row::PaidSearch, &set(&["yandex_rsya"])),
             [Topic::SearchAd]
         );
         assert!(excluded(
             Row::PaidSearch,
+            PlanScope::Company,
             &set(&["yandex_search", "yandex_rsya"])
         ));
-        assert!(!excluded(Row::ShortVideo, &set(&["vk_content"])));
+        assert!(!excluded(
+            Row::ShortVideo,
+            PlanScope::Company,
+            &set(&["vk_content"])
+        ));
     }
 
     #[test]
@@ -1194,7 +1310,14 @@ mod tests {
         };
         let list = [planned.clone()];
         assert_eq!(
-            plan(Row::Pr, Topic::Newsbreak, Some(" Новое "), &list, &none()),
+            plan(
+                Row::Pr,
+                Topic::Newsbreak,
+                Some(" Новое "),
+                &list,
+                PlanScope::Company,
+                &none()
+            ),
             Ok("Новое".into())
         );
         assert_eq!(
@@ -1203,24 +1326,53 @@ mod tests {
                 Topic::Newsbreak,
                 Some("Кофе свежей обжарки"),
                 &list,
+                PlanScope::Company,
                 &none()
             ),
             Err(PlanError::Duplicate)
         );
         assert_eq!(
-            plan(Row::Pr, Topic::Newsbreak, Some("  "), &list, &none()),
+            plan(
+                Row::Pr,
+                Topic::Newsbreak,
+                Some("  "),
+                &list,
+                PlanScope::Company,
+                &none()
+            ),
             Err(PlanError::NoMessage)
         );
         assert_eq!(
-            plan(Row::Pr, Topic::VideoBanner, Some("x"), &list, &none()),
+            plan(
+                Row::Pr,
+                Topic::VideoBanner,
+                Some("x"),
+                &list,
+                PlanScope::Company,
+                &none()
+            ),
             Err(PlanError::UnknownTopic)
         );
         assert_eq!(
-            plan(Row::Article, Topic::CaseResult, Some("x"), &list, &none()),
+            plan(
+                Row::Article,
+                Topic::CaseResult,
+                Some("x"),
+                &list,
+                PlanScope::Company,
+                &none()
+            ),
             Err(PlanError::NotAnActivity)
         );
         assert_eq!(
-            plan(Row::Pr, Topic::Newsbreak, Some("x"), &list, &set(&["pr"])),
+            plan(
+                Row::Pr,
+                Topic::Newsbreak,
+                Some("x"),
+                &list,
+                PlanScope::Company,
+                &set(&["pr"])
+            ),
             Err(PlanError::Excluded)
         );
         assert_eq!(
@@ -1229,6 +1381,7 @@ mod tests {
                 Topic::NetworkAd,
                 Some("x"),
                 &list,
+                PlanScope::Company,
                 &set(&["yandex_rsya"])
             ),
             Err(PlanError::UnknownTopic)

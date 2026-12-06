@@ -15,54 +15,96 @@ import { api } from "../../lib/api";
 export const kp = "implementation.plan";
 export const kv = "implementation.viz";
 
-export const contentPlanQuery = (projectId: string, priority: PlanPriority) =>
+/** Whose plan: the company's (`productId` absent) or one catalog product's («Контент-план · Продукт/Услуга»). */
+export type PlanScope = { projectId: string; productId?: string };
+
+/** The query key prefix of a plan and its visualization (every change reads all of them again). */
+export const planKey = ({ projectId, productId }: PlanScope) =>
+  productId
+    ? ["project", projectId, "products", productId, "implementation", "plan"]
+    : ["project", projectId, "implementation", "plan"];
+
+/** The DOM id prefix of a plan's blocks; the matching message stages are `<prefix>-message-<stage>`. */
+export const planAnchor = ({ productId }: PlanScope) => (productId ? "g4-product" : "g4-company");
+
+export const contentPlanQuery = (scope: PlanScope, priority: PlanPriority) =>
   queryOptions({
-    queryKey: ["project", projectId, "implementation", "plan", priority],
+    queryKey: [...planKey(scope), priority],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/implementation/plan", {
-          params: { path: { id: projectId }, query: { priority } },
-        }),
+        scope.productId
+          ? api.GET("/api/projects/{id}/products/{product_id}/implementation/plan", {
+              params: { path: { id: scope.projectId, product_id: scope.productId }, query: { priority } },
+            })
+          : api.GET("/api/projects/{id}/implementation/plan", {
+              params: { path: { id: scope.projectId }, query: { priority } },
+            }),
       ),
     placeholderData: keepPreviousData,
   });
 
-/** Every change of the plan answers 204; the plan (all priorities) is read again. */
-export function usePlanMutations(projectId: string) {
+/** Every change of the plan answers 204; the plan (all priorities) is read again. Tool docking is the company's. */
+export function usePlanMutations(scope: PlanScope) {
   const qc = useQueryClient();
+  const { projectId, productId } = scope;
   const path = { params: { path: { id: projectId } } };
-  const onSuccess = () => qc.invalidateQueries({ queryKey: ["project", projectId, "implementation", "plan"] });
+  const productPath = { params: { path: { id: projectId, product_id: productId ?? "" } } };
+  const onSuccess = () => qc.invalidateQueries({ queryKey: planKey(scope) });
   const period = useMutation({
     mutationFn: (body: { count: number; unit: PlanPeriodUnit }) =>
-      unwrap(api.PUT("/api/projects/{id}/implementation/plan/period", { ...path, body })),
+      unwrap(
+        productId
+          ? api.PUT("/api/projects/{id}/products/{product_id}/implementation/plan/period", { ...productPath, body })
+          : api.PUT("/api/projects/{id}/implementation/plan/period", { ...path, body }),
+      ),
     onSuccess,
   });
   const base = useMutation({
     mutationFn: (body: { format: PlanBaseFormat; ad: PlanBaseAd }) =>
-      unwrap(api.PUT("/api/projects/{id}/implementation/plan/base", { ...path, body })),
+      unwrap(
+        productId
+          ? api.PUT("/api/projects/{id}/products/{product_id}/implementation/plan/base", { ...productPath, body })
+          : api.PUT("/api/projects/{id}/implementation/plan/base", { ...path, body }),
+      ),
     onSuccess,
   });
   const add = useMutation({
     mutationFn: (body: { row: PlanRow; topic: PlanTopic }) =>
-      unwrap(api.POST("/api/projects/{id}/implementation/plan/activities", { ...path, body })),
+      unwrap(
+        productId
+          ? api.POST("/api/projects/{id}/products/{product_id}/implementation/plan/activities", {
+              ...productPath,
+              body,
+            })
+          : api.POST("/api/projects/{id}/implementation/plan/activities", { ...path, body }),
+      ),
     onSuccess,
   });
   const date = useMutation({
     mutationFn: ({ activity, scheduled_date }: { activity: string; scheduled_date: string | null }) =>
       unwrap(
-        api.PATCH("/api/projects/{id}/implementation/plan/activities/{activity}", {
-          params: { path: { id: projectId, activity } },
-          body: { scheduled_date },
-        }),
+        productId
+          ? api.PATCH("/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}", {
+              params: { path: { id: projectId, product_id: productId, activity } },
+              body: { scheduled_date },
+            })
+          : api.PATCH("/api/projects/{id}/implementation/plan/activities/{activity}", {
+              params: { path: { id: projectId, activity } },
+              body: { scheduled_date },
+            }),
       ),
     onSuccess,
   });
   const remove = useMutation({
     mutationFn: (activity: string) =>
       unwrap(
-        api.DELETE("/api/projects/{id}/implementation/plan/activities/{activity}", {
-          params: { path: { id: projectId, activity } },
-        }),
+        productId
+          ? api.DELETE("/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}", {
+              params: { path: { id: projectId, product_id: productId, activity } },
+            })
+          : api.DELETE("/api/projects/{id}/implementation/plan/activities/{activity}", {
+              params: { path: { id: projectId, activity } },
+            }),
       ),
     onSuccess,
   });
@@ -74,14 +116,18 @@ export function usePlanMutations(projectId: string) {
   return { period, base, add, date, remove, dock };
 }
 
-export const visualizationQuery = (projectId: string, priority: PlanPriority, week: string | undefined) =>
+export const visualizationQuery = (scope: PlanScope, priority: PlanPriority, week: string | undefined) =>
   queryOptions({
-    queryKey: ["project", projectId, "implementation", "plan", "visualization", priority, week ?? "current"],
+    queryKey: [...planKey(scope), "visualization", priority, week ?? "current"],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/implementation/plan/visualization", {
-          params: { path: { id: projectId }, query: { priority, week } },
-        }),
+        scope.productId
+          ? api.GET("/api/projects/{id}/products/{product_id}/implementation/plan/visualization", {
+              params: { path: { id: scope.projectId, product_id: scope.productId }, query: { priority, week } },
+            })
+          : api.GET("/api/projects/{id}/implementation/plan/visualization", {
+              params: { path: { id: scope.projectId }, query: { priority, week } },
+            }),
       ),
     placeholderData: keepPreviousData,
   });
@@ -97,7 +143,7 @@ export function useArticleDate(projectId: string) {
           body: { scheduled_date },
         }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["project", projectId, "implementation", "plan"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: planKey({ projectId }) }),
   });
 }
 

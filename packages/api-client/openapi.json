@@ -7210,6 +7210,526 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/implementation/plan": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Контент-план · Продукт/Услуга»: the product's own plan for the priority (paid activities only, the product's\nfinal message, «Продукт / Услуга · 100%»).",
+        "operationId": "get_product_content_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "description": "«Приоритеты продвижения» (a view setting; default «Обязательный минимум»).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/PlanPriority"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/plan/activities": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Запланировать» in the product's plan: a paid activity with the product's chosen final message.",
+        "operationId": "add_product_plan_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanActivityInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanActivityCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}": {
+      "delete": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Удалить активность» of the product's plan.",
+        "operationId": "delete_product_plan_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Дата планирования» of an activity of the product's plan.",
+        "operationId": "set_product_plan_activity_date",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanActivityDateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/plan/base": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Состав базового плана» of the product's plan.",
+        "operationId": "set_product_plan_base",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanBaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/plan/period": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Период планирования» of the product's plan.",
+        "operationId": "set_product_plan_period",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanPeriodInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/plan/visualization": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "«Визуализация идей контент-плана · Продукт/Услуга»: the product plan's activities for its priority and a week.",
+        "operationId": "get_product_plan_visualization",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "description": "«Приоритеты продвижения» of the plan (default «Обязательный минимум»).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/PlanPriority"
+                }
+              ]
+            }
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "description": "A day of the week to show (default: the current week).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanVisualization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/jtbd": {
       "get": {
         "tags": [
@@ -17051,7 +17571,7 @@
             "items": {
               "$ref": "#/components/schemas/PlanDockView"
             },
-            "description": "Tool groups docked under activities; the others are parked."
+            "description": "Tool groups docked under activities; the others are parked (a product plan docks none)."
           },
           "period": {
             "$ref": "#/components/schemas/PlanPeriodView"
@@ -22870,7 +23390,7 @@
           "number": {
             "type": "integer",
             "format": "int32",
-            "description": "«Идея №N»: the place among the project's planned activities.",
+            "description": "«Идея №N»: the place among the plan's planned activities.",
             "minimum": 0
           },
           "planned": {
@@ -23108,7 +23628,7 @@
               "string",
               "null"
             ],
-            "description": "The chosen final message of the stage («Что мы доносим до клиента · Компания»); `null` = «Сообщение не\nвыбрано» and «Перейти к этапу ↗»."
+            "description": "The chosen final message of the stage («Что мы доносим до клиента · Компания», a product plan: «… ·\nПродукт/Услуга»); `null` = «Сообщение не выбрано» and «Перейти к этапу ↗»."
           },
           "rows": {
             "type": "array",
@@ -23253,15 +23773,23 @@
         "description": "«Базовая норма: N публикаций за период» and its split.",
         "required": [
           "total",
-          "company",
           "product"
         ],
         "properties": {
           "company": {
-            "$ref": "#/components/schemas/PlanProgressLine"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanProgressLine",
+                "description": "«Компания · 40%»; `null` in a product plan."
+              }
+            ]
           },
           "product": {
-            "$ref": "#/components/schemas/PlanProgressLine"
+            "$ref": "#/components/schemas/PlanProgressLine",
+            "description": "«Продукт / Услуга · всего · 60%» in the company plan, «Продукт / Услуга · 100%» in a product plan."
           },
           "total": {
             "type": "integer",
@@ -23272,7 +23800,7 @@
       },
       "PlanProgressLine": {
         "type": "object",
-        "description": "One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»).",
+        "description": "One line of the progress («Компания · 40%», «Продукт / Услуга · всего · 60%»; a product plan: «Продукт / Услуга ·\n100%»).",
         "required": [
           "plan",
           "created",

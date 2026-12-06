@@ -1,6 +1,8 @@
 //! Gate 3 «Реализация» · «Контент-план · Компания» «Единый план продвижения» (docs/domain/02-gates-3-5.md
 //! «Контент-план · Компания»): the period, the priorities, the base composition, the progress, the three direction
-//! tables with their activities and the tool groups docked under activities.
+//! tables with their activities and the tool groups docked under activities. «Контент-план · Продукт/Услуга» (docs
+//! «Контент-план · Продукт/Услуга») is the same plan for one catalog product under `/products/{product_id}/…`: its
+//! own settings and activities (paid only), the product's final message, the whole base norm, no tool docking.
 
 use std::collections::BTreeSet;
 
@@ -10,11 +12,11 @@ use axum::routing::{delete, get, put};
 use axum::{Json, Router};
 use chrono::NaiveDate;
 use guru_domain::content_plan::{
-    self as domain, Activity, BaseAd, BaseFormat, Kind, PeriodUnit, PlanError, Platform, Priority,
-    Progress, Row, Topic, VolumeLine,
+    self as domain, Activity, BaseAd, BaseFormat, Kind, PeriodUnit, PlanError, PlanScope, Platform,
+    Priority, Progress, Row, Topic, VolumeLine,
 };
 use guru_domain::implementation_blog::{ArticleField, article_ready};
-use guru_domain::implementation_message::Stage;
+use guru_domain::implementation_message::{Scope, Stage};
 use guru_domain::implementation_tools::{self as tools, Group};
 use guru_domain::marketing::{channel_rows, infra_rows};
 use guru_domain::marketing_view::disabled_tools;
@@ -25,9 +27,9 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::implementation::require_scope;
 use crate::routes::implementation_blog::articles;
 use crate::routes::marketing::entries;
-use crate::routes::starting_point::require_project;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -52,6 +54,42 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/implementation/plan/tools",
             put(set_plan_tool_dock),
         )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/plan",
+            get(get_product_content_plan),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/plan/period",
+            put(set_product_plan_period),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/plan/base",
+            put(set_product_plan_base),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/plan/activities",
+            axum::routing::post(add_product_plan_activity),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}",
+            delete(delete_product_plan_activity).patch(set_product_plan_activity_date),
+        )
+}
+
+/// The plan's level for the domain rules.
+pub(crate) fn plan_scope(scope: Scope) -> PlanScope {
+    match scope {
+        Scope::Company => PlanScope::Company,
+        Scope::Product(_) => PlanScope::Product,
+    }
+}
+
+/// The stored owner of the plan rows: `None` = the company.
+pub(crate) fn product_of(scope: Scope) -> Option<Uuid> {
+    match scope {
+        Scope::Company => None,
+        Scope::Product(id) => Some(id),
+    }
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -107,7 +145,7 @@ pub struct PlanActivityView {
     /// «Собственные», «Платные», «Внешние» (paid activities wait for their campaign settings).
     pub kind: Option<Kind>,
     pub topic: Topic,
-    /// «Идея №N»: the place among the project's planned activities.
+    /// «Идея №N»: the place among the plan's planned activities.
     pub number: u32,
     /// The final message the activity was planned with.
     pub message: String,
@@ -125,8 +163,8 @@ pub struct PlanActivityView {
 pub struct PlanDirectionView {
     /// «Знакомство», «Выбор», «Удержание».
     pub direction: Stage,
-    /// The chosen final message of the stage («Что мы доносим до клиента · Компания»); `null` = «Сообщение не
-    /// выбрано» and «Перейти к этапу ↗».
+    /// The chosen final message of the stage («Что мы доносим до клиента · Компания», a product plan: «… ·
+    /// Продукт/Услуга»); `null` = «Сообщение не выбрано» and «Перейти к этапу ↗».
     pub message: Option<String>,
     /// The section is shown: one of its rows is shown for the priority.
     pub visible: bool,
@@ -153,7 +191,7 @@ pub struct ContentPlan {
     /// «Базовая норма: N публикаций за период».
     pub progress: Progress,
     pub directions: Vec<PlanDirectionView>,
-    /// Tool groups docked under activities; the others are parked.
+    /// Tool groups docked under activities; the others are parked (a product plan docks none).
     pub docks: Vec<PlanDockView>,
 }
 
@@ -201,13 +239,20 @@ pub(crate) struct Context {
     pub(crate) messages: Vec<(Stage, Option<String>)>,
 }
 
-pub(crate) async fn context(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Context> {
+/// The plan's inputs: Gate 0 visibility, the settings and activities of the scope, its final messages.
+pub(crate) async fn context(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+) -> ApiResult<Context> {
     let pool = &state.pool;
     let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
     let (infra, channels, _) = entries(marketing.as_ref());
     let disabled = disabled_tools(&infra_rows(&infra), &channel_rows(&channels));
-    let settings = guru_db::content_plan::settings(pool, user.id, pid).await?;
-    let activities = guru_db::content_plan::activities(pool, user.id, pid)
+    let product = product_of(scope);
+    let settings = guru_db::content_plan::settings(pool, user.id, pid, product).await?;
+    let activities = guru_db::content_plan::activities(pool, user.id, pid, product)
         .await?
         .into_iter()
         .filter_map(|a| {
@@ -220,7 +265,7 @@ pub(crate) async fn context(state: &AppState, user: &CurrentUser, pid: Uuid) -> 
             })
         })
         .collect();
-    let stored = guru_db::implementation_message::list(pool, user.id, pid, "company").await?;
+    let stored = guru_db::implementation_message::list(pool, user.id, pid, &scope.key()).await?;
     let messages = Stage::ALL
         .into_iter()
         .map(|stage| {
@@ -277,6 +322,7 @@ async fn view(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,
+    scope: Scope,
     priority: Priority,
 ) -> ApiResult<ContentPlan> {
     let Context {
@@ -284,25 +330,32 @@ async fn view(
         settings,
         activities,
         messages,
-    } = context(state, user, pid).await?;
+    } = context(state, user, pid, scope).await?;
     let (period, base) = period_and_base(settings.as_ref(), &disabled);
+    let level = plan_scope(scope);
 
-    // «Создано» of the company: ready blog articles of the period. Publications are not ported («Опубликовано» 0).
-    let blog = articles(guru_db::implementation_blog::list(&state.pool, user.id, pid).await?);
-    let created = blog
-        .iter()
-        .filter(|a| article_ready(a))
-        .filter_map(|a| domain::article_day(a.get(ArticleField::PublicationDate), a.id))
-        .filter(|d| (period.start..=period.end).contains(d))
-        .count() as u32;
-    let progress = domain::progress(period.weeks, (created, 0), (0, 0));
+    // «Создано» of the company: ready blog articles of the period (SEO articles belong to the company blog). The
+    // product side counts SMM publications, which are not ported (0, also «Опубликовано»).
+    let created = match scope {
+        Scope::Company => {
+            let blog =
+                articles(guru_db::implementation_blog::list(&state.pool, user.id, pid).await?);
+            blog.iter()
+                .filter(|a| article_ready(a))
+                .filter_map(|a| domain::article_day(a.get(ArticleField::PublicationDate), a.id))
+                .filter(|d| (period.start..=period.end).contains(d))
+                .count() as u32
+        }
+        Scope::Product(_) => 0,
+    };
+    let progress = domain::progress(period.weeks, level, (created, 0), (0, 0));
 
     let directions = messages
         .into_iter()
         .map(|(direction, message)| {
             let rows: Vec<PlanRowView> = domain::direction_rows(direction)
                 .into_iter()
-                .filter(|row| !domain::excluded(*row, &disabled))
+                .filter(|row| !domain::excluded(*row, level, &disabled))
                 .map(|row| {
                     let (volume, note) = domain::volume(row, base, priority, period.weeks);
                     let counted = domain::row_activities(row, &activities, &disabled);
@@ -332,7 +385,7 @@ async fn view(
                 .enumerate()
                 .filter(|(_, a)| {
                     a.row.direction() == direction
-                        && !domain::excluded(a.row, &disabled)
+                        && !domain::excluded(a.row, level, &disabled)
                         && domain::topics(a.row, &disabled).contains(&a.topic)
                 })
                 .map(|(index, a)| PlanActivityView {
@@ -358,16 +411,18 @@ async fn view(
         })
         .collect();
 
-    let docks = guru_db::content_plan::docks(&state.pool, user.id, pid)
-        .await?
-        .into_iter()
-        .filter_map(|d| {
-            Some(PlanDockView {
-                group: domain::parse_group(&d.tool_group)?,
-                activity: d.activity_id,
-            })
+    let docks = match scope {
+        Scope::Company => guru_db::content_plan::docks(&state.pool, user.id, pid).await?,
+        Scope::Product(_) => Vec::new(),
+    }
+    .into_iter()
+    .filter_map(|d| {
+        Some(PlanDockView {
+            group: domain::parse_group(&d.tool_group)?,
+            activity: d.activity_id,
         })
-        .collect();
+    })
+    .collect();
 
     Ok(ContentPlan {
         period: PlanPeriodView {
@@ -397,52 +452,51 @@ fn invalid(e: PlanError) -> ApiError {
     ApiError::validation(field, e.to_string())
 }
 
-/// «Контент-план · Компания»: the plan for the priority.
-#[utoipa::path(get, path = "/api/projects/{id}/implementation/plan", tag = "implementation",
-    params(("id" = Uuid, Path), PlanQuery),
-    responses((status = 200, body = ContentPlan), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn get_content_plan(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<Uuid>,
-    Query(query): Query<PlanQuery>,
+async fn get_plan(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    query: PlanQuery,
 ) -> ApiResult<Json<ContentPlan>> {
-    require_project(&state, &user, id).await?;
+    require_scope(state, user, pid, scope).await?;
     Ok(Json(
-        view(&state, &user, id, query.priority.unwrap_or_default()).await?,
+        view(state, user, pid, scope, query.priority.unwrap_or_default()).await?,
     ))
 }
 
-/// «Период планирования»: «Количество» (1–999) and «Единица периода».
-#[utoipa::path(put, path = "/api/projects/{id}/implementation/plan/period", tag = "implementation",
-    request_body = PlanPeriodInput, params(("id" = Uuid, Path)),
-    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
-pub async fn set_plan_period(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<Uuid>,
-    Json(input): Json<PlanPeriodInput>,
+async fn set_period(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    input: PlanPeriodInput,
 ) -> ApiResult<StatusCode> {
-    require_project(&state, &user, id).await?;
+    require_scope(state, user, pid, scope).await?;
     let count = domain::period_count(input.count).map_err(invalid)?;
-    guru_db::content_plan::set_period(&state.pool, id, count as i32, input.unit.key()).await?;
+    guru_db::content_plan::set_period(
+        &state.pool,
+        pid,
+        product_of(scope),
+        count as i32,
+        input.unit.key(),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// «Состав базового плана»: «Формат для этапа «Выбор»» and «Основная реклама».
-#[utoipa::path(put, path = "/api/projects/{id}/implementation/plan/base", tag = "implementation",
-    request_body = PlanBaseInput, params(("id" = Uuid, Path)),
-    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn set_plan_base(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<Uuid>,
-    Json(input): Json<PlanBaseInput>,
+async fn set_base(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    input: PlanBaseInput,
 ) -> ApiResult<StatusCode> {
-    require_project(&state, &user, id).await?;
+    require_scope(state, user, pid, scope).await?;
     guru_db::content_plan::set_base(
         &state.pool,
-        id,
+        pid,
+        product_of(scope),
         Some(input.format.key()),
         Some(input.ad.key()),
     )
@@ -450,18 +504,15 @@ pub async fn set_plan_base(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// «Запланировать»: plans an activity of a row with a topic and the stage's chosen final message.
-#[utoipa::path(post, path = "/api/projects/{id}/implementation/plan/activities", tag = "implementation",
-    request_body = PlanActivityInput, params(("id" = Uuid, Path)),
-    responses((status = 201, body = PlanActivityCreated), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
-pub async fn add_plan_activity(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<Uuid>,
-    Json(input): Json<PlanActivityInput>,
+async fn add_activity(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    input: PlanActivityInput,
 ) -> ApiResult<(StatusCode, Json<PlanActivityCreated>)> {
-    require_project(&state, &user, id).await?;
-    let ctx = context(&state, &user, id).await?;
+    require_scope(state, user, pid, scope).await?;
+    let ctx = context(state, user, pid, scope).await?;
     let message = ctx
         .messages
         .iter()
@@ -472,13 +523,15 @@ pub async fn add_plan_activity(
         input.topic,
         message,
         &ctx.activities,
+        plan_scope(scope),
         &ctx.disabled,
     )
     .map_err(invalid)?;
     let activity = Uuid::now_v7();
     guru_db::content_plan::add_activity(
         &state.pool,
-        id,
+        pid,
+        product_of(scope),
         activity,
         input.row.key(),
         input.topic.key(),
@@ -491,6 +544,98 @@ pub async fn add_plan_activity(
     ))
 }
 
+async fn set_activity_date(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    activity: Uuid,
+    input: PlanActivityDateInput,
+) -> ApiResult<StatusCode> {
+    require_scope(state, user, pid, scope).await?;
+    if guru_db::content_plan::set_activity_date(
+        &state.pool,
+        pid,
+        product_of(scope),
+        activity,
+        input.scheduled_date,
+    )
+    .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
+async fn delete_activity(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+    activity: Uuid,
+) -> ApiResult<StatusCode> {
+    require_scope(state, user, pid, scope).await?;
+    if guru_db::content_plan::delete_activity(&state.pool, pid, product_of(scope), activity).await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
+/// «Контент-план · Компания»: the plan for the priority.
+#[utoipa::path(get, path = "/api/projects/{id}/implementation/plan", tag = "implementation",
+    params(("id" = Uuid, Path), PlanQuery),
+    responses((status = 200, body = ContentPlan), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_content_plan(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Query(query): Query<PlanQuery>,
+) -> ApiResult<Json<ContentPlan>> {
+    get_plan(&state, &user, id, Scope::Company, query).await
+}
+
+/// «Период планирования»: «Количество» (1–999) and «Единица периода».
+#[utoipa::path(put, path = "/api/projects/{id}/implementation/plan/period", tag = "implementation",
+    request_body = PlanPeriodInput, params(("id" = Uuid, Path)),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_plan_period(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<PlanPeriodInput>,
+) -> ApiResult<StatusCode> {
+    set_period(&state, &user, id, Scope::Company, input).await
+}
+
+/// «Состав базового плана»: «Формат для этапа «Выбор»» and «Основная реклама».
+#[utoipa::path(put, path = "/api/projects/{id}/implementation/plan/base", tag = "implementation",
+    request_body = PlanBaseInput, params(("id" = Uuid, Path)),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn set_plan_base(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<PlanBaseInput>,
+) -> ApiResult<StatusCode> {
+    set_base(&state, &user, id, Scope::Company, input).await
+}
+
+/// «Запланировать»: plans an activity of a row with a topic and the stage's chosen final message.
+#[utoipa::path(post, path = "/api/projects/{id}/implementation/plan/activities", tag = "implementation",
+    request_body = PlanActivityInput, params(("id" = Uuid, Path)),
+    responses((status = 201, body = PlanActivityCreated), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn add_plan_activity(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<PlanActivityInput>,
+) -> ApiResult<(StatusCode, Json<PlanActivityCreated>)> {
+    add_activity(&state, &user, id, Scope::Company, input).await
+}
+
 /// «Дата планирования» of an activity.
 #[utoipa::path(patch, path = "/api/projects/{id}/implementation/plan/activities/{activity}", tag = "implementation",
     request_body = PlanActivityDateInput, params(("id" = Uuid, Path), ("activity" = Uuid, Path)),
@@ -501,14 +646,7 @@ pub async fn set_plan_activity_date(
     Path((id, activity)): Path<(Uuid, Uuid)>,
     Json(input): Json<PlanActivityDateInput>,
 ) -> ApiResult<StatusCode> {
-    require_project(&state, &user, id).await?;
-    if guru_db::content_plan::set_activity_date(&state.pool, id, activity, input.scheduled_date)
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(ApiError::NotFound)
-    }
+    set_activity_date(&state, &user, id, Scope::Company, activity, input).await
 }
 
 /// «Удалить активность»; a tool group docked under it is parked.
@@ -520,12 +658,93 @@ pub async fn delete_plan_activity(
     user: CurrentUser,
     Path((id, activity)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
-    require_project(&state, &user, id).await?;
-    if guru_db::content_plan::delete_activity(&state.pool, id, activity).await? {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(ApiError::NotFound)
-    }
+    delete_activity(&state, &user, id, Scope::Company, activity).await
+}
+
+/// «Контент-план · Продукт/Услуга»: the product's own plan for the priority (paid activities only, the product's
+/// final message, «Продукт / Услуга · 100%»).
+#[utoipa::path(get, path = "/api/projects/{id}/products/{product_id}/implementation/plan", tag = "implementation",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), PlanQuery),
+    responses((status = 200, body = ContentPlan), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_product_content_plan(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Query(query): Query<PlanQuery>,
+) -> ApiResult<Json<ContentPlan>> {
+    get_plan(&state, &user, id, Scope::Product(product_id), query).await
+}
+
+/// «Период планирования» of the product's plan.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/plan/period", tag = "implementation",
+    request_body = PlanPeriodInput, params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_plan_period(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<PlanPeriodInput>,
+) -> ApiResult<StatusCode> {
+    set_period(&state, &user, id, Scope::Product(product_id), input).await
+}
+
+/// «Состав базового плана» of the product's plan.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/plan/base", tag = "implementation",
+    request_body = PlanBaseInput, params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn set_product_plan_base(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<PlanBaseInput>,
+) -> ApiResult<StatusCode> {
+    set_base(&state, &user, id, Scope::Product(product_id), input).await
+}
+
+/// «Запланировать» in the product's plan: a paid activity with the product's chosen final message.
+#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/implementation/plan/activities", tag = "implementation",
+    request_body = PlanActivityInput, params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 201, body = PlanActivityCreated), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn add_product_plan_activity(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<PlanActivityInput>,
+) -> ApiResult<(StatusCode, Json<PlanActivityCreated>)> {
+    add_activity(&state, &user, id, Scope::Product(product_id), input).await
+}
+
+/// «Дата планирования» of an activity of the product's plan.
+#[utoipa::path(patch, path = "/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}", tag = "implementation",
+    request_body = PlanActivityDateInput, params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("activity" = Uuid, Path)),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn set_product_plan_activity_date(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id, activity)): Path<(Uuid, Uuid, Uuid)>,
+    Json(input): Json<PlanActivityDateInput>,
+) -> ApiResult<StatusCode> {
+    set_activity_date(
+        &state,
+        &user,
+        id,
+        Scope::Product(product_id),
+        activity,
+        input,
+    )
+    .await
+}
+
+/// «Удалить активность» of the product's plan.
+#[utoipa::path(delete, path = "/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}", tag = "implementation",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("activity" = Uuid, Path)),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn delete_product_plan_activity(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id, activity)): Path<(Uuid, Uuid, Uuid)>,
+) -> ApiResult<StatusCode> {
+    delete_activity(&state, &user, id, Scope::Product(product_id), activity).await
 }
 
 /// «Открыть инструмент»: docks a tool group under one of its activities, or parks it (`activity: null`).
@@ -538,10 +757,10 @@ pub async fn set_plan_tool_dock(
     Path(id): Path<Uuid>,
     Json(input): Json<PlanToolDockInput>,
 ) -> ApiResult<StatusCode> {
-    require_project(&state, &user, id).await?;
+    require_scope(&state, &user, id, Scope::Company).await?;
     let key = domain::group_key(input.group).ok_or_else(|| invalid(PlanError::NoTool))?;
     if let Some(activity) = input.activity {
-        let ctx = context(&state, &user, id).await?;
+        let ctx = context(&state, &user, id, Scope::Company).await?;
         let found = ctx
             .activities
             .iter()

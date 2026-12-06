@@ -25,12 +25,18 @@ type Mutations = ReturnType<typeof usePlanMutations>;
  */
 export function PlanDirection({
   projectId,
+  anchor,
+  product,
   direction,
   docks,
   groups,
   mutations,
 }: {
   projectId: string;
+  /** The plan's DOM id prefix (the message stages are `<anchor>-message-<stage>`). */
+  anchor: string;
+  /** A product plan («№N · Продукт/Услуга · …»). */
+  product: boolean;
   direction: PlanDirectionView;
   docks: PlanDockView[];
   groups: ImplementationToolGroupView[];
@@ -83,6 +89,7 @@ export function PlanDirection({
             key={a.id}
             projectId={projectId}
             activity={a}
+            product={product}
             docked={docks.some((d) => d.activity === a.id)}
             group={groups.find((g) => g.group === a.tool)}
             mutations={mutations}
@@ -92,7 +99,7 @@ export function PlanDirection({
       </div>
       {!direction.message && (
         <a
-          href={`#g4-company-message-${direction.direction}`}
+          href={`#${anchor}-message-${direction.direction}`}
           aria-label={t(`${kp}.stageLinkLabel`, { direction: title })}
           className="self-start text-brand underline"
         >

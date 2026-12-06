@@ -10609,3 +10609,305 @@ async fn report_baseline_checkpoints(pool: PgPool) {
     let r = call(&app, "GET", &base, None, None, None).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
+
+/// docs/domain/02-gates-3-5.md «Контент-план · Продукт/Услуга» and «Визуализация идей контент-плана ·
+/// Продукт/Услуга».
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_product_content_plan(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let product = |name: &'static str| {
+        let (app, url) = (&app, format!("{p}/products"));
+        async move {
+            let r = call(app, "POST", &url, c, Some(json!({"name": name})), None).await;
+            assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+            r.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let pizza = product("Маргарита").await;
+    let pasta = product("Карбонара").await;
+    let base = format!("{p}/products/{pizza}/implementation/plan");
+    let pasta_plan = format!("{p}/products/{pasta}/implementation/plan");
+    let company = format!("{p}/implementation/plan");
+
+    // A fresh product plan: one week, the whole base norm on «Продукт / Услуга · 100%», only the paid activities.
+    let r = call(&app, "GET", &format!("{base}?priority=all"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["period"]["count"], 1);
+    assert_eq!(r.body["progress"]["total"], 6);
+    assert_eq!(r.body["progress"]["company"], Value::Null);
+    assert_eq!(r.body["progress"]["product"]["plan"], 6);
+    assert_eq!(r.body["progress"]["product"]["remaining"], 6);
+    let rows = |body: &Value, d: usize| -> Vec<String> {
+        body["directions"][d]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["row"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(rows(&r.body, 0), ["short_video", "paid_reach"]);
+    assert_eq!(
+        rows(&r.body, 1),
+        [
+            "carousel",
+            "case",
+            "article",
+            "long_video",
+            "paid_search",
+            "retarget"
+        ]
+    );
+    assert_eq!(rows(&r.body, 2), ["stories"]);
+    assert_eq!(r.body["docks"], json!([]));
+
+    // Its own period and base composition; the company plan and other products are unchanged.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/period"),
+        c,
+        Some(json!({"count": 2, "unit": "week"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/base"),
+        c,
+        Some(json!({"format": "carousel", "ad": "paid_reach"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["period"]["count"], 2);
+    assert_eq!(r.body["progress"]["product"]["plan"], 12);
+    assert_eq!(r.body["base_format"], "carousel");
+    assert_eq!(r.body["base_ad"], "paid_reach");
+    let r = call(&app, "GET", &company, c, None, None).await;
+    assert_eq!(r.body["period"]["count"], 1);
+    assert_eq!(r.body["base_format"], "case");
+    assert_eq!(r.body["progress"]["company"]["plan"], 2);
+    assert_eq!(r.body["progress"]["product"]["plan"], 4);
+    let r = call(&app, "GET", &pasta_plan, c, None, None).await;
+    assert_eq!(r.body["period"]["count"], 1);
+
+    // «Запланировать» uses the product's message, not the company's.
+    let activities = format!("{base}/activities");
+    let plan = |row: &'static str, topic: &'static str| {
+        call(
+            &app,
+            "POST",
+            &activities,
+            c,
+            Some(json!({"row": row, "topic": topic})),
+            None,
+        )
+    };
+    let choose = |url: String, text: &'static str| {
+        let app = &app;
+        async move {
+            call(
+                app,
+                "PUT",
+                &format!("{url}/variant"),
+                c,
+                Some(json!({"stage": "discover", "variant": 0, "text": text})),
+                None,
+            )
+            .await;
+            let r = call(
+                app,
+                "PUT",
+                &format!("{url}/choice"),
+                c,
+                Some(json!({"stage": "discover", "variant": 0})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        }
+    };
+    choose(format!("{p}/implementation/message"), "Кофейня у дома").await;
+    assert_eq!(
+        plan("paid_reach", "video_banner").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    choose(
+        format!("{p}/products/{pizza}/implementation/message"),
+        "Горячая пицца за 30 минут",
+    )
+    .await;
+    let r = plan("paid_reach", "video_banner").await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let reach = r.body["id"].as_str().unwrap().to_owned();
+    // Company activities are not part of a product plan; the same activity is planned once.
+    assert_eq!(
+        plan("pr", "newsbreak").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        plan("paid_reach", "video_banner").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let r = call(&app, "GET", &format!("{base}?priority=all"), c, None, None).await;
+    let discover = &r.body["directions"][0];
+    assert_eq!(discover["message"], "Горячая пицца за 30 минут");
+    assert_eq!(discover["activities"][0]["id"], reach.as_str());
+    assert_eq!(discover["activities"][0]["number"], 1);
+    assert_eq!(discover["activities"][0]["tool"], Value::Null);
+    assert_eq!(discover["rows"][1]["topics"][0]["activity"], reach.as_str());
+    // The company plan keeps its own message and activities.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{company}/activities"),
+        c,
+        Some(json!({"row": "paid_reach", "topic": "video_banner"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let company_reach = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "GET",
+        &format!("{company}?priority=all"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["directions"][0]["message"], "Кофейня у дома");
+    let listed = r.body["directions"][0]["activities"].as_array().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["id"], company_reach.as_str());
+
+    // Days; another plan's activity is not found.
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{activities}/{reach}"),
+        c,
+        Some(json!({"scheduled_date": "2020-01-06"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    for url in [
+        format!("{activities}/{company_reach}"),
+        format!("{company}/activities/{reach}"),
+        format!("{pasta_plan}/activities/{reach}"),
+    ] {
+        let r = call(
+            &app,
+            "PATCH",
+            &url,
+            c,
+            Some(json!({"scheduled_date": null})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{url}");
+        let r = call(&app, "DELETE", &url, c, None, None).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{url}");
+    }
+
+    // The visualization: the product's activities only, no «Блог · Компания» articles.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/implementation/blog/articles"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let article = r.body["articles"][0]["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{p}/implementation/blog/articles/{article}"),
+        c,
+        Some(json!({"op": "field", "field": "title", "value": "Как выбрать пиццу"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let viz = format!("{base}/visualization?priority=all");
+    let r = call(&app, "GET", &viz, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["bank_total"], 1);
+    assert_eq!(r.body["bank"][0]["id"], reach.as_str());
+    assert_eq!(r.body["bank"][0]["source"], "activity");
+    assert_eq!(r.body["bank"][0]["number"], 1);
+    assert_eq!(r.body["coverage"]["total"], 12);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{company}/visualization?priority=all"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let sources: Vec<&str> = r.body["bank"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, ["activity", "article"]);
+
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{activities}/{reach}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["directions"][0]["activities"], json!([]));
+
+    // A deleted product has no plan any more.
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{p}/products/{pasta}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = call(&app, "GET", &pasta_plan, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Another organization, or a product that is not the project's, sees nothing.
+    let other = register(&app, "plan-other@example.com").await;
+    let o = Some(other.as_str());
+    let r = call(&app, "GET", &base, o, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/period"),
+        o,
+        Some(json!({"count": 3, "unit": "week"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let stranger = format!("{p}/products/{}/implementation/plan", uuid::Uuid::now_v7());
+    let r = call(&app, "GET", &stranger, c, None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

@@ -1,7 +1,8 @@
 //! Gate 3 «Реализация» · «Визуализация идей контент-плана · Компания» (docs/domain/02-gates-3-5.md «Визуализация идей
 //! контент-плана · Компания»): «Что нужно сделать» and «Недельный календарь идей» over the content plan's activities
 //! and the company blog articles. Activity days are changed through the plan (`PATCH …/plan/activities/{activity}`);
-//! article days here.
+//! article days here. «Визуализация идей контент-плана · Продукт/Услуга» reads a product's plan under
+//! `/products/{product_id}/…`: its activities only (SEO articles belong to the company blog).
 
 use std::collections::HashMap;
 
@@ -15,6 +16,7 @@ use guru_domain::content_plan_calendar::{
     self as domain, Coverage, DateOption, Item, MAIN_WEEKLY, STRATEGY_TOPICS, Source,
 };
 use guru_domain::implementation_blog::ArticleField;
+use guru_domain::implementation_message::Scope;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -23,6 +25,7 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::content_plan::{context, period_and_base};
+use crate::routes::implementation::require_scope;
 use crate::routes::implementation_blog::articles;
 use crate::routes::starting_point::require_project;
 
@@ -31,6 +34,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/implementation/plan/visualization",
             get(get_plan_visualization),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/implementation/plan/visualization",
+            get(get_product_plan_visualization),
         )
         .route(
             "/projects/{id}/implementation/plan/articles/{article}",
@@ -158,9 +165,32 @@ pub async fn get_plan_visualization(
     Path(id): Path<Uuid>,
     Query(query): Query<VisualizationQuery>,
 ) -> ApiResult<Json<PlanVisualization>> {
-    require_project(&state, &user, id).await?;
+    visualization(&state, &user, id, Scope::Company, query).await
+}
+
+/// «Визуализация идей контент-плана · Продукт/Услуга»: the product plan's activities for its priority and a week.
+#[utoipa::path(get, path = "/api/projects/{id}/products/{product_id}/implementation/plan/visualization", tag = "implementation",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), VisualizationQuery),
+    responses((status = 200, body = PlanVisualization), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_product_plan_visualization(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product_id)): Path<(Uuid, Uuid)>,
+    Query(query): Query<VisualizationQuery>,
+) -> ApiResult<Json<PlanVisualization>> {
+    visualization(&state, &user, id, Scope::Product(product_id), query).await
+}
+
+async fn visualization(
+    state: &AppState,
+    user: &CurrentUser,
+    id: Uuid,
+    scope: Scope,
+    query: VisualizationQuery,
+) -> ApiResult<Json<PlanVisualization>> {
+    require_scope(state, user, id, scope).await?;
     let priority = query.priority.unwrap_or_default();
-    let ctx = context(&state, &user, id).await?;
+    let ctx = context(state, user, id, scope).await?;
     let (period, base) = period_and_base(ctx.settings.as_ref(), &ctx.disabled);
     let today = chrono::Utc::now().date_naive();
     let start = query
@@ -181,14 +211,24 @@ pub async fn get_plan_visualization(
             date: a.scheduled,
         });
     }
-    let own: HashMap<Uuid, Option<NaiveDate>> =
+    let mut titles = HashMap::new();
+    // «Блог · Компания» articles join the company calendar only (legacy `g4CompanyPromotionBlogCalendar`).
+    let blog = match scope {
+        Scope::Company => {
+            articles(guru_db::implementation_blog::list(&state.pool, user.id, id).await?)
+        }
+        Scope::Product(_) => Vec::new(),
+    };
+    let own: HashMap<Uuid, Option<NaiveDate>> = if blog.is_empty() {
+        HashMap::new()
+    } else {
         guru_db::content_plan::article_dates(&state.pool, user.id, id)
             .await?
             .into_iter()
             .map(|d| (d.article_id, d.scheduled_date))
-            .collect();
-    let mut titles = HashMap::new();
-    for article in articles(guru_db::implementation_blog::list(&state.pool, user.id, id).await?) {
+            .collect()
+    };
+    for article in blog {
         let date = domain::article_date(
             own.get(&article.id).copied(),
             article.get(ArticleField::PublicationDate),

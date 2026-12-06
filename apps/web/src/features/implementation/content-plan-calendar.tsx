@@ -4,7 +4,16 @@ import { useTranslation } from "react-i18next";
 
 import { smallBtn } from "./blog-parts";
 import { pressed } from "./content-plan-direction";
-import { dayLabel, kp, kv, useArticleDate, usePlanMutations, weekParts } from "./content-plan-query";
+import {
+  type PlanScope,
+  dayLabel,
+  kp,
+  kv,
+  planAnchor,
+  useArticleDate,
+  usePlanMutations,
+  weekParts,
+} from "./content-plan-query";
 import { revealActivity, revealArticle } from "./content-plan-reveal";
 
 const field = "rounded-lg border border-line bg-surface px-2 py-1 text-sm";
@@ -19,12 +28,12 @@ type Move = (source: PlanCalendarSource, id: string, date: string | null) => voi
  * банк» or drag and drop; articles by the select.
  */
 export function WeekCalendar({
-  projectId,
+  scope,
   viz,
   onWeek,
   onShowAll,
 }: {
-  projectId: string;
+  scope: PlanScope;
   viz: PlanVisualization;
   onWeek: (week: string | undefined) => void;
   onShowAll: () => void;
@@ -32,8 +41,10 @@ export function WeekCalendar({
   const { t } = useTranslation();
   // «Тип активности» is a view filter (legacy keeps it in memory).
   const [filter, setFilter] = useState<PlanActivityKind | "">("");
-  const { date } = usePlanMutations(projectId);
-  const articleDate = useArticleDate(projectId);
+  const { date } = usePlanMutations(scope);
+  const articleDate = useArticleDate(scope.projectId);
+  // Activities drag only within their own plan's calendar.
+  const drag = `application/x-guru-activity-${planAnchor(scope)}`;
   const { week } = viz;
   const label = (start: string, end: string) => {
     const parts = weekParts(start, end);
@@ -118,6 +129,7 @@ export function WeekCalendar({
             sub={col.sub}
             items={col.items}
             filter={filter}
+            drag={drag}
             move={move}
             onShowAll={onShowAll}
           />
@@ -134,6 +146,7 @@ function Day({
   sub,
   items,
   filter,
+  drag,
   move,
   onShowAll,
 }: {
@@ -143,6 +156,7 @@ function Day({
   sub: string;
   items: PlanCalendarItem[];
   filter: PlanActivityKind | "";
+  drag: string;
   move: Move;
   onShowAll: () => void;
 }) {
@@ -157,7 +171,7 @@ function Day({
       className={`flex min-h-32 flex-col gap-2 rounded-lg border p-3 ${over ? "border-brand bg-brand-soft" : "border-line"}`}
       aria-label={`${title} · ${sub}`}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("application/x-guru-activity")) return;
+        if (!e.dataTransfer.types.includes(drag)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         setOver(true);
@@ -165,7 +179,7 @@ function Day({
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
         setOver(false);
-        const id = e.dataTransfer.getData("application/x-guru-activity");
+        const id = e.dataTransfer.getData(drag);
         const item = items.find((i) => i.id === id);
         if (!id || (item && item.date === target)) return;
         e.preventDefault();
@@ -180,7 +194,7 @@ function Day({
         <small className="text-ink-muted">{count}</small>
       </header>
       {shown.map((item) => (
-        <Card key={item.id} item={item} inBank={bank} move={move} onShowAll={onShowAll} />
+        <Card key={item.id} item={item} inBank={bank} drag={drag} move={move} onShowAll={onShowAll} />
       ))}
       {!shown.length && <p className="text-xs text-ink-muted">{t(`${kv}.empty`)}</p>}
     </section>
@@ -190,11 +204,13 @@ function Day({
 function Card({
   item,
   inBank,
+  drag,
   move,
   onShowAll,
 }: {
   item: PlanCalendarItem;
   inBank: boolean;
+  drag: string;
   move: Move;
   onShowAll: () => void;
 }) {
@@ -209,7 +225,7 @@ function Card({
       className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-2 text-xs"
       draggable={activity}
       onDragStart={(e) => {
-        e.dataTransfer.setData("application/x-guru-activity", item.id);
+        e.dataTransfer.setData(drag, item.id);
         e.dataTransfer.effectAllowed = "move";
       }}
     >

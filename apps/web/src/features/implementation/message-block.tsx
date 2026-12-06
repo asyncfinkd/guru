@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Button, Skeleton } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { StatusPill } from "../starting-point/status-pill";
+import { planKey } from "./content-plan-query";
 import { type MessageScope, messageQuery, putMessageChoice, putMessageVariant } from "./message-query";
 
 const k = "implementation.message";
@@ -156,7 +157,11 @@ function Stage({
   const move = (next: number) => setActive(Math.max(0, Math.min(2, next)));
   const choose = useMutation({
     mutationFn: (variant: number | null) => putMessageChoice(scope, { stage: view.stage, variant }),
-    onSuccess: (next: ImplementationMessage) => qc.setQueryData(messageQuery(scope).queryKey, next),
+    onSuccess: (next: ImplementationMessage) => {
+      qc.setQueryData(messageQuery(scope).queryKey, next);
+      // The plan of the same scope shows the chosen message («Итоговое сообщение»).
+      void qc.invalidateQueries({ queryKey: planKey(scope) });
+    },
   });
   const published = selected !== null ? view.variants[selected]?.text : "";
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -303,6 +308,7 @@ function VariantEditor({
     mutationFn: () => putMessageVariant(scope, { stage, variant, text }),
     onSuccess: (next: ImplementationMessage) => {
       qc.setQueryData(messageQuery(scope).queryKey, next);
+      void qc.invalidateQueries({ queryKey: planKey(scope) });
       close();
     },
   });

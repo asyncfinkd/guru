@@ -8,7 +8,15 @@ import { errorMessage } from "../../lib/api";
 import { smallBtn } from "./blog-parts";
 import { Progress } from "./content-plan";
 import { WeekCalendar } from "./content-plan-calendar";
-import { contentPlanQuery, kp, kv, periodParts, visualizationQuery } from "./content-plan-query";
+import {
+  type PlanScope,
+  contentPlanQuery,
+  kp,
+  kv,
+  periodParts,
+  planAnchor,
+  visualizationQuery,
+} from "./content-plan-query";
 import { focusPlanRow } from "./content-plan-reveal";
 
 const cell = "border-t border-line px-2 py-2 align-top";
@@ -16,27 +24,31 @@ const cell = "border-t border-line px-2 py-2 align-top";
 /**
  * «Визуализация идей контент-плана · Компания» (docs/domain/02-gates-3-5.md «Визуализация идей контент-плана ·
  * Компания»): «Что нужно сделать» and «Недельный календарь идей» over the content plan (its period, priority,
- * activities) and the «Блог · Компания» articles.
+ * activities) and the «Блог · Компания» articles. With a `productId` it is «Визуализация идей контент-плана ·
+ * Продукт/Услуга» over that product's plan (its activities only).
  */
 export function VisualizationBlock({
-  projectId,
+  scope,
   priority,
   onPriority,
 }: {
-  projectId: string;
+  scope: PlanScope;
   priority: PlanPriority;
   onPriority: (p: PlanPriority) => void;
 }) {
   const { t } = useTranslation();
   // The shown week is a view choice (legacy stores it in the workspace); undefined = the current week.
   const [week, setWeek] = useState<string | undefined>();
-  const plan = useQuery(contentPlanQuery(projectId, priority));
-  const query = useQuery(visualizationQuery(projectId, priority, week));
+  const anchor = planAnchor(scope);
+  const plan = useQuery(contentPlanQuery(scope, priority));
+  const query = useQuery(visualizationQuery(scope, priority, week));
   const viz = query.data;
   const error = plan.error ?? query.error;
   return (
-    <details id="g4-company-visualization" className="rounded-xl border border-line bg-surface">
-      <summary className="cursor-pointer px-5 py-4 text-sm font-medium">{t(`${kv}.title`)}</summary>
+    <details id={`${anchor}-visualization`} className="rounded-xl border border-line bg-surface">
+      <summary className="cursor-pointer px-5 py-4 text-sm font-medium">
+        {t(`${kv}.${scope.productId ? "titleProduct" : "title"}`)}
+      </summary>
       <div className="flex flex-col gap-5 border-t border-line px-5 py-4 text-sm">
         {(plan.isPending || query.isPending) && <Skeleton className="h-40" />}
         {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
@@ -46,8 +58,8 @@ export function VisualizationBlock({
               <p className="text-ink-muted">{t(`${kv}.lead`)}</p>
               <span>{t(`${kv}.ideas`, { count: viz.ideas })}</span>
             </div>
-            <Summary plan={plan.data} viz={viz} />
-            <WeekCalendar projectId={projectId} viz={viz} onWeek={setWeek} onShowAll={() => onPriority("all")} />
+            <Summary anchor={anchor} plan={plan.data} viz={viz} />
+            <WeekCalendar scope={scope} viz={viz} onWeek={setWeek} onShowAll={() => onPriority("all")} />
           </>
         )}
       </div>
@@ -56,7 +68,7 @@ export function VisualizationBlock({
 }
 
 /** «Что нужно сделать»: the progress, the coverage, «Формат / активность», the quarter goal, the unused lists. */
-function Summary({ plan, viz }: { plan: ContentPlan; viz: PlanVisualization }) {
+function Summary({ anchor, plan, viz }: { anchor: string; plan: ContentPlan; viz: PlanVisualization }) {
   const { t } = useTranslation();
   const parts = periodParts(plan.period.start, plan.period.end);
   const period = t(`${kp}.${parts.same ? "periodLabelSame" : "periodLabel"}`, parts);
@@ -101,7 +113,7 @@ function Summary({ plan, viz }: { plan: ContentPlan; viz: PlanVisualization }) {
                 </td>
               </tr>
             ) : (
-              viz.summary.map((row) => <SummaryRow key={row.row} row={row} />)
+              viz.summary.map((row) => <SummaryRow key={row.row} anchor={anchor} row={row} />)
             )}
           </tbody>
         </table>
@@ -146,14 +158,14 @@ function Summary({ plan, viz }: { plan: ContentPlan; viz: PlanVisualization }) {
 
 type Rule = { title: string; text: string; links: { label: string; url: string }[] };
 
-function SummaryRow({ row }: { row: PlanSummaryRowView }) {
+function SummaryRow({ anchor, row }: { anchor: string; row: PlanSummaryRowView }) {
   const { t } = useTranslation();
   const rule = t(`${kv}.control.${row.row}`, { returnObjects: true }) as Rule;
   return (
     <tr>
       <td className={cell}>
         <span className="flex flex-col items-start gap-1">
-          <button type="button" className={smallBtn} onClick={() => focusPlanRow(row.row)}>
+          <button type="button" className={smallBtn} onClick={() => focusPlanRow(anchor, row.row)}>
             {t(`${kp}.rows.${row.row}.label`)}
           </button>
           <small className={row.base ? "font-medium text-brand" : "text-ink-muted"}>
