@@ -1,9 +1,13 @@
 //! «Семантика и спрос · Продукт/Услуга»: phrases stored in a product's analysis and phrase relevance. Reads are
 //! scoped by membership; writes run after the route checked access (`require_project`) and the product.
 
+use chrono::{DateTime, Utc};
+use sqlx::types::Json;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
+use crate::demand::UnmatchedRow;
+use crate::keywords::NewKeyword;
 use crate::project_access;
 
 #[derive(Debug, Clone, FromRow)]
@@ -247,4 +251,128 @@ pub async fn set_relevance(
         }
     }
     Ok(())
+}
+
+/// One file phrase of «Импорт CSV/XLS/XLSX с метриками»: `None` keeps the stored value.
+pub struct ImportedPhrase {
+    pub key: String,
+    pub phrase: String,
+    pub values: [Option<String>; 6],
+}
+
+/// What an import writes besides the metrics.
+pub struct ImportWrite<'a> {
+    pub file_name: &'a str,
+    pub phrases: &'a [ImportedPhrase],
+    /// New `imported` drafts, added to «Кандидаты из карточки» (`card`) or the Gate 0 product list.
+    pub candidates: &'a [NewKeyword],
+    pub card: bool,
+    /// Set on every phrase of the file (an import from an additional JTBD tab): `(target, additional_jtbd_id)`.
+    pub assign: Option<(&'a str, Uuid)>,
+    pub matched: i32,
+    pub unmatched: &'a [UnmatchedRow],
+}
+
+/// Apply a metrics import in one transaction: new candidates, each phrase stored in the analysis with the file's
+/// metrics (the phrase text set to the candidate's), and the import recorded as the last one. `false` when the
+/// project or the product is not accessible.
+pub async fn import(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+    w: ImportWrite<'_>,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let recorded = sqlx::query(&format!(
+        "insert into product_demand_imports (product_id, project_id, file_name, matched, created, unmatched)
+         select p.id, p.project_id, $4, $5, $6, $7 from products p where p.id = $3 and p.project_id = $1 and {}
+         on conflict (product_id) do update set file_name = $4, matched = $5, created = $6, unmatched = $7,
+             imported_at = now()",
+        project_access("p.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(product_id)
+    .bind(w.file_name)
+    .bind(w.matched)
+    .bind(i32::try_from(w.candidates.len()).unwrap_or(i32::MAX))
+    .bind(Json(w.unmatched))
+    .execute(&mut *tx)
+    .await?;
+    if recorded.rows_affected() != 1 {
+        return Ok(false);
+    }
+    for k in w.candidates {
+        crate::keywords::insert(&mut tx, project_id, Some(product_id), w.card, k).await?;
+    }
+    let (target, additional) = w.assign.map_or((None, None), |(t, id)| (Some(t), Some(id)));
+    for r in w.phrases {
+        let [
+            vol,
+            query_count,
+            forecast_clicks,
+            click_price,
+            bid,
+            forecast_budget,
+        ] = &r.values;
+        sqlx::query(
+            "insert into product_demand_rows as d
+                 (product_id, project_id, key, phrase, vol, query_count, forecast_clicks, click_price, bid,
+                  forecast_budget, target, additional_jtbd_id)
+             values ($2, $1, $3, $4, coalesce($5, ''), coalesce($6, ''), coalesce($7, ''), coalesce($8, ''),
+                     coalesce($9, ''), coalesce($10, ''), $11, $12)
+             on conflict (product_id, key) do update set phrase = $4,
+                 vol = coalesce($5, d.vol), query_count = coalesce($6, d.query_count),
+                 forecast_clicks = coalesce($7, d.forecast_clicks), click_price = coalesce($8, d.click_price),
+                 bid = coalesce($9, d.bid), forecast_budget = coalesce($10, d.forecast_budget),
+                 target = coalesce($11, d.target),
+                 additional_jtbd_id = case when $11 is null then d.additional_jtbd_id else $12 end,
+                 updated_at = now()",
+        )
+        .bind(project_id)
+        .bind(product_id)
+        .bind(&r.key)
+        .bind(&r.phrase)
+        .bind(vol)
+        .bind(query_count)
+        .bind(forecast_clicks)
+        .bind(click_price)
+        .bind(bid)
+        .bind(forecast_budget)
+        .bind(target)
+        .bind(additional)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ImportRow {
+    pub file_name: String,
+    pub matched: i32,
+    pub created: i32,
+    pub unmatched: Json<Vec<UnmatchedRow>>,
+    pub imported_at: DateTime<Utc>,
+}
+
+/// The product's last metrics import.
+pub async fn last_import(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> Result<Option<ImportRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select i.file_name, i.matched, i.created, i.unmatched, i.imported_at from product_demand_imports i
+          where i.project_id = $1 and i.product_id = $3 and {}",
+        project_access("i.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(product_id)
+    .fetch_optional(pool)
+    .await
 }

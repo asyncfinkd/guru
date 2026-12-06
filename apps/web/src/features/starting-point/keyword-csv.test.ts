@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { csvDelimiter, keywordsCsv, keywordsFileName, parseKeywordCsv, productKeywordsFileName } from "./keyword-csv";
+import {
+  csvDelimiter,
+  keywordsCsv,
+  keywordsFileName,
+  parseKeywordCsv,
+  productCardKeywordsFileName,
+  productKeywordsFileName,
+} from "./keyword-csv";
 
 // docs/domain/01-gates-0-2.md «Фундамент ключевых слов · Компания».
 describe("keyword foundation CSV", () => {
@@ -46,6 +53,16 @@ describe("keyword foundation CSV", () => {
 
   it("detects tabs and headerless files", () => {
     expect(csvDelimiter("a\tb\tc")).toBe("\t");
+    expect(csvDelimiter("Прогноз\nФраза;Показы;Запросы\nпицца;1;2")).toBe(";");
+    expect(csvDelimiter('"a;b",c\nx')).toBe(",");
     expect(parseKeywordCsv("одна фраза\nдругая").entries.map((e) => e.value)).toEqual(["одна фраза", "другая"]);
+  });
+});
+
+// docs/domain/01-gates-0-2.md «Кандидаты из карточки» → «Экспорт CSV».
+describe("card candidates CSV", () => {
+  it("names the file keyword-foundation-middle-<product>", () => {
+    expect(productCardKeywordsFileName("Пицца Маргарита", "pid")).toBe("keyword-foundation-middle-пицца-маргарита.csv");
+    expect(productCardKeywordsFileName("", "pid")).toBe("keyword-foundation-middle-pid.csv");
   });
 });

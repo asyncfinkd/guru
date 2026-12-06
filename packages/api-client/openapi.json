@@ -7583,6 +7583,260 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/demand/card": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«+ Добавить вручную» in «Кандидаты из карточки»: an empty `manual` / `confirmed` phrase.",
+        "operationId": "add_card_candidate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Keyword"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/card/generate": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Сгенерировать кандидатов» of «Кандидаты из карточки»: the SEO keywords, then every 2–4-word phrase of the card\ntexts, as `generated` drafts (none already in the list or in the product's Gate 0 list). 422 `card` when every\ncard text is empty.",
+        "operationId": "generate_card_candidates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/card/import": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Импорт CSV/XLS/XLSX» of «Кандидаты из карточки»: «Добавить к существующим» / «Заменить полностью». Phrases\nalready in the product's Gate 0 list are skipped; ours `phrase,source,status` keep source and status, other files\ncome in as `imported` drafts. 422 `rows` for a file without a phrase.",
+        "operationId": "import_card_candidates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductCardImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/import": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase\nthat is no candidate yet becomes an `imported` draft of «Кандидаты из карточки» (or of the Gate 0 product list\nwithout a «Карточка товара»). 422 `rows` for a file without a filled row.",
+        "operationId": "import_product_demand",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/demand/metric": {
       "put": {
         "tags": [
@@ -30070,6 +30324,69 @@
           }
         }
       },
+      "ProductCardCandidates": {
+        "type": "object",
+        "description": "«Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), present when the product has a\n«Карточка товара».",
+        "required": [
+          "keywords",
+          "total",
+          "confirmed",
+          "can_generate"
+        ],
+        "properties": {
+          "can_generate": {
+            "type": "boolean",
+            "description": "Some card text is filled («Сгенерировать кандидатов» is enabled)."
+          },
+          "confirmed": {
+            "type": "integer",
+            "description": "«M подтверждено».",
+            "minimum": 0
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Keyword"
+            },
+            "description": "The list, without phrases put into an additional JTBD. Edit, confirm and delete use\n`/projects/{id}/keywords/{keyword_id}`."
+          },
+          "last_generation_added": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "«Последний запуск: добавлено N»."
+          },
+          "total": {
+            "type": "integer",
+            "description": "«N предложено».",
+            "minimum": 0
+          }
+        }
+      },
+      "ProductCardImportInput": {
+        "type": "object",
+        "required": [
+          "mode",
+          "rows"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ImportMode"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The file's rows of cells; read as «Семантика страницы» reads a phrase file (preview:\n`/site-audit/semantics/import/preview`)."
+          }
+        }
+      },
       "ProductCardKind": {
         "type": "string",
         "description": "The card-level decision of «Карточка товара» and «Страница услуги» (`G1_SITE_AUDIT_DECISION_IDS_V631`: one\n«Реализовано» / «Не учитывать» per card, for every product), kept with the company cards' decisions.",
@@ -30792,6 +31109,16 @@
           "selections"
         ],
         "properties": {
+          "card": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductCardCandidates"
+              }
+            ]
+          },
           "counts": {
             "type": "object",
             "description": "Phrases per tab key (`all`, `primary`, `additional:<id>`, `outside`, `pending`, `company`).",
@@ -30810,6 +31137,16 @@
               "$ref": "#/components/schemas/ProductDemandJtbd"
             },
             "description": "The product's Gate 0 JTBD; the first is JTBD №1."
+          },
+          "last_import": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductDemandImport"
+              }
+            ]
           },
           "name": {
             "type": "string"
@@ -30858,6 +31195,72 @@
           },
           "key": {
             "type": "string"
+          }
+        }
+      },
+      "ProductDemandImport": {
+        "type": "object",
+        "description": "The last «Импорт CSV/XLS/XLSX с метриками».",
+        "required": [
+          "file_name",
+          "matched",
+          "created",
+          "unmatched",
+          "imported_at"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«новых черновиков N»."
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "imported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "matched": {
+            "type": "integer",
+            "format": "int32",
+            "description": "«обновлено N»."
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemandUnmatched"
+            },
+            "description": "«служебных строк N» / «Не сопоставлено: N»: every file row that was not a data row."
+          }
+        }
+      },
+      "ProductDemandImportInput": {
+        "type": "object",
+        "required": [
+          "file_name",
+          "rows"
+        ],
+        "properties": {
+          "file_name": {
+            "type": "string"
+          },
+          "filter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The open tab (`all`, `primary`, `additional:<id>`, `outside`); from an additional JTBD tab every phrase of\nthe file is put into that JTBD."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The file's rows of cells (CSV, or the first sheet of XLS / XLSX via `/api/spreadsheet/rows`)."
           }
         }
       },
@@ -31077,7 +31480,8 @@
         "enum": [
           "gate0",
           "product_page",
-          "service_page"
+          "service_page",
+          "card"
         ]
       },
       "ProductDemandTotal": {

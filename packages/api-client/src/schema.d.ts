@@ -1786,6 +1786,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/demand/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «+ Добавить вручную» in «Кандидаты из карточки»: an empty `manual` / `confirmed` phrase. */
+        post: operations["add_card_candidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/card/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Сгенерировать кандидатов» of «Кандидаты из карточки»: the SEO keywords, then every 2–4-word phrase of the card
+         *     texts, as `generated` drafts (none already in the list or in the product's Gate 0 list). 422 `card` when every
+         *     card text is empty.
+         */
+        post: operations["generate_card_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/card/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Импорт CSV/XLS/XLSX» of «Кандидаты из карточки»: «Добавить к существующим» / «Заменить полностью». Phrases
+         *     already in the product's Gate 0 list are skipped; ours `phrase,source,status` keep source and status, other files
+         *     come in as `imported` drafts. 422 `rows` for a file without a phrase.
+         */
+        post: operations["import_card_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase
+         *     that is no candidate yet becomes an `imported` draft of «Кандидаты из карточки» (or of the Gate 0 product list
+         *     without a «Карточка товара»). 422 `rows` for a file without a filled row.
+         */
+        post: operations["import_product_demand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/demand/metric": {
         parameters: {
             query?: never;
@@ -7737,6 +7817,36 @@ export interface components {
             status: components["schemas"]["BlockStatus"];
         };
         /**
+         * @description «Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), present when the product has a
+         *     «Карточка товара».
+         */
+        ProductCardCandidates: {
+            /** @description Some card text is filled («Сгенерировать кандидатов» is enabled). */
+            can_generate: boolean;
+            /** @description «M подтверждено». */
+            confirmed: number;
+            /**
+             * @description The list, without phrases put into an additional JTBD. Edit, confirm and delete use
+             *     `/projects/{id}/keywords/{keyword_id}`.
+             */
+            keywords: components["schemas"]["Keyword"][];
+            /**
+             * Format: int32
+             * @description «Последний запуск: добавлено N».
+             */
+            last_generation_added?: number | null;
+            /** @description «N предложено». */
+            total: number;
+        };
+        ProductCardImportInput: {
+            mode: components["schemas"]["ImportMode"];
+            /**
+             * @description The file's rows of cells; read as «Семантика страницы» reads a phrase file (preview:
+             *     `/site-audit/semantics/import/preview`).
+             */
+            rows: string[][];
+        };
+        /**
          * @description The card-level decision of «Карточка товара» and «Страница услуги» (`G1_SITE_AUDIT_DECISION_IDS_V631`: one
          *     «Реализовано» / «Не учитывать» per card, for every product), kept with the company cards' decisions.
          * @enum {string}
@@ -7941,12 +8051,14 @@ export interface components {
             value: string;
         };
         ProductDemand: {
+            card?: null | components["schemas"]["ProductCardCandidates"];
             /** @description Phrases per tab key (`all`, `primary`, `additional:<id>`, `outside`, `pending`, `company`). */
             counts: {
                 [key: string]: number;
             };
             /** @description The product's Gate 0 JTBD; the first is JTBD №1. */
             jtbd: components["schemas"]["ProductDemandJtbd"][];
+            last_import?: null | components["schemas"]["ProductDemandImport"];
             name: string;
             phrases: components["schemas"]["ProductDemandPhrase"][];
             /** Format: uuid */
@@ -7965,6 +8077,34 @@ export interface components {
              */
             bucket?: string | null;
             key: string;
+        };
+        /** @description The last «Импорт CSV/XLS/XLSX с метриками». */
+        ProductDemandImport: {
+            /**
+             * Format: int32
+             * @description «новых черновиков N».
+             */
+            created: number;
+            file_name: string;
+            /** Format: date-time */
+            imported_at: string;
+            /**
+             * Format: int32
+             * @description «обновлено N».
+             */
+            matched: number;
+            /** @description «служебных строк N» / «Не сопоставлено: N»: every file row that was not a data row. */
+            unmatched: components["schemas"]["DemandUnmatched"][];
+        };
+        ProductDemandImportInput: {
+            file_name: string;
+            /**
+             * @description The open tab (`all`, `primary`, `additional:<id>`, `outside`); from an additional JTBD tab every phrase of
+             *     the file is put into that JTBD.
+             */
+            filter?: string | null;
+            /** @description The file's rows of cells (CSV, or the first sheet of XLS / XLSX via `/api/spreadsheet/rows`). */
+            rows: string[][];
         };
         ProductDemandJtbd: {
             desired_action: string;
@@ -8030,7 +8170,7 @@ export interface components {
          * @description Where a phrase comes from («↗» links).
          * @enum {string}
          */
-        ProductDemandSource: "gate0" | "product_page" | "service_page";
+        ProductDemandSource: "gate0" | "product_page" | "service_page" | "card";
         ProductDemandTotal: {
             /** @description «—» when there is no total. */
             label: string;
@@ -15279,6 +15419,158 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProductDemandAssignmentInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_card_candidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Keyword"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    generate_card_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_card_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductCardImportInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_product_demand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandImportInput"];
             };
         };
         responses: {

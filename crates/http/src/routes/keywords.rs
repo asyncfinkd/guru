@@ -96,7 +96,7 @@ pub struct KeywordFoundation {
     pub last_generation_added: Option<i32>,
 }
 
-fn keyword_of(r: KeywordRow, fingerprint: &str) -> Keyword {
+pub(crate) fn keyword_of(r: KeywordRow, fingerprint: &str) -> Keyword {
     let stale = r.source == "generated"
         && r.status == "draft"
         && r.strategy_fingerprint
@@ -748,7 +748,7 @@ pub async fn set_keyword_owner(
     require_product(&state, &user, project_id, product_id).await?;
     let row = guru_db::keywords::get(&state.pool, user.id, project_id, keyword_id)
         .await?
-        .filter(|r| r.product_id == Some(product_id))
+        .filter(|r| r.product_id == Some(product_id) && !r.card)
         .ok_or(ApiError::NotFound)?;
     let key = keyword::normalize(&row.value);
     if key.is_empty() {

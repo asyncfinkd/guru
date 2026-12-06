@@ -91,13 +91,18 @@ impl Snapshot {
             .map(|(f, v)| format!("{}\u{241f}{}", f.key(), v.join("\u{241e}")))
             .collect::<Vec<_>>()
             .join("\u{241d}");
-        let mut hash: u32 = 2_166_136_261;
-        for unit in canonical.encode_utf16() {
-            hash ^= u32::from(unit);
-            hash = hash.wrapping_mul(16_777_619);
-        }
-        format!("v1-{hash:08x}")
+        fingerprint(&canonical)
     }
+}
+
+/// `guruV247KeywordFingerprint`: FNV-1a over the UTF-16 units of `canonical`.
+pub fn fingerprint(canonical: &str) -> String {
+    let mut hash: u32 = 2_166_136_261;
+    for unit in canonical.encode_utf16() {
+        hash ^= u32::from(unit);
+        hash = hash.wrapping_mul(16_777_619);
+    }
+    format!("v1-{hash:08x}")
 }
 
 const STOP_WORDS: &str = "а без более бы был была были было быть в вам вас весь во вот все всего всех \

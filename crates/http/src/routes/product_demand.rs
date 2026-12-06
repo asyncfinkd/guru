@@ -4,15 +4,19 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use std::collections::HashSet;
+
 use axum::extract::{Path, State};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use guru_db::keywords::NewKeyword;
+use chrono::{DateTime, Utc};
+use guru_db::keywords::{KeywordRow, NewKeyword};
 use guru_domain::comparison::Relevance;
-use guru_domain::demand::{self as demand, Metric, Values};
+use guru_domain::demand::{self as demand, Metric, SkipReason, Values};
 use guru_domain::keyword::{self, Source, normalize};
 use guru_domain::product::Jtbd;
 use guru_domain::product_demand::{self as domain, Assignment, Benchmark, Bucket, Filter};
+use guru_domain::product_demand_import::{self as card_domain, CardPhrase, CardSnapshot};
 use guru_domain::site_audit_semantics::{self as semantics, Metrics, MetricsByKey};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -21,12 +25,15 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::demand::DemandUnmatched;
+use crate::routes::keywords::{Keyword, keyword_of};
 use crate::routes::product_strategy::require_product;
 use crate::routes::starting_point::{BlockStatus, require_project, text_error};
 
 pub fn router() -> Router<AppState> {
     let base = "/projects/{id}/products/{product_id}/demand";
     Router::new()
+        .merge(crate::routes::product_demand_import::router())
         .route(base, get(get_product_demand))
         .route(&format!("{base}/metric"), put(set_product_demand_metric))
         .route(&format!("{base}/phrases"), post(add_product_demand_phrase))
@@ -58,6 +65,38 @@ pub enum ProductDemandSource {
     ProductPage,
     /// «Семантика страницы» of «Страница услуги».
     ServicePage,
+    /// Gate 1 «Кандидаты из карточки» (confirmed).
+    Card,
+}
+
+/// «Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), present when the product has a
+/// «Карточка товара».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductCardCandidates {
+    /// The list, without phrases put into an additional JTBD. Edit, confirm and delete use
+    /// `/projects/{id}/keywords/{keyword_id}`.
+    pub keywords: Vec<Keyword>,
+    /// «N предложено».
+    pub total: usize,
+    /// «M подтверждено».
+    pub confirmed: usize,
+    /// Some card text is filled («Сгенерировать кандидатов» is enabled).
+    pub can_generate: bool,
+    /// «Последний запуск: добавлено N».
+    pub last_generation_added: Option<i32>,
+}
+
+/// The last «Импорт CSV/XLS/XLSX с метриками».
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductDemandImport {
+    pub file_name: String,
+    /// «обновлено N».
+    pub matched: i32,
+    /// «новых черновиков N».
+    pub created: i32,
+    /// «служебных строк N» / «Не сопоставлено: N»: every file row that was not a data row.
+    pub unmatched: Vec<DemandUnmatched>,
+    pub imported_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -123,6 +162,8 @@ pub struct ProductDemand {
     /// Phrases per tab key (`all`, `primary`, `additional:<id>`, `outside`, `pending`, `company`).
     pub counts: BTreeMap<String, u32>,
     pub selections: Vec<ProductDemandSelection>,
+    pub card: Option<ProductCardCandidates>,
+    pub last_import: Option<ProductDemandImport>,
 }
 
 /// One phrase while the list is built.
@@ -195,6 +236,15 @@ pub(crate) struct Loaded {
     foundation_total: usize,
     relevance: HashMap<String, Relevance>,
     price: f64,
+    /// Every Gate 0 phrase of the product (any status), for the metrics import.
+    pub(crate) gate0_values: Vec<String>,
+    /// «Кандидаты из карточки» rows (any page state).
+    pub(crate) card_rows: Vec<KeywordRow>,
+    /// The «Карточка товара» texts, when the product has that page.
+    pub(crate) card_page: Option<CardSnapshot>,
+    card_last_generation: Option<i32>,
+    owners: HashMap<String, Uuid>,
+    last_import: Option<guru_db::product_demand::ImportRow>,
 }
 
 pub(crate) async fn load(
@@ -260,12 +310,25 @@ pub(crate) async fn load(
         .map(|o| (o.key, o.product_id))
         .collect();
     let foundation = guru_db::keywords::list(pool, user.id, pid, Some(product)).await?;
+    let card_rows = guru_db::keywords::list_card(pool, user.id, pid, product).await?;
     for k in foundation.iter().filter(|k| k.status == "confirmed") {
         let key = normalize(&k.value);
         if owners.get(&key).is_some_and(|o| *o != product) {
             continue;
         }
         if let Some(i) = add(&mut entries, &k.value, Some(ProductDemandSource::Gate0)) {
+            entries[i].confirmed = true;
+        }
+    }
+    // Then its confirmed «Кандидаты из карточки».
+    for k in card_rows.iter().filter(|k| k.status == "confirmed") {
+        if owners
+            .get(&normalize(&k.value))
+            .is_some_and(|o| *o != product)
+        {
+            continue;
+        }
+        if let Some(i) = add(&mut entries, &k.value, Some(ProductDemandSource::Card)) {
             entries[i].confirmed = true;
         }
     }
@@ -292,6 +355,34 @@ pub(crate) async fn load(
         .continuum
         .as_deref()
         .and_then(guru_domain::catalog::Continuum::from_key);
+    let mut card_page = None;
+    if let Some(c) = card
+        .as_ref()
+        .filter(|_| guru_domain::site_product_page::has_product_card(continuum))
+    {
+        let approved = guru_db::product_description::get(pool, user.id, pid, product)
+            .await?
+            .and_then(|d| d.approved);
+        let stored: BTreeMap<String, String> = c
+            .fields
+            .as_object()
+            .map(|o| {
+                o.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let fields =
+            guru_domain::site_product_page::resolve_fields(&stored, &p.name, approved.as_deref());
+        let conditions: Vec<guru_domain::site_product_page::Condition> =
+            serde_json::from_value(c.conditions.clone()).unwrap_or_default();
+        let conditions: Vec<(String, String)> = conditions
+            .into_iter()
+            .map(|x| (x.title, x.description))
+            .collect();
+        let exact = semantics::parse(fields.get(semantics::FIELD).map_or("", String::as_str));
+        card_page = Some(CardSnapshot::new(&fields, &conditions, exact));
+    }
     let mut pages: Vec<(ProductDemandSource, String, serde_json::Value)> = Vec::new();
     if let Some(s) = service.filter(|_| guru_domain::site_product_page::has_service_page(continuum))
     {
@@ -340,14 +431,33 @@ pub(crate) async fn load(
         .into_iter()
         .filter_map(|r| Some((r.key, Relevance::parse(&r.rating)?)))
         .collect();
+    // Filled card phrases the product owns count as a touched foundation, like its Gate 0 phrases.
+    let card_owned = card_rows
+        .iter()
+        .filter(|k| {
+            !k.value.trim().is_empty()
+                && owners
+                    .get(&normalize(&k.value))
+                    .is_none_or(|o| *o == product)
+        })
+        .count();
     Ok(Loaded {
         name: p.name.clone(),
         category,
         jtbd,
         entries,
-        foundation_total: foundation.len(),
+        foundation_total: foundation.len() + card_owned,
         relevance,
         price,
+        gate0_values: foundation.iter().map(|k| k.value.clone()).collect(),
+        card_rows,
+        card_page,
+        card_last_generation: guru_db::keywords::card_last_generation_added(
+            pool, user.id, pid, product,
+        )
+        .await?,
+        owners,
+        last_import: guru_db::product_demand::last_import(pool, user.id, pid, product).await?,
     })
 }
 
@@ -574,7 +684,74 @@ impl Loaded {
                 .collect(),
             counts: counts.into_iter().map(|(k, v)| (k, v as u32)).collect(),
             selections,
+            card: self.card_view(product),
+            last_import: self.last_import.as_ref().map(|i| ProductDemandImport {
+                file_name: i.file_name.clone(),
+                matched: i.matched,
+                created: i.created,
+                unmatched: i
+                    .unmatched
+                    .0
+                    .iter()
+                    .map(|u| DemandUnmatched {
+                        phrase: u.phrase.clone(),
+                        row: u.row,
+                        reason: serde_json::from_value(serde_json::Value::String(u.reason.clone()))
+                            .unwrap_or(SkipReason::InvalidMetrics),
+                    })
+                    .collect(),
+                imported_at: i.imported_at,
+            }),
         }
+    }
+
+    /// Additional JTBD ids of the product, in order.
+    pub(crate) fn additional(&self) -> Vec<Uuid> {
+        self.additional_ids()
+    }
+
+    /// «Кандидаты из карточки»: phrases put into an additional JTBD are left out.
+    fn card_view(&self, product: Uuid) -> Option<ProductCardCandidates> {
+        let snap = self.card_page.as_ref()?;
+        let fingerprint = snap.fingerprint();
+        let in_additional: HashSet<String> = self
+            .entries
+            .iter()
+            .filter(|e| {
+                e.stored
+                    .as_ref()
+                    .is_some_and(|r| r.target.as_deref() == Some("additional"))
+            })
+            .map(|e| e.key.clone())
+            .collect();
+        let rows: Vec<&KeywordRow> = self
+            .card_rows
+            .iter()
+            .filter(|r| card_domain::card_visible(&r.value, &in_additional))
+            .collect();
+        let owner = |v: &str| self.owners.get(&normalize(v)).copied();
+        let phrases: Vec<CardPhrase<'_>> = rows
+            .iter()
+            .map(|r| CardPhrase {
+                value: &r.value,
+                confirmed: r.status == "confirmed",
+                owned_elsewhere: owner(&r.value).is_some_and(|o| o != product),
+            })
+            .collect();
+        let (total, confirmed) = card_domain::card_counts(&phrases);
+        Some(ProductCardCandidates {
+            keywords: rows
+                .into_iter()
+                .map(|r| Keyword {
+                    owner_product_id: owner(&r.value),
+                    ..keyword_of(r.clone(), &fingerprint)
+                })
+                .collect(),
+            total,
+            confirmed,
+            can_generate: snap.has_text(),
+            last_generation_added: self.card_last_generation,
+        })
     }
 }
 

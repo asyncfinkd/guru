@@ -18,9 +18,11 @@ pub struct KeywordRow {
     pub strategy_fingerprint: Option<String>,
     pub version: i64,
     pub updated_at: DateTime<Utc>,
+    /// Gate 1 «Кандидаты из карточки» rather than the Gate 0 list.
+    pub card: bool,
 }
 
-const COLUMNS: &str = "k.id, k.product_id, k.value, k.source, k.status, k.strategy_fingerprint, k.version, k.updated_at";
+const COLUMNS: &str = "k.id, k.product_id, k.value, k.source, k.status, k.strategy_fingerprint, k.version, k.updated_at, k.card";
 
 /// A phrase to insert.
 pub struct NewKeyword {
@@ -47,7 +49,8 @@ pub async fn list(
 ) -> Result<Vec<KeywordRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "select {COLUMNS} from company_keywords k
-          where k.project_id = $1 and k.product_id is not distinct from $3 and {} order by k.position",
+          where k.project_id = $1 and k.product_id is not distinct from $3 and not k.card and {}
+          order by k.position",
         project_access("k.project_id", "$2")
     ))
     .bind(project_id)
@@ -65,7 +68,7 @@ pub async fn list_products(
 ) -> Result<Vec<KeywordRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "select {COLUMNS} from company_keywords k
-          where k.project_id = $1 and k.product_id is not null and {} order by k.position",
+          where k.project_id = $1 and k.product_id is not null and not k.card and {} order by k.position",
         project_access("k.project_id", "$2")
     ))
     .bind(project_id)
@@ -134,26 +137,30 @@ async fn owner_values(
     conn: &mut PgConnection,
     project_id: Uuid,
     owner: Option<Uuid>,
+    card: bool,
 ) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
-        "select value from company_keywords where project_id = $1 and product_id is not distinct from $2",
+        "select value from company_keywords
+          where project_id = $1 and product_id is not distinct from $2 and card = $3",
     )
     .bind(project_id)
     .bind(owner)
+    .bind(card)
     .fetch_all(conn)
     .await
 }
 
-async fn insert(
+pub(crate) async fn insert(
     conn: &mut PgConnection,
     project_id: Uuid,
     owner: Option<Uuid>,
+    card: bool,
     k: &NewKeyword,
 ) -> Result<KeywordRow, sqlx::Error> {
     sqlx::query_as(&format!(
         "insert into company_keywords as k (id, project_id, value, source, status, strategy_fingerprint,
-             strategy_source_field, strategy_source_fields, confirmed_at, product_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, case when $5 = 'confirmed' then now() end, $9)
+             strategy_source_field, strategy_source_fields, confirmed_at, product_id, card)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, case when $5 = 'confirmed' then now() end, $9, $10)
          returning {COLUMNS}"
     ))
     .bind(new_id())
@@ -165,6 +172,7 @@ async fn insert(
     .bind(k.strategy_source_field)
     .bind(&k.strategy_source_fields)
     .bind(owner)
+    .bind(card)
     .fetch_one(conn)
     .await
 }
@@ -182,10 +190,10 @@ pub async fn generate(
     if !lock_project(&mut tx, user_id, project_id, owner).await? {
         return Ok(None);
     }
-    let existing = owner_values(&mut tx, project_id, owner).await?;
+    let existing = owner_values(&mut tx, project_id, owner, false).await?;
     let new = pick(&existing);
     for k in &new {
-        insert(&mut tx, project_id, owner, k).await?;
+        insert(&mut tx, project_id, owner, false, k).await?;
     }
     let added = i32::try_from(new.len()).unwrap_or(i32::MAX);
     match owner {
@@ -223,7 +231,7 @@ pub async fn create(
     if !lock_project(&mut tx, user_id, project_id, owner).await? {
         return Ok(None);
     }
-    let row = insert(&mut tx, project_id, owner, &k).await?;
+    let row = insert(&mut tx, project_id, owner, false, &k).await?;
     tx.commit().await?;
     Ok(Some(row))
 }
@@ -244,7 +252,7 @@ pub async fn import(
     }
     let existing: Vec<String> = if replace {
         sqlx::query(
-            "delete from company_keywords where project_id = $1 and product_id is not distinct from $2",
+            "delete from company_keywords where project_id = $1 and product_id is not distinct from $2 and not card",
         )
         .bind(project_id)
         .bind(owner)
@@ -262,11 +270,11 @@ pub async fn import(
         .await?;
         Vec::new()
     } else {
-        owner_values(&mut tx, project_id, owner).await?
+        owner_values(&mut tx, project_id, owner, false).await?
     };
     let new = pick(&existing);
     for k in &new {
-        insert(&mut tx, project_id, owner, k).await?;
+        insert(&mut tx, project_id, owner, false, k).await?;
     }
     tx.commit().await?;
     Ok(Some(new.len()))
@@ -396,7 +404,7 @@ pub async fn set_owner(
         return Ok(false);
     }
     if let Some(k) = copy {
-        insert(&mut tx, project_id, Some(owner_product), &k).await?;
+        insert(&mut tx, project_id, Some(owner_product), false, &k).await?;
     }
     sqlx::query(
         "insert into keyword_ownership (project_id, key, product_id, phrase) values ($1, $2, $3, $4)
@@ -430,4 +438,131 @@ pub async fn delete_company(
     .execute(pool)
     .await?;
     Ok(done.rows_affected())
+}
+
+/// Gate 1 «Кандидаты из карточки» of a product, in the order they were added.
+pub async fn list_card(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> Result<Vec<KeywordRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select {COLUMNS} from company_keywords k
+          where k.project_id = $1 and k.product_id = $3 and k.card and {} order by k.position",
+        project_access("k.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(product_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// «Последний запуск: добавлено N» of «Кандидаты из карточки».
+pub async fn card_last_generation_added(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(&format!(
+        "select f.last_generation_added from product_card_keyword_foundation f
+          where f.project_id = $1 and f.product_id = $3 and {}",
+        project_access("f.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(product_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// «Сгенерировать кандидатов» of «Кандидаты из карточки»: under a project lock, `pick` gets the card phrases and
+/// the product's Gate 0 phrases and returns the new ones. `None` when the project or product is not accessible.
+pub async fn generate_card(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+    pick: impl FnOnce(&[String]) -> Vec<NewKeyword>,
+) -> Result<Option<usize>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_project(&mut tx, user_id, project_id, Some(product_id)).await? {
+        return Ok(None);
+    }
+    let mut existing = owner_values(&mut tx, project_id, Some(product_id), true).await?;
+    existing.extend(owner_values(&mut tx, project_id, Some(product_id), false).await?);
+    let new = pick(&existing);
+    for k in &new {
+        insert(&mut tx, project_id, Some(product_id), true, k).await?;
+    }
+    sqlx::query(
+        "insert into product_card_keyword_foundation (product_id, project_id, last_generation_added, last_generation_at)
+         values ($2, $1, $3, now())
+         on conflict (product_id) do update set last_generation_added = $3, last_generation_at = now()",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(i32::try_from(new.len()).unwrap_or(i32::MAX))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Some(new.len()))
+}
+
+/// «+ Добавить вручную» in «Кандидаты из карточки». `None` when the project or product is not accessible.
+pub async fn create_card(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+    k: NewKeyword,
+) -> Result<Option<KeywordRow>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_project(&mut tx, user_id, project_id, Some(product_id)).await? {
+        return Ok(None);
+    }
+    let row = insert(&mut tx, project_id, Some(product_id), true, &k).await?;
+    tx.commit().await?;
+    Ok(Some(row))
+}
+
+/// Import into «Кандидаты из карточки». `pick` gets the card phrases (none with `replace`, which deletes them and
+/// the last run first) and the product's Gate 0 phrases as a second list. `None` when not accessible.
+pub async fn import_card(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+    replace: bool,
+    pick: impl FnOnce(&[String], &[String]) -> Vec<NewKeyword>,
+) -> Result<Option<usize>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_project(&mut tx, user_id, project_id, Some(product_id)).await? {
+        return Ok(None);
+    }
+    let existing = if replace {
+        sqlx::query(
+            "delete from company_keywords where project_id = $1 and product_id = $2 and card",
+        )
+        .bind(project_id)
+        .bind(product_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("delete from product_card_keyword_foundation where product_id = $1")
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await?;
+        Vec::new()
+    } else {
+        owner_values(&mut tx, project_id, Some(product_id), true).await?
+    };
+    let gate0 = owner_values(&mut tx, project_id, Some(product_id), false).await?;
+    let new = pick(&existing, &gate0);
+    for k in &new {
+        insert(&mut tx, project_id, Some(product_id), true, k).await?;
+    }
+    tx.commit().await?;
+    Ok(Some(new.len()))
 }

@@ -12523,3 +12523,318 @@ async fn implementation_message_logic(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_demand_import_and_card_candidates(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Маргарита", "continuum": "pure_product"})),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap().to_owned();
+    let uri = format!("{base}/products/{product}/demand");
+    let keywords = format!("{base}/products/{product}/keywords");
+
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["card"], Value::Null);
+    assert_eq!(r.body["last_import"], Value::Null);
+
+    // A confirmed Gate 0 phrase.
+    let r = call(&app, "POST", &keywords, c, None, None).await;
+    let id = r.body["id"].as_str().unwrap().to_owned();
+    call(
+        &app,
+        "PATCH",
+        &format!("{base}/keywords/{id}"),
+        c,
+        Some(json!({"value": "Маргарита с доставкой"})),
+        Some("1"),
+    )
+    .await;
+
+    // An empty file.
+    let import = format!("{uri}/import");
+    let r = call(
+        &app,
+        "POST",
+        &import,
+        c,
+        Some(json!({"file_name": "empty.csv", "rows": [["", " "]], "filter": "all"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+
+    // Without a «Карточка товара» a new phrase becomes a Gate 0 imported draft; the known one keeps its text.
+    let rows = json!([
+        ["Прогноз"],
+        [
+            "Фраза",
+            "Показы в месяц",
+            "Количество запросов",
+            "Цена клика"
+        ],
+        ["маргарита с доставкой", "100", "40", ""],
+        ["пицца на дом", "50", "5", "30 ₽"],
+        ["плохая", "много", "1", "1"],
+        ["Итого", "150", "45", ""]
+    ]);
+    let r = call(
+        &app,
+        "POST",
+        &import,
+        c,
+        Some(json!({"file_name": "wordstat.csv", "rows": rows, "filter": "all"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let last = &r.body["last_import"];
+    assert_eq!(last["file_name"], "wordstat.csv");
+    assert_eq!(
+        (last["matched"].as_i64(), last["created"].as_i64()),
+        (Some(1), Some(1))
+    );
+    let reasons: Vec<&str> = last["unmatched"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["reason"].as_str().unwrap())
+        .collect();
+    assert_eq!(reasons, ["metadata", "header", "total", "invalid_metrics"]);
+    let phrases = r.body["phrases"].as_array().unwrap();
+    assert_eq!(phrases.len(), 2);
+    assert_eq!(phrases[0]["phrase"], "Маргарита с доставкой");
+    assert_eq!(phrases[0]["stored"], true);
+    assert_eq!(phrases[0]["values"], json!(["100", "40", "", "", "", ""]));
+    assert_eq!(phrases[1]["phrase"], "пицца на дом");
+    assert_eq!(phrases[1]["values"][3], "30 ₽");
+    let r = call(&app, "GET", &keywords, c, None, None).await;
+    let list = r.body["keywords"].as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(
+        (&list[1]["value"], &list[1]["source"], &list[1]["status"]),
+        (&json!("пицца на дом"), &json!("imported"), &json!("draft"))
+    );
+
+    // An empty cell keeps the stored value.
+    let r = call(
+        &app,
+        "POST",
+        &import,
+        c,
+        Some(json!({"file_name": "b.csv", "rows": [["Фраза", "Показы в месяц", "Количество запросов"], ["пицца на дом", "", "6"], ["Маргарита с доставкой", "7", ""]]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["phrases"][0]["values"][0], "7");
+    assert_eq!(r.body["phrases"][0]["values"][1], "40");
+    assert_eq!(r.body["phrases"][1]["values"][0], "50");
+    assert_eq!(r.body["phrases"][1]["values"][1], "6");
+    assert_eq!(r.body["last_import"]["matched"], 2);
+
+    // With a «Карточка товара» the candidates live there.
+    let page = format!("{base}/site-audit/product-pages/{product}");
+    let r = call(&app, "POST", &page, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    call(
+        &app,
+        "PATCH",
+        &format!("{page}/fields"),
+        c,
+        Some(json!({"key": "meaning_text", "value": "Тонкое тесто и моцарелла"})),
+        None,
+    )
+    .await;
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    let card = &r.body["card"];
+    assert_eq!(card["keywords"], json!([]));
+    assert_eq!(card["can_generate"], true);
+    assert_eq!(card["last_generation_added"], Value::Null);
+
+    let r = call(&app, "POST", &format!("{uri}/card/generate"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let card = &r.body["card"];
+    let generated = card["keywords"].as_array().unwrap();
+    assert!(
+        generated
+            .iter()
+            .any(|k| k["value"] == "тонкое тесто моцарелла" && k["source"] == "generated"),
+        "{generated:?}"
+    );
+    assert_eq!(card["last_generation_added"], generated.len());
+    assert_eq!(card["total"], generated.len());
+    assert_eq!(card["confirmed"], 0);
+    // A second run adds nothing.
+    let r = call(&app, "POST", &format!("{uri}/card/generate"), c, None, None).await;
+    assert_eq!(r.body["card"]["last_generation_added"], 0);
+
+    // Confirming a card candidate puts it into the list with the «Gate 1» source; edits use the keyword routes.
+    let first = generated[0]["id"].as_str().unwrap().to_owned();
+    let first_value = generated[0]["value"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/keywords/{first}/confirm"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &uri, c, None, None).await;
+    assert_eq!(r.body["card"]["confirmed"], 1);
+    let confirmed = r.body["phrases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["phrase"] == first_value.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(confirmed["sources"], json!(["card"]));
+    // The Gate 0 list does not show card rows.
+    let r = call(&app, "GET", &keywords, c, None, None).await;
+    assert_eq!(r.body["keywords"].as_array().unwrap().len(), 2);
+
+    // An import from an additional JTBD tab puts the file's phrases there; they leave the card list.
+    let jtbd = format!("{base}/products/{product}/jtbd");
+    call(&app, "POST", &jtbd, c, None, None).await;
+    let r = call(&app, "POST", &jtbd, c, None, None).await;
+    let extra = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &import,
+        c,
+        Some(json!({
+            "file_name": "group.csv",
+            "rows": [["Фраза", "Показы в месяц"], ["маргарита в москве", "12"], [first_value, "3"]],
+            "filter": format!("additional:{extra}")
+        })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["last_import"]["created"], 1);
+    let bucket = |body: &Value, phrase: &str| {
+        body["phrases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["phrase"] == phrase)
+            .map(|p| p["bucket"].clone())
+            .unwrap()
+    };
+    assert_eq!(
+        bucket(&r.body, "маргарита в москве"),
+        format!("additional:{extra}")
+    );
+    assert_eq!(bucket(&r.body, &first_value), format!("additional:{extra}"));
+    let card_values: Vec<&str> = r.body["card"]["keywords"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["value"].as_str().unwrap())
+        .collect();
+    assert!(!card_values.contains(&"маргарита в москве"));
+    assert!(!card_values.contains(&first_value.as_str()));
+    assert_eq!(r.body["card"]["confirmed"], 0);
+
+    // «+ Добавить вручную» and the phrase file import.
+    let r = call(&app, "POST", &format!("{uri}/card"), c, None, None).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    assert_eq!(
+        (&r.body["source"], &r.body["status"]),
+        (&json!("manual"), &json!("confirmed"))
+    );
+    let card_import = format!("{uri}/card/import");
+    let r = call(
+        &app,
+        "POST",
+        &card_import,
+        c,
+        Some(json!({"mode": "add", "rows": [["phrase", "source", "status"], ["пицца с ананасом", "manual", "confirmed"], ["Пицца на дом", "manual", "confirmed"]]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let card = r.body["card"]["keywords"].as_array().unwrap();
+    let added = card
+        .iter()
+        .find(|k| k["value"] == "пицца с ананасом")
+        .unwrap();
+    assert_eq!(
+        (&added["source"], &added["status"]),
+        (&json!("manual"), &json!("confirmed"))
+    );
+    // «пицца на дом» is already a Gate 0 phrase.
+    assert!(!card.iter().any(|k| k["value"] == "Пицца на дом"));
+    let r = call(
+        &app,
+        "POST",
+        &card_import,
+        c,
+        Some(json!({"mode": "replace", "rows": [["тесто на закваске"]]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let card = &r.body["card"];
+    assert_eq!(card["keywords"].as_array().unwrap().len(), 1);
+    assert_eq!(card["keywords"][0]["status"], "draft");
+    assert_eq!(card["last_generation_added"], Value::Null);
+    let r = call(
+        &app,
+        "POST",
+        &card_import,
+        c,
+        Some(json!({"mode": "add", "rows": [[""]]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Without a page there is no card list to write to; other projects see nothing.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Пепперони", "continuum": "pure_product"})),
+        None,
+    )
+    .await;
+    let bare = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products/{bare}/demand/card/generate"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let stranger = register(&app, "stranger@example.com").await;
+    let r = call(
+        &app,
+        "POST",
+        &import,
+        Some(stranger.as_str()),
+        Some(json!({"file_name": "x.csv", "rows": [["a", "1"]]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

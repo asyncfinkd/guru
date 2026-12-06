@@ -23,6 +23,11 @@ export function productKeywordsFileName(productName: string, productId: string):
   return `keyword-foundation-${slug}.csv`;
 }
 
+/** `keyword-foundation-middle-<product-slug>.csv` (Gate 1 «Кандидаты из карточки»). */
+export function productCardKeywordsFileName(productName: string, productId: string): string {
+  return productKeywordsFileName(productName, productId).replace(/^keyword-foundation-/, "keyword-foundation-middle-");
+}
+
 /** `keyword-foundation-company-<slug>.csv`. */
 export function keywordsFileName(projectName: string, projectId: string): string {
   const slug =
@@ -33,23 +38,31 @@ export function keywordsFileName(projectName: string, projectId: string): string
   return `keyword-foundation-company-${slug}.csv`;
 }
 
-/** The delimiter used most often (outside quotes) in the first line: `,` `;` or tab. */
+/**
+ * `,` `;` or tab: the one with the most occurrences (outside quotes) on a single line among the first 100 lines, so a
+ * metadata line above the header (\u00AB\u041F\u0440\u043E\u0433\u043D\u043E\u0437\u00BB of a Wordstat export) does not hide it; ties keep that order.
+ */
 export function csvDelimiter(text: string): string {
-  const first = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
-  const counts: Record<string, number> = { ",": 0, ";": 0, "\t": 0 };
-  let quoted = false;
-  for (let i = 0; i < first.length; i += 1) {
-    const ch = first.charAt(i);
-    if (ch === '"' && quoted && first[i + 1] === '"') {
-      i += 1;
-    } else if (ch === '"') {
-      quoted = !quoted;
-    } else if (!quoted && ch in counts) {
-      counts[ch] = (counts[ch] ?? 0) + 1;
+  const scores: Record<string, number> = { ",": 0, ";": 0, "\t": 0 };
+  for (const line of text
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .slice(0, 100)) {
+    const counts: Record<string, number> = { ",": 0, ";": 0, "\t": 0 };
+    let quoted = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line.charAt(i);
+      if (ch === '"' && quoted && line[i + 1] === '"') {
+        i += 1;
+      } else if (ch === '"') {
+        quoted = !quoted;
+      } else if (!quoted && ch in counts) {
+        counts[ch] = (counts[ch] ?? 0) + 1;
+      }
     }
+    for (const d of Object.keys(scores)) scores[d] = Math.max(scores[d] ?? 0, counts[d] ?? 0);
   }
-  const [best, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] ?? [",", 0];
-  return n ? best : ",";
+  return Object.entries(scores).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ",";
 }
 
 /** RFC 4180-ish rows; blank rows dropped. */
@@ -87,7 +100,16 @@ export function csvRows(text: string, delimiter = csvDelimiter(text)): string[][
   return rows;
 }
 
-const HEADERS = new Set(["phrase", "keyword", "keywords", "query", "фраза", "запрос", "ключевая фраза", "ключевое слово"]);
+const HEADERS = new Set([
+  "phrase",
+  "keyword",
+  "keywords",
+  "query",
+  "фраза",
+  "запрос",
+  "ключевая фраза",
+  "ключевое слово",
+]);
 
 /** Same key as the server's duplicate check: lower-case, ё→е, punctuation → space. */
 export function normalizeKeyword(value: string): string {

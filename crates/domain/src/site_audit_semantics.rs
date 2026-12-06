@@ -272,6 +272,9 @@ pub fn analyze(source: &Source, existing: &[String]) -> Vec<String> {
 pub struct Imported {
     pub value: String,
     pub metrics: Metrics,
+    /// ГУРУ format only: the `source` and `status` cells as written.
+    pub source: Option<String>,
+    pub status: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -334,8 +337,11 @@ pub fn parse_import(rows: &[Vec<String>]) -> ParsedImport {
             bid,
             forecast_budget,
         ] = columns.metrics.map(pick);
+        let guru = |i: usize| guru_format.then(|| cell(r, i));
         entries.push(Imported {
             value,
+            source: guru(1),
+            status: guru(2),
             metrics: Metrics {
                 vol,
                 query_count,

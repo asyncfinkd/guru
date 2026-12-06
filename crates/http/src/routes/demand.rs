@@ -333,7 +333,7 @@ pub struct DemandImportInput {
 }
 
 /// Most rows a metrics file may have.
-const MAX_IMPORT_ROWS: usize = 20_000;
+pub(crate) const MAX_IMPORT_ROWS: usize = 20_000;
 
 /// «Импорт … с метриками»: update the metrics of current confirmed phrases from a Wordstat / Директ file.
 #[utoipa::path(post, path = "/api/projects/{id}/company-demand/import", tag = "analytics", params(("id" = Uuid, Path)),

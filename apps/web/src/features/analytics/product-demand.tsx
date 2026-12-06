@@ -3,6 +3,7 @@ import {
   type ProductDemand,
   type ProductDemandJtbd,
   type ProductDemandPhrase,
+  type ProductDemandSource,
   unwrap,
 } from "@guru/api-client";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +16,8 @@ import { useInvalidateProject, useSerial } from "../../lib/autosave";
 import { jump } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
 import { demandCsv } from "./demand-view";
+import { CardCandidates } from "./product-card-candidates";
+import { MetricsImport } from "./product-demand-import";
 import {
   DEFAULT_SORT,
   exportFileName,
@@ -59,6 +62,13 @@ export function openPage(id: string) {
 }
 
 type Undo = { phrase: string; key: string; previous: string };
+
+/** Where a source link «↗» leads (Gate 0 is a jump to its block). */
+const SOURCE_TARGETS: Record<Exclude<ProductDemandSource, "gate0">, string> = {
+  product_page: "product-card-block",
+  service_page: "service-page-block",
+  card: "product-card-candidates",
+};
 
 /**
  * Gate 1 «Спрос, ценность, позиционирование · Продукт/Услуга» (docs/domain/01-gates-0-2.md): «Семантика и спрос».
@@ -275,6 +285,13 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
             >
               {copy || t(`${pk}.copy`)}
             </button>
+            <MetricsImport
+              projectId={projectId}
+              productId={productId}
+              filter={filter}
+              last={data.last_import}
+              run={run}
+            />
           </div>
 
           {undo && (
@@ -331,7 +348,9 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
                   onRename={(value) =>
                     void run(() => unwrap(api.POST(`${base}/phrases/rename`, { ...path, body: { key: p.key, value } })))
                   }
-                  onRemove={() => void run(() => unwrap(api.POST(`${base}/phrases/remove`, { ...path, body: { key: p.key } })))}
+                  onRemove={() =>
+                    void run(() => unwrap(api.POST(`${base}/phrases/remove`, { ...path, body: { key: p.key } })))
+                  }
                   onRelevance={(relevance) =>
                     void run(() => unwrap(api.PUT(`${base}/relevance`, { ...path, body: { key: p.key, relevance } })))
                   }
@@ -401,6 +420,14 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
               {t(`${pk}.addPhrase`)}
             </button>
           )}
+          {data.card && (
+            <CardCandidates
+              projectId={projectId}
+              product={{ id: productId, name: data.name }}
+              card={data.card}
+              run={run}
+            />
+          )}
         </div>
       </details>
     </Card>
@@ -462,9 +489,7 @@ function PhraseRow({
                   type="button"
                   className="underline"
                   title={t(`${pk}.sourceTitle`)}
-                  onClick={() =>
-                    s === "gate0" ? jump("product") : openPage(s === "product_page" ? "product-card-block" : "service-page-block")
-                  }
+                  onClick={() => (s === "gate0" ? jump("product") : openPage(SOURCE_TARGETS[s]))}
                 >
                   {t(`${pk}.sources.${s}`)} <span aria-hidden="true">↗</span>
                 </button>
@@ -557,7 +582,9 @@ function JtbdContext({
     <button
       type="button"
       className="self-start text-xs underline"
-      onClick={() => document.getElementById("gate1-product-jtbd")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+      onClick={() =>
+        document.getElementById("gate1-product-jtbd")?.scrollIntoView({ behavior: "smooth", block: "center" })
+      }
     >
       {t(`${pk}.finalLink`, { phrases: t(`${pk}.phrases`, { count }) })}
     </button>
@@ -566,12 +593,15 @@ function JtbdContext({
   if (filter === "outside") return <p className="text-xs text-ink-muted">{t(`${pk}.contextOutside`)}</p>;
   if (filter === "primary") {
     const main = jtbd[0];
-    const value = main && (main.situation || main.desired_action || main.result) ? main.sentence.replace(/…/g, "").trim() : "";
+    const value =
+      main && (main.situation || main.desired_action || main.result) ? main.sentence.replace(/…/g, "").trim() : "";
     return (
       <div className="flex flex-col gap-1">
         <strong>{t(`${pk}.primaryTitle`)}</strong>
         <small className="text-xs text-ink-muted">{t(`${pk}.primaryNote`)}</small>
-        <div className="rounded-lg border border-line bg-canvas px-2 py-1">{value ? main?.sentence : t(`${pk}.notFilled`)}</div>
+        <div className="rounded-lg border border-line bg-canvas px-2 py-1">
+          {value ? main?.sentence : t(`${pk}.notFilled`)}
+        </div>
         {finalLink}
       </div>
     );
@@ -594,7 +624,9 @@ function JtbdContext({
             void runJtbd(
               () =>
                 unwrap(
-                  api.DELETE("/api/projects/{id}/jtbd/{jtbd_id}", { params: { path: { id: projectId, jtbd_id: entry.id } } }),
+                  api.DELETE("/api/projects/{id}/jtbd/{jtbd_id}", {
+                    params: { path: { id: projectId, jtbd_id: entry.id } },
+                  }),
                 ),
               onDeleted,
             )
@@ -618,7 +650,10 @@ function JtbdContext({
                 void runJtbd(() =>
                   unwrap(
                     api.PATCH("/api/projects/{id}/jtbd/{jtbd_id}", {
-                      params: { path: { id: projectId, jtbd_id: entry.id }, header: { "If-Match": String(entry.version) } },
+                      params: {
+                        path: { id: projectId, jtbd_id: entry.id },
+                        header: { "If-Match": String(entry.version) },
+                      },
                       body: {
                         situation: entry.situation || null,
                         desired_action: entry.desired_action || null,

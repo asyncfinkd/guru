@@ -42,6 +42,7 @@ pub mod positioning;
 pub mod product;
 pub mod product_comparison;
 pub mod product_demand;
+pub mod product_demand_import;
 pub mod product_goal;
 pub mod product_traffic;
 pub mod product_yandex;

@@ -7,7 +7,13 @@ import { Alert, Button, Popover, useAutoGrow } from "../../components/ui";
 import { api, errorMessage, keywordsQuery, productKeywordsQuery, projectQuery } from "../../lib/api";
 import { isConflict, useInvalidateProject, useSerial } from "../../lib/autosave";
 import { fieldError } from "./field-error";
-import { keywordsCsv, keywordsFileName, type ParsedKeywords, parseKeywordCsv, productKeywordsFileName } from "./keyword-csv";
+import {
+  keywordsCsv,
+  keywordsFileName,
+  type ParsedKeywords,
+  parseKeywordCsv,
+  productKeywordsFileName,
+} from "./keyword-csv";
 import { SegmentationSkeleton } from "./skeletons";
 
 function download(name: string, text: string) {
@@ -81,12 +87,19 @@ export function KeywordFoundationBlock({ projectId, product }: { projectId: stri
       !window.confirm(t("startingPoint.keywords.replaceConfirm", { count: data.confirmed }))
     )
       return;
-    const entries = pending.parsed.entries.map((e) => ({ value: e.value, source: e.source ?? null, status: e.status ?? null }));
+    const entries = pending.parsed.entries.map((e) => ({
+      value: e.value,
+      source: e.source ?? null,
+      status: e.status ?? null,
+    }));
     setPending(null);
     void act(() =>
       productPath
         ? unwrap(
-            api.POST("/api/projects/{id}/products/{product_id}/keywords/import", { ...productPath, body: { mode, entries } }),
+            api.POST("/api/projects/{id}/products/{product_id}/keywords/import", {
+              ...productPath,
+              body: { mode, entries },
+            }),
           )
         : unwrap(api.POST("/api/projects/{id}/keywords/import", { ...path, body: { mode, entries } })),
     );
@@ -131,7 +144,9 @@ export function KeywordFoundationBlock({ projectId, product }: { projectId: stri
           className="!h-8"
           onClick={() =>
             download(
-              product ? productKeywordsFileName(product.name, product.id) : keywordsFileName(project.data?.name ?? "", projectId),
+              product
+                ? productKeywordsFileName(product.name, product.id)
+                : keywordsFileName(project.data?.name ?? "", projectId),
               keywordsCsv(data.keywords),
             )
           }
@@ -175,19 +190,40 @@ export function KeywordFoundationBlock({ projectId, product }: { projectId: stri
       ) : (
         <p className="text-sm text-ink-faint">{t("startingPoint.keywords.none")}</p>
       )}
-      {pending && <ImportDialog product={!!product} pending={pending} onCancel={() => setPending(null)} onApply={applyImport} />}
+      {pending && (
+        <ImportDialog
+          title={t(product ? "startingPoint.product.keywords.importTitle" : "startingPoint.keywords.importTitle", {
+            count: pending.parsed.entries.length,
+          })}
+          guruFormat={pending.parsed.format === "guru"}
+          note={t("startingPoint.keywords.importNote", { file: pending.fileName })}
+          replaceHint={t(
+            product ? "startingPoint.product.keywords.replaceModeHint" : "startingPoint.keywords.replaceModeHint",
+          )}
+          onCancel={() => setPending(null)}
+          onApply={applyImport}
+        />
+      )}
     </div>
   );
 }
 
-function ImportDialog({
-  product,
-  pending,
+/** «… · как применить N фраз?»: «Добавить к существующим» / «Заменить полностью» (`guruV248OpenKeywordImportDialog`). */
+export function ImportDialog({
+  eyebrow,
+  title,
+  guruFormat,
+  note,
+  replaceHint,
   onCancel,
   onApply,
 }: {
-  product: boolean;
-  pending: { parsed: ParsedKeywords; fileName: string };
+  /** The import button's label; «Импорт CSV» by default. */
+  eyebrow?: string;
+  title: string;
+  guruFormat: boolean;
+  note: string;
+  replaceHint: string;
   onCancel: () => void;
   onApply: (mode: "add" | "replace") => void;
 }) {
@@ -201,16 +237,14 @@ function ImportDialog({
       aria-labelledby="keyword-import-title"
       className="m-auto max-w-lg rounded-xl border border-line bg-surface p-6 text-ink backdrop:bg-black/30"
     >
-      <p className="text-xs font-medium text-ink-muted">{t("startingPoint.keywords.import")}</p>
+      <p className="text-xs font-medium text-ink-muted">{eyebrow ?? t("startingPoint.keywords.import")}</p>
       <h2 id="keyword-import-title" className="mt-1 text-base font-semibold">
-        {t(product ? "startingPoint.product.keywords.importTitle" : "startingPoint.keywords.importTitle", {
-          count: pending.parsed.entries.length,
-        })}
+        {title}
       </h2>
       <p className="mt-3 text-sm">
-        {pending.parsed.format === "guru" ? t("startingPoint.keywords.formatGuru") : t("startingPoint.keywords.formatExternal")}
+        {guruFormat ? t("startingPoint.keywords.formatGuru") : t("startingPoint.keywords.formatExternal")}
       </p>
-      <p className="mt-1 text-xs text-ink-muted">{t("startingPoint.keywords.importNote", { file: pending.fileName })}</p>
+      <p className="mt-1 text-xs text-ink-muted">{note}</p>
       <div className="mt-4 flex flex-col gap-2">
         {(["add", "replace"] as const).map((mode) => (
           <button
@@ -221,11 +255,7 @@ function ImportDialog({
           >
             <strong className="text-sm">{t(`startingPoint.keywords.${mode}Mode`)}</strong>
             <small className="text-xs text-ink-muted">
-              {t(
-                product && mode === "replace"
-                  ? "startingPoint.product.keywords.replaceModeHint"
-                  : `startingPoint.keywords.${mode}ModeHint`,
-              )}
+              {mode === "replace" ? replaceHint : t("startingPoint.keywords.addModeHint")}
             </small>
           </button>
         ))}
@@ -239,7 +269,8 @@ function ImportDialog({
   );
 }
 
-function KeywordRow({
+/** One phrase: text, source, status, «✓ Подтвердить», ×; with `product`, overlaps and «За другим продуктом». */
+export function KeywordRow({
   projectId,
   product,
   keyword,
@@ -297,7 +328,9 @@ function KeywordRow({
   };
 
   return (
-    <li className={`flex flex-col gap-1 rounded-lg border px-3 py-2 ${draft ? "border-dashed border-line" : "border-line"}`}>
+    <li
+      className={`flex flex-col gap-1 rounded-lg border px-3 py-2 ${draft ? "border-dashed border-line" : "border-line"}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <textarea
           ref={phraseRef}
@@ -312,14 +345,22 @@ function KeywordRow({
           className="min-w-48 flex-1 resize-none overflow-hidden rounded-md border border-line bg-surface px-2 py-1 text-sm"
         />
         {product && keyword.overlaps.length > 0 && (
-          <KeywordOverlaps projectId={projectId} product={product} keyword={keyword} phrase={value} onAction={onAction} />
+          <KeywordOverlaps
+            projectId={projectId}
+            product={product}
+            keyword={keyword}
+            phrase={value}
+            onAction={onAction}
+          />
         )}
         <span className="text-xs text-ink-muted">{t(`startingPoint.keywords.sources.${keyword.source}`)}</span>
         <span
           className={`text-xs ${ownedElsewhere ? "text-ink-muted" : draft ? "text-status-work" : "text-status-ready"}`}
           title={
             ownedElsewhere
-              ? t("startingPoint.product.keywords.ownedElsewhereTitle", { name: ownerName(keyword.owner_product_id ?? "") })
+              ? t("startingPoint.product.keywords.ownedElsewhereTitle", {
+                  name: ownerName(keyword.owner_product_id ?? ""),
+                })
               : undefined
           }
         >
@@ -348,8 +389,12 @@ function KeywordRow({
         </Button>
       </div>
       {keyword.stale && <small className="text-xs text-status-problem">{t("startingPoint.keywords.stale")}</small>}
-      {!!fieldError(error, "value") && <small className="text-xs text-status-problem">{fieldError(error, "value")}</small>}
-      {isConflict(error) && <small className="text-xs text-status-problem">{t("startingPoint.keywords.conflict")}</small>}
+      {!!fieldError(error, "value") && (
+        <small className="text-xs text-status-problem">{fieldError(error, "value")}</small>
+      )}
+      {isConflict(error) && (
+        <small className="text-xs text-status-problem">{t("startingPoint.keywords.conflict")}</small>
+      )}
     </li>
   );
 }
