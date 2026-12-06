@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::{
     CategoryPageNameInput, GenericSectionState, Loaded, SiteAudit, SiteAuditFieldInput,
-    SiteAuditNeededInput, build, too_long,
+    SiteAuditNeededInput, build, field_too_long,
 };
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -306,7 +306,7 @@ pub async fn set_landing_page_field(
     if !generic::valid_landing_key(&input.key) {
         return Err(ApiError::validation("key", "Неизвестное поле страницы."));
     }
-    too_long("value", &input.value)?;
+    field_too_long(&input.key, &input.value)?;
     generic::check_value(&input.key, &input.value).map_err(|m| ApiError::validation("value", m))?;
     let row = resolve(&state, &user, id, page).await?;
     let pool = &state.pool;

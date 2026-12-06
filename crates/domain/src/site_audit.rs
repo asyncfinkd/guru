@@ -138,6 +138,15 @@ impl PageNeeded {
 
 /// Max length of a page text and of a case field.
 pub const MAX_TEXT: usize = 2000;
+
+/// Max length of the page field `key`: «Ключевые слова» holds «Семантика страницы» and is longer.
+pub fn max_chars(key: &str) -> usize {
+    if key == crate::site_audit_semantics::FIELD {
+        crate::site_audit_semantics::MAX_TEXT
+    } else {
+        MAX_TEXT
+    }
+}
 /// Max cases on «Главная».
 pub const MAX_CASES: usize = 50;
 /// Default CTA of a category card («Смотреть все»).
@@ -838,6 +847,19 @@ pub fn cta_choices<'a>(offers: impl IntoIterator<Item = [Option<&'a str>; 3]>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// docs «Семантика страницы»: «Ключевые слова» holds the whole list, other page texts stay at 2000.
+    #[test]
+    fn semantics_keywords_field_cap() {
+        assert_eq!(max_chars("page_description"), 2000);
+        let list = vec![
+            "ф".repeat(crate::keyword::PHRASE_MAX_CHARS);
+            crate::site_audit_semantics::MAX_KEYWORDS
+        ];
+        assert!(
+            crate::site_audit_semantics::join(&list).chars().count() <= max_chars("seo_keywords")
+        );
+    }
 
     #[test]
     fn site_audit_cta_choices() {

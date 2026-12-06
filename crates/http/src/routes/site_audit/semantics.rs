@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use axum::extract::{Path, State};
 use axum::routing::{post, put};
 use axum::{Json, Router};
-use guru_domain::site_audit::{AuditCard, MAX_TEXT};
+use guru_domain::site_audit::AuditCard;
 use guru_domain::site_audit_generic as generic;
 use guru_domain::site_audit_semantics::{self as semantics, Metrics, MetricsByKey, Source};
 use serde::{Deserialize, Serialize};
@@ -283,10 +283,10 @@ async fn save(
         ));
     }
     let text = semantics::join(values);
-    if text.chars().count() > MAX_TEXT {
+    if text.chars().count() > semantics::MAX_TEXT {
         return Err(ApiError::validation(
             "keywords",
-            format!("Список запросов длиннее {MAX_TEXT} символов."),
+            format!("Список запросов длиннее {} символов.", semantics::MAX_TEXT),
         ));
     }
     let pool = &state.pool;

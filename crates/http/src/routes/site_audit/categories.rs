@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::{
     HubLink, Loaded, MoveDirection, SiteAudit, SiteAuditFieldInput, SiteAuditNeededInput, build,
-    found, too_long,
+    field_too_long, found,
 };
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -509,7 +509,7 @@ pub async fn set_category_page_field(
     if !cat::valid_key(&input.key) {
         return Err(ApiError::validation("key", "Неизвестное поле страницы."));
     }
-    too_long("value", &input.value)?;
+    field_too_long(&input.key, &input.value)?;
     if input.key == "trust_has_reviews" && !["", "yes", "no"].contains(&input.value.as_str()) {
         return Err(ApiError::validation(
             "value",

@@ -1554,6 +1554,18 @@ fn too_long(field: &'static str, value: &str) -> ApiResult<()> {
     Ok(())
 }
 
+/// [`too_long`] for a page field, whose cap depends on the field.
+fn field_too_long(key: &str, value: &str) -> ApiResult<()> {
+    let max = domain::max_chars(key);
+    if value.chars().count() > max {
+        return Err(ApiError::validation(
+            "value",
+            format!("Не длиннее {max} символов."),
+        ));
+    }
+    Ok(())
+}
+
 fn found(ok: bool) -> ApiResult<()> {
     if ok { Ok(()) } else { Err(ApiError::NotFound) }
 }
@@ -1706,7 +1718,7 @@ pub async fn set_site_audit_field(
     if !domain::valid_key(card, &input.key) {
         return Err(ApiError::validation("key", "Неизвестное поле страницы."));
     }
-    too_long("value", &input.value)?;
+    field_too_long(&input.key, &input.value)?;
     if input.key == "trust_has_reviews" && !["", "yes", "no"].contains(&input.value.as_str()) {
         return Err(ApiError::validation(
             "value",

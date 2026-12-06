@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use super::{
     GenericSectionState, Loaded, SiteAudit, SiteAuditDecisionInput, SiteAuditFieldInput,
-    SiteAuditNeededInput, build, too_long,
+    SiteAuditNeededInput, build, field_too_long,
 };
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -187,7 +187,7 @@ pub async fn set_service_page_field(
     if !generic::valid_service_key(&input.key) {
         return Err(ApiError::validation("key", "Неизвестное поле страницы."));
     }
-    too_long("value", &input.value)?;
+    field_too_long(&input.key, &input.value)?;
     generic::check_value(&input.key, &input.value).map_err(|m| ApiError::validation("value", m))?;
     let fields = stored(&state, &user, id, product).await?;
     let edits = match input.key.strip_suffix(generic::FLAG) {

@@ -17,6 +17,9 @@ pub const FROM_DESCRIPTIONS: usize = 8;
 pub const MAX_KEYWORDS: usize = 1000;
 /// Most rows of an imported file.
 pub const MAX_IMPORT_ROWS: usize = 10_000;
+/// Longest «Ключевые слова» text: the most queries of the longest phrase, joined with «, ». Larger than the
+/// other page texts (`site_audit::MAX_TEXT`), so an imported list is never cut by the field cap.
+pub const MAX_TEXT: usize = MAX_KEYWORDS * (keyword::PHRASE_MAX_CHARS + 2);
 
 /// Field of the SEO snippet that holds the list (`seoKeywords`).
 pub const FIELD: &str = "seo_keywords";

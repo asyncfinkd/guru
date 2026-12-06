@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{Loaded, SiteAudit, SiteAuditDecisionInput, SiteAuditFieldInput, build, too_long};
+use super::{
+    Loaded, SiteAudit, SiteAuditDecisionInput, SiteAuditFieldInput, build, field_too_long, too_long,
+};
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
@@ -361,7 +363,7 @@ pub async fn set_product_page_field(
     if !page::valid_key(&input.key) {
         return Err(ApiError::validation("key", "Неизвестное поле страницы."));
     }
-    too_long("value", &input.value)?;
+    field_too_long(&input.key, &input.value)?;
     if !page::valid_value(&input.key, &input.value) {
         return Err(ApiError::validation("value", "Недопустимое значение."));
     }

@@ -5554,6 +5554,39 @@ async fn site_audit_page_semantics(pool: PgPool) {
         .clone();
     assert_eq!(landing["keywords"][0]["metrics"], json!({"vol": "120"}));
 
+    // A file longer than a page text (2000 characters) is imported whole, and «Ключевые слова» keeps it.
+    let mut long = vec![json!(["Фраза", "Объём показов/мес"])];
+    long.extend((0..150).map(|i| json!([format!("купить пиццу с доставкой вариант {i}"), "10"])));
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/semantics/import"),
+        c,
+        Some(json!({"page": "home", "mode": "replace", "rows": long})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let text = r.body["home"]["fields"]["seo_keywords"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(text.chars().count() > 2000);
+    assert_eq!(
+        r.body["semantics"][0]["keywords"].as_array().unwrap().len(),
+        150
+    );
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/cards/home/fields"),
+        c,
+        Some(json!({"key": "seo_keywords", "value": format!("{text}, ещё одна")})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
     for body in [
         json!({"page": "cookie", "keywords": []}),
         json!({"page": "categories:x", "keywords": []}),
