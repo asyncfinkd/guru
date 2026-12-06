@@ -8,6 +8,7 @@ import { ContentPlanBlock } from "./content-plan";
 import { VisualizationBlock } from "./content-plan-visualization";
 import { MarketingCalendarBlock } from "./marketing-calendar";
 import { MessageBlock } from "./message-block";
+import { GateExports } from "../gates/gate-exports";
 
 const k = "implementation";
 
@@ -23,6 +24,7 @@ export function Gate3Page({ gate, projectId }: { gate: GateDefinition; projectId
       <header>
         <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
         <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+        <GateExports gate={gate} projectId={projectId} />
       </header>
       <section>
         <div className="mb-4">

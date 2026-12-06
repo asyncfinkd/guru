@@ -341,13 +341,22 @@ pub async fn get_sidebar(
     Path(project_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<SidebarGate>>> {
     require_project(&state, &user, project_id).await?;
+    Ok(Json(sidebar_gates(&state, &user, project_id).await?))
+}
+
+/// The sidebar gate list of a project the caller can open (also the `structure` of the gate header exports).
+pub(crate) async fn sidebar_gates(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<Vec<SidebarGate>> {
     // «Product» units are always the product chosen in the shared selector.
     let products = guru_db::catalog::list_products(&state.pool, user.id, project_id).await?;
     let selected = guru_db::product_selection::get(&state.pool, user.id, project_id)
         .await?
         .and_then(|r| r.product_id)
         .filter(|id| products.iter().any(|p| p.id == *id));
-    let collected = collect(&state, &user, project_id, selected).await?;
+    let collected = collect(state, user, project_id, selected).await?;
     let tasks = &collected.tasks;
     let mut gates: Vec<SidebarGate> = collected
         .lists(selected.is_some())
@@ -363,5 +372,5 @@ pub async fn get_sidebar(
                 .map(|t| t.task.clone());
         }
     }
-    Ok(Json(gates))
+    Ok(gates)
 }

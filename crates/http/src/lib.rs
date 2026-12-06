@@ -80,6 +80,7 @@ pub fn router(state: AppState) -> Router {
             Router::new()
                 .merge(routes::auth::router())
                 .merge(routes::gates::router())
+                .merge(routes::export::router())
                 .merge(routes::navigator::router())
                 .merge(routes::projects::router())
                 .merge(routes::starting_point::router())

@@ -616,6 +616,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/export/gates/{gate}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Экспорт структуры и контента» of one gate: file `<gate-slug>.json`. */
+        get: operations["export_gate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/export/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Экспорт всего проекта»: file `guru-project-<slug>-all.json`. */
+        get: operations["export_project"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/forecast/company": {
         parameters: {
             query?: never;
@@ -6704,6 +6738,58 @@ export interface components {
             product: components["schemas"]["EvaluationCatalog"];
         };
         /**
+         * @description «Экспорт структуры и контента»: one gate's structure (its sidebar entry: block count, progress, the blocks with
+         *     their statuses) and content (the project tables, then the gate's own).
+         */
+        ExportGateFile: {
+            content: components["schemas"]["ExportTable"][];
+            /** Format: date-time */
+            exported_at: string;
+            /** @description `guru-gate-export-v1`. */
+            format: string;
+            gate: components["schemas"]["ExportGateRef"];
+            project: components["schemas"]["ExportProjectRef"];
+            structure?: null | components["schemas"]["SidebarGate"];
+        };
+        /** @description A gate as the navigation shows it. */
+        ExportGateRef: {
+            /** Format: int32 */
+            number: number;
+            slug: components["schemas"]["GateSlug"];
+            title: string;
+        };
+        /** @description «Экспорт всего проекта»: every gate in navigation order and every exported table once. */
+        ExportProjectFile: {
+            content: components["schemas"]["ExportTable"][];
+            /** Format: date-time */
+            exported_at: string;
+            /** @description `guru-project-export-v1`. */
+            format: string;
+            /** Format: int32 */
+            gate_count: number;
+            gates: components["schemas"]["ExportProjectGate"][];
+            project: components["schemas"]["ExportProjectRef"];
+            /** @description The passport tables every gate uses. */
+            project_tables: string[];
+        };
+        /** @description A gate of «Экспорт всего проекта»: its structure and the names of its own tables in `content`. */
+        ExportProjectGate: {
+            content_tables: string[];
+            gate: components["schemas"]["ExportGateRef"];
+            structure?: null | components["schemas"]["SidebarGate"];
+        };
+        /** @description The exported project. */
+        ExportProjectRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description The stored rows of one table, as JSON objects. */
+        ExportTable: {
+            rows: Record<string, never>[];
+            table: string;
+        };
+        /**
          * @description What the step shows beside its text.
          * @enum {string}
          */
@@ -8268,6 +8354,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description `admin` sees and edits every project; `user` only the projects of their own organizations. */
+            role: string;
         };
         /** @description The sentence of «Как считается статус». */
         Message: {
@@ -14256,6 +14344,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluationTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_gate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                gate: components["schemas"]["GateSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportGateFile"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportProjectFile"];
                 };
             };
             401: {

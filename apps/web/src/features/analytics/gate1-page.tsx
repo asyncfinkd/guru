@@ -19,6 +19,7 @@ import { ProductComparisonBlock } from "./product-comparison";
 import { ProductDemandBlock } from "./product-demand";
 import { AUDIENCE_ANCHOR, TargetAudienceBlock, targetAudienceQuery } from "./target-audience";
 import { UnitEconomicsBlock } from "./unit-economics";
+import { GateExports } from "../gates/gate-exports";
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
 export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId: string }) {
@@ -50,6 +51,7 @@ export function Gate1Page({ gate, projectId }: { gate: GateDefinition; projectId
       <header>
         <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
         <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+        <GateExports gate={gate} projectId={projectId} />
       </header>
       <section>
         <div className="mb-4">

@@ -1228,6 +1228,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-rustls",
+ "tracing",
  "url",
  "webpki-roots 1.0.12",
  "wiremock",

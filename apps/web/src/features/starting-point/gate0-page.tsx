@@ -22,6 +22,7 @@ import { SegmentationBlock } from "./segmentation";
 import { UspBlock } from "./usp";
 import { BasicInfoSkeleton, CompanyBlocksSkeleton, ProductPickerSkeleton } from "./skeletons";
 import { StatusPill } from "./status-pill";
+import { GateExports } from "../gates/gate-exports";
 
 function Block({
   id,
@@ -63,6 +64,7 @@ export function Gate0Page({ gate, projectId }: { gate: GateDefinition; projectId
       <header>
         <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
         <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+        <GateExports gate={gate} projectId={projectId} />
         {status.data ? (
           <p className="mt-2 text-sm text-ink-muted">
             {t("startingPoint.gate.progress", {

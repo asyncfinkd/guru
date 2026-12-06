@@ -2473,6 +2473,118 @@
         }
       }
     },
+    "/api/projects/{id}/export/gates/{gate}": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "«Экспорт структуры и контента» of one gate: file `<gate-slug>.json`.",
+        "operationId": "export_gate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GateSlug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportGateFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/export/project": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "«Экспорт всего проекта»: file `guru-project-<slug>-all.json`.",
+        "operationId": "export_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportProjectFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/forecast/company": {
       "get": {
         "tags": [
@@ -27881,6 +27993,187 @@
           }
         }
       },
+      "ExportGateFile": {
+        "type": "object",
+        "description": "«Экспорт структуры и контента»: one gate's structure (its sidebar entry: block count, progress, the blocks with\ntheir statuses) and content (the project tables, then the gate's own).",
+        "required": [
+          "format",
+          "exported_at",
+          "project",
+          "gate",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportTable"
+            }
+          },
+          "exported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "format": {
+            "type": "string",
+            "description": "`guru-gate-export-v1`."
+          },
+          "gate": {
+            "$ref": "#/components/schemas/ExportGateRef"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ExportProjectRef"
+          },
+          "structure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SidebarGate",
+                "description": "`None`: the gate has no sidebar entry."
+              }
+            ]
+          }
+        }
+      },
+      "ExportGateRef": {
+        "type": "object",
+        "description": "A gate as the navigation shows it.",
+        "required": [
+          "slug",
+          "number",
+          "title"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "slug": {
+            "$ref": "#/components/schemas/GateSlug"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ExportProjectFile": {
+        "type": "object",
+        "description": "«Экспорт всего проекта»: every gate in navigation order and every exported table once.",
+        "required": [
+          "format",
+          "exported_at",
+          "project",
+          "gate_count",
+          "project_tables",
+          "gates",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportTable"
+            }
+          },
+          "exported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "format": {
+            "type": "string",
+            "description": "`guru-project-export-v1`."
+          },
+          "gate_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportProjectGate"
+            }
+          },
+          "project": {
+            "$ref": "#/components/schemas/ExportProjectRef"
+          },
+          "project_tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The passport tables every gate uses."
+          }
+        }
+      },
+      "ExportProjectGate": {
+        "type": "object",
+        "description": "A gate of «Экспорт всего проекта»: its structure and the names of its own tables in `content`.",
+        "required": [
+          "gate",
+          "content_tables"
+        ],
+        "properties": {
+          "content_tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gate": {
+            "$ref": "#/components/schemas/ExportGateRef"
+          },
+          "structure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SidebarGate"
+              }
+            ]
+          }
+        }
+      },
+      "ExportProjectRef": {
+        "type": "object",
+        "description": "The exported project.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ExportTable": {
+        "type": "object",
+        "description": "The stored rows of one table, as JSON objects.",
+        "required": [
+          "table",
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "table": {
+            "type": "string"
+          }
+        }
+      },
       "Extra": {
         "type": "string",
         "description": "What the step shows beside its text.",
@@ -33202,7 +33495,8 @@
         "required": [
           "id",
           "email",
-          "name"
+          "name",
+          "role"
         ],
         "properties": {
           "email": {
@@ -33214,6 +33508,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "`admin` sees and edits every project; `user` only the projects of their own organizations."
           }
         }
       },

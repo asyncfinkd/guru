@@ -9,6 +9,7 @@ import { type ActiveView, resolveActive, sameView, useSavedActive } from "./acti
 import { EvaluationPicker } from "./evaluation-picker";
 import { evaluationToolsQuery } from "./import-api";
 import { type Ctx, ToolGroups } from "./tool-groups";
+import { GateExports } from "../gates/gate-exports";
 
 const k = "evaluation";
 
@@ -56,6 +57,7 @@ export function Gate4Page({ gate, projectId }: { gate: GateDefinition; projectId
       <header>
         <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
         <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+        <GateExports gate={gate} projectId={projectId} />
       </header>
       <section data-gate-scope="company">
         <div className="mb-4">

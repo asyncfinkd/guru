@@ -10,6 +10,7 @@ import { CompanyFunnel } from "./company-funnel";
 import { ForecastHistory, ForecastSources } from "./forecast-sources";
 import { LearningLoop } from "./learning-loop";
 import type { ForecastScope } from "./scope";
+import { GateExports } from "../gates/gate-exports";
 
 const k = "forecasting";
 
@@ -54,6 +55,7 @@ export function Gate5Page({ gate, projectId }: { gate: GateDefinition; projectId
         <div>
           <p className="text-sm font-medium text-ink-muted">{t("gates.number", { n: gate.display_number })}</p>
           <h1 className="mt-1 text-2xl font-semibold">{gate.title}</h1>
+          <GateExports gate={gate} projectId={projectId} />
         </div>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-ink-muted">{t(`${k}.scope.label`)}</span>
