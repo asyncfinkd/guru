@@ -571,6 +571,38 @@ pub(crate) async fn append_query(
     .await
 }
 
+/// «Семантика страницы» unticked in «Семантика и спрос»: the query (and its page metrics and link) leaves a
+/// product's page. The caller keeps the phrase in the analysis first.
+pub(crate) async fn remove_query(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    page: &str,
+    key: &str,
+) -> ApiResult<()> {
+    let current = current(state, user, pid, page).await?;
+    let next: Vec<String> = current
+        .keywords
+        .iter()
+        .filter(|v| guru_domain::keyword::normalize(v) != key)
+        .cloned()
+        .collect();
+    if next.len() == current.keywords.len() {
+        return Ok(());
+    }
+    let (values, metrics) = semantics::edit(&current.keywords, &next, &current.metrics);
+    save(
+        state,
+        user,
+        pid,
+        &current,
+        &values,
+        &metrics,
+        &current.links,
+    )
+    .await
+}
+
 /// The page's own source in «Семантика и спрос» (a page query alone is not a source for the page itself).
 fn own_source(page: PageRef) -> Option<(Uuid, ProductDemandSource)> {
     match page {

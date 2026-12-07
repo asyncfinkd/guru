@@ -9117,7 +9117,7 @@
         "tags": [
           "analytics"
         ],
-        "summary": "«Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»).",
+        "summary": "«Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»), or «Не релевантна».",
         "operationId": "set_product_demand_relevance",
         "parameters": [
           {
@@ -21932,6 +21932,77 @@
           },
           "503": {
             "description": "Database unavailable"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/phrases/from-page": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Семантика страницы» unticked in «Источник»: the query leaves the product's page; the phrase stays in the\nanalysis with its metrics (page metrics fill the stored ones that are empty).",
+        "operationId": "remove_product_demand_phrase_from_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandKeyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -41153,6 +41224,10 @@
         "properties": {
           "key": {
             "type": "string"
+          },
+          "not_relevant": {
+            "type": "boolean",
+            "description": "«Не релевантна» (the last choice of the «Релевантность» select): sets the mark and keeps the rating; any\nother choice clears it."
           },
           "relevance": {
             "oneOf": [

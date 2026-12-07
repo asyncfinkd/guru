@@ -61,6 +61,10 @@ pub fn router() -> Router<AppState> {
             post(add_product_demand_phrase_to_page),
         )
         .route(
+            &format!("{base}/phrases/from-page"),
+            post(remove_product_demand_phrase_from_page),
+        )
+        .route(
             &format!("{base}/not-relevant"),
             put(set_product_demand_not_relevant),
         )
@@ -1153,9 +1157,13 @@ pub struct ProductDemandRelevanceInput {
     pub key: String,
     /// `null` = «Не оценено».
     pub relevance: Option<Relevance>,
+    /// «Не релевантна» (the last choice of the «Релевантность» select): sets the mark and keeps the rating; any
+    /// other choice clears it.
+    #[serde(default)]
+    pub not_relevant: bool,
 }
 
-/// «Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»).
+/// «Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»), or «Не релевантна».
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/demand/relevance", tag = "analytics",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ProductDemandRelevanceInput,
     responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
@@ -1168,14 +1176,20 @@ pub async fn set_product_demand_relevance(
     guard(&state, &user, id, product).await?;
     let loaded = load(&state, &user, id, product).await?;
     let e = loaded.entry(&req.key)?;
-    guru_db::product_demand::set_relevance(
-        &state.pool,
-        id,
-        product,
-        &e.key,
-        req.relevance.map(Relevance::key),
-    )
-    .await?;
+    if req.not_relevant {
+        guru_db::product_demand::clear_new(&state.pool, id, product, &e.key).await?;
+    } else {
+        guru_db::product_demand::set_relevance(
+            &state.pool,
+            id,
+            product,
+            &e.key,
+            req.relevance.map(Relevance::key),
+        )
+        .await?;
+    }
+    guru_db::product_demand::set_not_relevant(&state.pool, id, product, &e.key, req.not_relevant)
+        .await?;
     Ok(Json(build(&state, &user, id, product).await?))
 }
 
@@ -1236,5 +1250,59 @@ pub async fn set_product_demand_not_relevant(
     }
     guru_db::product_demand::set_not_relevant(&state.pool, id, product, &key, req.not_relevant)
         .await?;
+    Ok(Json(build(&state, &user, id, product).await?))
+}
+
+/// «Семантика страницы» unticked in «Источник»: the query leaves the product's page; the phrase stays in the
+/// analysis with its metrics (page metrics fill the stored ones that are empty).
+#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/demand/phrases/from-page", tag = "analytics",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ProductDemandKeyInput,
+    responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn remove_product_demand_phrase_from_page(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product)): Path<(Uuid, Uuid)>,
+    Json(req): Json<ProductDemandKeyInput>,
+) -> ApiResult<Json<ProductDemand>> {
+    guard(&state, &user, id, product).await?;
+    let loaded = load(&state, &user, id, product).await?;
+    let e = loaded.entry(&req.key)?;
+    if !on_page(e) {
+        return Ok(Json(loaded.view(product)));
+    }
+    if !ensure(&state, id, product, e).await?
+        && let Some(row) = &e.stored
+    {
+        let page = page_values(&e.page);
+        for (i, value) in row.values().iter().enumerate() {
+            if value.trim().is_empty() && !page[i].trim().is_empty() {
+                let column = guru_db::product_demand::METRIC_COLUMNS[i];
+                guru_db::product_demand::set_metric(
+                    &state.pool,
+                    id,
+                    product,
+                    &e.key,
+                    column,
+                    &page[i],
+                )
+                .await?;
+            }
+        }
+    }
+    for (source, page) in [
+        (
+            ProductDemandSource::ProductPage,
+            format!("product:{product}"),
+        ),
+        (
+            ProductDemandSource::ServicePage,
+            format!("service:{product}"),
+        ),
+    ] {
+        if e.sources.contains(&source) {
+            crate::routes::site_audit::semantics::remove_query(&state, &user, id, &page, &e.key)
+                .await?;
+        }
+    }
     Ok(Json(build(&state, &user, id, product).await?))
 }

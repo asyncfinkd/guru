@@ -2196,7 +2196,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** «Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»). */
+        /** «Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»), or «Не релевантна». */
         put: operations["set_product_demand_relevance"];
         post?: never;
         delete?: never;
@@ -4874,6 +4874,26 @@ export interface paths {
         get: operations["readyz"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/phrases/from-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Семантика страницы» unticked in «Источник»: the query leaves the product's page; the phrase stays in the
+         *     analysis with its metrics (page metrics fill the stored ones that are empty).
+         */
+        post: operations["remove_product_demand_phrase_from_page"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10617,6 +10637,11 @@ export interface components {
         };
         ProductDemandRelevanceInput: {
             key: string;
+            /**
+             * @description «Не релевантна» (the last choice of the «Релевантность» select): sets the mark and keeps the rating; any
+             *     other choice clears it.
+             */
+            not_relevant?: boolean;
             relevance?: null | components["schemas"]["Relevance"];
         };
         ProductDemandRenameInput: {
@@ -28392,6 +28417,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    remove_product_demand_phrase_from_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandKeyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

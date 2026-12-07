@@ -16,12 +16,13 @@ type Phrase = {
   relevance?: "high" | "medium" | "low" | null;
   membership?: Membership;
   new_from_import?: boolean;
+  not_relevant?: boolean;
 };
 
-/** «Принадлежность»: in a JTBD group, in the «Семантика страницы» of the product's page, both or neither. */
+/** «Источник» filter: in a JTBD group, in the «Семантика страницы» of the product's page, both or neither. */
 export type Membership = "jtbd" | "page" | "both" | "neither";
 
-/** Narrowing of the tab: «Принадлежность» (`all` = any) and «Только новые из импорта». */
+/** Narrowing of the tab: «Источник» (`all` = any) and «Только новые из импорта». */
 export type Narrow = { membership: Membership | "all"; newOnly: boolean };
 export const NO_NARROW: Narrow = { membership: "all", newOnly: false };
 
@@ -44,7 +45,10 @@ export function normalizeSearch(value: string): string {
 const RELEVANCE = { high: 3, medium: 2, low: 1 } as const;
 
 function sortValue(phrase: Phrase, field: SortField): number | null {
-  if (field === "relevance") return phrase.relevance ? RELEVANCE[phrase.relevance] : null;
+  if (field === "relevance") {
+    if (phrase.not_relevant) return 0;
+    return phrase.relevance ? RELEVANCE[phrase.relevance] : null;
+  }
   return queryNumber(phrase.values[METRIC_FIELDS.indexOf(field)]);
 }
 
@@ -67,7 +71,7 @@ export function nextSort(current: Sort, field: SortField): Sort {
   return current.field === field && current.direction === "desc" ? { field, direction: "asc" } : { field, direction: "desc" };
 }
 
-/** Phrases of the tab matching the search, «Принадлежность» and «Только новые из импорта». */
+/** Phrases of the tab matching the search, «Источник» and «Только новые из импорта». */
 export function visiblePhrases<T extends Phrase>(
   phrases: T[],
   filter: string,

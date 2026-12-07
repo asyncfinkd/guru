@@ -357,6 +357,80 @@ async fn demand_and_page_semantics_stay_in_sync(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
 
+    // «Не релевантна» is also the last choice of «Релевантность»; another choice clears it.
+    let relevance = format!("{demand}/relevance");
+    let r = call(
+        &app,
+        "PUT",
+        &relevance,
+        c,
+        Some(json!({"key": "пицца на дом", "relevance": null, "not_relevant": true})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(phrase(&r.body, "пицца на дом")["not_relevant"], true);
+    let r = call(
+        &app,
+        "PUT",
+        &relevance,
+        c,
+        Some(json!({"key": "пицца на дом", "relevance": "high"})),
+        None,
+    )
+    .await;
+    let row = phrase(&r.body, "пицца на дом");
+    assert_eq!(
+        (&row["not_relevant"], &row["relevance"]),
+        (&json!(false), &json!("high"))
+    );
+
+    // Unticking «Семантика страницы» takes the query off the page; the phrase stays with its metrics.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{audit}/semantics"),
+        c,
+        Some(
+            json!({"page": page, "keywords": ["пицца маргарита", "пицца на дом", "тонкое тесто"]}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/semantics/import"),
+        c,
+        Some(json!({"page": page, "mode": "add", "rows": [["Фраза", "Показы в месяц"], ["тонкое тесто", "33"]]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let from_page = format!("{demand}/phrases/from-page");
+    let r = call(
+        &app,
+        "POST",
+        &from_page,
+        c,
+        Some(json!({"key": "тонкое тесто"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let row = phrase(&r.body, "тонкое тесто");
+    assert_eq!(
+        (&row["on_page"], &row["stored"], &row["values"][0]),
+        (&json!(false), &json!(true), &json!("33"))
+    );
+    let r = call(&app, "GET", &audit, c, None, None).await;
+    assert!(
+        !page_keywords(&r.body, &page)
+            .iter()
+            .any(|k| k["key"] == "тонкое тесто")
+    );
+
     // «→ На страницу» of an untyped product is refused.
     call(
         &app,
