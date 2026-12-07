@@ -6294,7 +6294,7 @@
         "tags": [
           "starting-point"
         ],
-        "summary": "«×»: remove a phrase.",
+        "summary": "«×»: remove a phrase. A «Кандидаты из карточки» phrase takes the data «×» in the analysis parked with it.",
         "operationId": "delete_keyword",
         "parameters": [
           {
@@ -8980,67 +8980,6 @@
         }
       }
     },
-    "/api/projects/{id}/products/{product_id}/demand/phrases/remove": {
-      "post": {
-        "tags": [
-          "analytics"
-        ],
-        "summary": "«Удалить из анализа»: the stored row and its choices; the phrase's sources stay.",
-        "operationId": "remove_product_demand_phrase",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "product_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProductDemandKeyInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductDemand"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/projects/{id}/products/{product_id}/demand/phrases/rename": {
       "post": {
         "tags": [
@@ -9073,6 +9012,77 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProductDemandRenameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/phrases/to-candidates": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«×»: the phrase leaves the analysis for «Кандидаты из карточки» with its data — stored (with its page metrics)\nand parked, taken off the product's page, its Gate 0 phrase or confirmed card phrase turned into a card draft\n(else a new draft). «Подтвердить» there brings it back with its metrics, JTBD and rating.",
+        "operationId": "move_product_demand_phrase_to_candidates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandKeyInput"
               }
             }
           },
@@ -40311,14 +40321,66 @@
           }
         }
       },
+      "ProductCardCandidateData": {
+        "type": "object",
+        "description": "One «Кандидаты из карточки» phrase's data: what «×» carried over from the analysis, or typed here. Metrics use\n`PUT …/demand/metric`, the rating `PUT …/demand/relevance`, as in the analysis.",
+        "required": [
+          "keyword_id",
+          "key",
+          "values",
+          "not_relevant",
+          "anomaly",
+          "origin"
+        ],
+        "properties": {
+          "anomaly": {
+            "type": "boolean",
+            "description": "Queries without impressions."
+          },
+          "key": {
+            "type": "string",
+            "description": "Normalized phrase (the `key` of the metric and rating writes)."
+          },
+          "keyword_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "not_relevant": {
+            "type": "boolean"
+          },
+          "origin": {
+            "type": "string",
+            "description": "«Источник»: `analysis` (moved here by «×» with its data), else the phrase's source (`generated`,\n`imported`, `manual`)."
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relevance"
+              }
+            ]
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Metrics in [`Metric`] order; empty when none is stored."
+          }
+        }
+      },
       "ProductCardCandidates": {
         "type": "object",
-        "description": "«Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), present when the product has a\n«Карточка товара».",
+        "description": "«Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), for every product: the table of\n«Спрос, ценность, позиционирование» (phrase, metrics, rating, «Источник») for phrases not in the analysis.",
         "required": [
           "keywords",
           "total",
           "confirmed",
-          "can_generate"
+          "can_generate",
+          "rows",
+          "totals"
         ],
         "properties": {
           "can_generate": {
@@ -40345,10 +40407,24 @@
             "format": "int32",
             "description": "«Последний запуск: добавлено N»."
           },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductCardCandidateData"
+            },
+            "description": "The data of each phrase of `keywords`, in the same order."
+          },
           "total": {
             "type": "integer",
             "description": "«N предложено».",
             "minimum": 0
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandTotal"
+            },
+            "description": "«Итого по выборке» of the list."
           }
         }
       },

@@ -45,8 +45,8 @@ pub fn router() -> Router<AppState> {
             post(rename_product_demand_phrase),
         )
         .route(
-            &format!("{base}/phrases/remove"),
-            post(remove_product_demand_phrase),
+            &format!("{base}/phrases/to-candidates"),
+            post(move_product_demand_phrase_to_candidates),
         )
         .route(
             &format!("{base}/assignment"),
@@ -103,8 +103,8 @@ pub enum ProductDemandSource {
     Card,
 }
 
-/// «Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), present when the product has a
-/// «Карточка товара».
+/// «Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), for every product: the table of
+/// «Спрос, ценность, позиционирование» (phrase, metrics, rating, «Источник») for phrases not in the analysis.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ProductCardCandidates {
     /// The list, without phrases put into an additional JTBD. Edit, confirm and delete use
@@ -118,6 +118,28 @@ pub struct ProductCardCandidates {
     pub can_generate: bool,
     /// «Последний запуск: добавлено N».
     pub last_generation_added: Option<i32>,
+    /// The data of each phrase of `keywords`, in the same order.
+    pub rows: Vec<ProductCardCandidateData>,
+    /// «Итого по выборке» of the list.
+    pub totals: Vec<ProductDemandTotal>,
+}
+
+/// One «Кандидаты из карточки» phrase's data: what «×» carried over from the analysis, or typed here. Metrics use
+/// `PUT …/demand/metric`, the rating `PUT …/demand/relevance`, as in the analysis.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductCardCandidateData {
+    pub keyword_id: Uuid,
+    /// Normalized phrase (the `key` of the metric and rating writes).
+    pub key: String,
+    /// Metrics in [`Metric`] order; empty when none is stored.
+    pub values: Vec<String>,
+    pub relevance: Option<Relevance>,
+    pub not_relevant: bool,
+    /// Queries without impressions.
+    pub anomaly: bool,
+    /// «Источник»: `analysis` (moved here by «×» with its data), else the phrase's source (`generated`,
+    /// `imported`, `manual`).
+    pub origin: String,
 }
 
 /// The last «Импорт CSV/XLS/XLSX с метриками».
@@ -285,6 +307,8 @@ pub(crate) struct Loaded {
     pub(crate) gate0_values: Vec<String>,
     /// «Кандидаты из карточки» rows (any page state).
     pub(crate) card_rows: Vec<KeywordRow>,
+    /// Every row stored in the analysis by key, parked ones included (the data of «Кандидаты из карточки»).
+    demand_rows: HashMap<String, guru_db::product_demand::DemandRow>,
     /// The «Карточка товара» texts, when the product has that page.
     pub(crate) card_page: Option<CardSnapshot>,
     card_last_generation: Option<i32>,
@@ -473,8 +497,13 @@ pub(crate) async fn load(
         }
     }
 
-    // Phrases stored in the analysis.
+    // Phrases stored in the analysis; a parked one («×» → «Кандидаты из карточки») only with a source again.
+    let mut demand_rows = HashMap::new();
     for row in guru_db::product_demand::list(pool, user.id, pid, product).await? {
+        demand_rows.insert(row.key.clone(), row.clone());
+        if row.parked && !entries.iter().any(|e| e.key == row.key) {
+            continue;
+        }
         if let Some(i) = add(&mut entries, &row.phrase, None) {
             entries[i].stored = Some(row);
         }
@@ -505,6 +534,7 @@ pub(crate) async fn load(
         price,
         gate0_values: foundation.iter().map(|k| k.value.clone()).collect(),
         card_rows,
+        demand_rows,
         card_page,
         card_last_generation: guru_db::keywords::card_last_generation_added(
             pool, user.id, pid, product,
@@ -695,6 +725,21 @@ impl Loaded {
             .ok_or_else(|| ApiError::validation("key", "Этой фразы нет в списке."))
     }
 
+    /// A key of the list or of «Кандидаты из карточки» (metrics and rating are set in both).
+    fn key_of(&self, key: &str) -> ApiResult<String> {
+        if self.entries.iter().any(|e| e.key == key) {
+            return Ok(key.to_owned());
+        }
+        self.candidate(key)
+            .map(|_| key.to_owned())
+            .ok_or_else(|| ApiError::validation("key", "Этой фразы нет в списке."))
+    }
+
+    /// The «Кандидаты из карточки» row of a key.
+    fn candidate(&self, key: &str) -> Option<&KeywordRow> {
+        self.card_rows.iter().find(|r| !key.is_empty() && normalize(&r.value) == key)
+    }
+
     fn view(&self, product: Uuid) -> ProductDemand {
         let buckets = self.buckets();
         let values: Vec<Values> = self.entries.iter().map(effective).collect();
@@ -826,8 +871,11 @@ impl Loaded {
 
     /// «Кандидаты из карточки»: phrases put into an additional JTBD are left out.
     fn card_view(&self, product: Uuid) -> Option<ProductCardCandidates> {
-        let snap = self.card_page.as_ref()?;
-        let fingerprint = snap.fingerprint();
+        let fingerprint = self
+            .card_page
+            .as_ref()
+            .map(CardSnapshot::fingerprint)
+            .unwrap_or_default();
         let in_additional: HashSet<String> = self
             .entries
             .iter()
@@ -853,6 +901,32 @@ impl Loaded {
             })
             .collect();
         let (total, confirmed) = card_domain::card_counts(&phrases);
+        let data: Vec<ProductCardCandidateData> = rows
+            .iter()
+            .map(|r| {
+                let key = normalize(&r.value);
+                let stored = self.demand_rows.get(&key);
+                let values = stored.map(guru_db::product_demand::DemandRow::values).unwrap_or_default();
+                ProductCardCandidateData {
+                    keyword_id: r.id,
+                    anomaly: domain::anomaly(&values),
+                    values: values.to_vec(),
+                    relevance: self.relevance.get(&key).copied(),
+                    not_relevant: self.not_relevant.contains(&key),
+                    origin: if stored.is_some_and(|d| d.parked) {
+                        "analysis".to_owned()
+                    } else {
+                        r.source.clone()
+                    },
+                    key,
+                }
+            })
+            .collect();
+        let values: Vec<Values> = data
+            .iter()
+            .map(|d| std::array::from_fn(|i| d.values[i].clone()))
+            .collect();
+        let sums = demand::totals(&values);
         Some(ProductCardCandidates {
             keywords: rows
                 .into_iter()
@@ -863,8 +937,16 @@ impl Loaded {
                 .collect(),
             total,
             confirmed,
-            can_generate: snap.has_text(),
+            can_generate: self.card_page.as_ref().is_some_and(CardSnapshot::has_text),
             last_generation_added: self.card_last_generation,
+            rows: data,
+            totals: Metric::ALL
+                .iter()
+                .map(|&m| ProductDemandTotal {
+                    metric: m,
+                    label: demand::total_label(m, sums[m.index()]),
+                })
+                .collect(),
         })
     }
 }
@@ -937,10 +1019,20 @@ pub async fn set_product_demand_metric(
         )
     })?;
     let loaded = load(&state, &user, id, product).await?;
-    let e = loaded.entry(&req.key)?;
-    ensure(&state, id, product, e).await?;
+    let key = loaded.key_of(&req.key)?;
+    match loaded.entry(&key) {
+        Ok(e) => {
+            ensure(&state, id, product, e).await?;
+        }
+        // A «Кандидаты из карточки» phrase: its data is kept parked until it is confirmed.
+        Err(_) => {
+            let value = loaded.candidate(&key).map_or("", |r| r.value.as_str());
+            guru_db::product_demand::ensure_parked(&state.pool, id, product, &key, value.trim())
+                .await?;
+        }
+    }
     let column = guru_db::product_demand::METRIC_COLUMNS[req.metric.index()];
-    guru_db::product_demand::set_metric(&state.pool, id, product, &e.key, column, &value).await?;
+    guru_db::product_demand::set_metric(&state.pool, id, product, &key, column, &value).await?;
     Ok(Json(build(&state, &user, id, product).await?))
 }
 
@@ -971,6 +1063,14 @@ pub async fn add_product_demand_phrase(
     guard(&state, &user, id, product).await?;
     let (value, key) = phrase(&req.value)?;
     let loaded = load(&state, &user, id, product).await?;
+    if loaded
+        .demand_rows
+        .get(&key)
+        .is_some_and(|r| r.parked && !loaded.entries.iter().any(|e| e.key == key))
+    {
+        guru_db::product_demand::unpark(&state.pool, id, product, &key).await?;
+        return Ok(Json(build(&state, &user, id, product).await?));
+    }
     match loaded.entries.iter().find(|e| e.key == key) {
         Some(e) if e.stored.is_some() => {
             return Err(ApiError::validation(
@@ -1028,20 +1128,49 @@ pub struct ProductDemandKeyInput {
     pub key: String,
 }
 
-/// «Удалить из анализа»: the stored row and its choices; the phrase's sources stay.
-#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/demand/phrases/remove", tag = "analytics",
+/// «×»: the phrase leaves the analysis for «Кандидаты из карточки» with its data — stored (with its page metrics)
+/// and parked, taken off the product's page, its Gate 0 phrase or confirmed card phrase turned into a card draft
+/// (else a new draft). «Подтвердить» there brings it back with its metrics, JTBD and rating.
+#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/demand/phrases/to-candidates", tag = "analytics",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ProductDemandKeyInput,
-    responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody)))]
-pub async fn remove_product_demand_phrase(
+    responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn move_product_demand_phrase_to_candidates(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product)): Path<(Uuid, Uuid)>,
     Json(req): Json<ProductDemandKeyInput>,
 ) -> ApiResult<Json<ProductDemand>> {
     guard(&state, &user, id, product).await?;
-    if !guru_db::product_demand::remove(&state.pool, id, product, &req.key).await? {
-        return Err(ApiError::NotFound);
-    }
+    let loaded = load(&state, &user, id, product).await?;
+    let e = loaded.entry(&req.key)?;
+    keep_in_analysis(&state, id, product, e).await?;
+    guru_db::product_demand::park(&state.pool, id, product, &e.key).await?;
+    remove_from_pages(&state, &user, id, product, e).await?;
+    let gate0: Vec<Uuid> = if e.sources.contains(&ProductDemandSource::Gate0) {
+        guru_db::keywords::list(&state.pool, user.id, id, Some(product))
+            .await?
+            .into_iter()
+            .filter(|k| normalize(&k.value) == e.key)
+            .map(|k| k.id)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let phrase = e
+        .stored
+        .as_ref()
+        .map_or(e.phrase.as_str(), |r| r.phrase.as_str());
+    guru_db::keywords::to_card_draft(
+        &state.pool,
+        user.id,
+        id,
+        product,
+        &gate0,
+        loaded.candidate(&e.key).map(|r| r.id),
+        phrase,
+    )
+    .await?
+    .ok_or(ApiError::NotFound)?;
     Ok(Json(build(&state, &user, id, product).await?))
 }
 
@@ -1175,20 +1304,20 @@ pub async fn set_product_demand_relevance(
 ) -> ApiResult<Json<ProductDemand>> {
     guard(&state, &user, id, product).await?;
     let loaded = load(&state, &user, id, product).await?;
-    let e = loaded.entry(&req.key)?;
+    let key = loaded.key_of(&req.key)?;
     if req.not_relevant {
-        guru_db::product_demand::clear_new(&state.pool, id, product, &e.key).await?;
+        guru_db::product_demand::clear_new(&state.pool, id, product, &key).await?;
     } else {
         guru_db::product_demand::set_relevance(
             &state.pool,
             id,
             product,
-            &e.key,
+            &key,
             req.relevance.map(Relevance::key),
         )
         .await?;
     }
-    guru_db::product_demand::set_not_relevant(&state.pool, id, product, &e.key, req.not_relevant)
+    guru_db::product_demand::set_not_relevant(&state.pool, id, product, &key, req.not_relevant)
         .await?;
     Ok(Json(build(&state, &user, id, product).await?))
 }
@@ -1243,7 +1372,7 @@ pub async fn set_product_demand_not_relevant(
     let key = normalize(&req.key);
     if req.not_relevant {
         let loaded = load(&state, &user, id, product).await?;
-        loaded.entry(&key)?;
+        loaded.key_of(&key)?;
         guru_db::product_demand::clear_new(&state.pool, id, product, &key).await?;
     } else if key.is_empty() {
         return Err(ApiError::validation("key", "Этой фразы нет в списке."));
@@ -1270,7 +1399,14 @@ pub async fn remove_product_demand_phrase_from_page(
     if !on_page(e) {
         return Ok(Json(loaded.view(product)));
     }
-    if !ensure(&state, id, product, e).await?
+    keep_in_analysis(&state, id, product, e).await?;
+    remove_from_pages(&state, &user, id, product, e).await?;
+    Ok(Json(build(&state, &user, id, product).await?))
+}
+
+/// The phrase stored in the analysis with its page metrics (they fill the stored values that are empty).
+async fn keep_in_analysis(state: &AppState, id: Uuid, product: Uuid, e: &Entry) -> ApiResult<()> {
+    if !ensure(state, id, product, e).await?
         && let Some(row) = &e.stored
     {
         let page = page_values(&e.page);
@@ -1289,6 +1425,17 @@ pub async fn remove_product_demand_phrase_from_page(
             }
         }
     }
+    Ok(())
+}
+
+/// The phrase's query taken off the product's page(s).
+async fn remove_from_pages(
+    state: &AppState,
+    user: &CurrentUser,
+    id: Uuid,
+    product: Uuid,
+    e: &Entry,
+) -> ApiResult<()> {
     for (source, page) in [
         (
             ProductDemandSource::ProductPage,
@@ -1300,9 +1447,9 @@ pub async fn remove_product_demand_phrase_from_page(
         ),
     ] {
         if e.sources.contains(&source) {
-            crate::routes::site_audit::semantics::remove_query(&state, &user, id, &page, &e.key)
+            crate::routes::site_audit::semantics::remove_query(state, user, id, &page, &e.key)
                 .await?;
         }
     }
-    Ok(Json(build(&state, &user, id, product).await?))
+    Ok(())
 }

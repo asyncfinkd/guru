@@ -6052,13 +6052,15 @@ async fn product_demand_workspace(pool: PgPool) {
     let r = call(
         &app,
         "POST",
-        &format!("{uri}/phrases/remove"),
+        &format!("{uri}/phrases/to-candidates"),
         c,
         Some(json!({"key": "пицца в офис"})),
         None,
     )
     .await;
     assert_eq!(r.body["phrases"].as_array().unwrap().len(), 2);
+    assert_eq!(r.body["card"]["rows"][0]["origin"], "analysis");
+    assert_eq!(r.body["card"]["keywords"][0]["value"], "пицца в офис");
 
     // JTBD moves: an additional JTBD, «Вне JTBD», back to automatic; relevance.
     let r = call(&app, "POST", &jtbd, c, None, None).await;
@@ -12648,7 +12650,9 @@ async fn product_demand_import_and_card_candidates(pool: PgPool) {
 
     let r = call(&app, "GET", &uri, c, None, None).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    assert_eq!(r.body["card"], Value::Null);
+    // «Кандидаты из карточки» is there for every product; without a «Карточка товара» nothing to generate from.
+    assert_eq!(r.body["card"]["can_generate"], false);
+    assert_eq!(r.body["card"]["keywords"], json!([]));
     assert_eq!(r.body["last_import"], Value::Null);
 
     // A confirmed Gate 0 phrase.
@@ -15528,28 +15532,28 @@ async fn page_semantics_pick_from_product_demand(pool: PgPool) {
         sources(&card).await["links"][0]["status"],
         "not_recommended"
     );
+    // «×» in «Семантика и спрос» moves the phrase to «Кандидаты из карточки»: the page query and its link go.
     let r = call(
         &app,
         "POST",
-        &format!("{}/phrases/remove", demand(&one)),
+        &format!("{}/phrases/to-candidates", demand(&one)),
         c,
         Some(json!({"key": "текстильная коза"})),
         None,
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    let s = sources(&card).await;
-    assert_eq!(s["links"][0]["status"], "source_missing");
-    assert_eq!(s["links"][0]["sources"], json!([]));
+    assert!(
+        r.body["card"]["keywords"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k["value"] == "текстильная коза" && k["status"] == "draft")
+    );
     let r = call(&app, "GET", &audit, c, None, None).await;
-    assert_eq!(
-        page_of(&r.body, &card)["keywords"][0]["value"],
-        "текстильная коза"
-    );
-    assert_eq!(
-        page_of(&r.body, &card)["keywords"][0]["link"]["relevance"],
-        "high"
-    );
+    let kws = page_of(&r.body, &card)["keywords"].clone();
+    assert_eq!(kws.as_array().unwrap().len(), 1);
+    assert_eq!(kws[0]["value"], "Символ года 2027 Купить");
 
     // «×» removes the query and its link; manual edits work as before.
     let r = call(

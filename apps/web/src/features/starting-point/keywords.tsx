@@ -416,7 +416,7 @@ export function KeywordRow({
 }
 
 /** «Точно N · Похоже M»: other products with the same or a similar phrase; «Закрепить» picks the product it belongs to. */
-function KeywordOverlaps({
+export function KeywordOverlaps({
   projectId,
   product,
   keyword,

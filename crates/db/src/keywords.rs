@@ -528,6 +528,65 @@ pub async fn create_card(
     Ok(Some(row))
 }
 
+/// «×» in «Спрос, ценность, позиционирование»: the phrase becomes a «Кандидаты из карточки» draft. `card` (its
+/// card row) is set back to draft, else the first of `gate0` (its Gate 0 rows of the product) moves there, else a
+/// manual draft `value` is added; the other Gate 0 rows are deleted. `None` when not accessible.
+pub async fn to_card_draft(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+    gate0: &[Uuid],
+    card: Option<Uuid>,
+    value: &str,
+) -> Result<Option<()>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_project(&mut tx, user_id, project_id, Some(product_id)).await? {
+        return Ok(None);
+    }
+    let (moved, delete) = match (card, gate0.split_first()) {
+        (Some(id), _) => (Some((id, false)), gate0),
+        (None, Some((first, rest))) => (Some((*first, true)), rest),
+        (None, None) => (None, gate0),
+    };
+    match moved {
+        Some((id, from_gate0)) => {
+            sqlx::query(
+                "update company_keywords set card = true, status = 'draft', confirmed_at = null,
+                     version = version + 1, updated_at = now()
+                  where id = $1 and project_id = $2 and product_id = $3 and (card or $4)",
+            )
+            .bind(id)
+            .bind(project_id)
+            .bind(product_id)
+            .bind(from_gate0)
+            .execute(&mut *tx)
+            .await?;
+        }
+        None => {
+            let k = NewKeyword {
+                value: value.to_owned(),
+                source: "manual",
+                status: "draft",
+                strategy_fingerprint: None,
+                strategy_source_field: None,
+                strategy_source_fields: None,
+            };
+            insert(&mut tx, project_id, Some(product_id), true, &k).await?;
+        }
+    }
+    sqlx::query(
+        "delete from company_keywords where project_id = $1 and product_id = $2 and not card and id = any($3)",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(delete)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Some(()))
+}
+
 /// Import into «Кандидаты из карточки». `pick` gets the card phrases (none with `replace`, which deletes them and
 /// the last run first) and the product's Gate 0 phrases as a second list. `None` when not accessible.
 pub async fn import_card(

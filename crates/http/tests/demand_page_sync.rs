@@ -547,3 +547,233 @@ async fn not_relevant_source_is_not_offered(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
 }
+
+fn candidate<'a>(body: &'a Value, value: &str) -> (&'a Value, &'a Value) {
+    let card = &body["card"];
+    let i = card["keywords"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|k| k["value"] == value)
+        .unwrap_or_else(|| panic!("{value} not a candidate in {card:?}"));
+    (&card["keywords"][i], &card["rows"][i])
+}
+
+/// docs «Спрос, ценность, позиционирование · Продукт/Услуга» → «×» → «Кандидаты из карточки» (a service has the
+/// block too).
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn remove_moves_a_phrase_to_card_candidates_with_its_data(pool: PgPool) {
+    let app = app(pool);
+    let (cookie, base) = setup(&app).await;
+    let c = Some(cookie.as_str());
+    let audit = format!("{base}/site-audit");
+    let p = product(
+        &app,
+        c,
+        &base,
+        json!({"name": "Ремонт", "continuum": "pure_service"}),
+    )
+    .await;
+    let demand = format!("{base}/products/{p}/demand");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/service-pages/{p}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let page = format!("service:{p}");
+    call(
+        &app,
+        "PUT",
+        &format!("{audit}/semantics"),
+        c,
+        Some(json!({"page": page, "keywords": ["ремонт под ключ"]})),
+        None,
+    )
+    .await;
+    // A confirmed Gate 0 phrase.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products/{p}/keywords"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let id = r.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/keywords/{id}"),
+        c,
+        Some(json!({"value": "ремонт квартир"})),
+        Some(&r.body["version"].to_string()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    call(
+        &app,
+        "POST",
+        &format!("{base}/keywords/{id}/confirm"),
+        c,
+        None,
+        None,
+    )
+    .await;
+
+    let r = call(&app, "GET", &demand, c, None, None).await;
+    assert_eq!(r.body["card"]["can_generate"], false);
+    assert_eq!(r.body["phrases"].as_array().unwrap().len(), 2);
+    let set = |key: &'static str, metric: &'static str, value: &'static str| {
+        let (app, uri) = (&app, format!("{demand}/metric"));
+        async move {
+            let r = call(
+                app,
+                "PUT",
+                &uri,
+                c,
+                Some(json!({"key": key, "metric": metric, "value": value})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            r
+        }
+    };
+    set("ремонт под ключ", "vol", "70").await;
+    call(
+        &app,
+        "PUT",
+        &format!("{demand}/relevance"),
+        c,
+        Some(json!({"key": "ремонт под ключ", "relevance": "high"})),
+        None,
+    )
+    .await;
+
+    // «×»: out of the list and off the page; a card draft with the metrics and the rating.
+    let to_candidates = format!("{demand}/phrases/to-candidates");
+    let r = call(
+        &app,
+        "POST",
+        &to_candidates,
+        c,
+        Some(json!({"key": "ремонт под ключ"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(
+        r.body["phrases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["key"] != "ремонт под ключ")
+    );
+    let (k, d) = candidate(&r.body, "ремонт под ключ");
+    assert_eq!(k["status"], "draft");
+    assert_eq!(
+        (&d["origin"], &d["values"][0], &d["relevance"]),
+        (&json!("analysis"), &json!("70"), &json!("high"))
+    );
+    assert_eq!(r.body["card"]["totals"][0]["label"], "70");
+    let r = call(&app, "GET", &audit, c, None, None).await;
+    assert!(page_keywords(&r.body, &page).is_empty());
+
+    // A Gate 0 phrase leaves Gate 0 for the candidates; a metric typed there is kept.
+    let r = call(
+        &app,
+        "POST",
+        &to_candidates,
+        c,
+        Some(json!({"key": "ремонт квартир"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["phrases"], json!([]));
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}/products/{p}/keywords"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.body["keywords"], json!([]));
+    let r = set("ремонт квартир", "query_count", "5").await;
+    let (gate0_moved, d) = candidate(&r.body, "ремонт квартир");
+    assert_eq!(gate0_moved["id"], json!(id));
+    assert_eq!(d["values"][1], "5");
+
+    // «Подтвердить» brings the phrase back with its data.
+    let (k, _) = candidate(&r.body, "ремонт под ключ");
+    let back = k["id"].as_str().unwrap().to_owned();
+    call(
+        &app,
+        "POST",
+        &format!("{base}/keywords/{back}/confirm"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let r = call(&app, "GET", &demand, c, None, None).await;
+    let row = phrase(&r.body, "ремонт под ключ");
+    assert_eq!(
+        (&row["values"][0], &row["relevance"], &row["sources"]),
+        (&json!("70"), &json!("high"), &json!(["card"]))
+    );
+
+    // Deleting a candidate deletes its data: typed into the analysis again it starts empty.
+    let r = call(
+        &app,
+        "DELETE",
+        &format!("{base}/keywords/{id}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{demand}/phrases"),
+        c,
+        Some(json!({"value": "ремонт квартир"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(phrase(&r.body, "ремонт квартир")["values"][1], "");
+
+    // A parked phrase typed into the analysis again comes back with its data.
+    set("ремонт квартир", "bid", "12").await;
+    call(
+        &app,
+        "POST",
+        &to_candidates,
+        c,
+        Some(json!({"key": "ремонт квартир"})),
+        None,
+    )
+    .await;
+    let r = call(
+        &app,
+        "POST",
+        &format!("{demand}/phrases"),
+        c,
+        Some(json!({"value": "Ремонт квартир"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(phrase(&r.body, "ремонт квартир")["values"][4], "12");
+}

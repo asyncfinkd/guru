@@ -545,7 +545,7 @@ pub async fn confirm_keyword(
     }
 }
 
-/// «×»: remove a phrase.
+/// «×»: remove a phrase. A «Кандидаты из карточки» phrase takes the data «×» in the analysis parked with it.
 #[utoipa::path(delete, path = "/api/projects/{id}/keywords/{keyword_id}", tag = "starting-point",
     params(("id" = Uuid, Path), ("keyword_id" = Uuid, Path)),
     responses((status = 204), (status = 404, body = ErrorBody)))]
@@ -554,11 +554,17 @@ pub async fn delete_keyword(
     user: CurrentUser,
     Path((project_id, keyword_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
-    if guru_db::keywords::delete(&state.pool, user.id, project_id, keyword_id).await? {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(ApiError::NotFound)
+    let row = guru_db::keywords::get(&state.pool, user.id, project_id, keyword_id).await?;
+    if !guru_db::keywords::delete(&state.pool, user.id, project_id, keyword_id).await? {
+        return Err(ApiError::NotFound);
     }
+    if let Some(r) = row.filter(|r| r.card)
+        && let Some(product) = r.product_id
+    {
+        let key = guru_domain::keyword::normalize(&r.value);
+        guru_db::product_demand::remove_parked(&state.pool, project_id, product, &key).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

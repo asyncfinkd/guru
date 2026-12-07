@@ -15,6 +15,7 @@ import { api, errorMessage } from "../../lib/api";
 import { useInvalidateProject, useSerial } from "../../lib/autosave";
 import { jump } from "../starting-point/company-foundation";
 import { StatusPill } from "../starting-point/status-pill";
+import { CopyButton, DEMAND_GRID, METRICS, MetricInputs, type Rating, RelevanceSelect } from "./demand-cells";
 import { demandCsv } from "./demand-view";
 import { CardCandidates } from "./product-card-candidates";
 import { MetricsImport } from "./product-demand-import";
@@ -22,7 +23,6 @@ import {
   DEFAULT_SORT,
   exportFileName,
   type Membership,
-  METRIC_FIELDS,
   type Narrow,
   NO_NARROW,
   nextSort,
@@ -33,7 +33,6 @@ import {
 } from "./product-demand-view";
 
 const pk = "analytics.productDemand";
-const METRICS = METRIC_FIELDS as DemandMetric[];
 
 export const productDemandQuery = (projectId: string, productId: string) =>
   queryOptions({
@@ -188,8 +187,7 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
       : filter !== "all"
         ? t(`${pk}.emptyJtbd`)
         : t(`${pk}.empty`);
-  const grid =
-    "grid grid-cols-[minmax(14rem,2.5fr)_repeat(6,minmax(6rem,1fr))_2rem_minmax(8rem,1fr)_minmax(11rem,1.4fr)_1.75rem] items-start gap-2";
+  const grid = DEMAND_GRID;
   const sortHead = (field: SortField, label: string) => {
     const active = sort.field === field;
     const next = active && sort.direction === "desc" ? t(`${pk}.sortAsc`) : t(`${pk}.sortDesc`);
@@ -401,7 +399,7 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
                     void run(() => unwrap(api.POST(`${base}/phrases/rename`, { ...path, body: { key: p.key, value } })))
                   }
                   onRemove={() =>
-                    void run(() => unwrap(api.POST(`${base}/phrases/remove`, { ...path, body: { key: p.key } })))
+                    void run(() => unwrap(api.POST(`${base}/phrases/to-candidates`, { ...path, body: { key: p.key } })))
                   }
                   onRelevance={(relevance, notRelevant) =>
                     void run(() =>
@@ -493,8 +491,6 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
   );
 }
 
-type Rating = "high" | "medium" | "low";
-
 function PhraseRow({
   grid,
   phrase,
@@ -522,8 +518,6 @@ function PhraseRow({
   onAssign: (bucket: string) => void;
 }) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-  const relevance = phrase.not_relevant ? "not_relevant" : (phrase.relevance ?? "");
   return (
     <div className={grid} data-phrase={phrase.key} data-not-relevant={phrase.not_relevant || undefined}>
       {phrase.stored ? (
@@ -544,51 +538,14 @@ function PhraseRow({
           {phrase.phrase}
         </span>
       )}
-      {METRICS.map((m, i) => (
-        <input
-          key={`${m}:${phrase.values[i]}`}
-          aria-label={t(`analytics.demand.metrics.${m}`)}
-          title={phrase.anomaly && i === 0 ? t(`${pk}.anomaly`) : undefined}
-          className={`min-w-0 rounded-lg border bg-surface px-2 py-1 ${
-            phrase.anomaly && i === 0 ? "border-status-problem" : "border-line"
-          }`}
-          placeholder="–"
-          defaultValue={phrase.values[i]}
-          onBlur={(e) => {
-            if (e.target.value.trim() !== (phrase.values[i] ?? "").trim()) onMetric(m, e.target.value);
-          }}
-        />
-      ))}
-      <button
-        type="button"
-        aria-label={t(`${pk}.copyKeyword`, { phrase: phrase.phrase })}
-        title={t(`${pk}.copyTitle`)}
-        className="rounded border border-line px-1 py-1"
-        onClick={() =>
-          void navigator.clipboard.writeText(phrase.phrase).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1200);
-          })
-        }
-      >
-        {copied ? "✓" : "⧉"}
-      </button>
-      <select
-        aria-label={t(`${pk}.relevanceOf`, { phrase: phrase.phrase })}
-        className="rounded-lg border border-line bg-surface px-1 py-1 text-xs"
-        value={relevance}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v === "not_relevant") onRelevance(phrase.relevance ?? null, true);
-          else onRelevance((v || null) as Rating | null, false);
-        }}
-      >
-        {(["", "high", "medium", "low", "not_relevant"] as const).map((v) => (
-          <option key={v} value={v}>
-            {t(`${pk}.relevanceValues.${v || "none"}`)}
-          </option>
-        ))}
-      </select>
+      <MetricInputs values={phrase.values} anomaly={phrase.anomaly} onMetric={onMetric} />
+      <CopyButton phrase={phrase.phrase} />
+      <RelevanceSelect
+        phrase={phrase.phrase}
+        relevance={phrase.relevance}
+        notRelevant={phrase.not_relevant}
+        onRelevance={onRelevance}
+      />
       <SourceCell
         phrase={phrase}
         additional={additional}
@@ -597,19 +554,15 @@ function PhraseRow({
         onAssign={onAssign}
         onPage={onPage}
       />
-      {phrase.stored ? (
-        <button
-          type="button"
-          className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
-          aria-label={t(`${pk}.removeOf`, { phrase: phrase.phrase })}
-          title={t(`${pk}.remove`)}
-          onClick={onRemove}
-        >
-          ×
-        </button>
-      ) : (
-        <span />
-      )}
+      <button
+        type="button"
+        className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
+        aria-label={t(`${pk}.removeOf`, { phrase: phrase.phrase })}
+        title={t(`${pk}.remove`)}
+        onClick={onRemove}
+      >
+        ×
+      </button>
     </div>
   );
 }

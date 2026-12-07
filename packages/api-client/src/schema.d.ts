@@ -1588,7 +1588,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** «×»: remove a phrase. */
+        /** «×»: remove a phrase. A «Кандидаты из карточки» phrase takes the data «×» in the analysis parked with it. */
         delete: operations["delete_keyword"];
         options?: never;
         head?: never;
@@ -2154,23 +2154,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{id}/products/{product_id}/demand/phrases/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** «Удалить из анализа»: the stored row and its choices; the phrase's sources stay. */
-        post: operations["remove_product_demand_phrase"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{id}/products/{product_id}/demand/phrases/rename": {
         parameters: {
             query?: never;
@@ -2182,6 +2165,27 @@ export interface paths {
         put?: never;
         /** Retype a phrase stored in the analysis. */
         post: operations["rename_product_demand_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/phrases/to-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «×»: the phrase leaves the analysis for «Кандидаты из карточки» with its data — stored (with its page metrics)
+         *     and parked, taken off the product's page, its Gate 0 phrase or confirmed card phrase turned into a card draft
+         *     (else a new draft). «Подтвердить» there brings it back with its metrics, JTBD and rating.
+         */
+        post: operations["move_product_demand_phrase_to_candidates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10346,8 +10350,29 @@ export interface components {
             status: components["schemas"]["BlockStatus"];
         };
         /**
-         * @description «Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), present when the product has a
-         *     «Карточка товара».
+         * @description One «Кандидаты из карточки» phrase's data: what «×» carried over from the analysis, or typed here. Metrics use
+         *     `PUT …/demand/metric`, the rating `PUT …/demand/relevance`, as in the analysis.
+         */
+        ProductCardCandidateData: {
+            /** @description Queries without impressions. */
+            anomaly: boolean;
+            /** @description Normalized phrase (the `key` of the metric and rating writes). */
+            key: string;
+            /** Format: uuid */
+            keyword_id: string;
+            not_relevant: boolean;
+            /**
+             * @description «Источник»: `analysis` (moved here by «×» with its data), else the phrase's source (`generated`,
+             *     `imported`, `manual`).
+             */
+            origin: string;
+            relevance?: null | components["schemas"]["Relevance"];
+            /** @description Metrics in [`Metric`] order; empty when none is stored. */
+            values: string[];
+        };
+        /**
+         * @description «Кандидаты из карточки · Gate 1» (legacy «Фундамент ключевых слов (середина)»), for every product: the table of
+         *     «Спрос, ценность, позиционирование» (phrase, metrics, rating, «Источник») for phrases not in the analysis.
          */
         ProductCardCandidates: {
             /** @description Some card text is filled («Сгенерировать кандидатов» is enabled). */
@@ -10364,8 +10389,12 @@ export interface components {
              * @description «Последний запуск: добавлено N».
              */
             last_generation_added?: number | null;
+            /** @description The data of each phrase of `keywords`, in the same order. */
+            rows: components["schemas"]["ProductCardCandidateData"][];
             /** @description «N предложено». */
             total: number;
+            /** @description «Итого по выборке» of the list. */
+            totals: components["schemas"]["ProductDemandTotal"][];
         };
         ProductCardImportInput: {
             mode: components["schemas"]["ImportMode"];
@@ -20332,7 +20361,7 @@ export interface operations {
             };
         };
     };
-    remove_product_demand_phrase: {
+    rename_product_demand_phrase: {
         parameters: {
             query?: never;
             header?: never;
@@ -20344,7 +20373,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProductDemandKeyInput"];
+                "application/json": components["schemas"]["ProductDemandRenameInput"];
             };
         };
         responses: {
@@ -20364,9 +20393,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
-    rename_product_demand_phrase: {
+    move_product_demand_phrase_to_candidates: {
         parameters: {
             query?: never;
             header?: never;
@@ -20378,7 +20415,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProductDemandRenameInput"];
+                "application/json": components["schemas"]["ProductDemandKeyInput"];
             };
         };
         responses: {

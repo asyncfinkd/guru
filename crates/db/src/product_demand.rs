@@ -24,6 +24,8 @@ pub struct DemandRow {
     pub additional_jtbd_id: Option<Uuid>,
     /// «Новая из импорта»: stored by a metrics import while not in the list, its place not chosen yet.
     pub imported_new: bool,
+    /// Moved to «Кандидаты из карточки» by «×»: kept with its data, listed only while a source has the phrase.
+    pub parked: bool,
 }
 
 impl DemandRow {
@@ -57,7 +59,7 @@ pub async fn list(
 ) -> Result<Vec<DemandRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
-                d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new
+                d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new, d.parked
            from product_demand_rows d where d.project_id = $1 and d.product_id = $3 and {}
           order by d.position",
         project_access("d.project_id", "$2")
@@ -77,7 +79,7 @@ pub async fn list_all(
 ) -> Result<Vec<DemandRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
-                d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new
+                d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new, d.parked
            from product_demand_rows d where d.project_id = $1 and {}
           order by d.product_id, d.position",
         project_access("d.project_id", "$2")
@@ -259,23 +261,83 @@ pub async fn rename(
         == 1)
 }
 
-/// «Удалить из анализа».
-pub async fn remove(
+/// «×»: the row moves to «Кандидаты из карточки» with its data (parked; «Новая из импорта» cleared).
+pub async fn park(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
     key: &str,
-) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(
-        "delete from product_demand_rows where project_id = $1 and product_id = $2 and key = $3",
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "update product_demand_rows set parked = true, imported_new = false, updated_at = now()
+          where project_id = $1 and product_id = $2 and key = $3",
     )
     .bind(project_id)
     .bind(product_id)
     .bind(key)
     .execute(pool)
-    .await?
-    .rows_affected()
-        == 1)
+    .await?;
+    Ok(())
+}
+
+/// A phrase typed into the analysis again: its parked row is listed again.
+pub async fn unpark(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    key: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "update product_demand_rows set parked = false, updated_at = now()
+          where project_id = $1 and product_id = $2 and key = $3 and parked",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(key)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Stores a «Кандидаты из карточки» phrase's data (a metric typed there) as a parked row; an existing row is kept.
+pub async fn ensure_parked(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    key: &str,
+    phrase: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_demand_rows (product_id, project_id, key, phrase, parked)
+         select id, project_id, $3, $4, true from products where id = $2 and project_id = $1
+         on conflict (product_id, key) do nothing",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(key)
+    .bind(phrase)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// A «Кандидаты из карточки» phrase deleted there: its parked data goes too.
+pub async fn remove_parked(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    key: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "delete from product_demand_rows
+          where project_id = $1 and product_id = $2 and key = $3 and parked",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(key)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -409,7 +471,7 @@ pub async fn import(
                  bid = coalesce($9, d.bid), forecast_budget = coalesce($10, d.forecast_budget),
                  target = coalesce($11, d.target),
                  additional_jtbd_id = case when $11 is null then d.additional_jtbd_id else $12 end,
-                 updated_at = now()",
+                 parked = false, updated_at = now()",
         )
         .bind(project_id)
         .bind(product_id)
