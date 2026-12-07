@@ -67,9 +67,9 @@ pub struct ProductDemandImportInput {
     pub filter: Option<String>,
 }
 
-/// «Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase
-/// that is no candidate yet becomes an `imported` draft of «Кандидаты из карточки» (or of the Gate 0 product list
-/// without a «Карточка товара»). 422 `rows` for a file without a filled row.
+/// «Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase not
+/// yet in the list is stored as «Новая из импорта» (no keyword draft is made: the user decides where it goes).
+/// 422 `rows` for a file without a filled row.
 #[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/demand/import", tag = "analytics",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ProductDemandImportInput,
     responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
@@ -91,25 +91,7 @@ pub async fn import_product_demand(
         }
         _ => None,
     };
-    let candidates: Vec<String> = loaded
-        .gate0_values
-        .iter()
-        .chain(loaded.card_rows.iter().map(|k| &k.value))
-        .cloned()
-        .collect();
-    let plan = domain::plan(parsed, &candidates);
-    let new: Vec<NewKeyword> = plan
-        .created()
-        .into_iter()
-        .map(|value| NewKeyword {
-            value: value.to_owned(),
-            source: Source::Imported.key(),
-            status: "draft",
-            strategy_fingerprint: None,
-            strategy_source_field: None,
-            strategy_source_fields: None,
-        })
-        .collect();
+    let plan = domain::plan(parsed, &loaded.known_phrases());
     let phrases: Vec<ImportedPhrase> = plan
         .rows
         .iter()
@@ -117,6 +99,7 @@ pub async fn import_product_demand(
             key: r.key.clone(),
             phrase: r.phrase.clone(),
             values: r.values.clone(),
+            new: r.created,
         })
         .collect();
     let unmatched: Vec<UnmatchedRow> = plan
@@ -143,8 +126,6 @@ pub async fn import_product_demand(
         ImportWrite {
             file_name: &file_name,
             phrases: &phrases,
-            candidates: &new,
-            card: loaded.card_page.is_some(),
             assign,
             matched: i32::try_from(plan.matched()).unwrap_or(i32::MAX),
             unmatched: &unmatched,

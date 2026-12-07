@@ -97,6 +97,7 @@ export function SiteAuditContext({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const path = { params: { path: { id: projectId } } };
   return (
     <ImageUpload value={(file) => uploadSiteImage(projectId, file, t(`${k}.image.invalid`))}>
@@ -110,7 +111,27 @@ export function SiteAuditContext({
         >
           <PageSemanticsCtx
             value={{
+              projectId,
               pages: data.semantics,
+              pick: (page, key) =>
+                save(() =>
+                  unwrap(api.POST("/api/projects/{id}/site-audit/semantics/pick", { ...path, body: { page, key } })),
+                ),
+              notRelevant: async (page, key, value) => {
+                const product = page.slice(page.indexOf(":") + 1);
+                setError(null);
+                try {
+                  await unwrap(
+                    api.PUT("/api/projects/{id}/products/{product_id}/demand/not-relevant", {
+                      params: { path: { id: projectId, product_id: product } },
+                      body: { key, not_relevant: value },
+                    }),
+                  );
+                } catch (e) {
+                  setError(e);
+                }
+                await queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+              },
               save: (page, keywords) =>
                 save(() =>
                   unwrap(api.PUT("/api/projects/{id}/site-audit/semantics", { ...path, body: { page, keywords } })),

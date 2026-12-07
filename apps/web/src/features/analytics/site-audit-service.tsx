@@ -149,7 +149,7 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
                 </SectionFrame>
               ))}
           </SiteWindow>
-          <PageSemanticsSection page={`service:${page.product_id}`} name={page.name} />
+          <PageSemanticsSection page={`service:${page.product_id}`} name={page.name} linkable />
           <SectionFrame
             title={t(`${k}.home.sections.page_heading`)}
             tilda={t(`${k}.home.tilda.page_heading`)}

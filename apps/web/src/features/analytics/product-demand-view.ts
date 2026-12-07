@@ -9,7 +9,21 @@ export type Sort = { field: SortField; direction: "asc" | "desc" };
 export const DEFAULT_SORT: Sort = { field: "query_count", direction: "desc" };
 export const METRIC_FIELDS: SortField[] = ["vol", "query_count", "forecast_clicks", "click_price", "bid", "forecast_budget"];
 
-type Phrase = { key: string; values: string[]; bucket: string; relevance?: "high" | "medium" | "low" | null };
+type Phrase = {
+  key: string;
+  values: string[];
+  bucket: string;
+  relevance?: "high" | "medium" | "low" | null;
+  membership?: Membership;
+  new_from_import?: boolean;
+};
+
+/** «Принадлежность»: in a JTBD group, in the «Семантика страницы» of the product's page, both or neither. */
+export type Membership = "jtbd" | "page" | "both" | "neither";
+
+/** Narrowing of the tab: «Принадлежность» (`all` = any) and «Только новые из импорта». */
+export type Narrow = { membership: Membership | "all"; newOnly: boolean };
+export const NO_NARROW: Narrow = { membership: "all", newOnly: false };
 
 /** `all`, `primary`, `additional:<id>` or `outside` (unassigned and «Компания»). */
 export function inFilter(bucket: string, filter: string): boolean {
@@ -53,10 +67,21 @@ export function nextSort(current: Sort, field: SortField): Sort {
   return current.field === field && current.direction === "desc" ? { field, direction: "asc" } : { field, direction: "desc" };
 }
 
-/** Phrases of the tab matching the search. */
-export function visiblePhrases<T extends Phrase>(phrases: T[], filter: string, search: string): T[] {
+/** Phrases of the tab matching the search, «Принадлежность» and «Только новые из импорта». */
+export function visiblePhrases<T extends Phrase>(
+  phrases: T[],
+  filter: string,
+  search: string,
+  narrow: Narrow = NO_NARROW,
+): T[] {
   const needle = normalizeSearch(search);
-  return phrases.filter((p) => inFilter(p.bucket, filter) && (!needle || p.key.includes(needle)));
+  return phrases.filter(
+    (p) =>
+      inFilter(p.bucket, filter) &&
+      (!needle || p.key.includes(needle)) &&
+      (narrow.membership === "all" || p.membership === narrow.membership) &&
+      (!narrow.newOnly || !!p.new_from_import),
+  );
 }
 
 const slug = (name: string, fallback: string) =>

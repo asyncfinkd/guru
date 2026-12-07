@@ -15,9 +15,12 @@ use guru_domain::comparison::Relevance;
 use guru_domain::demand::{self as demand, Metric, SkipReason, Values};
 use guru_domain::keyword::{self, Source, normalize};
 use guru_domain::product::Jtbd;
-use guru_domain::product_demand::{self as domain, Assignment, Benchmark, Bucket, Filter};
+use guru_domain::product_demand::{
+    self as domain, Assignment, Benchmark, Bucket, Filter, Membership,
+};
 use guru_domain::product_demand_import::{self as card_domain, CardPhrase, CardSnapshot};
 use guru_domain::site_audit_semantics::{self as semantics, Metrics, MetricsByKey};
+use guru_domain::site_product_page::CardKind;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -53,6 +56,33 @@ pub fn router() -> Router<AppState> {
             &format!("{base}/relevance"),
             put(set_product_demand_relevance),
         )
+        .route(
+            &format!("{base}/phrases/to-page"),
+            post(add_product_demand_phrase_to_page),
+        )
+        .route(
+            &format!("{base}/not-relevant"),
+            put(set_product_demand_not_relevant),
+        )
+}
+
+/// Why «→ На страницу» is not available.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProductDemandPageBlocked {
+    /// The continuum is unset: both pages are shown, so the page is not decided.
+    NoType,
+    /// The product's page has no content yet («+ Добавить содержимое»).
+    NoPage,
+}
+
+impl ProductDemandPageBlocked {
+    fn message(self) -> &'static str {
+        match self {
+            ProductDemandPageBlocked::NoType => "Сначала выберите тип продукта.",
+            ProductDemandPageBlocked::NoPage => "Сначала добавьте содержимое страницы продукта.",
+        }
+    }
 }
 
 /// Where a phrase comes from («↗» links).
@@ -116,6 +146,14 @@ pub struct ProductDemandPhrase {
     pub relevance: Option<Relevance>,
     /// Queries without impressions.
     pub anomaly: bool,
+    /// In the «Семантика страницы» of the product's page.
+    pub on_page: bool,
+    /// «Принадлежность»: JTBD, «Семантика страницы», «Оба» or neither.
+    pub membership: Membership,
+    /// «Не релевантна» (marked here or on the page; nothing is removed).
+    pub not_relevant: bool,
+    /// «Новая из импорта»: stored by a metrics import while not in the list, its place not chosen yet.
+    pub new_from_import: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -164,6 +202,9 @@ pub struct ProductDemand {
     pub selections: Vec<ProductDemandSelection>,
     pub card: Option<ProductCardCandidates>,
     pub last_import: Option<ProductDemandImport>,
+    /// The page «→ На страницу» writes to (`product_page` / `service_page`); `null` with `page_blocked`.
+    pub page_target: Option<ProductDemandSource>,
+    pub page_blocked: Option<ProductDemandPageBlocked>,
 }
 
 /// One phrase while the list is built.
@@ -245,6 +286,9 @@ pub(crate) struct Loaded {
     card_last_generation: Option<i32>,
     owners: HashMap<String, Uuid>,
     last_import: Option<guru_db::product_demand::ImportRow>,
+    /// Keys marked «Не релевантна».
+    not_relevant: HashSet<String>,
+    page_target: Result<ProductDemandSource, ProductDemandPageBlocked>,
 }
 
 pub(crate) async fn load(
@@ -355,6 +399,12 @@ pub(crate) async fn load(
         .continuum
         .as_deref()
         .and_then(guru_domain::catalog::Continuum::from_key);
+    let page_target = match guru_domain::site_product_page::semantics_page(continuum) {
+        None => Err(ProductDemandPageBlocked::NoType),
+        Some(CardKind::ProductCard) if card.is_some() => Ok(ProductDemandSource::ProductPage),
+        Some(CardKind::ServicePage) if service.is_some() => Ok(ProductDemandSource::ServicePage),
+        Some(_) => Err(ProductDemandPageBlocked::NoPage),
+    };
     let mut card_page = None;
     if let Some(c) = card
         .as_ref()
@@ -458,6 +508,22 @@ pub(crate) async fn load(
         .await?,
         owners,
         last_import: guru_db::product_demand::last_import(pool, user.id, pid, product).await?,
+        not_relevant: guru_db::product_demand::not_relevant(pool, user.id, pid)
+            .await?
+            .into_iter()
+            .filter(|n| n.product_id == product)
+            .map(|n| n.key)
+            .collect(),
+        page_target,
+    })
+}
+
+fn on_page(e: &Entry) -> bool {
+    e.sources.iter().any(|s| {
+        matches!(
+            s,
+            ProductDemandSource::ProductPage | ProductDemandSource::ServicePage
+        )
     })
 }
 
@@ -478,9 +544,47 @@ pub(crate) struct JtbdGroup {
     pub phrases: Vec<(String, String, Option<f64>)>,
 }
 
+/// A row of «Семантика и спрос» as «Семантика страницы» reads it (docs «выбор из «Семантики и спроса»»).
+pub(crate) struct SourcePhrase<'a> {
+    pub key: &'a str,
+    pub phrase: &'a str,
+    pub sources: &'a [ProductDemandSource],
+    /// Stored in the analysis.
+    pub stored: bool,
+    pub relevance: Option<Relevance>,
+    /// «Не релевантна».
+    pub not_relevant: bool,
+}
+
 impl Loaded {
     pub(crate) fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Every row of the list, in list order.
+    pub(crate) fn source_phrases(&self) -> impl Iterator<Item = SourcePhrase<'_>> {
+        self.entries.iter().map(|e| SourcePhrase {
+            key: &e.key,
+            phrase: &e.phrase,
+            sources: &e.sources,
+            stored: e.stored.is_some(),
+            relevance: self.relevance.get(&e.key).copied(),
+            not_relevant: self.not_relevant.contains(&e.key),
+        })
+    }
+
+    /// Every phrase of the list, for an import to recognise (the list's own text first).
+    pub(crate) fn known_phrases(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .map(|e| {
+                e.stored
+                    .as_ref()
+                    .map_or_else(|| e.phrase.clone(), |r| r.phrase.clone())
+            })
+            .chain(self.gate0_values.iter().cloned())
+            .chain(self.card_rows.iter().map(|k| k.value.clone()))
+            .collect()
     }
 
     pub(crate) fn relevance(&self) -> &HashMap<String, Relevance> {
@@ -666,6 +770,10 @@ impl Loaded {
                     page_metrics: e.stored.as_ref().and_then(|_| page_note(&e.page)),
                     bucket: b.key(),
                     relevance: self.relevance.get(&e.key).copied(),
+                    on_page: on_page(e),
+                    membership: domain::membership(*b, on_page(e)),
+                    not_relevant: self.not_relevant.contains(&e.key),
+                    new_from_import: e.stored.as_ref().is_some_and(|r| r.imported_new),
                 })
                 .collect(),
             jtbd: self
@@ -702,6 +810,8 @@ impl Loaded {
                     .collect(),
                 imported_at: i.imported_at,
             }),
+            page_target: self.page_target.ok(),
+            page_blocked: self.page_target.err(),
         }
     }
 
@@ -984,6 +1094,7 @@ pub async fn set_product_demand_assignment(
         additional,
     )
     .await?;
+    guru_db::product_demand::clear_new(&state.pool, id, product, &e.key).await?;
     Ok(Json(build(&state, &user, id, product).await?))
 }
 
@@ -1065,5 +1176,65 @@ pub async fn set_product_demand_relevance(
         req.relevance.map(Relevance::key),
     )
     .await?;
+    Ok(Json(build(&state, &user, id, product).await?))
+}
+
+/// «→ На страницу»: the phrase appended to the «Семантика страницы» of the product's one page (once; its text stays
+/// editable there). 422 `key` when the product's type is unset or its page has no content yet.
+#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/demand/phrases/to-page", tag = "analytics",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ProductDemandKeyInput,
+    responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn add_product_demand_phrase_to_page(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product)): Path<(Uuid, Uuid)>,
+    Json(req): Json<ProductDemandKeyInput>,
+) -> ApiResult<Json<ProductDemand>> {
+    guard(&state, &user, id, product).await?;
+    let loaded = load(&state, &user, id, product).await?;
+    let e = loaded.entry(&req.key)?;
+    let page = match loaded.page_target {
+        Ok(ProductDemandSource::ServicePage) => format!("service:{product}"),
+        Ok(_) => format!("product:{product}"),
+        Err(blocked) => return Err(ApiError::validation("key", blocked.message())),
+    };
+    let phrase = e
+        .stored
+        .as_ref()
+        .map_or_else(|| e.phrase.clone(), |r| r.phrase.clone());
+    crate::routes::site_audit::semantics::append_query(&state, &user, id, &page, &phrase).await?;
+    guru_db::product_demand::clear_new(&state.pool, id, product, &e.key).await?;
+    Ok(Json(build(&state, &user, id, product).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProductDemandNotRelevantInput {
+    /// A phrase's `key` (a query of the product's page is one).
+    pub key: String,
+    pub not_relevant: bool,
+}
+
+/// «Не релевантна» of a phrase, from «Семантика и спрос» or the page's «Семантика страницы»: a mark only — the
+/// phrase stays in the list and on the page.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/demand/not-relevant", tag = "analytics",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ProductDemandNotRelevantInput,
+    responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_demand_not_relevant(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product)): Path<(Uuid, Uuid)>,
+    Json(req): Json<ProductDemandNotRelevantInput>,
+) -> ApiResult<Json<ProductDemand>> {
+    guard(&state, &user, id, product).await?;
+    let key = normalize(&req.key);
+    if req.not_relevant {
+        let loaded = load(&state, &user, id, product).await?;
+        loaded.entry(&key)?;
+        guru_db::product_demand::clear_new(&state.pool, id, product, &key).await?;
+    } else if key.is_empty() {
+        return Err(ApiError::validation("key", "Этой фразы нет в списке."));
+    }
+    guru_db::product_demand::set_not_relevant(&state.pool, id, product, &key, req.not_relevant)
+        .await?;
     Ok(Json(build(&state, &user, id, product).await?))
 }

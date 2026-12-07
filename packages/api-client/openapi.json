@@ -8630,7 +8630,7 @@
         "tags": [
           "analytics"
         ],
-        "summary": "«Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase\nthat is no candidate yet becomes an `imported` draft of «Кандидаты из карточки» (or of the Gate 0 product list\nwithout a «Карточка товара»). 422 `rows` for a file without a filled row.",
+        "summary": "«Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase not\nyet in the list is stored as «Новая из импорта» (no keyword draft is made: the user decides where it goes).\n422 `rows` for a file without a filled row.",
         "operationId": "import_product_demand",
         "parameters": [
           {
@@ -8728,6 +8728,77 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProductDemandMetricInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/not-relevant": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Не релевантна» of a phrase, from «Семантика и спрос» or the page's «Семантика страницы»: a mark only — the\nphrase stays in the list and on the page.",
+        "operationId": "set_product_demand_not_relevant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandNotRelevantInput"
               }
             }
           },
@@ -8931,6 +9002,77 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProductDemandRenameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/phrases/to-page": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«→ На страницу»: the phrase appended to the «Семантика страницы» of the product's one page (once; its text stays\neditable there). 422 `key` when the product's type is unset or its page has no content yet.",
+        "operationId": "add_product_demand_phrase_to_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandKeyInput"
               }
             }
           },
@@ -18501,6 +18643,149 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SemanticsPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/semantics/pick": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Picks a phrase of «Семантика и спрос» for the page: added once (a query typed by hand keeps its text and metrics),\nnever H1 / Title / Description, never a status.",
+        "operationId": "pick_page_semantic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticPickInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/site-audit/semantics/sources": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "The phrases of the page's product «Семантика страницы» offers and how its picked queries stand.",
+        "operationId": "get_page_semantic_sources",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "`product:<product id>` or `service:<product id>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSemanticSources"
                 }
               }
             }
@@ -37701,6 +37986,60 @@
           "undecided"
         ]
       },
+      "PageSemanticSources": {
+        "type": "object",
+        "description": "«Выбрать из «Семантики и спроса»» of a product's page.",
+        "required": [
+          "page",
+          "product_id",
+          "offers",
+          "low",
+          "unrated",
+          "not_relevant",
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SemanticLinkState"
+            },
+            "description": "Every picked query of the page."
+          },
+          "low": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Phrases not offered: «Низкая».",
+            "minimum": 0
+          },
+          "not_relevant": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Phrases not offered: marked «Не релевантна».",
+            "minimum": 0
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SemanticOffer"
+            },
+            "description": "«Высокая» first, then «Средняя»; list order of «Семантика и спрос» within each."
+          },
+          "page": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unrated": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Phrases not offered: «Не оценено».",
+            "minimum": 0
+          }
+        }
+      },
       "PageSemantics": {
         "type": "object",
         "description": "The queries of one page (pages without any are left out).",
@@ -40472,6 +40811,27 @@
           "name": {
             "type": "string"
           },
+          "page_blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductDemandPageBlocked"
+              }
+            ]
+          },
+          "page_target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductDemandSource",
+                "description": "The page «→ На страницу» writes to (`product_page` / `service_page`); `null` with `page_blocked`."
+              }
+            ]
+          },
           "phrases": {
             "type": "array",
             "items": {
@@ -40637,6 +40997,16 @@
           }
         }
       },
+      "ProductDemandMembership": {
+        "type": "string",
+        "description": "docs «Семантика и спрос · Принадлежность»: where a phrase stands — in a JTBD group (JTBD №1 or an additional\none, chosen or by concept), in the «Семантика страницы» of the product's page, both, or neither («Вне JTBD» and\n«Компания» are not JTBD).",
+        "enum": [
+          "jtbd",
+          "page",
+          "both",
+          "neither"
+        ]
+      },
       "ProductDemandMetricInput": {
         "type": "object",
         "required": [
@@ -40657,6 +41027,30 @@
           }
         }
       },
+      "ProductDemandNotRelevantInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "not_relevant"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A phrase's `key` (a query of the product's page is one)."
+          },
+          "not_relevant": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProductDemandPageBlocked": {
+        "type": "string",
+        "description": "Why «→ На страницу» is not available.",
+        "enum": [
+          "no_type",
+          "no_page"
+        ]
+      },
       "ProductDemandPhrase": {
         "type": "object",
         "required": [
@@ -40666,7 +41060,11 @@
           "values",
           "sources",
           "bucket",
-          "anomaly"
+          "anomaly",
+          "on_page",
+          "membership",
+          "not_relevant",
+          "new_from_import"
         ],
         "properties": {
           "anomaly": {
@@ -40680,6 +41078,22 @@
           "key": {
             "type": "string",
             "description": "Normalized phrase; identifies the row."
+          },
+          "membership": {
+            "$ref": "#/components/schemas/ProductDemandMembership",
+            "description": "«Принадлежность»: JTBD, «Семантика страницы», «Оба» or neither."
+          },
+          "new_from_import": {
+            "type": "boolean",
+            "description": "«Новая из импорта»: stored by a metrics import while not in the list, its place not chosen yet."
+          },
+          "not_relevant": {
+            "type": "boolean",
+            "description": "«Не релевантна» (marked here or on the page; nothing is removed)."
+          },
+          "on_page": {
+            "type": "boolean",
+            "description": "In the «Семантика страницы» of the product's page."
           },
           "page_metrics": {
             "type": [
@@ -47960,9 +48374,26 @@
       "SemanticKeyword": {
         "type": "object",
         "required": [
-          "value"
+          "value",
+          "key",
+          "not_relevant"
         ],
         "properties": {
+          "key": {
+            "type": "string",
+            "description": "The normalised query (the key of its metrics and of its «Семантика и спрос» link)."
+          },
+          "link": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SemanticLink",
+                "description": "Picked from «Семантика и спрос» of the page's product (`GET …/semantics/sources` says how it stands today)."
+              }
+            ]
+          },
           "metrics": {
             "oneOf": [
               {
@@ -47974,10 +48405,91 @@
               }
             ]
           },
+          "not_relevant": {
+            "type": "boolean",
+            "description": "A product page's query marked «Не релевантна» (in «Семантика и спрос» or here): it stays on the page."
+          },
           "value": {
             "type": "string"
           }
         }
+      },
+      "SemanticLink": {
+        "type": "object",
+        "description": "A query of the page picked from «Семантика и спрос».",
+        "required": [
+          "product_id",
+          "relevance"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product whose «Семантика и спрос» row was picked (always the page's own product)."
+          },
+          "relevance": {
+            "$ref": "#/components/schemas/Relevance",
+            "description": "The row's relevance when it was picked."
+          }
+        }
+      },
+      "SemanticLinkState": {
+        "type": "object",
+        "description": "A picked query of the page against its source today.",
+        "required": [
+          "key",
+          "status",
+          "picked",
+          "sources",
+          "stored",
+          "not_relevant"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "not_relevant": {
+            "type": "boolean",
+            "description": "The source is marked «Не релевантна»."
+          },
+          "picked": {
+            "$ref": "#/components/schemas/Relevance",
+            "description": "The relevance when picked."
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relevance",
+                "description": "The relevance today (`null` = «Не оценено» or the source is gone)."
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandSource"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/SemanticLinkStatus"
+          },
+          "stored": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SemanticLinkStatus": {
+        "type": "string",
+        "description": "A picked query against its source today.",
+        "enum": [
+          "current",
+          "rating_dropped",
+          "not_recommended",
+          "source_missing"
+        ]
       },
       "SemanticMetrics": {
         "type": "object",
@@ -48024,6 +48536,75 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SemanticOffer": {
+        "type": "object",
+        "description": "A phrase «Семантика страницы» offers.",
+        "required": [
+          "key",
+          "phrase",
+          "relevance",
+          "recommended",
+          "sources",
+          "stored",
+          "on_page"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The «Семантика и спрос» row key."
+          },
+          "on_page": {
+            "$ref": "#/components/schemas/SemanticOnPage"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean"
+          },
+          "relevance": {
+            "$ref": "#/components/schemas/Relevance",
+            "description": "«Высокая» (offered by default) or «Средняя» (on request)."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDemandSource"
+            },
+            "description": "Its sources in «Семантика и спрос», this page left out."
+          },
+          "stored": {
+            "type": "boolean",
+            "description": "Stored in the analysis."
+          }
+        }
+      },
+      "SemanticOnPage": {
+        "type": "string",
+        "description": "How a phrase of «Семантика и спрос» stands on the page.",
+        "enum": [
+          "absent",
+          "manual",
+          "linked"
+        ]
+      },
+      "SemanticPickInput": {
+        "type": "object",
+        "required": [
+          "page",
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The «Семантика и спрос» row key of the page's product."
+          },
+          "page": {
+            "type": "string",
+            "description": "`product:<product id>` or `service:<product id>`."
           }
         }
       },

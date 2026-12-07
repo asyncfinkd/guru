@@ -7,7 +7,6 @@ use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
 use crate::demand::UnmatchedRow;
-use crate::keywords::NewKeyword;
 use crate::project_access;
 
 #[derive(Debug, Clone, FromRow)]
@@ -23,6 +22,8 @@ pub struct DemandRow {
     pub forecast_budget: String,
     pub target: Option<String>,
     pub additional_jtbd_id: Option<Uuid>,
+    /// «Новая из импорта»: stored by a metrics import while not in the list, its place not chosen yet.
+    pub imported_new: bool,
 }
 
 impl DemandRow {
@@ -56,7 +57,7 @@ pub async fn list(
 ) -> Result<Vec<DemandRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
-                d.forecast_budget, d.target, d.additional_jtbd_id
+                d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new
            from product_demand_rows d where d.project_id = $1 and d.product_id = $3 and {}
           order by d.position",
         project_access("d.project_id", "$2")
@@ -66,6 +67,90 @@ pub async fn list(
     .bind(product_id)
     .fetch_all(pool)
     .await
+}
+
+/// Every product's stored phrases (the «Семантика страницы» of a product's page reads their metrics).
+pub async fn list_all(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<DemandRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
+                d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new
+           from product_demand_rows d where d.project_id = $1 and {}
+          order by d.product_id, d.position",
+        project_access("d.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Clears «Новая из импорта» once the phrase's place is chosen.
+pub async fn clear_new(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    key: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "update product_demand_rows set imported_new = false, updated_at = now()
+          where project_id = $1 and product_id = $2 and key = $3 and imported_new",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(key)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NotRelevantRow {
+    pub product_id: Uuid,
+    pub key: String,
+}
+
+/// Phrases marked «Не релевантна», of every product of the project.
+pub async fn not_relevant(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Vec<NotRelevantRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "select n.product_id, n.key from product_phrase_not_relevant n where n.project_id = $1 and {}",
+        project_access("n.project_id", "$2")
+    ))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// Sets or clears «Не релевантна» of a product's phrase.
+pub async fn set_not_relevant(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    key: &str,
+    value: bool,
+) -> Result<(), sqlx::Error> {
+    let query = if value {
+        "insert into product_phrase_not_relevant (product_id, project_id, key)
+         select id, project_id, $3 from products where id = $2 and project_id = $1
+         on conflict (product_id, key) do nothing"
+    } else {
+        "delete from product_phrase_not_relevant where project_id = $1 and product_id = $2 and key = $3"
+    };
+    sqlx::query(query)
+        .bind(project_id)
+        .bind(product_id)
+        .bind(key)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Stores a phrase in the analysis with its starting metrics; an existing row is kept. True when created.
@@ -258,23 +343,22 @@ pub struct ImportedPhrase {
     pub key: String,
     pub phrase: String,
     pub values: [Option<String>; 6],
+    /// Not in the list before: stored as «Новая из импорта» (a row already stored keeps its mark).
+    pub new: bool,
 }
 
 /// What an import writes besides the metrics.
 pub struct ImportWrite<'a> {
     pub file_name: &'a str,
     pub phrases: &'a [ImportedPhrase],
-    /// New `imported` drafts, added to «Кандидаты из карточки» (`card`) or the Gate 0 product list.
-    pub candidates: &'a [NewKeyword],
-    pub card: bool,
     /// Set on every phrase of the file (an import from an additional JTBD tab): `(target, additional_jtbd_id)`.
     pub assign: Option<(&'a str, Uuid)>,
     pub matched: i32,
     pub unmatched: &'a [UnmatchedRow],
 }
 
-/// Apply a metrics import in one transaction: new candidates, each phrase stored in the analysis with the file's
-/// metrics (the phrase text set to the candidate's), and the import recorded as the last one. `false` when the
+/// Apply a metrics import in one transaction: each phrase stored in the analysis with the file's metrics (the
+/// phrase text set to the list's), new ones as «Новая из импорта», and the import recorded as the last one. `false` when the
 /// project or the product is not accessible.
 pub async fn import(
     pool: &PgPool,
@@ -296,15 +380,12 @@ pub async fn import(
     .bind(product_id)
     .bind(w.file_name)
     .bind(w.matched)
-    .bind(i32::try_from(w.candidates.len()).unwrap_or(i32::MAX))
+    .bind(i32::try_from(w.phrases.iter().filter(|p| p.new).count()).unwrap_or(i32::MAX))
     .bind(Json(w.unmatched))
     .execute(&mut *tx)
     .await?;
     if recorded.rows_affected() != 1 {
         return Ok(false);
-    }
-    for k in w.candidates {
-        crate::keywords::insert(&mut tx, project_id, Some(product_id), w.card, k).await?;
     }
     let (target, additional) = w.assign.map_or((None, None), |(t, id)| (Some(t), Some(id)));
     for r in w.phrases {
@@ -319,9 +400,9 @@ pub async fn import(
         sqlx::query(
             "insert into product_demand_rows as d
                  (product_id, project_id, key, phrase, vol, query_count, forecast_clicks, click_price, bid,
-                  forecast_budget, target, additional_jtbd_id)
+                  forecast_budget, target, additional_jtbd_id, imported_new)
              values ($2, $1, $3, $4, coalesce($5, ''), coalesce($6, ''), coalesce($7, ''), coalesce($8, ''),
-                     coalesce($9, ''), coalesce($10, ''), $11, $12)
+                     coalesce($9, ''), coalesce($10, ''), $11, $12, $13)
              on conflict (product_id, key) do update set phrase = $4,
                  vol = coalesce($5, d.vol), query_count = coalesce($6, d.query_count),
                  forecast_clicks = coalesce($7, d.forecast_clicks), click_price = coalesce($8, d.click_price),
@@ -342,6 +423,7 @@ pub async fn import(
         .bind(forecast_budget)
         .bind(target)
         .bind(additional)
+        .bind(r.new)
         .execute(&mut *tx)
         .await?;
     }

@@ -5489,7 +5489,7 @@ async fn site_audit_page_semantics(pool: PgPool) {
     assert_eq!(first["page"], "home");
     assert_eq!(
         first["keywords"][0],
-        json!({"value": "доставка свежей пиццы", "metrics": null})
+        json!({"value": "доставка свежей пиццы", "key": "доставка свежей пиццы", "metrics": null, "link": null, "not_relevant": false})
     );
     let count = first["keywords"].as_array().unwrap().len();
     assert!(
@@ -5554,7 +5554,7 @@ async fn site_audit_page_semantics(pool: PgPool) {
         .clone();
     assert_eq!(
         landing["keywords"],
-        json!([{"value": "пицца с грибами", "metrics": {"vol": "120"}}])
+        json!([{"value": "пицца с грибами", "key": "пицца с грибами", "metrics": {"vol": "120"}, "link": null, "not_relevant": false}])
     );
     // Retyped in place: the metrics follow; removed: they go.
     let r = put(json!({"page": page, "keywords": ["пицца с грибами и сыром"]})).await;
@@ -12677,7 +12677,7 @@ async fn product_demand_import_and_card_candidates(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
 
-    // Without a «Карточка товара» a new phrase becomes a Gate 0 imported draft; the known one keeps its text.
+    // A phrase not in the list is stored as «Новая из импорта» (no keyword draft); the known one keeps its text.
     let rows = json!([
         ["Прогноз"],
         [
@@ -12721,13 +12721,13 @@ async fn product_demand_import_and_card_candidates(pool: PgPool) {
     assert_eq!(phrases[0]["values"], json!(["100", "40", "", "", "", ""]));
     assert_eq!(phrases[1]["phrase"], "пицца на дом");
     assert_eq!(phrases[1]["values"][3], "30 ₽");
-    let r = call(&app, "GET", &keywords, c, None, None).await;
-    let list = r.body["keywords"].as_array().unwrap();
-    assert_eq!(list.len(), 2);
+    assert_eq!(phrases[0]["new_from_import"], false);
     assert_eq!(
-        (&list[1]["value"], &list[1]["source"], &list[1]["status"]),
-        (&json!("пицца на дом"), &json!("imported"), &json!("draft"))
+        (&phrases[1]["new_from_import"], &phrases[1]["membership"]),
+        (&json!(true), &json!("neither"))
     );
+    let r = call(&app, "GET", &keywords, c, None, None).await;
+    assert_eq!(r.body["keywords"].as_array().unwrap().len(), 1);
 
     // An empty cell keeps the stored value.
     let r = call(
@@ -12807,7 +12807,7 @@ async fn product_demand_import_and_card_candidates(pool: PgPool) {
     assert_eq!(confirmed["sources"], json!(["card"]));
     // The Gate 0 list does not show card rows.
     let r = call(&app, "GET", &keywords, c, None, None).await;
-    assert_eq!(r.body["keywords"].as_array().unwrap().len(), 2);
+    assert_eq!(r.body["keywords"].as_array().unwrap().len(), 1);
 
     // An import from an additional JTBD tab puts the file's phrases there; they leave the card list.
     let jtbd = format!("{base}/products/{product}/jtbd");
@@ -12880,8 +12880,8 @@ async fn product_demand_import_and_card_candidates(pool: PgPool) {
         (&added["source"], &added["status"]),
         (&json!("manual"), &json!("confirmed"))
     );
-    // «пицца на дом» is already a Gate 0 phrase.
-    assert!(!card.iter().any(|k| k["value"] == "Пицца на дом"));
+    // «пицца на дом» is only in the analysis (the import made no Gate 0 draft), so the card list takes it.
+    assert!(card.iter().any(|k| k["value"] == "Пицца на дом"));
     let r = call(
         &app,
         "POST",
@@ -15262,4 +15262,321 @@ async fn traffic_readiness_webmaster_audit(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = call(&app, "GET", &base, Some(other.as_str()), None, None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// docs/domain/01-gates-0-2.md «Семантика страницы · выбор из «Семантики и спроса»». Regression: the page list had no
+/// way to take a phrase of the product's «Семантика и спрос»; it had to be typed again and kept no link to its source.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn page_semantics_pick_from_product_demand(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let audit = format!("{base}/site-audit");
+    // A product without a continuum has both «Карточка товара» and «Страница услуги»; the second product is a good.
+    let mut ids = Vec::new();
+    for (name, body) in [
+        ("Коза", json!({"name": "Коза"})),
+        (
+            "Козлик",
+            json!({"name": "Козлик", "continuum": "pure_product"}),
+        ),
+    ] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{base}/products"),
+            c,
+            Some(body),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{name}: {:?}", r.body);
+        let id = r.body["id"].as_str().unwrap().to_owned();
+        let r = call(
+            &app,
+            "POST",
+            &format!("{audit}/product-pages/{id}"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        ids.push(id);
+    }
+    let (one, two) = (ids[0].clone(), ids[1].clone());
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/service-pages/{one}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let demand = |p: &str| format!("{base}/products/{p}/demand");
+    let add = async |p: &str, value: &str, relevance: Option<&str>| {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{}/phrases", demand(p)),
+            c,
+            Some(json!({"value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        if let Some(rel) = relevance {
+            let r = call(
+                &app,
+                "PUT",
+                &format!("{}/relevance", demand(p)),
+                c,
+                Some(json!({"key": value, "relevance": rel})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        }
+    };
+    add(&one, "текстильная коза", Some("high")).await;
+    add(&one, "символ года 2027 купить", Some("medium")).await;
+    add(&one, "купить подвеску коза", Some("low")).await;
+    add(&one, "коза ручной работы", None).await;
+    // The same text in another product is another row.
+    add(&two, "текстильная коза", Some("high")).await;
+    add(&two, "коза из льна", Some("high")).await;
+    let before = call(&app, "GET", &demand(&one), c, None, None).await.body;
+
+    let card = format!("product:{one}");
+    let service = format!("service:{one}");
+    let sources = async |page: &str| {
+        let r = call(
+            &app,
+            "GET",
+            &format!("{audit}/semantics/sources?page={page}"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    let pick = async |page: &str, key: &str| {
+        call(
+            &app,
+            "POST",
+            &format!("{audit}/semantics/pick"),
+            c,
+            Some(json!({"page": page, "key": key})),
+            None,
+        )
+        .await
+    };
+    let page_of = |body: &Value, page: &str| -> Value {
+        body["semantics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["page"] == page)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+
+    // «Высокая» offered by default, «Средняя» on request; «Низкая» and «Не оценено» are only counted.
+    let s = sources(&card).await;
+    assert_eq!(s["offers"][0]["phrase"], "текстильная коза");
+    assert_eq!(s["offers"][0]["recommended"], true);
+    assert_eq!(s["offers"][0]["on_page"], "absent");
+    assert_eq!(s["offers"][1]["phrase"], "символ года 2027 купить");
+    assert_eq!(s["offers"][1]["recommended"], false);
+    assert_eq!(s["offers"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        (s["low"].clone(), s["unrated"].clone()),
+        (json!(1), json!(1))
+    );
+    for key in ["купить подвеску коза", "коза ручной работы"] {
+        assert_eq!(
+            pick(&card, key).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    // Another product's phrase is not a source of this page.
+    assert_eq!(
+        pick(&card, "коза из льна").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Pick once: the phrase lands on this page only, with its source; nothing else is filled.
+    let before_audit = call(&app, "GET", &audit, c, None, None).await.body;
+    let r = pick(&card, "текстильная коза").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let mine = |body: &Value, list: &str| -> Value {
+        body[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["product_id"] == one.as_str())
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(
+        mine(&r.body, "products")["fields"]["seo_keywords"],
+        "текстильная коза"
+    );
+    for field in ["h1", "seo_title", "seo_description"] {
+        assert_eq!(
+            mine(&r.body, "products")["fields"].get(field),
+            mine(&before_audit, "products")["fields"].get(field),
+            "{field}"
+        );
+    }
+    assert_eq!(
+        mine(&r.body, "products")["status"],
+        mine(&before_audit, "products")["status"]
+    );
+    assert_eq!(
+        mine(&r.body, "services")["status"],
+        mine(&before_audit, "services")["status"]
+    );
+    let kw = &page_of(&r.body, &card)["keywords"][0];
+    assert_eq!(kw["link"]["product_id"], one.as_str());
+    assert_eq!(kw["link"]["relevance"], "high");
+    assert_eq!(page_of(&r.body, &service), Value::Null);
+    assert_eq!(page_of(&r.body, &format!("product:{two}")), Value::Null);
+    // Picked again: no duplicate.
+    let r = pick(&card, "текстильная коза").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(
+        mine(&r.body, "products")["fields"]["seo_keywords"],
+        "текстильная коза"
+    );
+    // After a reload: phrase, relevance and source.
+    let s = sources(&card).await;
+    assert_eq!(s["offers"][0]["on_page"], "linked");
+    assert_eq!(s["links"][0]["key"], "текстильная коза");
+    assert_eq!(s["links"][0]["status"], "current");
+    assert_eq!(s["links"][0]["relevance"], "high");
+    assert_eq!(s["links"][0]["stored"], true);
+    // The other page of the product and the other product see no link.
+    assert_eq!(sources(&service).await["links"], json!([]));
+    assert_eq!(sources(&service).await["offers"][0]["on_page"], "absent");
+    let s = sources(&format!("product:{two}")).await;
+    assert_eq!(s["links"], json!([]));
+    assert_eq!(s["offers"][0]["on_page"], "absent");
+    assert_eq!(s["offers"].as_array().unwrap().len(), 2);
+    // «Семантика и спрос» is unchanged by a pick (no new row, same status).
+    let after = call(&app, "GET", &demand(&one), c, None, None).await.body;
+    assert_eq!(after["status"], before["status"]);
+    assert_eq!(after["progress"], before["progress"]);
+    assert_eq!(
+        after["phrases"].as_array().unwrap().len(),
+        before["phrases"].as_array().unwrap().len()
+    );
+
+    // A query typed by hand and imported metrics stay; picking it only records the link.
+    let r = call(
+        &app,
+        "POST",
+        &format!("{audit}/semantics/import"),
+        c,
+        Some(json!({"page": card, "mode": "add", "rows": [["Фраза", "Показов/мес"], ["Символ года 2027 Купить", "120"]]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(sources(&card).await["offers"][1]["on_page"], "manual");
+    let r = pick(&card, "символ года 2027 купить").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let kw = &page_of(&r.body, &card)["keywords"][1];
+    assert_eq!(kw["value"], "Символ года 2027 Купить");
+    assert_eq!(kw["metrics"]["vol"], "120");
+    assert_eq!(kw["link"]["relevance"], "medium");
+
+    // The source rated lower, then removed: the query stays, with the reason, and is not offered.
+    let rate = async |rel: Value| {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{}/relevance", demand(&one)),
+            c,
+            Some(json!({"key": "текстильная коза", "relevance": rel})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    rate(json!("medium")).await;
+    assert_eq!(sources(&card).await["links"][0]["status"], "rating_dropped");
+    rate(json!("low")).await;
+    let s = sources(&card).await;
+    assert_eq!(s["links"][0]["status"], "not_recommended");
+    assert!(
+        s["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|o| o["key"] != "текстильная коза")
+    );
+    rate(Value::Null).await;
+    assert_eq!(
+        sources(&card).await["links"][0]["status"],
+        "not_recommended"
+    );
+    let r = call(
+        &app,
+        "POST",
+        &format!("{}/phrases/remove", demand(&one)),
+        c,
+        Some(json!({"key": "текстильная коза"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let s = sources(&card).await;
+    assert_eq!(s["links"][0]["status"], "source_missing");
+    assert_eq!(s["links"][0]["sources"], json!([]));
+    let r = call(&app, "GET", &audit, c, None, None).await;
+    assert_eq!(
+        page_of(&r.body, &card)["keywords"][0]["value"],
+        "текстильная коза"
+    );
+    assert_eq!(
+        page_of(&r.body, &card)["keywords"][0]["link"]["relevance"],
+        "high"
+    );
+
+    // «×» removes the query and its link; manual edits work as before.
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{audit}/semantics"),
+        c,
+        Some(json!({"page": card, "keywords": ["Символ года 2027 Купить", "своя фраза"]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let kws = page_of(&r.body, &card)["keywords"].clone();
+    assert_eq!(kws.as_array().unwrap().len(), 2);
+    assert_eq!(kws[0]["link"]["relevance"], "medium");
+    assert_eq!(kws[1]["link"], Value::Null);
+    assert_eq!(sources(&card).await["links"].as_array().unwrap().len(), 1);
+
+    // Only product pages pick from «Семантика и спрос».
+    let r = call(
+        &app,
+        "GET",
+        &format!("{audit}/semantics/sources?page=home"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }

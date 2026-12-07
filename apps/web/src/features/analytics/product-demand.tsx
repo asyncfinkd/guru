@@ -21,7 +21,10 @@ import { MetricsImport } from "./product-demand-import";
 import {
   DEFAULT_SORT,
   exportFileName,
+  type Membership,
   METRIC_FIELDS,
+  type Narrow,
+  NO_NARROW,
   nextSort,
   type Sort,
   type SortField,
@@ -82,6 +85,7 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
   const serial = useSerial();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [narrow, setNarrow] = useState<Narrow>(NO_NARROW);
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const [copy, setCopy] = useState("");
   const [undo, setUndo] = useState<Undo | null>(null);
@@ -137,7 +141,11 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
     ...additional.map((j): [string, string] => [`additional:${j.id}`, t(`${pk}.jtbdN`, { n: j.number })]),
     ["outside", t(`${pk}.outside`)],
   ];
-  const visible = sortPhrases(visiblePhrases(data.phrases, filter, search), sort);
+  const newCount = data.phrases.filter((p) => p.new_from_import).length;
+  if (narrow.newOnly && !newCount) setNarrow({ ...narrow, newOnly: false });
+  const visible = sortPhrases(visiblePhrases(data.phrases, filter, search, narrow), sort);
+  const membershipLabel = (p: ProductDemandPhrase) => t(`${pk}.membership.${p.membership}`);
+  const pageBlocked = data.page_blocked ? t(`${pk}.pageBlocked.${data.page_blocked}`) : null;
   const selection = data.selections.find((s) => s.filter === filter) ?? data.selections[0];
   const count = (key: string) => data.counts[key] ?? 0;
   const headers = [t(`${pk}.keyword`), ...METRICS.map((m) => t(`analytics.demand.metrics.${m}`))];
@@ -269,8 +277,11 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
                 download(
                   exportFileName(data.name, productId, filter),
                   demandCsv(
-                    headers,
-                    visible.map((p) => ({ phrase: p.phrase, values: p.values })),
+                    [...headers, t(`${pk}.membership.title`), t(`${pk}.notRelevant`)],
+                    visible.map((p) => ({
+                      phrase: p.phrase,
+                      values: [...p.values, membershipLabel(p), p.not_relevant ? t(`${pk}.notRelevant`) : ""],
+                    })),
                   ),
                 )
               }
@@ -285,6 +296,32 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
             >
               {copy || t(`${pk}.copy`)}
             </button>
+            <label className="flex flex-col gap-1 text-xs">
+              <span>{t(`${pk}.membership.title`)}</span>
+              <select
+                aria-label={t(`${pk}.membershipFilter`)}
+                className="rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+                value={narrow.membership}
+                onChange={(e) => setNarrow({ ...narrow, membership: e.target.value as Membership | "all" })}
+              >
+                <option value="all">{t(`${pk}.membershipAll`)}</option>
+                {(["jtbd", "page", "both", "neither"] as const).map((m) => (
+                  <option key={m} value={m}>
+                    {t(`${pk}.membership.${m}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {newCount > 0 && (
+              <label className="flex items-center gap-1 self-center text-xs">
+                <input
+                  type="checkbox"
+                  checked={narrow.newOnly}
+                  onChange={(e) => setNarrow({ ...narrow, newOnly: e.target.checked })}
+                />
+                {t(`${pk}.newOnly`, { count: newCount })}
+              </label>
+            )}
             <MetricsImport
               projectId={projectId}
               productId={productId}
@@ -342,6 +379,15 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
                   phrase={p}
                   additional={additional}
                   bucketLabel={bucketLabel}
+                  pageBlocked={pageBlocked}
+                  onToPage={() =>
+                    void run(() => unwrap(api.POST(`${base}/phrases/to-page`, { ...path, body: { key: p.key } })))
+                  }
+                  onNotRelevant={(value) =>
+                    void run(() =>
+                      unwrap(api.PUT(`${base}/not-relevant`, { ...path, body: { key: p.key, not_relevant: value } })),
+                    )
+                  }
                   onMetric={(metric, value) =>
                     void run(() => unwrap(api.PUT(`${base}/metric`, { ...path, body: { key: p.key, metric, value } })))
                   }
@@ -439,6 +485,9 @@ function PhraseRow({
   phrase,
   additional,
   bucketLabel,
+  pageBlocked,
+  onToPage,
+  onNotRelevant,
   onMetric,
   onRename,
   onRemove,
@@ -449,6 +498,10 @@ function PhraseRow({
   phrase: ProductDemandPhrase;
   additional: ProductDemandJtbd[];
   bucketLabel: (bucket: string) => string;
+  /** Why «→ На страницу» is unavailable (`null` = available). */
+  pageBlocked: string | null;
+  onToPage: () => void;
+  onNotRelevant: (value: boolean) => void;
   onMetric: (metric: DemandMetric, value: string) => void;
   onRename: (value: string) => void;
   onRemove: () => void;
@@ -458,9 +511,34 @@ function PhraseRow({
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const select = phrase.bucket === "company" ? "company" : phrase.bucket;
+  const group = bucketLabel(phrase.bucket);
   return (
-    <div className={grid} data-phrase={phrase.key}>
-      <div className="flex flex-col gap-1">
+    <div className={grid} data-phrase={phrase.key} data-not-relevant={phrase.not_relevant || undefined}>
+      <div className={`flex flex-col gap-1 ${phrase.not_relevant ? "opacity-60" : ""}`}>
+        <span className="flex flex-wrap items-center gap-1">
+          <span
+            className={`rounded-full border px-2 py-0.5 text-xs ${
+              phrase.membership === "both"
+                ? "border-brand bg-brand/10"
+                : phrase.membership === "neither"
+                  ? "border-line text-ink-muted"
+                  : "border-line"
+            }`}
+            title={t(`${pk}.membership.${phrase.membership}Hint`, { group })}
+          >
+            {phrase.membership === "jtbd" || phrase.membership === "both"
+              ? `${t(`${pk}.membership.${phrase.membership}`)} · ${group}`
+              : t(`${pk}.membership.${phrase.membership}`)}
+          </span>
+          {phrase.new_from_import && (
+            <span
+              className="rounded-full border border-status-progress px-2 py-0.5 text-xs"
+              title={t(`${pk}.newFromImportHint`)}
+            >
+              {t(`${pk}.newFromImport`)}
+            </span>
+          )}
+        </span>
         {phrase.stored ? (
           <input
             key={phrase.phrase}
@@ -498,11 +576,37 @@ function PhraseRow({
           </small>
         )}
         {phrase.page_metrics && <small className="text-xs text-ink-muted">{phrase.page_metrics}</small>}
-        {phrase.stored && (
-          <button type="button" className="self-start text-xs text-ink-muted underline" onClick={onRemove}>
-            {t(`${pk}.remove`)}
-          </button>
-        )}
+        {phrase.not_relevant && <small className="text-xs text-status-problem">{t(`${pk}.notRelevantNote`)}</small>}
+        <span className="flex flex-wrap items-center gap-2 text-xs">
+          {phrase.on_page ? (
+            <span className="text-ink-muted">✓ {t(`${pk}.onPage`)}</span>
+          ) : (
+            <button
+              type="button"
+              className="rounded border border-line px-2 py-0.5 disabled:opacity-50"
+              aria-label={t(`${pk}.toPageLabel`, { phrase: phrase.phrase })}
+              title={pageBlocked ?? undefined}
+              disabled={!!pageBlocked}
+              onClick={onToPage}
+            >
+              {t(`${pk}.toPage`)}
+            </button>
+          )}
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              aria-label={t(`${pk}.notRelevantLabel`, { phrase: phrase.phrase })}
+              checked={phrase.not_relevant}
+              onChange={(e) => onNotRelevant(e.target.checked)}
+            />
+            {t(`${pk}.notRelevant`)}
+          </label>
+          {phrase.stored && (
+            <button type="button" className="text-ink-muted underline" onClick={onRemove}>
+              {t(`${pk}.remove`)}
+            </button>
+          )}
+        </span>
       </div>
       {METRICS.map((m, i) => (
         <input

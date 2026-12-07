@@ -2069,9 +2069,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * «Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase
-         *     that is no candidate yet becomes an `imported` draft of «Кандидаты из карточки» (or of the Gate 0 product list
-         *     without a «Карточка товара»). 422 `rows` for a file without a filled row.
+         * «Импорт CSV/XLS/XLSX с метриками»: every valid data row is stored in the analysis with its metrics; a phrase not
+         *     yet in the list is stored as «Новая из импорта» (no keyword draft is made: the user decides where it goes).
+         *     422 `rows` for a file without a filled row.
          */
         post: operations["import_product_demand"];
         delete?: never;
@@ -2090,6 +2090,26 @@ export interface paths {
         get?: never;
         /** One metric of a phrase; a phrase not yet in the analysis is stored first. */
         put: operations["set_product_demand_metric"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/not-relevant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * «Не релевантна» of a phrase, from «Семантика и спрос» or the page's «Семантика страницы»: a mark only — the
+         *     phrase stays in the list and on the page.
+         */
+        put: operations["set_product_demand_not_relevant"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2142,6 +2162,26 @@ export interface paths {
         put?: never;
         /** Retype a phrase stored in the analysis. */
         post: operations["rename_product_demand_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/phrases/to-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «→ На страницу»: the phrase appended to the «Семантика страницы» of the product's one page (once; its text stays
+         *     editable there). 422 `key` when the product's type is unset or its page has no content yet.
+         */
+        post: operations["add_product_demand_phrase_to_page"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4040,6 +4080,43 @@ export interface paths {
         put?: never;
         /** What an import would apply, for «Семантика страницы · как применить N фраз?». */
         post: operations["preview_page_semantics_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/semantics/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Picks a phrase of «Семантика и спрос» for the page: added once (a query typed by hand keeps its text and metrics),
+         *     never H1 / Title / Description, never a status.
+         */
+        post: operations["pick_page_semantic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/site-audit/semantics/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The phrases of the page's product «Семантика страницы» offers and how its picked queries stand. */
+        get: operations["get_page_semantic_sources"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9467,6 +9544,31 @@ export interface components {
          * @enum {string}
          */
         PageNeeded: "needed" | "not_needed" | "undecided";
+        /** @description «Выбрать из «Семантики и спроса»» of a product's page. */
+        PageSemanticSources: {
+            /** @description Every picked query of the page. */
+            links: components["schemas"]["SemanticLinkState"][];
+            /**
+             * Format: int32
+             * @description Phrases not offered: «Низкая».
+             */
+            low: number;
+            /**
+             * Format: int32
+             * @description Phrases not offered: marked «Не релевантна».
+             */
+            not_relevant: number;
+            /** @description «Высокая» first, then «Средняя»; list order of «Семантика и спрос» within each. */
+            offers: components["schemas"]["SemanticOffer"][];
+            page: string;
+            /** Format: uuid */
+            product_id: string;
+            /**
+             * Format: int32
+             * @description Phrases not offered: «Не оценено».
+             */
+            unrated: number;
+        };
         /** @description The queries of one page (pages without any are left out). */
         PageSemantics: {
             keywords: components["schemas"]["SemanticKeyword"][];
@@ -10395,6 +10497,8 @@ export interface components {
             jtbd: components["schemas"]["ProductDemandJtbd"][];
             last_import?: null | components["schemas"]["ProductDemandImport"];
             name: string;
+            page_blocked?: null | components["schemas"]["ProductDemandPageBlocked"];
+            page_target?: null | components["schemas"]["ProductDemandSource"];
             phrases: components["schemas"]["ProductDemandPhrase"][];
             /** Format: uuid */
             product_id: string;
@@ -10460,12 +10564,29 @@ export interface components {
         ProductDemandKeyInput: {
             key: string;
         };
+        /**
+         * @description docs «Семантика и спрос · Принадлежность»: where a phrase stands — in a JTBD group (JTBD №1 or an additional
+         *     one, chosen or by concept), in the «Семантика страницы» of the product's page, both, or neither («Вне JTBD» and
+         *     «Компания» are not JTBD).
+         * @enum {string}
+         */
+        ProductDemandMembership: "jtbd" | "page" | "both" | "neither";
         ProductDemandMetricInput: {
             /** @description A phrase's `key`. */
             key: string;
             metric: components["schemas"]["Metric"];
             value: string;
         };
+        ProductDemandNotRelevantInput: {
+            /** @description A phrase's `key` (a query of the product's page is one). */
+            key: string;
+            not_relevant: boolean;
+        };
+        /**
+         * @description Why «→ На страницу» is not available.
+         * @enum {string}
+         */
+        ProductDemandPageBlocked: "no_type" | "no_page";
         ProductDemandPhrase: {
             /** @description Queries without impressions. */
             anomaly: boolean;
@@ -10473,6 +10594,14 @@ export interface components {
             bucket: string;
             /** @description Normalized phrase; identifies the row. */
             key: string;
+            /** @description «Принадлежность»: JTBD, «Семантика страницы», «Оба» or neither. */
+            membership: components["schemas"]["ProductDemandMembership"];
+            /** @description «Новая из импорта»: stored by a metrics import while not in the list, its place not chosen yet. */
+            new_from_import: boolean;
+            /** @description «Не релевантна» (marked here or on the page; nothing is removed). */
+            not_relevant: boolean;
+            /** @description In the «Семантика страницы» of the product's page. */
+            on_page: boolean;
             /** @description «Семантика страницы · Показы: 120 · …» for a stored phrase that has page metrics. */
             page_metrics?: string | null;
             phrase: string;
@@ -12676,9 +12805,41 @@ export interface components {
             unified?: string | null;
         };
         SemanticKeyword: {
+            /** @description The normalised query (the key of its metrics and of its «Семантика и спрос» link). */
+            key: string;
+            link?: null | components["schemas"]["SemanticLink"];
             metrics?: null | components["schemas"]["SemanticMetrics"];
+            /** @description A product page's query marked «Не релевантна» (in «Семантика и спрос» or here): it stays on the page. */
+            not_relevant: boolean;
             value: string;
         };
+        /** @description A query of the page picked from «Семантика и спрос». */
+        SemanticLink: {
+            /**
+             * Format: uuid
+             * @description The product whose «Семантика и спрос» row was picked (always the page's own product).
+             */
+            product_id: string;
+            /** @description The row's relevance when it was picked. */
+            relevance: components["schemas"]["Relevance"];
+        };
+        /** @description A picked query of the page against its source today. */
+        SemanticLinkState: {
+            key: string;
+            /** @description The source is marked «Не релевантна». */
+            not_relevant: boolean;
+            /** @description The relevance when picked. */
+            picked: components["schemas"]["Relevance"];
+            relevance?: null | components["schemas"]["Relevance"];
+            sources: components["schemas"]["ProductDemandSource"][];
+            status: components["schemas"]["SemanticLinkStatus"];
+            stored: boolean;
+        };
+        /**
+         * @description A picked query against its source today.
+         * @enum {string}
+         */
+        SemanticLinkStatus: "current" | "rating_dropped" | "not_recommended" | "source_missing";
         /** @description Metrics of a query from an imported file (`pageSemanticMetricsV1`), as typed. */
         SemanticMetrics: {
             bid?: string | null;
@@ -12688,6 +12849,31 @@ export interface components {
             query_count?: string | null;
             traffic_volume?: string | null;
             vol?: string | null;
+        };
+        /** @description A phrase «Семантика страницы» offers. */
+        SemanticOffer: {
+            /** @description The «Семантика и спрос» row key. */
+            key: string;
+            on_page: components["schemas"]["SemanticOnPage"];
+            phrase: string;
+            recommended: boolean;
+            /** @description «Высокая» (offered by default) or «Средняя» (on request). */
+            relevance: components["schemas"]["Relevance"];
+            /** @description Its sources in «Семантика и спрос», this page left out. */
+            sources: components["schemas"]["ProductDemandSource"][];
+            /** @description Stored in the analysis. */
+            stored: boolean;
+        };
+        /**
+         * @description How a phrase of «Семантика и спрос» stands on the page.
+         * @enum {string}
+         */
+        SemanticOnPage: "absent" | "manual" | "linked";
+        SemanticPickInput: {
+            /** @description The «Семантика и спрос» row key of the page's product. */
+            key: string;
+            /** @description `product:<product id>` or `service:<product id>`. */
+            page: string;
         };
         SemanticsFile: {
             /** @description The file's rows of cell text (CSV, or the first sheet of XLS / XLSX). */
@@ -19921,6 +20107,48 @@ export interface operations {
             };
         };
     };
+    set_product_demand_not_relevant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandNotRelevantInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     add_product_demand_phrase: {
         parameters: {
             query?: never;
@@ -20010,6 +20238,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProductDemandRenameInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    add_product_demand_phrase_to_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandKeyInput"];
             };
         };
         responses: {
@@ -25895,6 +26165,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SemanticsPreview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    pick_page_semantic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SemanticPickInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAudit"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_page_semantic_sources: {
+        parameters: {
+            query: {
+                /** @description `product:<product id>` or `service:<product id>`. */
+                page: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageSemanticSources"];
                 };
             };
             401: {

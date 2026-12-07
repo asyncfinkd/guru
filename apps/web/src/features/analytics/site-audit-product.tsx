@@ -365,6 +365,7 @@ function ProductPage({ projectId, page, save }: { projectId: string; page: Produ
       <PageSemanticsSection
         page={`product:${page.product_id}`}
         name={page.name}
+        linkable
         status={semantics?.status ?? "in_progress"}
       >
         {decisions("page_semantics", t(`${k}.semantics.title`))}

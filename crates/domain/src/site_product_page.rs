@@ -144,6 +144,17 @@ pub fn has_service_page(continuum: Option<Continuum>) -> bool {
     )
 }
 
+/// docs «Семантика и спрос · → На страницу»: the one page of a product whose «Семантика страницы» the analysis
+/// writes to. None while the continuum is unset (both pages are shown then, so the page is not decided).
+pub fn semantics_page(continuum: Option<Continuum>) -> Option<CardKind> {
+    let c = continuum?;
+    Some(if has_product_card(Some(c)) {
+        CardKind::ProductCard
+    } else {
+        CardKind::ServicePage
+    })
+}
+
 /// The card-level decision of «Карточка товара» and «Страница услуги» (`G1_SITE_AUDIT_DECISION_IDS_V631`: one
 /// «Реализовано» / «Не учитывать» per card, for every product), kept with the company cards' decisions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -445,6 +456,27 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    /// docs «Семантика и спрос · → На страницу».
+    #[test]
+    fn semantics_page_of_a_product() {
+        assert_eq!(semantics_page(None), None);
+        assert_eq!(
+            semantics_page(Some(Continuum::PureProduct)),
+            Some(CardKind::ProductCard)
+        );
+        assert_eq!(
+            semantics_page(Some(Continuum::ProductWithService)),
+            Some(CardKind::ProductCard)
+        );
+        for c in [
+            Continuum::Hybrid,
+            Continuum::ServiceWithProduct,
+            Continuum::PureService,
+        ] {
+            assert_eq!(semantics_page(Some(c)), Some(CardKind::ServicePage));
+        }
     }
 
     #[test]

@@ -133,6 +133,7 @@ pub const TABLES: &[Table] = &[
     t("product_demand_imports", G1),
     t("product_demand_rows", G1),
     t("product_keyword_relevance", G1),
+    t("product_phrase_not_relevant", G1),
     t("product_competitors", G1),
     t("product_comparison_phrases", G1),
     t("product_comparison_own", G1),

@@ -1,9 +1,19 @@
-import type { BlockStatus, PageSemantics, SemanticMetrics, SemanticsPreview } from "@guru/api-client";
+import {
+  type BlockStatus,
+  type PageSemantics,
+  type PageSemanticSources,
+  type SemanticLinkState,
+  type SemanticMetrics,
+  type SemanticOffer,
+  type SemanticsPreview,
+  unwrap,
+} from "@guru/api-client";
+import { useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { isSpreadsheet, spreadsheetRows } from "../../lib/api";
+import { api, isSpreadsheet, spreadsheetRows } from "../../lib/api";
 import { csvRows } from "../starting-point/keyword-csv";
 import { demandCsv } from "./demand-view";
 import { AuditPill, k } from "./site-audit-parts";
@@ -13,13 +23,21 @@ type Mode = "add" | "replace";
 
 /** «Семантика страницы» of every page and its writes (each answers with the whole block). */
 export const PageSemanticsCtx = createContext<{
+  projectId: string;
   pages: PageSemantics[];
+  /** «Выбрать из «Семантики и спроса»» of a product's page. */
+  pick: (page: string, key: string) => Promise<unknown>;
+  /** «Не релевантна» of a product page's query (the mark lives in «Семантика и спрос»). */
+  notRelevant: (page: string, key: string, value: boolean) => Promise<unknown>;
   save: (page: string, keywords: string[]) => Promise<unknown>;
   analyze: (page: string) => Promise<unknown>;
   preview: (rows: string[][]) => Promise<SemanticsPreview | null>;
   apply: (page: string, mode: Mode, rows: string[][]) => Promise<unknown>;
 }>({
+  projectId: "",
   pages: [],
+  pick: async () => null,
+  notRelevant: async () => null,
   save: async () => null,
   analyze: async () => null,
   preview: async () => null,
@@ -47,6 +65,17 @@ function download(name: string, text: string) {
 
 type Row = { id: number; value: string };
 
+/** «Выбрать из «Семантики и спроса»»: the page's product phrases and how its picked queries stand today. */
+export const pageSemanticSourcesQuery = (projectId: string, page: string) => ({
+  queryKey: ["project", projectId, "page-semantic-sources", page],
+  queryFn: () =>
+    unwrap(
+      api.GET("/api/projects/{id}/site-audit/semantics/sources", {
+        params: { path: { id: projectId }, query: { page } },
+      }),
+    ),
+});
+
 /** «Семантика страницы» (legacy `guruPageSemanticsHtmlV1`), before «Заголовок и описание страницы»: the page's
  * search queries (the SEO-сниппет «Ключевые слова»), «Анализировать текст», «+», «Импорт CSV/XLS/XLSX»,
  * «Экспорт CSV», «Копировать все». */
@@ -54,17 +83,25 @@ export function PageSemanticsSection({
   page,
   name,
   status,
+  linkable = false,
   children,
 }: {
   page: string;
   name: string;
   /** «Карточка товара»: the section's status after the count, and its «Реализовано / Не учитывать» below. */
   status?: BlockStatus;
+  /** A product's page («Карточка товара», «Страница услуги»): queries can be picked from «Семантика и спрос». */
+  linkable?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const s = `${k}.semantics`;
   const ctx = useContext(PageSemanticsCtx);
+  const sources = useQuery({
+    ...pageSemanticSourcesQuery(ctx.projectId, page),
+    enabled: linkable && !!ctx.projectId,
+  });
+  const [picking, setPicking] = useState(false);
   const keywords = ctx.pages.find((p) => p.page === page)?.keywords ?? [];
   const savedKey = JSON.stringify(keywords.map((kw) => kw.value));
   const [rows, setRows] = useState<Row[]>(() => keywords.map((kw, i) => ({ id: i, value: kw.value })));
@@ -145,7 +182,14 @@ export function PageSemanticsSection({
       </summary>
       <div className="flex flex-col gap-3 border-t border-line p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <ToolButton onClick={() => void ctx.analyze(page)}>{t(`${s}.analyze`)}</ToolButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <ToolButton onClick={() => void ctx.analyze(page)}>{t(`${s}.analyze`)}</ToolButton>
+            {linkable && (
+              <ToolButton onClick={() => setPicking(!picking)} pressed={picking}>
+                {t(`${s}.pick.${picking ? "hide" : "open"}`)}
+              </ToolButton>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -194,9 +238,22 @@ export function PageSemanticsSection({
             />
           </div>
         </div>
+        {linkable && picking && (
+          <SourcePicker
+            name={name}
+            sources={sources.data}
+            loading={sources.isPending}
+            onPick={(key) => {
+              editing.current = false;
+              void ctx.pick(page, key);
+            }}
+          />
+        )}
         <div ref={listRef} className="flex flex-col gap-2">
           {rows.map((row, i) => {
-            const detail = metricsLine(keywords.find((kw) => kw.value === row.value)?.metrics);
+            const keyword = keywords.find((kw) => kw.value === row.value);
+            const detail = metricsLine(keyword?.metrics);
+            const linked = keyword?.link ? sources.data?.links.find((l) => l.key === keyword.key) : undefined;
             return (
               <div key={row.id} className="flex items-start gap-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -207,6 +264,8 @@ export function PageSemanticsSection({
                     placeholder={t(`${s}.placeholder`)}
                     maxLength={200}
                     value={row.value}
+                    readOnly={!!keyword?.link}
+                    title={keyword?.link ? t(`${s}.pick.readOnly`) : undefined}
                     onFocus={() => (editing.current = true)}
                     onChange={(e) => change(rows.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)))}
                     onBlur={() => {
@@ -214,8 +273,23 @@ export function PageSemanticsSection({
                       commit(rows);
                     }}
                   />
+                  {keyword?.link && <LinkNote link={keyword.link.relevance} state={linked} />}
+                  {keyword?.not_relevant && (
+                    <small className="text-xs text-status-problem">{t(`${s}.pick.notRelevantNote`)}</small>
+                  )}
                   {detail && <small className="text-xs text-ink-faint">{detail}</small>}
                 </div>
+                {linkable && keyword && (
+                  <label className="flex items-center gap-1 py-1.5 text-xs whitespace-nowrap text-ink-muted">
+                    <input
+                      type="checkbox"
+                      aria-label={t(`${s}.pick.notRelevantLabel`, { query: keyword.value })}
+                      checked={keyword.not_relevant}
+                      onChange={(e) => void ctx.notRelevant(page, keyword.key, e.target.checked)}
+                    />
+                    {t(`${s}.pick.notRelevant`)}
+                  </label>
+                )}
                 <button
                   type="button"
                   className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
@@ -259,11 +333,128 @@ export function PageSemanticsSection({
   );
 }
 
-function ToolButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+function ToolButton({
+  onClick,
+  pressed,
+  children,
+}: {
+  onClick: () => void;
+  pressed?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <button type="button" className="rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted" onClick={onClick}>
+    <button
+      type="button"
+      className="rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted"
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
       {children}
     </button>
+  );
+}
+
+type Relevance = SemanticOffer["relevance"];
+
+/** «Из «Семантики и спроса» · Gate 0 · Релевантность: Высокая» under a picked query, and why it is no longer
+ * recommended. */
+function LinkNote({ link, state }: { link: Relevance; state: SemanticLinkState | undefined }) {
+  const { t } = useTranslation();
+  const p = `${k}.semantics.pick`;
+  const rel = (r: Relevance | null | undefined) => t(`${p}.relevance.${r ?? "none"}`);
+  if (!state) return <small className="text-xs text-ink-muted">{t(`${p}.sourceGone`, { picked: rel(link) })}</small>;
+  const names = [...state.sources.map((x) => t(`${p}.sources.${x}`)), ...(state.stored ? [t(`${p}.sources.stored`)] : [])];
+  return (
+    <>
+      <small className="text-xs text-ink-muted">
+        {state.status === "source_missing"
+          ? t(`${p}.sourceGone`, { picked: rel(state.picked) })
+          : t(`${p}.source`, { sources: names.join(", "), relevance: rel(state.relevance) })}
+      </small>
+      {state.status !== "current" && (
+        <small role="note" className="text-xs text-amber-700 dark:text-amber-300">
+          {t(`${p}.status.${state.not_relevant ? "not_relevant" : state.status}`, {
+            picked: rel(state.picked),
+            relevance: rel(state.relevance),
+          })}
+        </small>
+      )}
+    </>
+  );
+}
+
+/** «Фразы из «Семантики и спроса»»: «Высокая» offered, «Средняя» on request; nothing is added without a click. */
+function SourcePicker({
+  name,
+  sources,
+  loading,
+  onPick,
+}: {
+  name: string;
+  sources: PageSemanticSources | undefined;
+  loading: boolean;
+  onPick: (key: string) => void;
+}) {
+  const { t } = useTranslation();
+  const p = `${k}.semantics.pick`;
+  const [medium, setMedium] = useState(false);
+  if (!sources) return <p className="text-xs text-ink-muted">{loading ? t(`${p}.loading`) : null}</p>;
+  const mediumCount = sources.offers.filter((o) => !o.recommended).length;
+  const shown = sources.offers.filter((o) => o.recommended || medium);
+  const names = (o: SemanticOffer) =>
+    [...o.sources.map((x) => t(`${p}.sources.${x}`)), ...(o.stored ? [t(`${p}.sources.stored`)] : [])].join(", ");
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-line bg-surface-muted/40 p-3" aria-label={t(`${p}.title`, { name })}>
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <strong className="text-sm">{t(`${p}.title`, { name })}</strong>
+        <button
+          type="button"
+          className="text-xs text-ink-muted underline hover:text-ink"
+          onClick={() => document.getElementById("product-demand-block")?.scrollIntoView({ behavior: "smooth" })}
+        >
+          {t(`${p}.openDemand`)}
+        </button>
+      </header>
+      <p className="text-xs text-ink-muted">{t(`${p}.lead`)}</p>
+      {mediumCount > 0 && (
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={medium} onChange={(e) => setMedium(e.target.checked)} />
+          {t(`${p}.showMedium`, { count: mediumCount })}
+        </label>
+      )}
+      {shown.length === 0 && !medium && <p className="text-xs text-ink-muted">{t(`${p}.empty`)}</p>}
+      <ul className="flex flex-col gap-1.5">
+        {shown.map((o) => (
+          <li key={o.key} className="flex flex-wrap items-center gap-2 rounded border border-line bg-surface px-2 py-1.5">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm">{o.phrase}</span>
+              <small className="block text-xs text-ink-muted">
+                {names(o)}
+                {o.on_page === "manual" && ` · ${t(`${p}.linkHint`)}`}
+              </small>
+            </span>
+            <span className="rounded-full border border-line px-2 py-0.5 text-xs">{t(`${p}.relevance.${o.relevance}`)}</span>
+            {o.on_page === "linked" ? (
+              <span className="px-2 py-1 text-xs text-ink-muted">{t(`${p}.picked`)}</span>
+            ) : (
+              <button
+                type="button"
+                className="rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted"
+                aria-label={t(`${p}.${o.on_page === "manual" ? "linkLabel" : "addLabel"}`, { phrase: o.phrase })}
+                onClick={() => onPick(o.key)}
+              >
+                {t(`${p}.${o.on_page === "manual" ? "link" : "add"}`)}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {(sources.low > 0 || sources.unrated > 0 || sources.not_relevant > 0) && (
+        <p className="text-xs text-ink-muted">
+          {t(`${p}.hidden`, { low: sources.low, unrated: sources.unrated, notRelevant: sources.not_relevant })}
+        </p>
+      )}
+    </section>
   );
 }
 

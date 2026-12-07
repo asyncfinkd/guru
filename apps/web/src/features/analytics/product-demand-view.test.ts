@@ -28,6 +28,18 @@ describe("Семантика и спрос · Продукт/Услуга", () =
     expect(visiblePhrases(rows, "additional:x", "").map((r) => r.key)).toEqual(["суши"]);
   });
 
+  it("narrows by «Принадлежность» and «Новые из импорта»", () => {
+    const rows = [
+      { ...p("a", "1", "primary"), membership: "both" as const, new_from_import: false },
+      { ...p("b", "1"), membership: "page" as const, new_from_import: false },
+      { ...p("c", "1"), membership: "neither" as const, new_from_import: true },
+    ];
+    expect(visiblePhrases(rows, "all", "", { membership: "page", newOnly: false }).map((r) => r.key)).toEqual(["b"]);
+    expect(visiblePhrases(rows, "all", "", { membership: "all", newOnly: true }).map((r) => r.key)).toEqual(["c"]);
+    expect(visiblePhrases(rows, "primary", "", { membership: "both", newOnly: false }).map((r) => r.key)).toEqual(["a"]);
+    expect(visiblePhrases(rows, "outside", "", { membership: "both", newOnly: false })).toEqual([]);
+  });
+
   it("names the export", () => {
     expect(exportFileName("Маргарита XL", "id", "all")).toBe("keyword-foundation-final-маргарита-xl.csv");
     expect(exportFileName("Маргарита", "id", "outside")).toBe("keyword-foundation-final-маргарита-outside-jtbd.csv");

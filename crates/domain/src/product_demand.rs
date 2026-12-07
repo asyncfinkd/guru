@@ -595,6 +595,29 @@ pub fn counts(buckets: &[Bucket]) -> BTreeMap<String, usize> {
     out
 }
 
+/// docs «Семантика и спрос · Принадлежность»: where a phrase stands — in a JTBD group (JTBD №1 or an additional
+/// one, chosen or by concept), in the «Семантика страницы» of the product's page, both, or neither («Вне JTBD» and
+/// «Компания» are not JTBD).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ProductDemandMembership)]
+pub enum Membership {
+    Jtbd,
+    Page,
+    Both,
+    Neither,
+}
+
+pub fn membership(bucket: Bucket, on_page: bool) -> Membership {
+    let jtbd = matches!(bucket, Bucket::Primary | Bucket::Additional(_));
+    match (jtbd, on_page) {
+        (true, true) => Membership::Both,
+        (true, false) => Membership::Jtbd,
+        (false, true) => Membership::Page,
+        (false, false) => Membership::Neither,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,6 +641,18 @@ mod tests {
         assert!(!matches_primary("пицца москва", &cores));
         assert!(primary_cores("", "Маргарита", "").is_empty());
         assert_eq!(concept_cores("Купить 2024 Ёлки"), vec!["2024", "елки"]);
+    }
+
+    /// docs «Семантика и спрос · Принадлежность».
+    #[test]
+    fn membership_of_a_phrase() {
+        let a = Uuid::from_u128(1);
+        assert_eq!(membership(Bucket::Primary, false), Membership::Jtbd);
+        assert_eq!(membership(Bucket::Additional(a), true), Membership::Both);
+        assert_eq!(membership(Bucket::Pending, true), Membership::Page);
+        assert_eq!(membership(Bucket::Company, true), Membership::Page);
+        assert_eq!(membership(Bucket::Company, false), Membership::Neither);
+        assert_eq!(membership(Bucket::Pending, false), Membership::Neither);
     }
 
     /// docs «Семантика и спрос · buckets».

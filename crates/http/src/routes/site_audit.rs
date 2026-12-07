@@ -24,7 +24,7 @@ use crate::routes::starting_point::{BlockStatus, require_project};
 mod categories;
 mod landing;
 pub(crate) mod products;
-mod semantics;
+pub(crate) mod semantics;
 mod services;
 mod tilda;
 pub use categories::*;
@@ -509,6 +509,10 @@ struct Loaded {
     product_offers: Vec<guru_db::product_offers::ProductOfferRow>,
     tilda: Vec<guru_db::site_tilda::TildaRow>,
     semantics: Vec<guru_db::site_semantics::SemanticsRow>,
+    /// Stored «Семантика и спрос» phrases of every product (a product page query without metrics shows theirs).
+    demand_rows: Vec<guru_db::product_demand::DemandRow>,
+    /// (product, key) marked «Не релевантна».
+    not_relevant: std::collections::HashSet<(Uuid, String)>,
     /// (category, product) in the category's order.
     category_products: Vec<(Uuid, Uuid)>,
     /// Approved product descriptions.
@@ -543,6 +547,12 @@ impl Loaded {
             product_offers: guru_db::product_offers::list_for_project(pool, user.id, pid).await?,
             tilda: guru_db::site_tilda::list(pool, user.id, pid).await?,
             semantics: guru_db::site_semantics::list(pool, user.id, pid).await?,
+            demand_rows: guru_db::product_demand::list_all(pool, user.id, pid).await?,
+            not_relevant: guru_db::product_demand::not_relevant(pool, user.id, pid)
+                .await?
+                .into_iter()
+                .map(|n| (n.product_id, n.key))
+                .collect(),
             category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,
             approved: guru_db::product_description::list_for_project(pool, user.id, pid)
                 .await?

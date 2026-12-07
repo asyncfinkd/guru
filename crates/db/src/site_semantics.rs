@@ -1,4 +1,4 @@
-//! Metrics of «Семантика страницы» queries (docs «Семантика страницы»). Reads are scoped by membership; writes
+//! Metrics of «Семантика страницы» queries and the queries picked from «Семантика и спрос» (docs «Семантика страницы»). Reads are scoped by membership; writes
 //! run after the route checked access (`require_project`).
 
 use sqlx::types::JsonValue;
@@ -11,6 +11,8 @@ use crate::project_access;
 pub struct SemanticsRow {
     pub page: String,
     pub metrics: JsonValue,
+    /// Queries picked from «Семантика и спрос» by normalised query (`page_semantic_link::LinksByKey`).
+    pub links: JsonValue,
 }
 
 pub async fn list(
@@ -19,7 +21,7 @@ pub async fn list(
     project_id: Uuid,
 ) -> Result<Vec<SemanticsRow>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select s.page, s.metrics from site_page_semantics s where s.project_id = $1 and {} order by s.page",
+        "select s.page, s.metrics, s.links from site_page_semantics s where s.project_id = $1 and {} order by s.page",
         project_access("s.project_id", "$2")
     ))
     .bind(project_id)
@@ -33,14 +35,16 @@ pub async fn save(
     project_id: Uuid,
     page: &str,
     metrics: JsonValue,
+    links: JsonValue,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into site_page_semantics (project_id, page, metrics) values ($1, $2, $3)
-         on conflict (project_id, page) do update set metrics = $3, updated_at = now()",
+        "insert into site_page_semantics (project_id, page, metrics, links) values ($1, $2, $3, $4)
+         on conflict (project_id, page) do update set metrics = $3, links = $4, updated_at = now()",
     )
     .bind(project_id)
     .bind(page)
     .bind(metrics)
+    .bind(links)
     .execute(pool)
     .await?;
     Ok(())

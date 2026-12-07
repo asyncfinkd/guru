@@ -22,11 +22,11 @@ fn cut(value: &str, max: usize) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Planned {
     pub key: String,
-    /// The candidate's own text when the phrase is already a candidate, else the file's.
+    /// The list's own text when the phrase is already in «Семантика и спрос», else the file's.
     pub phrase: String,
     /// `None` keeps the stored value (no column, or an empty cell).
     pub values: [Option<String>; 6],
-    /// Not yet a candidate: becomes an `imported` draft.
+    /// Not yet in «Семантика и спрос»: stored as «Новая из импорта» (no keyword draft is made).
     pub created: bool,
 }
 
@@ -38,12 +38,12 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// «обновлено N»: data rows of phrases that were already candidates.
+    /// «обновлено N»: data rows of phrases that were already in the list.
     pub fn matched(&self) -> usize {
         self.rows.iter().filter(|r| !r.created).count()
     }
 
-    /// «новых черновиков N».
+    /// «новых фраз N».
     pub fn created(&self) -> Vec<&str> {
         self.rows
             .iter()
@@ -53,9 +53,10 @@ impl Plan {
     }
 }
 
-/// `guruGate1FinalApplyParsedRowsV280`: every valid data row is applied. `candidates` are the product's Gate 0
-/// keyword phrases then its «Кандидаты из карточки» (any status, in that order; the first text of a key wins). A
-/// phrase that is no candidate yet becomes a new one; a metric is written only where the file has a value.
+/// `guruGate1FinalApplyParsedRowsV280`: every valid data row is applied. `candidates` are the phrases already in
+/// «Семантика и спрос» (list order: Gate 0, «Кандидаты из карточки», «Семантика страницы», the analysis), then the
+/// product's other Gate 0 and card phrases (any status); the first text of a key wins. A phrase not among them is new
+/// (docs «Import with metrics»: «Новая из импорта»); a metric is written only where the file has a value.
 pub fn plan(parsed: ParsedFile, candidates: &[String]) -> Plan {
     let mut known: HashMap<String, String> = HashMap::new();
     for value in candidates {
