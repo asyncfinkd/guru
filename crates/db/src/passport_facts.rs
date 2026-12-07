@@ -14,6 +14,8 @@ pub struct Row {
     pub role: String,
     pub metric: String,
     pub resource_id: String,
+    /// The Metrika goal the slice was read with (`""` = none).
+    pub goal_id: String,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
     pub value: f64,
@@ -30,7 +32,7 @@ pub async fn list(
     scope: &str,
 ) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select f.scope, f.source, f.role, f.metric, f.resource_id, f.period_start, f.period_end,
+        "select f.scope, f.source, f.role, f.metric, f.resource_id, f.goal_id, f.period_start, f.period_end,
                 f.value::float8 as value, f.complete, f.currency, f.received_at
            from passport_metric_facts f
           where f.project_id = $1 and f.scope = $2 and {}
@@ -51,6 +53,8 @@ pub struct NewSlice<'a> {
     pub source: &'a str,
     pub role: &'a str,
     pub resource_id: &'a str,
+    /// The Metrika goal read with the slice (`""` = none).
+    pub goal_id: &'a str,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
     pub complete: bool,
@@ -73,8 +77,8 @@ pub async fn save(pool: &PgPool, project_id: Uuid, s: &NewSlice<'_>) -> Result<(
     for (metric, value) in s.metrics {
         sqlx::query(
             "insert into passport_metric_facts (project_id, scope, source, role, metric, resource_id, period_start,
-                period_end, value, complete, currency)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9::float8::numeric(20, 6), $10, $11)",
+                period_end, value, complete, currency, goal_id)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9::float8::numeric(20, 6), $10, $11, $12)",
         )
         .bind(project_id)
         .bind(s.scope)
@@ -87,6 +91,7 @@ pub async fn save(pool: &PgPool, project_id: Uuid, s: &NewSlice<'_>) -> Result<(
         .bind(value)
         .bind(s.complete)
         .bind(s.currency)
+        .bind(s.goal_id)
         .execute(&mut *tx)
         .await?;
     }

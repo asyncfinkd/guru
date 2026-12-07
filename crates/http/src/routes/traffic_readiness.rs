@@ -1174,16 +1174,36 @@ pub(crate) async fn metrika_fields(
             .counter_check
             .as_deref()
             .and_then(metrika::CounterCheck::from_key),
+        primary_goal: match (v.primary_goal_id, v.primary_goal_counter) {
+            (Some(id), Some(counter)) => Some(metrika::PrimaryGoal {
+                id,
+                name: v.primary_goal_name.unwrap_or_default(),
+                counter,
+                state: v
+                    .primary_goal_state
+                    .as_deref()
+                    .and_then(metrika::GoalState::from_key),
+            }),
+            _ => None,
+        },
     })
 }
 
-fn metrika_values(f: &metrika::Fields) -> guru_db::metrika_company::Values {
+pub(crate) fn metrika_values(f: &metrika::Fields) -> guru_db::metrika_company::Values {
     guru_db::metrika_company::Values {
         counter_id: f.counter_id.clone(),
         automatic_goals: f.automatic_goals.map(|v| v.key().to_owned()),
         webvisor: f.webvisor.map(|v| v.key().to_owned()),
         filter_mode: f.filter_mode.map(|v| v.key().to_owned()),
         counter_check: f.counter_check.map(|v| v.key().to_owned()),
+        primary_goal_id: f.primary_goal.as_ref().map(|g| g.id.clone()),
+        primary_goal_name: f.primary_goal.as_ref().map(|g| g.name.clone()),
+        primary_goal_counter: f.primary_goal.as_ref().map(|g| g.counter.clone()),
+        primary_goal_state: f
+            .primary_goal
+            .as_ref()
+            .and_then(|g| g.state)
+            .map(|v| v.key().to_owned()),
     }
 }
 
@@ -1209,6 +1229,8 @@ pub async fn set_metrika_fields(
     } else {
         None
     };
+    // The main goal is set by its own route only.
+    f.primary_goal = saved.primary_goal;
     guru_db::metrika_company::save(&state.pool, project_id, &metrika_values(&f)).await?;
     Ok(Json(build(&state, &user, project_id).await?))
 }

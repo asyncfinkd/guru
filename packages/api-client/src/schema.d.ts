@@ -1711,7 +1711,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * «Обновить» of a connected Metrika or Direct card: queues the passport fetch of the source for the company
+         * «Обновить» of a connected Metrika, Direct or Webmaster card: queues the passport fetch of the source for the company
          *     periods (one unfinished fetch per source; a repeat returns it). Refused unless the source is «Подключён».
          */
         post: operations["fetch_passport_metrics"];
@@ -2128,6 +2128,26 @@ export interface paths {
         put?: never;
         /** «+ Добавить запрос в анализ». */
         post: operations["add_product_demand_phrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/phrases/from-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Семантика страницы» unticked in «Источник»: the query leaves the product's page; the phrase stays in the
+         *     analysis with its metrics (page metrics fill the stored ones that are empty).
+         */
+        post: operations["remove_product_demand_phrase_from_page"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4443,6 +4463,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/metrika/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The active goals of the counter bound in the passport. 409 `binding_required` while Metrika is not «Подключён». */
+        get: operations["get_metrika_goals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/traffic-readiness/metrika/primary-goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Picks the main goal (checked against the counter's active goals; its name is taken from Metrika), clears it, or
+         *     saves its «Работает» / «Не работает» check. Another goal starts unchecked. 409 while Metrika is not «Подключён»;
+         *     422 for an ID the counter does not list.
+         */
+        put: operations["set_metrika_primary_goal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/services/{service_id}/layout": {
         parameters: {
             query?: never;
@@ -4874,26 +4932,6 @@ export interface paths {
         get: operations["readyz"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{id}/products/{product_id}/demand/phrases/from-page": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * «Семантика страницы» unticked in «Источник»: the query leaves the product's page; the phrase stays in the
-         *     analysis with its metrics (page metrics fill the stored ones that are empty).
-         */
-        post: operations["remove_product_demand_phrase_from_page"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9350,6 +9388,7 @@ export interface components {
             /** @description «ID счётчика» (1.2), trimmed; any text is kept, only digits count. */
             counter_id?: string | null;
             filter_mode?: null | components["schemas"]["MetrikaFilterMode"];
+            primary_goal?: null | components["schemas"]["MetrikaPrimaryGoal"];
             webvisor?: null | components["schemas"]["MetrikaYesNo"];
         };
         /**
@@ -9357,6 +9396,41 @@ export interface components {
          * @enum {string}
          */
         MetrikaFilterMode: "ip" | "cookie" | "off";
+        MetrikaGoalList: {
+            /** @description The counter bound in the passport. */
+            counter: string;
+            goals: components["schemas"]["MetrikaGoalOption"][];
+        };
+        /** @description An active goal of the counter. */
+        MetrikaGoalOption: {
+            id: string;
+            /** @description The Metrika goal type (`url`, `action`, `form`, …). */
+            kind: string;
+            name: string;
+        };
+        /**
+         * @description «Работает» / «Не работает» of the main goal (legacy `primaryGoal.state`).
+         * @enum {string}
+         */
+        MetrikaGoalState: "works" | "not_works";
+        /**
+         * @description The main conversion goal of the company (legacy `metrikaCompanyV374.goals.primaryGoal`): a goal of the counter
+         *     bound in the passport, picked from the Metrika goal list.
+         */
+        MetrikaPrimaryGoal: {
+            /** @description The counter the goal belongs to. */
+            counter: string;
+            /** @description The Metrika goal ID (digits). */
+            id: string;
+            /** @description The goal name as Metrika gave it when it was picked. */
+            name: string;
+            state?: null | components["schemas"]["MetrikaGoalState"];
+        };
+        MetrikaPrimaryGoalInput: {
+            /** @description The Metrika goal ID; `""` clears the main goal. */
+            goal_id: string;
+            state?: null | components["schemas"]["MetrikaGoalState"];
+        };
         /**
          * @description «Вкл» / «Откл» (legacy `G2_METRIKA_COMPANY_SETTING_STATE_V376`).
          * @enum {string}
@@ -9661,7 +9735,7 @@ export interface components {
          */
         PassportFactRole: "baseline" | "before" | "after";
         PassportFetchInput: {
-            /** @description `metrika` or `direct`. */
+            /** @description `metrika`, `direct` or `webmaster`. */
             source: string;
         };
         /** @description The landing page of a category or product scope. */
@@ -20216,6 +20290,48 @@ export interface operations {
             };
         };
     };
+    remove_product_demand_phrase_from_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductDemandKeyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     remove_product_demand_phrase: {
         parameters: {
             query?: never;
@@ -27171,6 +27287,108 @@ export interface operations {
             };
         };
     };
+    get_metrika_goals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetrikaGoalList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_metrika_primary_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetrikaPrimaryGoalInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_service_layout: {
         parameters: {
             query?: never;
@@ -28417,48 +28635,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    remove_product_demand_phrase_from_page: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                product_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProductDemandKeyInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProductDemand"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
             };
         };
     };

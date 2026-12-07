@@ -396,6 +396,164 @@ pub fn direct_campaign_totals(
     Ok(out)
 }
 
+/// The company Metrika values of a slice (legacy `siteDataset`): visits and users; with a confirmed goal also its
+/// target visits, reaches and the conversion = 100 · target visits / visits (visits > 0).
+pub fn metrika_metrics(visits: f64, users: f64, goal: Option<(f64, f64)>) -> Vec<(Metric, f64)> {
+    let mut out = vec![(Metric::Traffic, visits), (Metric::Visitors, users)];
+    if let Some((target, reaches)) = goal {
+        out.push((Metric::TargetVisits, target));
+        out.push((Metric::GoalReaches, reaches));
+        if visits > 0.0 {
+            out.push((Metric::MetrikaConversion, 100.0 * target / visits));
+        }
+    }
+    out
+}
+
+/// The metrics read with a Metrika goal: they count only for the goal they were read with.
+pub fn goal_metric(m: Metric) -> bool {
+    matches!(
+        m,
+        Metric::TargetVisits | Metric::GoalReaches | Metric::MetrikaConversion
+    )
+}
+
+/// One day of the Webmaster search-query history: shows, clicks and the average show position.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebmasterDay {
+    pub date: NaiveDate,
+    pub shows: u64,
+    pub clicks: u64,
+    pub position: Option<f64>,
+}
+
+/// The days of a `search-queries/all/history` answer (`indicators.TOTAL_SHOWS / TOTAL_CLICKS / AVG_SHOW_POSITION`)
+/// inside `period` that have both shows and clicks, sorted (legacy `webmasterHistory` collect). A repeated day, a
+/// non-integer count, a negative position or more clicks than shows is `api_schema`.
+pub fn webmaster_days(
+    raw: &serde_json::Value,
+    period: &Range,
+) -> Result<Vec<WebmasterDay>, &'static str> {
+    use std::collections::BTreeMap;
+    let source = raw
+        .get("indicators")
+        .filter(|v| v.is_object())
+        .ok_or("api_schema")?;
+    let (start, end) = bounds(period).ok_or("invalid_period")?;
+    let collect = |key: &str, count: bool| -> Result<BTreeMap<NaiveDate, f64>, &'static str> {
+        let mut map = BTreeMap::new();
+        let Some(rows) = source.get(key).and_then(|v| v.as_array()) else {
+            return Ok(map);
+        };
+        for row in rows {
+            let Some(dt) = row
+                .get("date")
+                .and_then(|d| d.as_str())
+                .filter(|d| d.len() < 48)
+                .and_then(|d| d.get(..10))
+                .and_then(date)
+            else {
+                continue;
+            };
+            if dt < start || dt > end {
+                continue;
+            }
+            let value = row.get("value").and_then(|v| v.as_f64());
+            let valid = value.is_some_and(|v| {
+                v.is_finite()
+                    && v >= 0.0
+                    && (!count || (v.fract() == 0.0 && v <= 9_007_199_254_740_991.0))
+            });
+            if !valid || map.contains_key(&dt) {
+                return Err("api_schema");
+            }
+            map.insert(dt, value.unwrap_or_default());
+        }
+        Ok(map)
+    };
+    let shows = collect("TOTAL_SHOWS", true)?;
+    let clicks = collect("TOTAL_CLICKS", true)?;
+    let positions = collect("AVG_SHOW_POSITION", false)?;
+    let mut days = Vec::new();
+    for (dt, s) in &shows {
+        let Some(c) = clicks.get(dt) else { continue };
+        if c > s {
+            return Err("api_schema");
+        }
+        days.push(WebmasterDay {
+            date: *dt,
+            shows: *s as u64,
+            clicks: *c as u64,
+            position: positions.get(dt).copied(),
+        });
+    }
+    Ok(days)
+}
+
+/// The last day of the unbroken run of days from the period start (legacy `webmasterPrefix`): Webmaster lags a few
+/// days, so the evaluation side is read only as far as its data goes.
+pub fn webmaster_prefix(days: &[WebmasterDay], period: &Range) -> Option<NaiveDate> {
+    let (mut at, end) = bounds(period)?;
+    let mut last = None;
+    for d in days {
+        if at > end || d.date != at {
+            break;
+        }
+        last = Some(at);
+        at = shift(at, 1);
+    }
+    last
+}
+
+/// The organic totals of a Webmaster history slice.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebmasterTotals {
+    /// The days the answer covers (may be shorter than asked).
+    pub period: Range,
+    /// The covered days are the asked period.
+    pub complete: bool,
+    pub metrics: Vec<(Metric, f64)>,
+}
+
+/// The totals over `period` (legacy `webmasterHistory`): shows and clicks summed; CTR = clicks / shows; the average
+/// position weighted by shows, only when every day with shows has a position ≥ 1. No days, or a missing day inside
+/// the covered run (never counted as zero), → `None`.
+pub fn webmaster_totals(days: &[WebmasterDay], period: &Range) -> Option<WebmasterTotals> {
+    let (start, end) = bounds(period)?;
+    let days: Vec<&WebmasterDay> = days
+        .iter()
+        .filter(|d| d.date >= start && d.date <= end)
+        .collect();
+    let (first, last) = (days.first()?.date, days.last()?.date);
+    if (last - first).num_days() + 1 != days.len() as i64 {
+        return None;
+    }
+    let shows: u64 = days.iter().map(|d| d.shows).sum();
+    let clicks: u64 = days.iter().map(|d| d.clicks).sum();
+    let mut metrics = vec![
+        (Metric::OrganicImpressions, shows as f64),
+        (Metric::OrganicClicks, clicks as f64),
+    ];
+    if shows > 0 {
+        metrics.push((Metric::OrganicCtr, 100.0 * clicks as f64 / shows as f64));
+        if days
+            .iter()
+            .all(|d| d.shows == 0 || d.position.is_some_and(|p| p >= 1.0))
+        {
+            let weighted: f64 = days
+                .iter()
+                .map(|d| d.position.unwrap_or(0.0) * d.shows as f64)
+                .sum();
+            metrics.push((Metric::OrganicPosition, weighted / shows as f64));
+        }
+    }
+    Some(WebmasterTotals {
+        period: range(first, last),
+        complete: first == start && last == end,
+        metrics,
+    })
+}
+
 /// The host of the project site (`https://shop.ru/` → `shop.ru`), for the Metrika `startURLDomain` filter.
 pub fn site_host(target: &str) -> Option<String> {
     url::Url::parse(target)
@@ -1063,5 +1221,114 @@ mod tests {
         assert_ne!(name, direct_report_name(&["1", "2026-03-11", "2026-03-18"]));
         assert_eq!(site_host("https://Shop.ru/").as_deref(), Some("shop.ru"));
         assert!(zone("Europe/Moscow").is_some() && zone("Nowhere").is_none());
+    }
+
+    /// docs/domain/01-gates-0-2.md «Facts and dynamics» / integrations/yandex.md «Passport fetch» → Webmaster.
+    #[test]
+    fn facts_and_dynamics_webmaster_history() {
+        let raw = serde_json::json!({"indicators": {
+            "TOTAL_SHOWS": [
+                {"date": "2026-11-01T00:00:00.000+03:00", "value": 100},
+                {"date": "2026-11-02T00:00:00.000+03:00", "value": 300},
+                {"date": "2026-11-03T00:00:00.000+03:00", "value": 0},
+                {"date": "2026-10-31T00:00:00.000+03:00", "value": 9}
+            ],
+            "TOTAL_CLICKS": [
+                {"date": "2026-11-01T00:00:00.000+03:00", "value": 10},
+                {"date": "2026-11-02T00:00:00.000+03:00", "value": 20},
+                {"date": "2026-11-03T00:00:00.000+03:00", "value": 0}
+            ],
+            "AVG_SHOW_POSITION": [
+                {"date": "2026-11-01T00:00:00.000+03:00", "value": 2.0},
+                {"date": "2026-11-02T00:00:00.000+03:00", "value": 6.0}
+            ]
+        }});
+        let asked = r("2026-11-01", "2026-11-05");
+        let days = webmaster_days(&raw, &asked).unwrap();
+        assert_eq!(days.len(), 3, "out-of-period days are skipped");
+        // Data through the 3rd: the evaluation side is read up to there.
+        assert_eq!(webmaster_prefix(&days, &asked), Some(d("2026-11-03")));
+        assert_eq!(
+            webmaster_prefix(&days, &r("2026-10-30", "2026-11-05")),
+            None
+        );
+        let t = webmaster_totals(&days, &r("2026-11-01", "2026-11-03")).unwrap();
+        assert!(t.complete);
+        assert_eq!(
+            t.metrics,
+            vec![
+                (Metric::OrganicImpressions, 400.0),
+                (Metric::OrganicClicks, 30.0),
+                (Metric::OrganicCtr, 7.5),
+                // (2·100 + 6·300) / 400; the day without shows needs no position.
+                (Metric::OrganicPosition, 5.0),
+            ]
+        );
+        // Asked for more than the answer covers: the covered days, not complete.
+        let t = webmaster_totals(&days, &asked).unwrap();
+        assert_eq!(t.period, r("2026-11-01", "2026-11-03"));
+        assert!(!t.complete);
+        // A gap inside the covered days is never read as zero.
+        let gap: Vec<_> = days
+            .iter()
+            .filter(|x| x.date != d("2026-11-02"))
+            .cloned()
+            .collect();
+        assert_eq!(webmaster_totals(&gap, &asked), None);
+        assert_eq!(webmaster_totals(&[], &asked), None);
+        // A day with shows and no position: no average position.
+        let mut no_pos = days.clone();
+        no_pos[1].position = None;
+        let t = webmaster_totals(&no_pos, &asked).unwrap();
+        assert!(t.metrics.iter().all(|(m, _)| *m != Metric::OrganicPosition));
+        // Zero shows: no CTR, no position.
+        let zero = vec![days[2].clone()];
+        assert_eq!(webmaster_totals(&zero, &asked).unwrap().metrics.len(), 2);
+        // Schema errors.
+        let bad = |v: serde_json::Value| webmaster_days(&v, &asked);
+        assert_eq!(bad(serde_json::json!({})), Err("api_schema"));
+        assert_eq!(
+            bad(serde_json::json!({"indicators": {"TOTAL_SHOWS": [
+                {"date": "2026-11-01", "value": 1}, {"date": "2026-11-01", "value": 2}]}})),
+            Err("api_schema")
+        );
+        assert_eq!(
+            bad(
+                serde_json::json!({"indicators": {"TOTAL_SHOWS": [{"date": "2026-11-01", "value": 1.5}]}})
+            ),
+            Err("api_schema")
+        );
+        assert_eq!(
+            bad(serde_json::json!({"indicators": {
+                "TOTAL_SHOWS": [{"date": "2026-11-01", "value": 1}],
+                "TOTAL_CLICKS": [{"date": "2026-11-01", "value": 2}]}})),
+            Err("api_schema")
+        );
+        assert_eq!(bad(serde_json::json!({"indicators": {}})), Ok(vec![]));
+    }
+
+    /// docs/domain/01-gates-0-2.md «Facts and dynamics» → the Metrika goal values.
+    #[test]
+    fn facts_and_dynamics_metrika_goal_values() {
+        assert_eq!(
+            metrika_metrics(200.0, 150.0, None),
+            vec![(Metric::Traffic, 200.0), (Metric::Visitors, 150.0)]
+        );
+        assert_eq!(
+            metrika_metrics(200.0, 150.0, Some((10.0, 12.0))),
+            vec![
+                (Metric::Traffic, 200.0),
+                (Metric::Visitors, 150.0),
+                (Metric::TargetVisits, 10.0),
+                (Metric::GoalReaches, 12.0),
+                (Metric::MetrikaConversion, 5.0),
+            ]
+        );
+        assert_eq!(
+            metrika_metrics(0.0, 0.0, Some((0.0, 0.0))).len(),
+            4,
+            "no conversion over zero visits"
+        );
+        assert!(goal_metric(Metric::GoalReaches) && !goal_metric(Metric::Traffic));
     }
 }

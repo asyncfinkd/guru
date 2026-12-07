@@ -72,7 +72,10 @@ impl Yandex {
             let call = if path == "/v4/user" {
                 "user"
             } else {
-                path.rsplit('/').next().unwrap_or("")
+                path.split('?')
+                    .next()
+                    .and_then(|p| p.rsplit('/').next())
+                    .unwrap_or("")
             };
             let call = if call.contains(':') || call.contains('%') {
                 "host"
@@ -218,6 +221,34 @@ impl Yandex {
             possible_problem: n(&p["POSSIBLE_PROBLEM"]),
             recommendation: n(&p["RECOMMENDATION"]),
         })
+    }
+    /// `GET …/hosts/{host}/search-queries/all/history` (legacy passport `webmasterRead`): the daily `TOTAL_SHOWS`,
+    /// `TOTAL_CLICKS` and `AVG_SHOW_POSITION` of all queries, all devices, for `date_from … date_to` (Moscow days).
+    /// The answer is parsed by `passport_assessment::webmaster_days`; a host without statistics is `NoStatistics`.
+    pub async fn webmaster_query_history(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+        date_from: &str,
+        date_to: &str,
+    ) -> YandexResult<serde_json::Value> {
+        let query: String = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("date_from", date_from)
+            .append_pair("date_to", date_to)
+            .append_pair("device_type_indicator", "ALL")
+            .append_pair("query_indicator", "TOTAL_SHOWS")
+            .append_pair("query_indicator", "TOTAL_CLICKS")
+            .append_pair("query_indicator", "AVG_SHOW_POSITION")
+            .finish();
+        self.webmaster_get(
+            token,
+            &format!(
+                "/v4/user/{user_id}/hosts/{}/search-queries/all/history?{query}",
+                encode(host_id)
+            ),
+        )
+        .await
     }
 }
 

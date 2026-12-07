@@ -22,6 +22,7 @@ import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
 import { ProductPicker } from "../starting-point/product-picker";
 import { MetrikaField } from "./metrika-field";
+import { MetrikaPrimaryGoal } from "./metrika-primary-goal";
 import { VkCatalogFields, VkField } from "./vk-field";
 import { ProductServices } from "./product-services";
 import { RelatedSettings } from "./related-settings";
@@ -390,6 +391,9 @@ function ServiceBlock({
               )}
               {section.steps.some((s) => s.id === "sync_admin") && (
                 <VkCatalogFields projectId={projectId} values={data.vk} disabled={notNeeded} />
+              )}
+              {service.id === "company-yandex-metrika" && section.steps.some((s) => s.id === "s311") && (
+                <MetrikaPrimaryGoal projectId={projectId} values={data.metrika} disabled={notNeeded} />
               )}
               <ol className="flex flex-col gap-2">
                 {section.steps.map((step, i) => {

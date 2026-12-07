@@ -96,6 +96,60 @@ impl CounterCheck {
     }
 }
 
+/// «Работает» / «Не работает» of the main goal (legacy `primaryGoal.state`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = MetrikaGoalState)]
+pub enum GoalState {
+    Works,
+    NotWorks,
+}
+
+impl GoalState {
+    pub fn key(self) -> &'static str {
+        match self {
+            GoalState::Works => "works",
+            GoalState::NotWorks => "not_works",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Self> {
+        [GoalState::Works, GoalState::NotWorks]
+            .into_iter()
+            .find(|v| v.key() == k)
+    }
+}
+
+/// The main conversion goal of the company (legacy `metrikaCompanyV374.goals.primaryGoal`): a goal of the counter
+/// bound in the passport, picked from the Metrika goal list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[schema(as = MetrikaPrimaryGoal)]
+pub struct PrimaryGoal {
+    /// The Metrika goal ID (digits).
+    pub id: String,
+    /// The goal name as Metrika gave it when it was picked.
+    pub name: String,
+    /// The counter the goal belongs to.
+    pub counter: String,
+    /// Not checked yet → none.
+    pub state: Option<GoalState>,
+}
+
+/// A Metrika goal ID: 1–20 digits.
+pub fn goal_id_valid(id: &str) -> bool {
+    (1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The goal the passport reads (legacy `guruPassportV7Goal`): the main goal once it «Работает», and only for the
+/// counter bound in the passport.
+pub fn confirmed_goal<'a>(f: &'a Fields, bound_counter: Option<&str>) -> Option<&'a str> {
+    let g = f.primary_goal.as_ref()?;
+    (g.state == Some(GoalState::Works)
+        && bound_counter == Some(g.counter.as_str())
+        && goal_id_valid(&g.id))
+    .then_some(g.id.as_str())
+}
+
 /// The saved values of the block.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[schema(as = MetrikaFields)]
@@ -111,6 +165,9 @@ pub struct Fields {
     /// Read-only: set by the 1.4 result and cleared when the counter ID changes.
     #[serde(default)]
     pub counter_check: Option<CounterCheck>,
+    /// Read-only here: set by `PUT …/traffic-readiness/metrika/primary-goal`.
+    #[serde(default)]
+    pub primary_goal: Option<PrimaryGoal>,
 }
 
 /// Which value a step edits.
@@ -159,13 +216,18 @@ pub fn site<'a>(home: &'a str, website: &'a str) -> &'a str {
     }
 }
 
-/// What a confirmation of the step depends on (legacy `g2muFingerprint`). The Gate 2 platform, the counter check
-/// result, the goal registry and e-commerce settings are not ported and count as empty.
+/// What a confirmation of the step depends on (legacy `g2muFingerprint`). The Gate 2 platform, the goal condition
+/// and e-commerce settings are not ported and count as empty; the goal is the main goal's name and ID.
 pub fn fingerprint(step_id: &str, site: &str, f: &Fields) -> String {
     let counter = f.counter_id.as_deref().unwrap_or_default();
     let yn = |v: Option<YesNo>| v.map_or("", YesNo::key);
     let platform = "";
-    let goal = ["", "", ""];
+    let main = f.primary_goal.as_ref();
+    let goal = [
+        main.map_or("", |g| g.name.as_str()),
+        main.map_or("", |g| g.id.as_str()),
+        "",
+    ];
     let deps: Vec<&str> = match step_id {
         "s11" => vec![site],
         "s12" => vec![counter],
@@ -311,6 +373,7 @@ mod tests {
             webvisor: None,
             filter_mode: Some(FilterMode::Ip),
             counter_check: None,
+            primary_goal: None,
         }
     }
 
@@ -469,5 +532,42 @@ mod tests {
         optional.push(("s311", StepState::Ready));
         optional.extend(all(&CONNECTION_STEPS, StepState::Ready));
         assert_eq!(run(&optional).1, S::Ready);
+    }
+
+    /// docs/domain/01-gates-0-2.md «Главная цель»: the passport reads the main goal once it works, for the bound
+    /// counter only; a picked goal enters the goal steps' fingerprints.
+    #[test]
+    fn metrika_primary_goal() {
+        let mut f = fields();
+        assert_eq!(confirmed_goal(&f, Some("12345")), None);
+        let goal = |state| PrimaryGoal {
+            id: "101".into(),
+            name: "Заявка".into(),
+            counter: "12345".into(),
+            state,
+        };
+        f.primary_goal = Some(goal(None));
+        assert_eq!(confirmed_goal(&f, Some("12345")), None, "not checked");
+        f.primary_goal = Some(goal(Some(GoalState::NotWorks)));
+        assert_eq!(confirmed_goal(&f, Some("12345")), None);
+        f.primary_goal = Some(goal(Some(GoalState::Works)));
+        assert_eq!(confirmed_goal(&f, Some("12345")), Some("101"));
+        assert_eq!(
+            confirmed_goal(&f, Some("999")),
+            None,
+            "another counter is bound"
+        );
+        assert_eq!(confirmed_goal(&f, None), None);
+        assert!(goal_id_valid("101") && !goal_id_valid("") && !goal_id_valid("1a"));
+        let without = fields();
+        assert_ne!(
+            fingerprint("s312", "https://a.ru", &f),
+            fingerprint("s312", "https://a.ru", &without)
+        );
+        assert_eq!(
+            fingerprint("s11", "https://a.ru", &f),
+            fingerprint("s11", "https://a.ru", &without)
+        );
+        assert_eq!(GoalState::from_key("works"), Some(GoalState::Works));
     }
 }

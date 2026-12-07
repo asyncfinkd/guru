@@ -6958,7 +6958,7 @@
         "tags": [
           "starting-point"
         ],
-        "summary": "«Обновить» of a connected Metrika or Direct card: queues the passport fetch of the source for the company\nperiods (one unfinished fetch per source; a repeat returns it). Refused unless the source is «Подключён».",
+        "summary": "«Обновить» of a connected Metrika, Direct or Webmaster card: queues the passport fetch of the source for the company\nperiods (one unfinished fetch per source; a repeat returns it). Refused unless the source is «Подключён».",
         "operationId": "fetch_passport_metrics",
         "parameters": [
           {
@@ -8870,6 +8870,77 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProductDemandPhraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/phrases/from-page": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "«Семантика страницы» unticked in «Источник»: the query leaves the product's page; the phrase stays in the\nanalysis with its metrics (page metrics fill the stored ones that are empty).",
+        "operationId": "remove_product_demand_phrase_from_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductDemandKeyInput"
               }
             }
           },
@@ -20137,6 +20208,150 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/metrika/goals": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "The active goals of the counter bound in the passport. 409 `binding_required` while Metrika is not «Подключён».",
+        "operationId": "get_metrika_goals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetrikaGoalList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/traffic-readiness/metrika/primary-goal": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Picks the main goal (checked against the counter's active goals; its name is taken from Metrika), clears it, or\nsaves its «Работает» / «Не работает» check. Another goal starts unchecked. 409 while Metrika is not «Подключён»;\n422 for an ID the counter does not list.",
+        "operationId": "set_metrika_primary_goal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetrikaPrimaryGoalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/services/{service_id}/layout": {
       "put": {
         "tags": [
@@ -21932,77 +22147,6 @@
           },
           "503": {
             "description": "Database unavailable"
-          }
-        }
-      }
-    },
-    "/api/projects/{id}/products/{product_id}/demand/phrases/from-page": {
-      "post": {
-        "tags": [
-          "analytics"
-        ],
-        "summary": "«Семантика страницы» unticked in «Источник»: the query leaves the product's page; the phrase stays in the\nanalysis with its metrics (page metrics fill the stored ones that are empty).",
-        "operationId": "remove_product_demand_phrase_from_page",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "product_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProductDemandKeyInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductDemand"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         }
       }
@@ -37354,6 +37498,17 @@
               }
             ]
           },
+          "primary_goal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaPrimaryGoal",
+                "description": "Read-only here: set by `PUT …/traffic-readiness/metrika/primary-goal`."
+              }
+            ]
+          },
           "webvisor": {
             "oneOf": [
               {
@@ -37375,6 +37530,111 @@
           "cookie",
           "off"
         ]
+      },
+      "MetrikaGoalList": {
+        "type": "object",
+        "required": [
+          "counter",
+          "goals"
+        ],
+        "properties": {
+          "counter": {
+            "type": "string",
+            "description": "The counter bound in the passport."
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetrikaGoalOption"
+            }
+          }
+        }
+      },
+      "MetrikaGoalOption": {
+        "type": "object",
+        "description": "An active goal of the counter.",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The Metrika goal type (`url`, `action`, `form`, …)."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MetrikaGoalState": {
+        "type": "string",
+        "description": "«Работает» / «Не работает» of the main goal (legacy `primaryGoal.state`).",
+        "enum": [
+          "works",
+          "not_works"
+        ]
+      },
+      "MetrikaPrimaryGoal": {
+        "type": "object",
+        "description": "The main conversion goal of the company (legacy `metrikaCompanyV374.goals.primaryGoal`): a goal of the counter\nbound in the passport, picked from the Metrika goal list.",
+        "required": [
+          "id",
+          "name",
+          "counter"
+        ],
+        "properties": {
+          "counter": {
+            "type": "string",
+            "description": "The counter the goal belongs to."
+          },
+          "id": {
+            "type": "string",
+            "description": "The Metrika goal ID (digits)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The goal name as Metrika gave it when it was picked."
+          },
+          "state": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaGoalState",
+                "description": "Not checked yet → none."
+              }
+            ]
+          }
+        }
+      },
+      "MetrikaPrimaryGoalInput": {
+        "type": "object",
+        "required": [
+          "goal_id"
+        ],
+        "properties": {
+          "goal_id": {
+            "type": "string",
+            "description": "The Metrika goal ID; `\"\"` clears the main goal."
+          },
+          "state": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MetrikaGoalState",
+                "description": "The check result; none = not checked. A newly picked goal starts unchecked unless this says otherwise."
+              }
+            ]
+          }
+        }
       },
       "MetrikaYesNo": {
         "type": "string",
@@ -38304,7 +38564,7 @@
         "properties": {
           "source": {
             "type": "string",
-            "description": "`metrika` or `direct`."
+            "description": "`metrika`, `direct` or `webmaster`."
           }
         }
       },

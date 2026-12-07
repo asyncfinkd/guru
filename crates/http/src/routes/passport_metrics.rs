@@ -97,7 +97,7 @@ pub struct PassportMetrics {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PassportFetchInput {
-    /// `metrika` or `direct`.
+    /// `metrika`, `direct` or `webmaster`.
     pub source: String,
 }
 
@@ -149,6 +149,8 @@ struct Loaded {
     slices: Vec<Slice>,
     /// A fetch is queued or running.
     fetching: bool,
+    /// The confirmed Metrika goal of the company (Gate 2 «Главная цель», working, of the bound counter).
+    goal: Option<String>,
 }
 
 /// A source's state from its connection and its newest passport fetch.
@@ -229,12 +231,13 @@ async fn auto_fetch(
     company: &Timing,
     today: NaiveDate,
     connected: &[(Source, Option<String>)],
+    goal: Option<&str>,
 ) -> ApiResult<()> {
     if assessment::fetch_plan(company, today).is_none() {
         return Ok(());
     }
-    let basis = fetch::basis(company);
     for (source, bound) in connected {
+        let basis = fetch::source_basis(*source, company, goal);
         let Some(kind) = fetch::kind(*source) else {
             continue;
         };
@@ -264,6 +267,7 @@ async fn sources(
     user: &CurrentUser,
     pid: Uuid,
     connected: &[(Source, Option<String>)],
+    goal: Option<&str>,
 ) -> ApiResult<(SourceStates, Vec<Slice>, bool)> {
     let bound = |s: Source| {
         connected
@@ -295,6 +299,13 @@ async fn sources(
             Source::parse(&r.source)
                 .and_then(bound)
                 .is_some_and(|b| b == r.resource_id)
+        })
+        // Goal values count only for the goal they were read with.
+        .filter(|r| {
+            serde_json::from_value::<Metric>(serde_json::Value::from(r.metric.clone()))
+                .map_or(true, |m| {
+                    !assessment::goal_metric(m) || Some(r.goal_id.as_str()) == goal
+                })
         })
         .collect();
     Ok((states, slice_of(&current), fetching))
@@ -334,11 +345,15 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         .iter()
         .map(|r| (r.scope.clone(), settings(r)))
         .collect();
-    let counter = metrika_fields(pool, user, pid)
-        .await?
-        .counter_id
-        .unwrap_or_default();
+    let metrika = metrika_fields(pool, user, pid).await?;
+    let counter = metrika.counter_id.clone().unwrap_or_default();
     let connected = connected_sources(state, user, pid).await?;
+    let bound_counter = connected
+        .iter()
+        .find(|(s, _)| *s == Source::Metrika)
+        .and_then(|(_, b)| b.as_deref());
+    let goal =
+        guru_domain::metrika_company::confirmed_goal(&metrika, bound_counter).map(str::to_owned);
     if sync {
         let company: Settings = saved.get("company").cloned().unwrap_or_default();
         let day = today();
@@ -349,10 +364,12 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
             &domain::plan(&company, day),
             day,
             &connected,
+            goal.as_deref(),
         )
         .await?;
     }
-    let (sources, slices, fetching) = sources(state, user, pid, &connected).await?;
+    let (sources, slices, fetching) =
+        sources(state, user, pid, &connected, goal.as_deref()).await?;
     Ok(Loaded {
         site,
         counter,
@@ -363,6 +380,7 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         sources,
         slices,
         fetching,
+        goal,
     })
 }
 
@@ -394,18 +412,19 @@ fn scope(l: &Loaded, id: &str, today: NaiveDate) -> PassportScope {
     } else {
         l.sources.clone()
     };
-    // The Metrika goal registry is not ported: no confirmed goal exists for any scope.
+    // The company reads the confirmed main goal of Gate 2; product goals are not ported.
+    let goal = !page && l.goal.is_some();
     let mut rows = domain::rows(
         landing.as_ref().map(|l| Landing {
             confirmed: l.confirmed,
             shared: l.shared,
         }),
-        false,
+        goal,
         timing.planned,
         &sources,
     );
     let slices: &[Slice] = if page { &[] } else { &l.slices };
-    let a = assessment::assess(&mut rows, &timing, today, slices, false, &sources, page);
+    let a = assessment::assess(&mut rows, &timing, today, slices, goal, &sources, page);
     PassportScope {
         scope: id.to_owned(),
         status: a.status,
@@ -517,7 +536,7 @@ pub async fn set_passport_period(
     Ok(Json(view(&loaded, today())))
 }
 
-/// «Обновить» of a connected Metrika or Direct card: queues the passport fetch of the source for the company
+/// «Обновить» of a connected Metrika, Direct or Webmaster card: queues the passport fetch of the source for the company
 /// periods (one unfinished fetch per source; a repeat returns it). Refused unless the source is «Подключён».
 #[utoipa::path(post, path = "/api/projects/{id}/passport-metrics/fetch", tag = "starting-point",
     request_body = PassportFetchInput,
@@ -547,7 +566,12 @@ pub async fn fetch_passport_metrics(
         .find(|r| r.scope == "company")
         .map(settings)
         .unwrap_or_default();
-    let basis = fetch::basis(&domain::plan(&company, today()));
+    let loaded = load(&state, &user, id, false).await?;
+    let basis = fetch::source_basis(
+        source,
+        &domain::plan(&company, today()),
+        loaded.goal.as_deref(),
+    );
     fetch::enqueue(&state.pool, user.id, id, kind, &basis).await?;
     let loaded = load(&state, &user, id, false).await?;
     Ok((StatusCode::ACCEPTED, Json(view(&loaded, today()))))

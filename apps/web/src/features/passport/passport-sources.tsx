@@ -94,7 +94,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
 
   /** The passport fetch of «Показатели проекта» (docs/integrations/yandex.md «Passport fetch»): its state shows in
    * the metric rows, so a refusal here is not repeated under the card. */
-  const fetchMetrics = async (source: "metrika" | "direct") => {
+  const fetchMetrics = async (source: "metrika" | "direct" | "webmaster") => {
     try {
       const next = await unwrap(
         api.POST("/api/projects/{id}/passport-metrics/fetch", {
@@ -122,15 +122,16 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       await fetchMetrics("direct");
     });
 
-  /** «Обновить» of a connected Metrika card: the access check, then the passport fetch (legacy passport sync). */
-  const updateMetrika = () =>
-    run("metrika", "updating", async () => {
-      const v = await unwrap(api.POST("/api/projects/{id}/yandex/{source}/check", path("metrika")));
+  /** «Обновить» of a connected Metrika or Webmaster card: the access check, then the passport fetch (legacy
+   * passport sync). */
+  const updateWithFetch = (source: "metrika" | "webmaster") =>
+    run(source, "updating", async () => {
+      const v = await unwrap(api.POST("/api/projects/{id}/yandex/{source}/check", path(source)));
       if (v.state !== "connected") {
-        if (v.error) say("metrika", { code: v.error });
+        if (v.error) say(source, { code: v.error });
         return;
       }
-      await fetchMetrics("metrika");
+      await fetchMetrics(source);
     });
 
   const advertiser = (login: string) =>
@@ -180,7 +181,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       return;
     }
     if (v.state === "connected")
-      return void (s === "direct" ? startImport() : s === "metrika" ? updateMetrika() : check(s));
+      return void (s === "direct" ? startImport() : s === "metrika" || s === "webmaster" ? updateWithFetch(s) : check(s));
     if (v.state === "not_connected" || v.state === "reauthorize") return void connect(s);
     const p = pending[s];
     if (p?.options.length) {

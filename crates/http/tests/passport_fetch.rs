@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{method, path, path_regex};
 use wiremock::{Mock, MockServer, Request as WireRequest, ResponseTemplate};
 
 const YANDEX_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
@@ -300,13 +300,23 @@ async fn passport_fetch_fills_company_rows(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    // Webmaster has no passport fetch here; it is not connected anyway.
+    // Webmaster is not connected here: its fetch is refused.
     let (status, _, _) = call(
         &app,
         "POST",
         &format!("{uri}/fetch"),
         c,
         Some(json!({"source": "webmaster"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // Wordstat has no passport fetch.
+    let (status, _, _) = call(
+        &app,
+        "POST",
+        &format!("{uri}/fetch"),
+        c,
+        Some(json!({"source": "wordstat"})),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -394,4 +404,365 @@ async fn passport_fetch_fills_company_rows(pool: PgPool) {
         traffic["left"].is_null(),
         "another counter's facts are not shown"
     );
+}
+
+/// Webmaster answers every asked day through today − 3 (its lag): 100 shows, 10 clicks, position 5 before the
+/// change; 150, 15 and 4 after it.
+fn webmaster_history(req: &WireRequest) -> ResponseTemplate {
+    let q: Vec<(String, String)> = req.url.query_pairs().into_owned().collect();
+    let get = |k: &str| q.iter().find(|(x, _)| x == k).unwrap().1.clone();
+    let indicators: Vec<String> = q
+        .iter()
+        .filter(|(k, _)| k == "query_indicator")
+        .map(|(_, v)| v.clone())
+        .collect();
+    assert_eq!(
+        indicators,
+        ["TOTAL_SHOWS", "TOTAL_CLICKS", "AVG_SHOW_POSITION"]
+    );
+    assert_eq!(get("device_type_indicator"), "ALL");
+    let from = chrono::NaiveDate::parse_from_str(&get("date_from"), "%Y-%m-%d").unwrap();
+    let to = chrono::NaiveDate::parse_from_str(&get("date_to"), "%Y-%m-%d").unwrap();
+    let last = to.min(today() - Duration::days(3));
+    let (mut shows, mut clicks, mut positions) = (vec![], vec![], vec![]);
+    let mut d = from;
+    while d <= last {
+        let after = d.format("%Y-%m-%d").to_string() > change();
+        let at = format!("{}T00:00:00.000+03:00", d.format("%Y-%m-%d"));
+        let (s, c, p) = if after {
+            (150, 15, 4.0)
+        } else {
+            (100, 10, 5.0)
+        };
+        shows.push(json!({"date": at, "value": s}));
+        clicks.push(json!({"date": at, "value": c}));
+        positions.push(json!({"date": at, "value": p}));
+        d += Duration::days(1);
+    }
+    ResponseTemplate::new(200).set_body_json(json!({"indicators": {
+        "TOTAL_SHOWS": shows, "TOTAL_CLICKS": clicks, "AVG_SHOW_POSITION": positions}}))
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_fetch_fills_organic_rows(pool: PgPool) {
+    let stub = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path_regex(
+            r"^/v4/user/1/hosts/[^/]+/search-queries/all/history$",
+        ))
+        .respond_with(webmaster_history)
+        .mount(&stub)
+        .await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (_, _, cookie) = call(
+        &app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({"email": "passport-organic@example.com", "name": "Тест", "password": "очень-длинный-пароль"})),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user: Uuid = me["id"].as_str().unwrap().parse().unwrap();
+    let (_, p, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name": "Пиццерия"})),
+    )
+    .await;
+    let project: Uuid = p["id"].as_str().unwrap().parse().unwrap();
+    call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"niche": "пицца", "website": "https://pizza.ru", "geography": "Москва"})),
+    )
+    .await;
+    let (_, sources, _) = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/yandex"),
+        c,
+        None,
+    )
+    .await;
+    let target = sources["target"].as_str().unwrap().to_owned();
+    let uri = format!("/api/projects/{project}/passport-metrics");
+    grant(
+        &pool,
+        project,
+        user,
+        "webmaster",
+        "https:pizza.ru:443",
+        &target,
+        &[],
+    )
+    .await;
+
+    // Company periods started 4 days ago: setting them queues the Webmaster fetch.
+    let (status, m, _) = call(
+        &app,
+        "PUT",
+        &format!("{uri}/period"),
+        c,
+        Some(json!({"scope": "", "key": "change", "value": change()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{m:?}");
+    assert_eq!(m["fetching"], true);
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(m["fetching"], false, "{m:?}");
+    let row = |metric: &str| {
+        m["company"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["metric"] == metric)
+            .unwrap()
+            .clone()
+    };
+    // Data through today − 3: evaluation = change + 1 … today − 3 = 2 days, paired with the last 2 baseline days.
+    let shows = row("organic_impressions");
+    assert_eq!(shows["left"]["value"], 200.0, "{shows:?}");
+    assert_eq!(shows["right"]["value"], 300.0);
+    assert_eq!(shows["change"]["n"], 2);
+    assert_eq!(shows["change"]["relative"], 50.0);
+    let clicks = row("organic_clicks");
+    assert_eq!(clicks["left"]["value"], 20.0);
+    assert_eq!(clicks["right"]["value"], 30.0);
+    assert_eq!(row("organic_ctr")["change"]["trend"], "same");
+    let position = row("organic_position");
+    assert_eq!(position["left"]["value"], 5.0, "{position:?}");
+    assert_eq!(position["right"]["value"], 4.0);
+    assert_eq!(m["company"]["covered"], 2);
+
+    // Baseline (whole), before (its last 2 days) and after, 4 metrics each.
+    let n: i64 = sqlx::query_scalar(
+        "select count(*) from passport_metric_facts where project_id = $1 and source = 'webmaster'",
+    )
+    .bind(project)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 3 * 4);
+}
+
+/// Metrika echoes the asked metrics: per day 100 visits, 80 users, and for a goal 5 target visits and 6 reaches.
+fn metrika_goal_stat(req: &WireRequest) -> ResponseTemplate {
+    let q: std::collections::HashMap<String, String> = req.url.query_pairs().into_owned().collect();
+    let (d1, d2) = (q["date1"].clone(), q["date2"].clone());
+    let days = (chrono::NaiveDate::parse_from_str(&d2, "%Y-%m-%d").unwrap()
+        - chrono::NaiveDate::parse_from_str(&d1, "%Y-%m-%d").unwrap())
+    .num_days() as f64
+        + 1.0;
+    let metrics: Vec<&str> = q["metrics"].split(',').collect();
+    let totals: Vec<f64> = metrics
+        .iter()
+        .map(|m| {
+            days * match *m {
+                "ym:s:visits" => 100.0,
+                "ym:s:users" => 80.0,
+                m if m.ends_with("visits") => 5.0,
+                _ => 6.0,
+            }
+        })
+        .collect();
+    ResponseTemplate::new(200).set_body_json(json!({
+        "query": {"ids": [12345678], "date1": d1, "date2": d2, "metrics": metrics,
+            "filters": "ym:s:startURLDomain=='pizza.ru'"},
+        "totals": totals, "sampled": false, "data_lag": 60
+    }))
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_fetch_fills_goal_rows(pool: PgPool) {
+    let stub = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/12345678"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"counter": {
+            "id": 12345678, "name": "Пиццерия", "site": "pizza.ru", "time_zone_name": "Europe/Moscow"}})))
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/12345678/goals"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"goals": [
+            {"id": 101, "name": "Спасибо за заказ", "type": "url", "status": "Active"},
+            {"id": 102, "name": "Звонок", "type": "call", "status": "Active"},
+            {"id": 103, "name": "Старая", "type": "url", "status": "Archived"}
+        ]})))
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/stat/v1/data"))
+        .respond_with(metrika_goal_stat)
+        .mount(&stub)
+        .await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (_, _, cookie) = call(
+        &app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({"email": "passport-goal@example.com", "name": "Тест", "password": "очень-длинный-пароль"})),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user: Uuid = me["id"].as_str().unwrap().parse().unwrap();
+    let (_, p, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name": "Пиццерия"})),
+    )
+    .await;
+    let project: Uuid = p["id"].as_str().unwrap().parse().unwrap();
+    call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"niche": "пицца", "website": "https://pizza.ru", "geography": "Москва"})),
+    )
+    .await;
+    let goals_uri = format!("/api/projects/{project}/traffic-readiness/metrika/goals");
+    let goal_uri = format!("/api/projects/{project}/traffic-readiness/metrika/primary-goal");
+
+    // Metrika not connected: no goal list, no goal.
+    let (status, _, _) = call(&app, "GET", &goals_uri, c, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "101"}))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let (_, sources, _) = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/yandex"),
+        c,
+        None,
+    )
+    .await;
+    let target = sources["target"].as_str().unwrap().to_owned();
+    grant(&pool, project, user, "metrika", "12345678", &target, &[]).await;
+
+    // The active goals of the bound counter.
+    let (status, list, _) = call(&app, "GET", &goals_uri, c, None).await;
+    assert_eq!(status, StatusCode::OK, "{list:?}");
+    assert_eq!(list["counter"], "12345678");
+    assert_eq!(
+        list["goals"].as_array().unwrap().len(),
+        2,
+        "archived goals are not offered"
+    );
+    assert_eq!(list["goals"][0]["name"], "Спасибо за заказ");
+
+    // An ID the counter does not list is refused.
+    let (status, _, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "103"}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "abc"}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Picked, not checked yet: the passport still waits for a confirmed goal.
+    let (status, tr, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "101"}))).await;
+    assert_eq!(status, StatusCode::OK, "{tr:?}");
+    assert_eq!(tr["metrika"]["primary_goal"]["name"], "Спасибо за заказ");
+    assert_eq!(tr["metrika"]["primary_goal"]["counter"], "12345678");
+    assert!(tr["metrika"]["primary_goal"]["state"].is_null());
+    let uri = format!("/api/projects/{project}/passport-metrics");
+    let row = |m: &Value, metric: &str| {
+        m["company"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["metric"] == metric)
+            .unwrap()
+            .clone()
+    };
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(row(&m, "target_visits")["phase"], "no_goal");
+
+    // The other Metrika values do not touch the goal.
+    let (_, tr, _) = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/traffic-readiness/metrika"),
+        c,
+        Some(json!({"counter_id": "12345678"})),
+    )
+    .await;
+    assert_eq!(tr["metrika"]["primary_goal"]["id"], "101");
+
+    // «Работает»: the fetch reads the goal.
+    let (status, tr, _) = call(
+        &app,
+        "PUT",
+        &goal_uri,
+        c,
+        Some(json!({"goal_id": "101", "state": "works"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tr["metrika"]["primary_goal"]["state"], "works");
+    let (status, m, _) = call(
+        &app,
+        "PUT",
+        &format!("{uri}/period"),
+        c,
+        Some(json!({"scope": "", "key": "change", "value": change()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{m:?}");
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    // Evaluation: change + 1 … yesterday = 4 days, paired with the last 4 baseline days.
+    let target_visits = row(&m, "target_visits");
+    assert_eq!(target_visits["left"]["value"], 20.0, "{target_visits:?}");
+    assert_eq!(target_visits["right"]["value"], 20.0);
+    assert_eq!(row(&m, "goal_reaches")["right"]["value"], 24.0);
+    // 20 / 400 visits.
+    assert_eq!(row(&m, "metrika_conversion")["right"]["value"], 5.0);
+    assert_eq!(row(&m, "traffic")["right"]["value"], 400.0);
+
+    // Another goal: the old goal's values are not shown, and opening the passport fetches again.
+    call(
+        &app,
+        "PUT",
+        &goal_uri,
+        c,
+        Some(json!({"goal_id": "102", "state": "works"})),
+    )
+    .await;
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert!(row(&m, "target_visits")["right"].is_null(), "{m:?}");
+    assert_eq!(m["fetching"], true);
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(row(&m, "target_visits")["right"]["value"], 20.0);
+
+    // Cleared: back to «Не настроена подтверждённая цель в Gate 2».
+    let (_, tr, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": ""}))).await;
+    assert!(tr["metrika"]["primary_goal"].is_null());
+    let (_, m, _) = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(row(&m, "target_visits")["phase"], "no_goal");
 }

@@ -290,7 +290,7 @@ fn view(
     }
 }
 
-async fn account(
+pub(crate) async fn account(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

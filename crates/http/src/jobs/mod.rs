@@ -11,7 +11,7 @@ use guru_jobs::Handler;
 
 use crate::AppState;
 
-/// Every handler: the hourly cleanup, the Direct report import and the passport fetches (Metrika, Direct).
+/// Every handler: the hourly cleanup, the Direct report import and the passport fetches (Metrika, Direct, Webmaster).
 pub fn handlers(state: AppState) -> Vec<Arc<dyn Handler>> {
     vec![
         Arc::new(cleanup::Cleanup {
@@ -25,8 +25,12 @@ pub fn handlers(state: AppState) -> Vec<Arc<dyn Handler>> {
             source: guru_domain::yandex::Source::Metrika,
         }),
         Arc::new(passport_fetch::PassportFetch {
-            state,
+            state: state.clone(),
             source: guru_domain::yandex::Source::Direct,
+        }),
+        Arc::new(passport_fetch::PassportFetch {
+            state,
+            source: guru_domain::yandex::Source::Webmaster,
         }),
     ]
 }
