@@ -1,0 +1,39 @@
+name: ბაგი
+description: რაღაც არ მუშაობს ისე, როგორც უკვე შევთანხმდით
+title: "[ბაგი] "
+labels: ["bug"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: სად?
+      description: გვერდი / გეითი / ბლოკი + ლინკი, თუ გაქვს.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: რა გააკეთე
+      description: ნაბიჯები, რომ გავიმეორო.
+      placeholder: |
+        1. გავხსენი პროექტი „X“
+        2. დავაჭირე «Проверить Яндекс»
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: რა მოხდა
+      description: სქრინშოტი ან ვიდეო ძალიან გვეხმარება.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: რა უნდა მომხდარიყო
+    validations:
+      required: true

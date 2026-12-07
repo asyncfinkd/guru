@@ -1,0 +1,82 @@
+name: ახალი ფიჩერი / ცვლილება
+description: რა უნდა დაემატოს ან შეიცვალოს GURU-ში
+title: "[ფიჩერი] "
+labels: ["feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        შეავსე რაც შეიძლება კონკრეტულად. თუ რომელიმე ველზე პასუხი არ იცი — ესე იგი ჯერ ადრეა კოდის წერა, დავწეროთ კითხვებში.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: რა პრობლემას ვხსნით?
+      description: რატომ გვჭირდება ეს — და არა როგორ უნდა გაკეთდეს.
+      placeholder: მაგ. მომხმარებელი ვერ ხედავს, რომელი მოთხოვნა რომელ გვერდზეა მიბმული, და ორჯერ ამატებს.
+    validations:
+      required: true
+
+  - type: input
+    id: where
+    attributes:
+      label: სად?
+      description: გვერდი / გეითი / ბლოკი (სახელი ზუსტად როგორც საიტზე წერია).
+      placeholder: მაგ. Gate 1 → «Семантика и спрос» → ცხრილი
+    validations:
+      required: true
+
+  - type: textarea
+    id: now
+    attributes:
+      label: ახლა როგორ არის
+      description: სქრინშოტი ძალიან სასურველია (ჩააგდე პირდაპირ აქ).
+    validations:
+      required: true
+
+  - type: textarea
+    id: wanted
+    attributes:
+      label: როგორ უნდა იყოს
+      description: სქრინშოტი, სკეტჩი, Loom-ის ვიდეო ან ლეგასიში შესაბამისი ადგილი — „როგორც ლეგასიში X, ოღონდ…“.
+    validations:
+      required: true
+
+  - type: textarea
+    id: example
+    attributes:
+      label: კონკრეტული მაგალითი
+      description: რეალური მონაცემებით — რა შევიყვანე, რა უნდა დავინახო. რიცხვები, თუ ფორმულაა.
+      placeholder: |
+        მაგ. პროექტი „X“, მოთხოვნა „купить диван“, სიხშირე 1200 →
+        ცხრილში უნდა გამოჩნდეს სვეტში «Источник» = JTBD
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: როგორ გავიგებ რომ მზადაა?
+      description: 2–5 პუნქტი, თითოეული ისეთი, რომ შეამოწმო „კი/არა“.
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: რა არ შედის
+      description: რას არ უნდა შეეხოს ეს ცვლილება (სურვილისამებრ, მაგრამ ძალიან გვეხმარება).
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: პრიორიტეტი
+      options:
+        - ბლოკავს მუშაობას
+        - მნიშვნელოვანი
+        - კარგი იქნება
+    validations:
+      required: true
