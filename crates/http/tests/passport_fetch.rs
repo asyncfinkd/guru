@@ -76,7 +76,6 @@ fn state(pool: PgPool, stub: &str) -> guru_http::AppState {
             allow_signup: true,
             cookie_secure: false,
             cors_origins: Vec::new(),
-            swagger: false,
         },
     }
 }

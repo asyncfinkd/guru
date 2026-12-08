@@ -49,7 +49,7 @@ guru/
 | Decimal money | `rust_decimal` | never `f64` for ₽ |
 | Errors | `thiserror` in libraries, `anyhow` only in `apps/api` main | typed errors map to HTTP in `crates/http` |
 | Validation | `validator` + hand-written domain invariants | |
-| OpenAPI | `utoipa` + `utoipa-axum` + `utoipa-swagger-ui` (vendored; `/docs` + `/openapi.json`, only when `GURU_SWAGGER=true`) | single source for TS client |
+| OpenAPI | `utoipa` (not served: no Swagger UI, no `/openapi.json`; `guru-api openapi` writes it for `pnpm gen`) | single source for TS client |
 | Auth | `argon2` (password), own `sessions` table storing SHA-256 of a random token (ADR 0001) | cookie sessions, SameSite=Lax, HttpOnly, Secure; no JWT in browsers |
 | Roles | `users.role`: `admin` / `user` (migration 20270142) | `admin` sees and edits every project; `user` only the projects of its own organizations (`guru_db::project_access` / `project_visible`). New accounts are `user`; set with `guru-api set-role --email … --role admin`. `GET /api/auth/me` returns `role`. |
 | Secrets at rest | `aes-gcm` + `hkdf`; master key from env/KMS | OAuth tokens encrypted per row with AAD = account id |

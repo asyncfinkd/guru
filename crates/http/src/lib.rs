@@ -33,8 +33,6 @@ pub struct HttpConfig {
     /// Browser origins allowed to call the API with credentials, e.g. `https://guru.shamiladze.com`.
     /// Empty: no CORS headers (same-origin setups such as the Vite dev proxy).
     pub cors_origins: Vec<String>,
-    /// Serve Swagger UI at `/docs` and the OpenAPI document at `/openapi.json`.
-    pub swagger: bool,
 }
 
 #[derive(Clone)]
@@ -69,13 +67,8 @@ impl Default for Integrations {
 pub fn router(state: AppState) -> Router {
     let request_id = HeaderName::from_static("x-request-id");
     let cors = cors_layer(&state.config.cors_origins);
-    let mut app = Router::new().merge(routes::health::router());
-    if state.config.swagger {
-        app = app.merge(
-            utoipa_swagger_ui::SwaggerUi::new("/docs").url("/openapi.json", openapi::openapi()),
-        );
-    }
-    let app = app
+    let app = Router::new()
+        .merge(routes::health::router())
         .nest(
             "/api",
             Router::new()

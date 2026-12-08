@@ -7,7 +7,7 @@ Production runs on one VPS (`13.140.172.130`, Ubuntu 24.04) that also hosts othe
 | Web | `https://guru.shamiladze.com` → nginx serves `/var/www/guru` (SPA fallback to `index.html`) |
 | API | `https://guru-api.shamiladze.com` → nginx → `127.0.0.1:8081` → systemd `guru-api` (user `guru`) |
 | Binary | `/opt/guru/bin/guru-api`, built on the server from `/opt/guru/src` |
-| Config | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=true`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS`, optional `GURU_SWAGGER=true` (Swagger UI at `/docs`, OpenAPI at `/openapi.json`; off by default) |
+| Config | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=true`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS` |
 | Database | native PostgreSQL 16, role and database `guru` (password only in `guru.env`) |
 | nginx | `/etc/nginx/sites-available/guru` (from `deploy/nginx-guru.conf`; certbot edits the live file) |
 | TLS | certbot `--nginx` for both domains |

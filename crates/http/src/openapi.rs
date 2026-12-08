@@ -104,7 +104,7 @@ use crate::routes::{direct_import, yandex};
 )]
 struct ApiDoc;
 
-/// The OpenAPI document (served to Swagger UI at `/openapi.json`).
+/// The OpenAPI document.
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     ApiDoc::openapi()
 }
