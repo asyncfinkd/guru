@@ -25,7 +25,9 @@ import {
   columnsPage,
   currentPhrase,
   looksLikeDomain,
+  NARROW_WIDTH,
   nextPhrase,
+  pageSize,
   processed,
   queriesDefault,
   type QueriesView,
@@ -1269,6 +1271,20 @@ function Queries({
   );
 }
 
+/** A screen up to `NARROW_WIDTH` px wide, where the grid shows one competitor per page. */
+function useNarrow() {
+  const query = `(max-width: ${NARROW_WIDTH}px)`;
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(query).matches ?? false);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return;
+    const change = () => setNarrow(list.matches);
+    list.addEventListener("change", change);
+    return () => list.removeEventListener("change", change);
+  }, [query]);
+  return narrow;
+}
+
 function Grid({
   data,
   onPatch,
@@ -1286,18 +1302,21 @@ function Grid({
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
   const [details, setDetails] = useState<Set<string>>(new Set());
-  const view = columnsPage(data.competitors, filter, page);
+  const narrow = useNarrow();
+  const view = columnsPage(data.competitors, filter, page, pageSize(narrow));
   const columns = view.rows;
   const own = data.own;
   const indexOf = (c: ProductCompetitor) => data.competitors.indexOf(c);
   const counts = (kind: string) => data.competitors.filter((c) => c.kind === kind).length;
-  const template = { gridTemplateColumns: `12rem repeat(${columns.length + 1}, minmax(14rem, 1fr))` };
+  // Tracks share the width and never grow with their text (legacy `--g1pc-columns`); long texts wrap. Only a
+  // screen narrower than the minimums scrolls sideways.
+  const template = { gridTemplateColumns: `minmax(6rem, 12rem) repeat(${columns.length + 1}, minmax(10rem, 1fr))` };
   const row = (label: ReactNode, ownCell: ReactNode, cell: (c: ProductCompetitor) => ReactNode, key: string) => (
-    <div key={key} className="grid items-start gap-2 border-t border-line py-2" style={template}>
+    <div key={key} className="grid min-w-fit items-start gap-2 border-t border-line py-2" style={template}>
       <div className="text-xs font-medium text-ink-muted">{label}</div>
-      <div className="min-w-0">{ownCell}</div>
+      <div className="min-w-0 [overflow-wrap:anywhere]">{ownCell}</div>
       {columns.map((c) => (
-        <div key={c.id} className="min-w-0">
+        <div key={c.id} className="min-w-0 [overflow-wrap:anywhere]">
           {cell(c)}
         </div>
       ))}
@@ -1390,257 +1409,254 @@ function Grid({
         </nav>
       </div>
       <div className="overflow-x-auto">
-        <div className="min-w-max">
-          {row(
-            t(`${k}.who`),
-            <header className="flex flex-col">
-              <strong>{t(`${k}.we`)}</strong>
-              <b>{own.name}</b>
-              <small className="text-xs text-ink-muted">{own.url || t(`${k}.noAddress`)}</small>
-              <span className="text-xs text-ink-muted">{t(`${k}.ourProduct`)}</span>
-            </header>,
-            (c) => (
-              <header className="flex flex-col gap-1">
-                <label className="flex flex-col gap-1 text-xs text-ink-muted">
-                  {t(`${k}.competitorN`, { n: indexOf(c) + 1 })}
-                  <Saved
-                    label={t(`${k}.nameLabel`, { n: indexOf(c) + 1 })}
-                    value={c.name || c.title}
-                    onSave={(v) => onPatch(c, { name: v })}
-                  />
-                </label>
-                {c.site_domain && (
-                  <span className="flex items-center gap-2 text-xs">
-                    <a
-                      className="text-brand hover:underline"
-                      href={`https://${c.site_domain}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {c.site_domain}
-                    </a>
+        {row(
+          t(`${k}.who`),
+          <header className="flex flex-col">
+            <strong>{t(`${k}.we`)}</strong>
+            <b>{own.name}</b>
+            <small className="text-xs text-ink-muted">{own.url || t(`${k}.noAddress`)}</small>
+            <span className="text-xs text-ink-muted">{t(`${k}.ourProduct`)}</span>
+          </header>,
+          (c) => (
+            <header className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                {t(`${k}.competitorN`, { n: indexOf(c) + 1 })}
+                <Saved
+                  label={t(`${k}.nameLabel`, { n: indexOf(c) + 1 })}
+                  value={c.name || c.title}
+                  onSave={(v) => onPatch(c, { name: v })}
+                />
+              </label>
+              {c.site_domain && (
+                <span className="flex items-center gap-2 text-xs">
+                  <a
+                    className="text-brand hover:underline"
+                    href={`https://${c.site_domain}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {c.site_domain}
+                  </a>
+                  <button
+                    type="button"
+                    aria-label={t(`${k}.copyLink`)}
+                    title={t(`${k}.copyLink`)}
+                    onClick={() => void navigator.clipboard.writeText(`https://${c.site_domain}`)}
+                  >
+                    ⧉
+                  </button>
+                </span>
+              )}
+              <small className="text-xs text-ink-muted">{t(`${k}.summary`, c.summary)}</small>
+            </header>
+          ),
+          "who",
+        )}
+        {row(
+          t(`${k}.search`),
+          own.title || own.description ? <SearchCard own={own} /> : empty(),
+          (c) => (c.fields.title || c.fields.description || c.fields.image ? <SearchCard competitor={c} /> : empty(c)),
+          "search",
+        )}
+        {row(
+          t(`${pk}.form.type`),
+          <span className="text-xs text-ink-muted">{t(`${k}.typeOwn`)}</span>,
+          (c) => (
+            <Choice
+              name={`product-type-grid-${c.id}`}
+              options={[
+                ["direct", t(`${pk}.form.direct`)],
+                ["substitute", t(`${pk}.form.substitute`)],
+              ]}
+              value={c.kind === "direct" || c.kind === "substitute" ? c.kind : ""}
+              note={c.kind_note}
+              onChange={(kind) => void onPatch(c, { kind })}
+            />
+          ),
+          "type",
+        )}
+        {row(
+          t(`${k}.landing`),
+          own.about || own.url ? <Landing own={own} /> : empty(),
+          (c) =>
+            c.fields.product || c.fields.landingUrl || c.fields.image || c.ctas.length ? (
+              <Landing competitor={c} onPhoto={(image) => onPatch(c, { field: { key: "image", value: image } })} />
+            ) : (
+              empty(c)
+            ),
+          "landing",
+        )}
+        {row(
+          t(`${pk}.form.similarity`),
+          <span className="text-xs text-ink-muted">{t(`${k}.similarityOwn`)}</span>,
+          (c) => (
+            <Choice
+              name={`product-similarity-grid-${c.id}`}
+              options={[
+                ["yes", t(`${pk}.form.yes`)],
+                ["no", t(`${pk}.form.no`)],
+                ["", t(`${pk}.form.unset`)],
+              ]}
+              value={c.similar == null ? "" : c.similar ? "yes" : "no"}
+              note={t(`${pk}.form.similarityNote`)}
+              onChange={(similarity) => void onPatch(c, { similarity })}
+            />
+          ),
+          "similarity",
+        )}
+        <div className="grid min-w-fit items-center gap-2 border-t border-line py-2" style={template}>
+          <h4 className="font-semibold">{t(`${c2}.title`)}</h4>
+          <div className="flex items-center gap-2 text-xs">
+            <StatusPill status={data.criteria_status} />
+            <small>{t(`${c2}.count`, { answered: data.criteria_answered, total: data.criteria_total })}</small>
+          </div>
+        </div>
+        {[1, 2].map((group) => (
+          <div key={group}>
+            <div className="grid min-w-fit gap-2 border-t border-line bg-canvas/40 py-2 text-xs font-medium" style={template}>
+              <span>{t(`${c2}.stage${group}`)}</span>
+              <span>{t(`${c2}.stage${group}Own`)}</span>
+              {columns.map((c) => (
+                <span key={c.id}>{t(`${c2}.stage${group}Them`)}</span>
+              ))}
+            </div>
+            {stage(group).map(({ c: criterion, i }) => {
+              const open = details.has(criterion.id);
+              return (
+                <div key={criterion.id}>
+                  {row(
                     <button
                       type="button"
-                      aria-label={t(`${k}.copyLink`)}
-                      title={t(`${k}.copyLink`)}
-                      onClick={() => void navigator.clipboard.writeText(`https://${c.site_domain}`)}
+                      className="flex flex-col items-start text-left"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setDetails((d) => {
+                          const next = new Set(d);
+                          if (next.has(criterion.id)) next.delete(criterion.id);
+                          else next.add(criterion.id);
+                          return next;
+                        })
+                      }
                     >
-                      ⧉
-                    </button>
-                  </span>
-                )}
-                <small className="text-xs text-ink-muted">{t(`${k}.summary`, c.summary)}</small>
-              </header>
-            ),
-            "who",
-          )}
-          {row(
-            t(`${k}.search`),
-            own.title || own.description ? <SearchCard own={own} /> : empty(),
-            (c) =>
-              c.fields.title || c.fields.description || c.fields.image ? <SearchCard competitor={c} /> : empty(c),
-            "search",
-          )}
-          {row(
-            t(`${pk}.form.type`),
-            <span className="text-xs text-ink-muted">{t(`${k}.typeOwn`)}</span>,
-            (c) => (
-              <Choice
-                name={`product-type-grid-${c.id}`}
-                options={[
-                  ["direct", t(`${pk}.form.direct`)],
-                  ["substitute", t(`${pk}.form.substitute`)],
-                ]}
-                value={c.kind === "direct" || c.kind === "substitute" ? c.kind : ""}
-                note={c.kind_note}
-                onChange={(kind) => void onPatch(c, { kind })}
-              />
-            ),
-            "type",
-          )}
-          {row(
-            t(`${k}.landing`),
-            own.about || own.url ? <Landing own={own} /> : empty(),
-            (c) =>
-              c.fields.product || c.fields.landingUrl || c.fields.image || c.ctas.length ? (
-                <Landing competitor={c} onPhoto={(image) => onPatch(c, { field: { key: "image", value: image } })} />
-              ) : (
-                empty(c)
-              ),
-            "landing",
-          )}
-          {row(
-            t(`${pk}.form.similarity`),
-            <span className="text-xs text-ink-muted">{t(`${k}.similarityOwn`)}</span>,
-            (c) => (
-              <Choice
-                name={`product-similarity-grid-${c.id}`}
-                options={[
-                  ["yes", t(`${pk}.form.yes`)],
-                  ["no", t(`${pk}.form.no`)],
-                  ["", t(`${pk}.form.unset`)],
-                ]}
-                value={c.similar == null ? "" : c.similar ? "yes" : "no"}
-                note={t(`${pk}.form.similarityNote`)}
-                onChange={(similarity) => void onPatch(c, { similarity })}
-              />
-            ),
-            "similarity",
-          )}
-          <div className="grid items-center gap-2 border-t border-line py-2" style={template}>
-            <h4 className="font-semibold">{t(`${c2}.title`)}</h4>
-            <div className="flex items-center gap-2 text-xs">
-              <StatusPill status={data.criteria_status} />
-              <small>{t(`${c2}.count`, { answered: data.criteria_answered, total: data.criteria_total })}</small>
-            </div>
-          </div>
-          {[1, 2].map((group) => (
-            <div key={group}>
-              <div className="grid gap-2 border-t border-line bg-canvas/40 py-2 text-xs font-medium" style={template}>
-                <span>{t(`${c2}.stage${group}`)}</span>
-                <span>{t(`${c2}.stage${group}Own`)}</span>
-                {columns.map((c) => (
-                  <span key={c.id}>{t(`${c2}.stage${group}Them`)}</span>
-                ))}
-              </div>
-              {stage(group).map(({ c: criterion, i }) => {
-                const open = details.has(criterion.id);
-                return (
-                  <div key={criterion.id}>
-                    {row(
-                      <button
-                        type="button"
-                        className="flex flex-col items-start text-left"
-                        aria-expanded={open}
-                        onClick={() =>
-                          setDetails((d) => {
-                            const next = new Set(d);
-                            if (next.has(criterion.id)) next.delete(criterion.id);
-                            else next.add(criterion.id);
-                            return next;
-                          })
-                        }
-                      >
-                        <span>
-                          <span aria-hidden>{open ? "▾" : "▸"}</span> <b className="text-ink">{criterion.title}</b>
-                        </span>
-                        <small>{t(`${c2}.details`)}</small>
-                      </button>,
-                      criterion.group === 1 ? (
-                        <span className="whitespace-pre-line text-xs">
-                          {criterion.source_text || t(`${c2}.sourceEmpty`)}
-                        </span>
-                      ) : (
-                        segments(
-                          criterion.own ?? "unknown",
-                          (v) => onOwn(criterion.id, v),
-                          `${criterion.title} · ${t(`${k}.we`)}`,
-                        )
-                      ),
-                      (c) => {
-                        const answer = c.answers[i] ?? "unknown";
-                        if (answer === "not_required")
-                          return <span className="text-xs text-ink-muted">{t(`${c2}.notRequired`)}</span>;
-                        const signal =
-                          criterion.group === 2 && criterion.own === "yes" && answer === "no"
-                            ? "▲"
-                            : criterion.group === 2 && criterion.own === "no" && answer === "yes"
-                              ? "▼"
-                              : "";
-                        return (
-                          <span className="flex items-center gap-2">
-                            {segments(
-                              answer,
-                              (v) => void onPatch(c, { answer: { criterion: criterion.id, value: v } }),
-                              `${criterion.title} · ${c.title}`,
-                            )}
-                            {signal && (
-                              <span aria-label={signal === "▲" ? t(`${c2}.advantage`) : t(`${c2}.lag`)}>{signal}</span>
-                            )}
-                          </span>
-                        );
-                      },
-                      `${criterion.id}-row`,
-                    )}
-                    {open &&
-                      row(
-                        t(`${c2}.details`),
-                        <div className="flex flex-col gap-1 text-xs">
-                          <strong>{t(`${c2}.source`)}</strong>
-                          <p className="whitespace-pre-line">{criterion.source_text || t(`${c2}.sourceEmpty`)}</p>
-                          {criterion.source !== "channels" && (
-                            <button
-                              type="button"
-                              className="self-start text-brand hover:underline"
-                              onClick={() => openSource(criterion.source)}
-                            >
-                              {t(`${pk}.guide.openSource`)}
-                            </button>
+                      <span>
+                        <span aria-hidden>{open ? "▾" : "▸"}</span> <b className="text-ink">{criterion.title}</b>
+                      </span>
+                      <small>{t(`${c2}.details`)}</small>
+                    </button>,
+                    criterion.group === 1 ? (
+                      <span className="whitespace-pre-line text-xs">
+                        {criterion.source_text || t(`${c2}.sourceEmpty`)}
+                      </span>
+                    ) : (
+                      segments(
+                        criterion.own ?? "unknown",
+                        (v) => onOwn(criterion.id, v),
+                        `${criterion.title} · ${t(`${k}.we`)}`,
+                      )
+                    ),
+                    (c) => {
+                      const answer = c.answers[i] ?? "unknown";
+                      if (answer === "not_required")
+                        return <span className="text-xs text-ink-muted">{t(`${c2}.notRequired`)}</span>;
+                      const signal =
+                        criterion.group === 2 && criterion.own === "yes" && answer === "no"
+                          ? "▲"
+                          : criterion.group === 2 && criterion.own === "no" && answer === "yes"
+                            ? "▼"
+                            : "";
+                      return (
+                        <span className="flex items-center gap-2">
+                          {segments(
+                            answer,
+                            (v) => void onPatch(c, { answer: { criterion: criterion.id, value: v } }),
+                            `${criterion.title} · ${c.title}`,
                           )}
-                        </div>,
-                        (c) => (
-                          <div className="flex flex-col gap-2 text-xs">
-                            <strong>{c.title}</strong>
-                            <label className="flex flex-col gap-1 text-ink-muted">
-                              {t(`${c2}.note`)}
+                          {signal && (
+                            <span aria-label={signal === "▲" ? t(`${c2}.advantage`) : t(`${c2}.lag`)}>{signal}</span>
+                          )}
+                        </span>
+                      );
+                    },
+                    `${criterion.id}-row`,
+                  )}
+                  {open &&
+                    row(
+                      t(`${c2}.details`),
+                      <div className="flex flex-col gap-1 text-xs">
+                        <strong>{t(`${c2}.source`)}</strong>
+                        <p className="whitespace-pre-line">{criterion.source_text || t(`${c2}.sourceEmpty`)}</p>
+                        {criterion.source !== "channels" && (
+                          <button
+                            type="button"
+                            className="self-start text-brand hover:underline"
+                            onClick={() => openSource(criterion.source)}
+                          >
+                            {t(`${pk}.guide.openSource`)}
+                          </button>
+                        )}
+                      </div>,
+                      (c) => (
+                        <div className="flex flex-col gap-2 text-xs">
+                          <strong>{c.title}</strong>
+                          <label className="flex flex-col gap-1 text-ink-muted">
+                            {t(`${c2}.note`)}
+                            <Saved
+                              multiline
+                              label={t(`${c2}.note`)}
+                              placeholder={t(`${c2}.note`)}
+                              value={c.notes[criterion.id] ?? ""}
+                              onSave={(v) => onPatch(c, { note: { criterion: criterion.id, value: v } })}
+                            />
+                          </label>
+                          <b>{t(`${c2}.oldFields`, { fields: criterion.fields.map((f) => f.label).join(", ") })}</b>
+                          {criterion.fields.map((f) => (
+                            <label key={f.key} className="flex flex-col gap-1 text-ink-muted">
+                              {f.label}
                               <Saved
                                 multiline
-                                label={t(`${c2}.note`)}
-                                placeholder={t(`${c2}.note`)}
-                                value={c.notes[criterion.id] ?? ""}
-                                onSave={(v) => onPatch(c, { note: { criterion: criterion.id, value: v } })}
+                                label={f.label}
+                                placeholder={t(`${c2}.answerPlaceholder`)}
+                                value={c.fields[f.key] ?? ""}
+                                onSave={(v) => onPatch(c, { field: { key: f.key, value: v } })}
                               />
                             </label>
-                            <b>{t(`${c2}.oldFields`, { fields: criterion.fields.map((f) => f.label).join(", ") })}</b>
-                            {criterion.fields.map((f) => (
-                              <label key={f.key} className="flex flex-col gap-1 text-ink-muted">
-                                {f.label}
-                                <Saved
-                                  multiline
-                                  label={f.label}
-                                  placeholder={t(`${c2}.answerPlaceholder`)}
-                                  value={c.fields[f.key] ?? ""}
-                                  onSave={(v) => onPatch(c, { field: { key: f.key, value: v } })}
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        ),
-                        `${criterion.id}-details`,
-                      )}
-                  </div>
-                );
-              })}
+                          ))}
+                        </div>
+                      ),
+                      `${criterion.id}-details`,
+                    )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {row(
+          t(`${k}.verified`),
+          <span className="text-xs text-ink-muted">{t(`${k}.verifiedOwn`)}</span>,
+          (c) => (
+            <div className="flex flex-col gap-2 text-xs">
+              <label className="flex flex-col gap-1 text-ink-muted">
+                {t(`${k}.date`)}
+                <Saved
+                  label={t(`${k}.date`)}
+                  value={c.fields.fixedDate ?? ""}
+                  onSave={(v) => onPatch(c, { field: { key: "fixedDate", value: v } })}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-ink-muted">
+                {t(`${k}.evidence`)}
+                <Saved
+                  multiline
+                  label={t(`${k}.evidence`)}
+                  value={c.fields.evidence ?? ""}
+                  onSave={(v) => onPatch(c, { field: { key: "evidence", value: v } })}
+                />
+              </label>
+              <SourceLink competitor={c} onEdit={() => onEdit(c)} />
             </div>
-          ))}
-          {row(
-            t(`${k}.verified`),
-            <span className="text-xs text-ink-muted">{t(`${k}.verifiedOwn`)}</span>,
-            (c) => (
-              <div className="flex flex-col gap-2 text-xs">
-                <label className="flex flex-col gap-1 text-ink-muted">
-                  {t(`${k}.date`)}
-                  <Saved
-                    label={t(`${k}.date`)}
-                    value={c.fields.fixedDate ?? ""}
-                    onSave={(v) => onPatch(c, { field: { key: "fixedDate", value: v } })}
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-ink-muted">
-                  {t(`${k}.evidence`)}
-                  <Saved
-                    multiline
-                    label={t(`${k}.evidence`)}
-                    value={c.fields.evidence ?? ""}
-                    onSave={(v) => onPatch(c, { field: { key: "evidence", value: v } })}
-                  />
-                </label>
-                <SourceLink competitor={c} onEdit={() => onEdit(c)} />
-              </div>
-            ),
-            "verified",
-          )}
-        </div>
+          ),
+          "verified",
+        )}
       </div>
     </section>
   );

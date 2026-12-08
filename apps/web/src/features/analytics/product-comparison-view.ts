@@ -64,16 +64,23 @@ export function sortQueries(view: QueriesView, sort: QuerySort): QueriesView {
   return { ...view, sort, direction: view.sort === sort && view.direction === "desc" ? "asc" : "desc" };
 }
 
-/** Columns per page of «Сравнение · Продукт/Услуга». */
+/** Columns per page of «Сравнение · Продукт/Услуга»: two, one on a screen up to `NARROW_WIDTH` px. */
 export const PAGE_SIZE = 2;
+export const NARROW_WIDTH = 700;
+export const pageSize = (narrow: boolean) => (narrow ? 1 : PAGE_SIZE);
 
 /** The competitors of a type filter («Все», «Прямые конкуренты», «Заменители») on one page. */
-export function columnsPage<T extends { kind: ProductCompetitorKind }>(competitors: T[], filter: string, page: number) {
+export function columnsPage<T extends { kind: ProductCompetitorKind }>(
+  competitors: T[],
+  filter: string,
+  page: number,
+  size = PAGE_SIZE,
+) {
   const rows = filter ? competitors.filter((c) => c.kind === filter) : competitors;
-  const lastPage = Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1);
+  const lastPage = Math.max(0, Math.ceil(rows.length / size) - 1);
   const current = Math.min(page, lastPage);
-  const start = current * PAGE_SIZE;
-  return { rows: rows.slice(start, start + PAGE_SIZE), total: rows.length, page: current, lastPage, start };
+  const start = current * size;
+  return { rows: rows.slice(start, start + size), total: rows.length, page: current, lastPage, start };
 }
 
 /** Same rule as the server, for the form's live hint only (docs «Domain normalization»). */

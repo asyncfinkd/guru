@@ -7,6 +7,7 @@ import {
   currentPhrase,
   looksLikeDomain,
   nextPhrase,
+  pageSize,
   photoProblem,
   processed,
   queriesDefault,
@@ -68,6 +69,14 @@ describe("«Сравнение · Продукт/Услуга» columns", () => 
     const c = [{ kind: "direct" as const }, { kind: "substitute" as const }, { kind: "direct" as const }];
     expect(columnsPage(c, "", 1)).toMatchObject({ total: 3, page: 1, lastPage: 1, start: 2 });
     expect(columnsPage(c, "direct", 5)).toMatchObject({ total: 2, page: 0, lastPage: 0 });
+  });
+
+  it("pages one column per page on a narrow screen", () => {
+    const c = [{ kind: "direct" as const }, { kind: "substitute" as const }, { kind: "direct" as const }];
+    expect(pageSize(true)).toBe(1);
+    expect(pageSize(false)).toBe(2);
+    expect(columnsPage(c, "", 2, pageSize(true))).toMatchObject({ total: 3, page: 2, lastPage: 2, start: 2 });
+    expect(columnsPage(c, "", 2, pageSize(true)).rows).toHaveLength(1);
   });
 });
 
