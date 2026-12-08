@@ -4,14 +4,54 @@
     {
       "name": "api",
       "runtimeExecutable": "cargo",
-      "runtimeArgs": ["run", "-p", "guru-api", "--", "serve"],
+      "runtimeArgs": [
+        "run",
+        "-p",
+        "guru-api",
+        "--",
+        "serve"
+      ],
       "port": 8080
     },
     {
       "name": "web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@guru/web", "dev"],
+      "runtimeArgs": [
+        "--filter",
+        "@guru/web",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "api-8091",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "GURU_BIND=127.0.0.1:8091",
+        "cargo",
+        "run",
+        "-p",
+        "guru-api",
+        "--",
+        "serve"
+      ],
+      "port": 8091
+    },
+    {
+      "name": "web-5191",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "GURU_API_URL=http://127.0.0.1:8091",
+        "pnpm",
+        "--filter",
+        "@guru/web",
+        "exec",
+        "vite",
+        "--port",
+        "5191",
+        "--strictPort"
+      ],
+      "port": 5191
     }
   ]
 }

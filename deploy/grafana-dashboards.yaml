@@ -1,0 +1,13 @@
+# /etc/grafana/provisioning/dashboards/guru.yaml — installed by deploy/setup-metrics.sh
+apiVersion: 1
+providers:
+  - name: GURU
+    orgId: 1
+    folder: GURU
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

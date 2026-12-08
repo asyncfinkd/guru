@@ -1,0 +1,9 @@
+# /etc/systemd/system/guru-backup.service — installed by deploy/setup-backups.sh
+[Unit]
+Description=GURU database backup (pg_dump)
+Wants=postgresql.service
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/guru-backup-db

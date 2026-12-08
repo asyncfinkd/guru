@@ -1,0 +1,20 @@
+# /etc/systemd/system/postgres_exporter.service — installed by deploy/setup-metrics.sh
+[Unit]
+Description=Prometheus postgres_exporter (GURU)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=prometheus
+Group=prometheus
+Type=simple
+EnvironmentFile=/etc/default/postgres_exporter
+ExecStart=/usr/local/bin/postgres_exporter --web.listen-address=127.0.0.1:9187
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
