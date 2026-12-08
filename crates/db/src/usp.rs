@@ -28,10 +28,10 @@ pub async fn current(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<UspRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {RETURNING} from company_usp u where u.project_id = $1 and u.archived_at is null and {}",
         project_access("u.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)
@@ -44,11 +44,11 @@ pub async fn history(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<UspRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {RETURNING} from company_usp u where u.project_id = $1 and u.archived_at is not null and {}
           order by u.archived_at desc",
         project_access("u.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -92,7 +92,7 @@ pub async fn save(
             project_access("u.project_id", "$2")
         )
     };
-    let saved: Option<UspRow> = sqlx::query_as(&sql)
+    let saved: Option<UspRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(v.client_gets)
@@ -120,11 +120,11 @@ pub async fn archive(
     project_id: Uuid,
     expected_version: i64,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "update company_usp u set archived_at = now(), updated_at = now()
           where u.project_id = $1 and u.archived_at is null and u.version = $3 and {}",
         project_access("u.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(expected_version)

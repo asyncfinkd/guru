@@ -76,10 +76,10 @@ pub async fn get(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<Goal>, sqlx::Error> {
-    let row: Option<GoalRow> = sqlx::query_as(&format!(
+    let row: Option<GoalRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from product_goals g where g.product_id = $3 and g.project_id = $1 and {}",
         project_access("g.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -121,7 +121,7 @@ pub async fn save(
         )
     };
     let mut tx = pool.begin().await?;
-    let saved: Option<GoalRow> = sqlx::query_as(&sql)
+    let saved: Option<GoalRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(product_id)
@@ -157,12 +157,12 @@ pub async fn save(
     } else {
         "range_target"
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_goal_details (product_id, metric, {slot}, description, allowed_cost)
          values ($1, $2, $3, $4, $5)
          on conflict (product_id, metric) do update
             set {slot} = excluded.{slot}, description = excluded.description, allowed_cost = excluded.allowed_cost"
-    ))
+    )))
     .bind(product_id)
     .bind(key)
     .bind(v.target)

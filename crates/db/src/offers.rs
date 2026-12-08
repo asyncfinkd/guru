@@ -58,10 +58,10 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<OfferRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_offers o where o.project_id = $1 and {} order by o.created_at, o.id",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -73,10 +73,10 @@ async fn lock_project(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+    let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select p.id from projects p where p.id = $1 and {} for update",
         project_access("p.id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(conn)
@@ -102,9 +102,9 @@ pub async fn create(
     if !can_add(usize::try_from(n).unwrap_or(usize::MAX)) {
         return Ok(CreateOutcome::LimitReached);
     }
-    let row: OfferRow = sqlx::query_as(&format!(
+    let row: OfferRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into company_offers as o (id, project_id) values ($1, $2) returning {COLUMNS}"
-    ))
+    )))
     .bind(new_id())
     .bind(project_id)
     .fetch_one(&mut *tx)
@@ -124,10 +124,10 @@ pub async fn update(
     v: OfferValues<'_>,
 ) -> Result<UpdateOutcome, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let current: Option<OfferRow> = sqlx::query_as(&format!(
+    let current: Option<OfferRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_offers o where o.id = $3 and o.project_id = $1 and {} for update",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -152,11 +152,11 @@ pub async fn update(
             return Ok(UpdateOutcome::SegmentUnavailable);
         }
     }
-    let row: OfferRow = sqlx::query_as(&format!(
+    let row: OfferRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update company_offers o set segment_id = $2, rational = $3, irrational = $4, social = $5, unified = $6,
              cta_primary = $7, cta_secondary = $8, cta_alternative = $9, version = o.version + 1, updated_at = now()
           where o.id = $1 returning {COLUMNS}"
-    ))
+    )))
     .bind(id)
     .bind(v.segment_id)
     .bind(v.rational)

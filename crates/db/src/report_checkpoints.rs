@@ -39,12 +39,12 @@ pub async fn list(
     project_id: Uuid,
     product: Option<Uuid>,
 ) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from report_checkpoints c
           where c.project_id = $1 and c.product_id is not distinct from $3 and {}
           order by c.taken_at, c.id",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product)
@@ -60,10 +60,10 @@ pub async fn begin(
     product: Option<Uuid>,
 ) -> Result<Option<(Transaction<'static, Postgres>, Option<Row>)>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let found: Option<(Uuid,)> = sqlx::query_as(&format!(
+    let found: Option<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.id from projects p where p.id = $1 and {} for update of p",
         project_access("p.id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(&mut *tx)
@@ -71,10 +71,10 @@ pub async fn begin(
     if found.is_none() {
         return Ok(None);
     }
-    let last = sqlx::query_as(&format!(
+    let last = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from report_checkpoints c where c.project_id = $1 \
          and c.product_id is not distinct from $2 order by c.taken_at desc, c.id desc limit 1"
-    ))
+    )))
     .bind(project_id)
     .bind(product)
     .fetch_optional(&mut *tx)

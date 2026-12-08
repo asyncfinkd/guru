@@ -33,12 +33,12 @@ pub async fn competitors(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<CompetitorRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COMPETITOR} from company_competitors c
           where c.project_id = $1 and c.deleted_at is null and {}
           order by c.created_at, c.id",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -58,11 +58,11 @@ pub async fn phrases(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<PhraseRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.key, p.relevance, p.finished, p.selected from company_search_phrases p
           where p.project_id = $1 and {}",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -87,11 +87,11 @@ pub async fn add(
 ) -> Result<Option<Uuid>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let id = new_id();
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into company_competitors (id, project_id, name, domain, site_domain, kind, found, serp_title)
          select $3, $1, $4, $5, $6, $7, array[$8], $9 where {}",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -138,11 +138,11 @@ pub async fn set_found(
     found: bool,
 ) -> Result<Option<bool>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let current: Option<(Vec<String>,)> = sqlx::query_as(&format!(
+    let current: Option<(Vec<String>,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select c.found from company_competitors c
           where c.id = $3 and c.project_id = $1 and c.deleted_at is null and {} for update",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(competitor_id)
@@ -178,11 +178,11 @@ pub async fn set_column(
     column: &'static str,
     value: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "update company_competitors c set {column} = $4, updated_at = now()
           where c.id = $3 and c.project_id = $1 and c.deleted_at is null and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(competitor_id)
@@ -201,11 +201,11 @@ pub async fn set_domain(
     domain: &str,
     site_domain: &str,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "update company_competitors c set domain = $4, site_domain = $5, updated_at = now()
           where c.id = $3 and c.project_id = $1 and c.deleted_at is null and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(competitor_id)
@@ -223,11 +223,11 @@ pub async fn delete(
     project_id: Uuid,
     competitor_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "update company_competitors c set deleted_at = now(), updated_at = now()
           where c.id = $3 and c.project_id = $1 and c.deleted_at is null and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(competitor_id)
@@ -246,7 +246,7 @@ pub async fn set_phrase(
     finished: Option<bool>,
     selected: Option<bool>,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into company_search_phrases (project_id, key, relevance, finished, selected)
          select $1, $3, case when $4 then $5 else null end, coalesce($6, false), coalesce($7, false) where {}
          on conflict (project_id, key) do update set
@@ -255,7 +255,7 @@ pub async fn set_phrase(
            selected = coalesce($7, company_search_phrases.selected),
            updated_at = now()",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(key)

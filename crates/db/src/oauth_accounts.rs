@@ -67,10 +67,10 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<Account>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from oauth_accounts a where a.project_id = $1 and {} order by a.source",
         project_access("a.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -83,10 +83,10 @@ pub async fn get(
     project_id: Uuid,
     source: &str,
 ) -> Result<Option<Account>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from oauth_accounts a where a.project_id = $1 and a.source = $2 and {}",
         project_access("a.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(source)
     .bind(user_id)
@@ -222,13 +222,13 @@ pub async fn direct_registry(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<(String, String)>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select lower(c.account_id), c.external_id from evaluation_campaigns c
          where c.project_id = $1 and c.family = 'yandex_direct' and c.external_id ~ '^[1-9][0-9]{{0,19}}$'
            and c.account_id <> '' and {}
          order by 1, 2",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -260,9 +260,9 @@ pub async fn delete(
     project_id: Uuid,
     source: &str,
 ) -> Result<Option<Account>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "delete from oauth_accounts a where a.project_id = $1 and a.source = $2 returning {COLUMNS}"
-    ))
+    )))
     .bind(project_id)
     .bind(source)
     .fetch_optional(pool)

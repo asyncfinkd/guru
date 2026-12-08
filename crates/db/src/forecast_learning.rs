@@ -33,12 +33,12 @@ pub async fn locks(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<LockRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {LOCK_COLUMNS}
           where l.project_id = $1 and l.product_id = $3 and {}
           order by l.locked_at desc, l.id desc",
         project_access("l.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -52,12 +52,12 @@ pub async fn closed(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<LockRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {LOCK_COLUMNS}
           where l.project_id = $1 and r.lock_id is not null and {}
           order by r.closed_at, l.id",
         project_access("l.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -114,13 +114,13 @@ pub async fn journal(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<JournalRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select j.id, j.lock_id, j.entry, j.created_at
            from forecast_learning_journal j join forecast_learning_locks l on l.id = j.lock_id
           where l.project_id = $1 and l.product_id = $3 and {}
           order by j.created_at, j.id",
         project_access("l.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)

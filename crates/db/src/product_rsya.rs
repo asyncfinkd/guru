@@ -61,7 +61,7 @@ pub async fn rsya_build(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<RsyaBuildRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select b.campaign_name, b.geography, b.launch_date, b.utm_template, b.promotion_type,
                 b.promotion_description, b.promotion_discount, b.promotion_code, b.promotion_from, b.promotion_to,
                 b.promotion_url, b.expected_cpa, b.volume_from, b.volume_to, b.volume_count, b.volume_evidence,
@@ -69,7 +69,7 @@ pub async fn rsya_build(
            from product_rsya_builds b
           where b.project_id = $1 and b.product_id = $2 and {}",
         project_access("b.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -89,10 +89,10 @@ pub async fn save_rsya_text(
         RSYA_TEXT_COLUMNS.contains(&column),
         "unknown column {column}"
     );
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_rsya_builds (product_id, project_id, {column}) values ($1, $2, $3)
          on conflict (product_id) do update set {column} = excluded.{column}, updated_at = now()"
-    ))
+    )))
     .bind(product_id)
     .bind(project_id)
     .bind(value)
@@ -182,13 +182,13 @@ pub async fn rsya_groups(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<RsyaGroupRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select g.id, g.jtbd_key, g.fixed, g.fixed_at, g.name, g.keywords, g.interests, g.ads
            from product_rsya_groups g
           where g.project_id = $1 and g.product_id = $2 and {}
           order by g.created_at, g.id",
         project_access("g.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -319,14 +319,14 @@ pub async fn master(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<MasterRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select m.decision, m.launch_status, m.campaign_name, m.objective, m.budget, m.utm, m.segment_id, m.jtbd_key,
                 m.geography, m.age, m.gender, m.search_queries, m.interests, m.communities, m.customer_bases,
                 m.site_visitors, m.lookalikes, m.creative, m.notes
            from product_master_campaigns m
           where m.project_id = $1 and m.product_id = $2 and {}",
         project_access("m.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -346,10 +346,10 @@ pub async fn save_master_text(
         MASTER_TEXT_COLUMNS.contains(&column),
         "unknown column {column}"
     );
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_master_campaigns (product_id, project_id, {column}) values ($1, $2, $3)
          on conflict (product_id) do update set {column} = excluded.{column}, updated_at = now()"
-    ))
+    )))
     .bind(product_id)
     .bind(project_id)
     .bind(value)

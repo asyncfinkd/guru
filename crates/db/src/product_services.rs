@@ -33,11 +33,11 @@ pub async fn marks(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<Mark>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select s.service_id, s.step_id, s.context from product_service_steps s
           where s.project_id = $1 and s.product_id = $2 and {} order by s.service_id, s.step_id",
         project_access("s.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -52,11 +52,11 @@ pub async fn states(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<ServiceState>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select s.service_id, s.route, s.outcome, s.outcome_context, s.outcome_at, s.event from product_services s
           where s.project_id = $1 and s.product_id = $2 and {} order by s.service_id",
         project_access("s.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -170,12 +170,12 @@ pub async fn routes(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.id, coalesce(s.route, '') from products p
            left join product_services s on s.product_id = p.id and s.service_id = 'product-landing'
           where p.project_id = $1 and {} order by p.created_at, p.id",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

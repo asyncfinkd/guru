@@ -73,7 +73,7 @@ pub async fn build(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<BuildRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select b.segment_id, b.geography, b.age, b.gender, b.search_queries, b.interests, b.communities,
                 b.customer_bases, b.site_visitors, b.lookalikes, b.utm_template, b.currency, b.time_zone,
                 b.conversion_definition, b.attribution_model, b.vat_mode, b.coverage, b.launch_checks,
@@ -81,7 +81,7 @@ pub async fn build(
            from product_search_builds b
           where b.project_id = $1 and b.product_id = $2 and {}",
         project_access("b.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -98,10 +98,10 @@ pub async fn save_text(
     value: &str,
 ) -> Result<(), sqlx::Error> {
     assert!(TEXT_COLUMNS.contains(&column), "unknown column {column}");
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_search_builds (product_id, project_id, {column}) values ($1, $2, $3)
          on conflict (product_id) do update set {column} = excluded.{column}, updated_at = now()"
-    ))
+    )))
     .bind(product_id)
     .bind(project_id)
     .bind(value)
@@ -171,14 +171,14 @@ pub async fn groups(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<GroupRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select g.id, g.jtbd_key, g.fixed, g.fixed_at, g.phrases, g.minus, g.desired_leads, g.desired_scenario,
                 g.ads, g.callouts, g.sitelinks
            from product_search_groups g
           where g.project_id = $1 and g.product_id = $2 and {}
           order by g.created_at, g.id",
         project_access("g.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)

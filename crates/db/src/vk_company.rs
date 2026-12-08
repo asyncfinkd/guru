@@ -20,11 +20,11 @@ pub async fn get(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<Values>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select v.vk_account, v.pixel_id, v.catalog_use, v.catalog_reason, v.catalog_evidence from vk_company v
           where v.project_id = $1 and {}",
         project_access("v.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)

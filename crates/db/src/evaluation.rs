@@ -137,11 +137,11 @@ pub async fn imports(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<ImportRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {IMPORT_COLUMNS} from evaluation_imports i
           where i.project_id = $1 and {} order by i.created_at desc, i.id desc",
         project_access("i.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -156,53 +156,53 @@ pub async fn load(
 ) -> Result<EvaluationData, sqlx::Error> {
     let access = project_access("$1", "$2");
     let imports = imports(pool, user_id, project_id).await?;
-    let campaigns = sqlx::query_as(&format!(
+    let campaigns = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select id, tool, family, account_id, external_id, name, campaign_type, product_id, created_at
            from evaluation_campaigns where project_id = $1 and {access} order by created_at, id"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
     let active = "join evaluation_imports i on i.id = t.import_id and i.status <> 'superseded'";
-    let snapshots = sqlx::query_as(&format!(
+    let snapshots = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.id, t.import_id, t.campaign_id, t.period_start, t.period_end, t.report_type, t.metrics, t.created_at
            from evaluation_snapshots t {active} where t.project_id = $1 and {access} order by t.created_at, t.id"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let links = sqlx::query_as(&format!(
+    let links = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.id, t.import_id, t.campaign_id, t.period_start, t.period_end, t.orders, t.revenue, t.margin, t.leads,
                 t.created_at
            from evaluation_links t {active} where t.project_id = $1 and {access} order by t.created_at, t.id"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let records = sqlx::query_as(&format!(
+    let records = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.import_id, t.campaign_id, t.record
            from evaluation_rows t {active} where t.project_id = $1 and {access} order by t.id"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let structure_rows = sqlx::query_as(&format!(
+    let structure_rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.import_id, t.campaign_external, t.campaign_name, t.row
            from evaluation_structure_rows t {active} where t.project_id = $1 and {access} order by t.id"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let journal = sqlx::query_as(&format!(
+    let journal = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select id, import_id, campaign_external, campaign_name, campaign_type, level, change_type, before, after,
                 created_at
            from evaluation_journal where project_id = $1 and {access} order by created_at desc, id desc"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -605,13 +605,13 @@ pub async fn last_api_import(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<(DateTime<Utc>, Option<String>)>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select i.created_at, i.meta->'meta'->>'period_end'
            from evaluation_imports i
           where i.project_id = $1 and i.source = 'api' and i.kind = 'report' and {}
           order by i.created_at desc, i.id desc limit 1",
         project_access("i.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)

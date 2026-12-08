@@ -57,13 +57,13 @@ pub async fn list(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<DemandRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
                 d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new, d.parked
            from product_demand_rows d where d.project_id = $1 and d.product_id = $3 and {}
           order by d.position",
         project_access("d.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -77,13 +77,13 @@ pub async fn list_all(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<DemandRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
                 d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new, d.parked
            from product_demand_rows d where d.project_id = $1 and {}
           order by d.product_id, d.position",
         project_access("d.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -121,10 +121,10 @@ pub async fn not_relevant(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<NotRelevantRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select n.product_id, n.key from product_phrase_not_relevant n where n.project_id = $1 and {}",
         project_access("n.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -198,10 +198,10 @@ pub async fn set_metric(
     if !METRIC_COLUMNS.contains(&column) {
         return Ok(false);
     }
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "update product_demand_rows set {column} = $4, updated_at = now()
           where project_id = $1 and product_id = $2 and key = $3"
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(key)
@@ -352,11 +352,11 @@ pub async fn relevance(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<RelevanceRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select r.key, r.rating from product_keyword_relevance r
           where r.project_id = $1 and r.product_id = $3 and {}",
         project_access("r.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -430,13 +430,13 @@ pub async fn import(
     w: ImportWrite<'_>,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let recorded = sqlx::query(&format!(
+    let recorded = sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_demand_imports (product_id, project_id, file_name, matched, created, unmatched)
          select p.id, p.project_id, $4, $5, $6, $7 from products p where p.id = $3 and p.project_id = $1 and {}
          on conflict (product_id) do update set file_name = $4, matched = $5, created = $6, unmatched = $7,
              imported_at = now()",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -509,11 +509,11 @@ pub async fn last_import(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<ImportRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select i.file_name, i.matched, i.created, i.unmatched, i.imported_at from product_demand_imports i
           where i.project_id = $1 and i.product_id = $3 and {}",
         project_access("i.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)

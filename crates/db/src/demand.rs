@@ -49,11 +49,11 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<MetricsRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select m.key, m.vol, m.query_count, m.forecast_clicks, m.click_price, m.bid, m.forecast_budget
            from company_demand_metrics m where m.project_id = $1 and {}",
         project_access("m.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -70,11 +70,11 @@ pub async fn set(
     value: &str,
 ) -> Result<bool, sqlx::Error> {
     let col = COLUMNS[index];
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into company_demand_metrics (project_id, key, {col}) select $1, $3, $4 where {}
          on conflict (project_id, key) do update set {col} = excluded.{col}, updated_at = now()",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(key)
@@ -116,12 +116,12 @@ pub async fn import(
     unmatched: &[UnmatchedRow],
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let recorded = sqlx::query(&format!(
+    let recorded = sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into company_demand_imports as i (project_id, file_name, applied, unmatched)
          select $1, $3, $4, $5 where {}
          on conflict (project_id) do update set file_name = $3, applied = $4, unmatched = $5, imported_at = now()",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(file_name)
@@ -171,11 +171,11 @@ pub async fn last_import(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<ImportRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select i.file_name, i.applied, i.unmatched, i.imported_at from company_demand_imports i
           where i.project_id = $1 and {}",
         project_access("i.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)

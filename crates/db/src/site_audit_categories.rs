@@ -25,12 +25,12 @@ pub async fn pages(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<CategoryPageRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.id, p.category_id, p.name, p.page_needed, p.fields, p.links, p.exclusions
            from site_audit_category_pages p where p.project_id = $1 and {}
           order by p.created_at, p.id",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -45,7 +45,7 @@ pub async fn resolve(
     project_id: Uuid,
     key: Uuid,
 ) -> Result<Option<Uuid>, sqlx::Error> {
-    let row: Option<(Uuid,)> = sqlx::query_as(&format!(
+    let row: Option<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "with ins as (
            insert into site_audit_category_pages (id, project_id, category_id)
            select $4, c.project_id, c.id from categories c where c.id = $3 and c.project_id = $1 and {access_c}
@@ -58,7 +58,7 @@ pub async fn resolve(
          limit 1",
         access_c = project_access("c.project_id", "$2"),
         access_p = project_access("p.project_id", "$2"),
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(key)
@@ -85,10 +85,10 @@ pub async fn add(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<Uuid>, sqlx::Error> {
-    let row: Option<(Uuid,)> = sqlx::query_as(&format!(
+    let row: Option<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into site_audit_category_pages (id, project_id) select $3, $1 where {} returning id",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(crate::new_id())
@@ -104,10 +104,10 @@ pub async fn remove(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from site_audit_category_pages p where p.id = $3 and p.project_id = $1 and p.category_id is null and {}",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)

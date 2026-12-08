@@ -56,10 +56,10 @@ pub async fn list_categories(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<CategoryRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {CATEGORY_COLUMNS} from categories c where c.project_id = $1 and {} order by c.position, c.created_at, c.id",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -72,10 +72,10 @@ async fn get_category(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<CategoryRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {CATEGORY_COLUMNS} from categories c where c.id = $3 and c.project_id = $1 and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -90,12 +90,12 @@ pub async fn create_category(
     project_id: Uuid,
     name: &str,
 ) -> Result<Option<CategoryRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into categories as c (id, project_id, name, position)
          select $3, $1, $4, coalesce((select max(x.position) + 1 from categories x where x.project_id = $1), 0)
           where {} returning {CATEGORY_COLUMNS}",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(new_id())
@@ -112,12 +112,12 @@ pub async fn rename_category(
     expected_version: i64,
     name: &str,
 ) -> Result<UpdateOutcome<CategoryRow>, sqlx::Error> {
-    let updated: Option<CategoryRow> = sqlx::query_as(&format!(
+    let updated: Option<CategoryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update categories c set name = $5, version = c.version + 1, updated_at = now()
           where c.id = $3 and c.project_id = $1 and c.version = $4 and {}
          returning {CATEGORY_COLUMNS}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -143,11 +143,11 @@ pub async fn move_category(
     up: bool,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let ids: Vec<(Uuid,)> = sqlx::query_as(&format!(
+    let ids: Vec<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select c.id from categories c where c.project_id = $1 and {}
           order by c.position, c.created_at, c.id for update",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(&mut *tx)
@@ -186,11 +186,11 @@ pub async fn set_category_description(
     id: Uuid,
     description: &str,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "update categories c set description = $4, updated_at = now()
           where c.id = $3 and c.project_id = $1 and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -208,10 +208,10 @@ pub async fn delete_category(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from categories c where c.id = $3 and c.project_id = $1 and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -226,10 +226,10 @@ pub async fn list_products(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<ProductRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{PRODUCT_SELECT} where p.project_id = $1 and {} order by p.created_at, p.id",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -242,10 +242,10 @@ async fn get_product(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<ProductRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{PRODUCT_SELECT} where p.id = $3 and p.project_id = $1 and {}",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -297,10 +297,10 @@ pub async fn create_product(
     v: ProductValues<'_>,
 ) -> Result<Option<ProductRow>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let id: Option<Uuid> = sqlx::query_scalar(&format!(
+    let id: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "insert into products (id, project_id, name, continuum, description) select $3, $1, $4, $5, $6 where {} returning id",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(new_id())
@@ -325,11 +325,11 @@ pub async fn update_product(
     v: ProductValues<'_>,
 ) -> Result<UpdateOutcome<ProductRow>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let updated: Option<Uuid> = sqlx::query_scalar(&format!(
+    let updated: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "update products p set name = $5, continuum = $6, description = $7, version = p.version + 1, updated_at = now()
           where p.id = $3 and p.project_id = $1 and p.version = $4 and {} returning p.id",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -357,10 +357,10 @@ pub async fn delete_product(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from products p where p.id = $3 and p.project_id = $1 and {}",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -376,11 +376,11 @@ pub async fn category_products(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<(Uuid, Uuid)>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select pc.category_id, pc.product_id from product_categories pc join products p on p.id = pc.product_id
           where p.project_id = $1 and {} order by pc.category_id, pc.rank, p.created_at, p.id",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -397,12 +397,12 @@ pub async fn move_category_product(
     up: bool,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let ids: Vec<(Uuid,)> = sqlx::query_as(&format!(
+    let ids: Vec<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select pc.product_id from product_categories pc join products p on p.id = pc.product_id
           where pc.category_id = $3 and p.project_id = $1 and {}
           order by pc.rank, p.created_at, p.id for update of pc",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(category_id)

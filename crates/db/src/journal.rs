@@ -29,10 +29,10 @@ const COLUMNS: &str = "t.id, t.section, t.status, t.task, t.due_date, t.result, 
 
 /// Every task of a project the user is a member of.
 pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from journal_tasks t where t.project_id = $1 and {} order by t.created_at, t.id",
         project_access("t.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -47,10 +47,10 @@ pub async fn begin(
     project_id: Uuid,
 ) -> Result<Option<(Transaction<'static, Postgres>, Vec<Row>)>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let found: Option<(Uuid,)> = sqlx::query_as(&format!(
+    let found: Option<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.id from projects p where p.id = $1 and {} for update of p",
         project_access("p.id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(&mut *tx)
@@ -58,9 +58,9 @@ pub async fn begin(
     if found.is_none() {
         return Ok(None);
     }
-    let rows = sqlx::query_as(&format!(
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from journal_tasks t where t.project_id = $1 order by t.created_at, t.id"
-    ))
+    )))
     .bind(project_id)
     .fetch_all(&mut *tx)
     .await?;

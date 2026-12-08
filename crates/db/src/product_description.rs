@@ -31,10 +31,10 @@ pub async fn list_for_project(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<DescriptionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from product_description d where d.project_id = $1 and {}",
         project_access("d.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -47,10 +47,10 @@ pub async fn get(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<DescriptionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from product_description d where d.product_id = $3 and d.project_id = $1 and {}",
         project_access("d.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -81,7 +81,7 @@ pub async fn save(
             project_access("d.project_id", "$2")
         )
     };
-    let saved: Option<DescriptionRow> = sqlx::query_as(&sql)
+    let saved: Option<DescriptionRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(product_id)

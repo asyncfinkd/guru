@@ -30,10 +30,10 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<PortraitRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {PORTRAIT} from audience_segments a where a.project_id = $1 and {} order by a.position, a.id",
         project_access("a.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -45,10 +45,10 @@ async fn lock_project(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+    let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select p.id from projects p where p.id = $1 and {} for update",
         project_access("p.id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(conn)
@@ -196,10 +196,10 @@ pub async fn remove(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from audience_segments a where a.id = $3 and a.project_id = $1 and {}",
         project_access("a.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -217,12 +217,12 @@ pub async fn set_field(
     column: &'static str,
     value: &str,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "update audience_segments a set {column} = $4, updated_at = now(),
              manual = case when $5 = any(a.manual) then a.manual else a.manual || $5 end
           where a.id = $3 and a.project_id = $1 and {}",
         project_access("a.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -298,14 +298,14 @@ pub async fn versions(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<VersionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select v.offer_id, v.field, v.value, v.rational, v.irrational, v.social, v.origin, v.reason,
                 v.audience_jtbd, v.audience_problem, v.audience_criteria, v.audience_objections, v.approved_at
            from company_offer_versions v join company_offers o on o.id = v.offer_id
           where o.project_id = $1 and {}
           order by v.approved_at, v.id",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -359,9 +359,9 @@ pub async fn approve(
         return Ok(false);
     }
     let current: Option<Wordings> =
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "select {column}, rational, irrational, social from company_offers where id = $1 and project_id = $2"
-        ))
+        )))
         .bind(offer_id)
         .bind(project_id)
         .fetch_optional(&mut *tx)
@@ -372,9 +372,9 @@ pub async fn approve(
     if before.as_deref().unwrap_or("") == value {
         return Ok(true);
     }
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "update company_offers set {column} = $2, version = version + 1, updated_at = now() where id = $1"
-    ))
+    )))
     .bind(offer_id)
     .bind(value)
     .execute(&mut *tx)

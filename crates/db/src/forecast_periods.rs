@@ -20,11 +20,11 @@ pub async fn get(
     project_id: Uuid,
     scope: &str,
 ) -> Result<Option<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select f.change, f.duration, f.custom from forecast_periods f
           where f.project_id = $1 and f.scope = $3 and {}",
         project_access("f.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(scope)

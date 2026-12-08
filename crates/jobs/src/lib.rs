@@ -89,12 +89,12 @@ pub struct Enqueued {
 
 /// Adds a job; with a `dedupe_key` held by an unfinished job, returns that job instead.
 pub async fn enqueue(pool: &PgPool, new: &NewJob) -> Result<Enqueued, sqlx::Error> {
-    let inserted: Option<Job> = sqlx::query_as(&format!(
+    let inserted: Option<Job> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into jobs (id, kind, payload, project_id, requested_by, dedupe_key, run_at, max_attempts)
          values ($1, $2, $3, $4, $5, $6, coalesce($7, now()), $8)
          on conflict (dedupe_key) where status in ('queued', 'running') do nothing
          returning {COLUMNS}"
-    ))
+    )))
     .bind(Uuid::now_v7())
     .bind(&new.kind)
     .bind(Json(&new.payload))
@@ -108,9 +108,9 @@ pub async fn enqueue(pool: &PgPool, new: &NewJob) -> Result<Enqueued, sqlx::Erro
     if let Some(job) = inserted {
         return Ok(Enqueued { job, created: true });
     }
-    let existing: Job = sqlx::query_as(&format!(
+    let existing: Job = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from jobs where dedupe_key = $1 and status in ('queued', 'running')"
-    ))
+    )))
     .bind(&new.dedupe_key)
     .fetch_one(pool)
     .await?;
@@ -122,10 +122,12 @@ pub async fn enqueue(pool: &PgPool, new: &NewJob) -> Result<Enqueued, sqlx::Erro
 
 /// One job by id.
 pub async fn get(pool: &PgPool, id: Uuid) -> Result<Option<Job>, sqlx::Error> {
-    sqlx::query_as(&format!("select {COLUMNS} from jobs where id = $1"))
-        .bind(id)
-        .fetch_optional(pool)
-        .await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select {COLUMNS} from jobs where id = $1"
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
 fn interval(d: Duration) -> f64 {
@@ -139,7 +141,7 @@ pub async fn claim(
     kinds: &[String],
     lease: Duration,
 ) -> Result<Option<Job>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update jobs set status = 'running', attempts = attempts + 1,
                 locked_until = now() + make_interval(secs => $2), updated_at = now()
          where id = (
@@ -150,7 +152,7 @@ pub async fn claim(
              limit 1
              for update skip locked)
          returning {COLUMNS}"
-    ))
+    )))
     .bind(kinds)
     .bind(interval(lease))
     .fetch_optional(pool)

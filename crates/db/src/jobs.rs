@@ -32,14 +32,14 @@ pub async fn latest(
     project_id: Uuid,
     kind: &str,
 ) -> Result<Option<ProjectJob>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select j.id, j.status, j.run_at, j.attempts, j.max_attempts, j.last_error, j.note, j.result, j.payload, j.created_at,
                 j.finished_at
            from jobs j
           where j.project_id = $1 and j.kind = $2 and {}
           order by j.created_at desc, j.id desc limit 1",
         project_access("j.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(kind)
     .bind(user_id)

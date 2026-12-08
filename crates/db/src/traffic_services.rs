@@ -22,11 +22,11 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<SavedStep>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select s.service_id, s.step_id, s.result, s.value from company_service_steps s where s.project_id = $1 and {}
           order by s.service_id, s.step_id",
         project_access("s.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

@@ -51,10 +51,10 @@ pub async fn product_exists(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+    let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select p.id from products p where p.id = $3 and p.project_id = $1 and {}",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -68,10 +68,10 @@ pub async fn selections(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<SelectionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {SELECTION} from product_segment_selection s where s.project_id = $1 and {}",
         project_access("s.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -84,10 +84,10 @@ pub async fn selection(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<SelectionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {SELECTION} from product_segment_selection s where s.product_id = $3 and s.project_id = $1 and {}",
         project_access("s.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -123,7 +123,7 @@ pub async fn save_selection(
             project_access("s.project_id", "$2")
         )
     };
-    let saved: Option<SelectionRow> = sqlx::query_as(&sql)
+    let saved: Option<SelectionRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(product_id)
@@ -144,10 +144,10 @@ pub async fn positionings(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<ProductPositioningRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {POSITIONING} from product_positioning b where b.project_id = $1 and {}",
         project_access("b.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -160,10 +160,10 @@ pub async fn positioning(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<ProductPositioningRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {POSITIONING} from product_positioning b where b.product_id = $3 and b.project_id = $1 and {}",
         project_access("b.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -194,7 +194,7 @@ pub async fn save_positioning(
             project_access("b.project_id", "$2")
         )
     };
-    let saved: Option<ProductPositioningRow> = sqlx::query_as(&sql)
+    let saved: Option<ProductPositioningRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(product_id)
@@ -222,10 +222,10 @@ pub async fn delete_positioning(
     product_id: Uuid,
     expected_version: i64,
 ) -> Result<bool, sqlx::Error> {
-    let r = sqlx::query(&format!(
+    let r = sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from product_positioning b where b.product_id = $3 and b.project_id = $1 and b.version = $4 and {}",
         project_access("b.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -278,10 +278,10 @@ pub async fn usps(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<ProductUspRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {USP} from product_usp u where u.project_id = $1 and {}",
         project_access("u.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -294,10 +294,10 @@ pub async fn usp(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<ProductUspRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {USP} from product_usp u where u.product_id = $3 and u.project_id = $1 and {}",
         project_access("u.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -328,7 +328,7 @@ pub async fn save_usp(
             project_access("u.project_id", "$2")
         )
     };
-    let saved: Option<ProductUspRow> = sqlx::query_as(&sql)
+    let saved: Option<ProductUspRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(product_id)
@@ -354,10 +354,10 @@ pub async fn delete_usp(
     product_id: Uuid,
     expected_version: i64,
 ) -> Result<bool, sqlx::Error> {
-    let r = sqlx::query(&format!(
+    let r = sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from product_usp u where u.product_id = $3 and u.project_id = $1 and u.version = $4 and {}",
         project_access("u.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)

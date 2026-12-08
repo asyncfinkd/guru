@@ -5038,7 +5038,7 @@ export interface components {
         };
         /** @description «Прогноз Aladdin» and «После корректировок · совместная модель». */
         AladdinForecast: {
-            metric?: null | components["schemas"]["GoalMetric"];
+            metric?: components["schemas"]["GoalMetric"] | null;
             /** @description The note's first sentence. */
             missing: components["schemas"]["AladdinMissing"];
             /** @description The first guidance item: its basis follows the note and its name is the link. */
@@ -5098,7 +5098,7 @@ export interface components {
             change: string;
             /** Format: int64 */
             days: number;
-            elapsed?: null | components["schemas"]["PassportRange"];
+            elapsed?: components["schemas"]["PassportRange"] | null;
             /** @enum {string} */
             kind: "load_measurements";
         } | {
@@ -5184,7 +5184,7 @@ export interface components {
             linked: boolean;
             name: string;
             objections: string;
-            offer?: null | components["schemas"]["AudienceOffer"];
+            offer?: components["schemas"]["AudienceOffer"] | null;
             problem: string;
             /** @description «Оффер»: the linked offer's unified wording, else the portrait's own. */
             value: string;
@@ -5453,9 +5453,9 @@ export interface components {
         CalendarCard: {
             /** Format: date */
             date?: string | null;
-            event?: null | components["schemas"]["CalendarEventCard"];
+            event?: components["schemas"]["CalendarEventCard"] | null;
             status: components["schemas"]["CalendarCardStatus"];
-            template?: null | components["schemas"]["CalendarTemplateCard"];
+            template?: components["schemas"]["CalendarTemplateCard"] | null;
         };
         /**
          * @description The status shown on a card: an event's status, or a catalogue occasion («Календарный повод»).
@@ -5519,7 +5519,7 @@ export interface components {
             preparation_late: boolean;
             product_ids: string[];
             revision: string;
-            source?: null | components["schemas"]["CalendarSource"];
+            source?: components["schemas"]["CalendarSource"] | null;
             /**
              * Format: uuid
              * @description «Открыть задачу».
@@ -5574,7 +5574,7 @@ export interface components {
         /** @description «Сохранить план» of an occasion. */
         CalendarPlanInput: {
             campaign?: string;
-            decision?: null | components["schemas"]["CalendarDecision"];
+            decision?: components["schemas"]["CalendarDecision"] | null;
             /** @description The stored key, `q4__unity_day`. */
             key: string;
             preparation?: string;
@@ -5592,14 +5592,14 @@ export interface components {
         /** @description A saved or prospective plan on an occasion card. */
         CalendarPlanView: {
             campaign: string;
-            decision?: null | components["schemas"]["CalendarDecision"];
+            decision?: components["schemas"]["CalendarDecision"] | null;
             /**
              * Format: uuid
              * @description `null` = «Компания».
              */
             owner?: string | null;
             preparation: string;
-            status?: null | components["schemas"]["CalendarPlanStatus"];
+            status?: components["schemas"]["CalendarPlanStatus"] | null;
             /** @description `false`: the empty «Запланировать» form of the shown owner. */
             stored: boolean;
             /** @description «План из прежней таблицы · год не указан»: the plan has no year of its own. */
@@ -5664,7 +5664,7 @@ export interface components {
             holiday: boolean;
             /** @description The stored key, `q4__unity_day`. */
             key: string;
-            label?: null | components["schemas"]["CalendarTemplateDate"];
+            label?: components["schemas"]["CalendarTemplateDate"] | null;
             /** @description The `ru.json` key, `unity_day`. */
             name: string;
             plans: components["schemas"]["CalendarPlanView"][];
@@ -5712,7 +5712,7 @@ export interface components {
             form_tools: string[];
             /** @description Days of the quarter with a mark. */
             marks: components["schemas"]["CalendarDayMarks"][];
-            next?: null | components["schemas"]["CalendarDue"];
+            next?: components["schemas"]["CalendarDue"] | null;
             overdue: components["schemas"]["CalendarDue"][];
             /** @description «Просрочено N»; the list shows the first 30. */
             overdue_count: number;
@@ -5867,7 +5867,7 @@ export interface components {
             kind?: string | null;
             materials?: string | null;
             platform?: string | null;
-            status?: null | components["schemas"]["ToolStatus"];
+            status?: components["schemas"]["ToolStatus"] | null;
         };
         ChannelItem: {
             channel: string;
@@ -5877,8 +5877,8 @@ export interface components {
             kind: string;
             materials: string;
             platform: string;
-            source?: null | components["schemas"]["RowSource"];
-            status?: null | components["schemas"]["ToolStatus"];
+            source?: components["schemas"]["RowSource"] | null;
+            status?: components["schemas"]["ToolStatus"] | null;
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
         };
@@ -5922,7 +5922,7 @@ export interface components {
         CompanyDemand: {
             /** @description Repeated confirmed phrases, not counted. */
             duplicates: string[];
-            last_import?: null | components["schemas"]["DemandImport"];
+            last_import?: components["schemas"]["DemandImport"] | null;
             /** @description «Метрики заполнены: N из M слов» / «Добавьте ключевые слова». */
             progress: string;
             rows: components["schemas"]["DemandRow"][];
@@ -5975,7 +5975,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_primary: boolean;
-            metric?: null | components["schemas"]["GoalMetric"];
+            metric?: components["schemas"]["GoalMetric"] | null;
             /** @description Decimal string. */
             target_value?: string | null;
             /** Format: date-time */
@@ -6095,7 +6095,7 @@ export interface components {
             found: string[];
             /** Format: uuid */
             id: string;
-            kind?: null | components["schemas"]["Kind"];
+            kind?: components["schemas"]["Kind"] | null;
             name: string;
             positioning: string;
             serp_description: string;
@@ -6132,7 +6132,7 @@ export interface components {
             key: string;
             /** @description Rated and finished. */
             processed: boolean;
-            relevance?: null | components["schemas"]["Relevance"];
+            relevance?: components["schemas"]["Relevance"] | null;
             /** @description Shown in the comparison («Показать у конкурентов»). */
             selected: boolean;
             value: string;
@@ -6141,7 +6141,7 @@ export interface components {
             domain: string;
             /** @description The current search phrase. */
             key: string;
-            kind?: null | components["schemas"]["Kind"];
+            kind?: components["schemas"]["Kind"] | null;
             name?: string;
             /** @description «Заголовок в выдаче». */
             title?: string;
@@ -6153,8 +6153,8 @@ export interface components {
             outcome: components["schemas"]["AddOutcome"];
         };
         CompetitorUpdateInput: {
-            field?: null | components["schemas"]["Field"];
-            kind?: null | components["schemas"]["Kind"];
+            field?: components["schemas"]["Field"] | null;
+            kind?: components["schemas"]["Kind"] | null;
             value?: string;
         };
         ContentPlan: {
@@ -6188,7 +6188,7 @@ export interface components {
             answers: components["schemas"]["CookieAnswer"][];
             approved: boolean;
             auto_mode: components["schemas"]["CookieMode"];
-            config?: null | components["schemas"]["CookieT972"];
+            config?: components["schemas"]["CookieT972"] | null;
             documents: components["schemas"]["CookieDocument"][];
             fields: {
                 [key: string]: string;
@@ -6203,7 +6203,7 @@ export interface components {
             none_allowed: boolean;
             requires_consent: boolean;
             tilda: boolean;
-            zone?: null | components["schemas"]["CookieZone"];
+            zone?: components["schemas"]["CookieZone"] | null;
             /** @description The zone comes from Gate 2 («· из Gate 2»). */
             zone_auto: boolean;
         };
@@ -6347,7 +6347,7 @@ export interface components {
              */
             done: number;
             message: components["schemas"]["Message"];
-            target?: null | components["schemas"]["Target"];
+            target?: components["schemas"]["Target"] | null;
             /** Format: int32 */
             total: number;
         };
@@ -6471,7 +6471,7 @@ export interface components {
              * @description «данные по <дата>»: the last day of that import.
              */
             data_through?: string | null;
-            job?: null | components["schemas"]["DirectImportJob"];
+            job?: components["schemas"]["DirectImportJob"] | null;
             /**
              * Format: date-time
              * @description «Последнее обновление»: the newest API import of the project; null = «Не выполнялось».
@@ -6488,7 +6488,7 @@ export interface components {
             history: components["schemas"]["SiteCheckEntry"][];
             /** @description «История: N». */
             history_count: number;
-            latest?: null | components["schemas"]["SiteCheckObservation"];
+            latest?: components["schemas"]["SiteCheckObservation"] | null;
             status: components["schemas"]["ServiceStatus"];
         };
         EconomicsRequest: {
@@ -6612,10 +6612,10 @@ export interface components {
             period_start?: string | null;
             /** Format: int64 */
             phrases: number;
-            report_type?: null | components["schemas"]["EvalImportReportType"];
-            search_kind?: null | components["schemas"]["EvalImportSearchKind"];
+            report_type?: components["schemas"]["EvalImportReportType"] | null;
+            search_kind?: components["schemas"]["EvalImportSearchKind"] | null;
             status: components["schemas"]["EvalImportStatus"];
-            tool?: null | components["schemas"]["EvaluationTool"];
+            tool?: components["schemas"]["EvaluationTool"] | null;
         };
         /** @description Why a confirmed report is refused at commit. */
         EvalImportCommitError: {
@@ -6682,7 +6682,7 @@ export interface components {
             title: string;
             /** Format: date */
             to?: string | null;
-            tool?: null | components["schemas"]["EvaluationTool"];
+            tool?: components["schemas"]["EvaluationTool"] | null;
             /** @description The «Итого» rows. */
             totals: components["schemas"]["EvalImportRecord"][];
             vat: string;
@@ -6712,32 +6712,32 @@ export interface components {
             company_analysis: boolean;
             /** @description A project id in the file. */
             company_id: string;
-            detected_platform?: null | components["schemas"]["EvaluationPlatform"];
-            detected_tool?: null | components["schemas"]["EvalImportDetectedTool"];
+            detected_platform?: components["schemas"]["EvaluationPlatform"] | null;
+            detected_tool?: components["schemas"]["EvalImportDetectedTool"] | null;
         };
         /** @description Why a file cannot be imported; one field is set. */
         EvalImportFailure: {
-            commit?: null | components["schemas"]["EvalImportCommitError"];
-            parse?: null | components["schemas"]["EvalImportParseError"];
+            commit?: components["schemas"]["EvalImportCommitError"] | null;
+            parse?: components["schemas"]["EvalImportParseError"] | null;
             /** @description «Подтвердите, что отчёт выгружен по шаблону с фильтром «Тип площадки → Поиск».». */
             placement_not_confirmed?: boolean;
-            search?: null | components["schemas"]["EvalImportSearchError"];
+            search?: components["schemas"]["EvalImportSearchError"] | null;
             /** @description «Структура Директа не соответствует выбранному инструменту. …». */
             structure_wrong_tool?: boolean;
             /** @description «Не больше N строк.». */
             too_many_rows?: boolean;
         };
         EvalImportInput: {
-            entry?: null | components["schemas"]["EvalImportEntryInput"];
+            entry?: components["schemas"]["EvalImportEntryInput"] | null;
             file_name: string;
-            meta?: null | components["schemas"]["EvalImportMeta"];
+            meta?: components["schemas"]["EvalImportMeta"] | null;
             /** @description «Повторный период». */
             mode?: components["schemas"]["EvalImportMode"];
             /** @description Search: the template and its «Тип площадки → Поиск» filter confirmed when the file does not prove it. */
             placement_confirmed?: boolean;
             /** @description Search: «Подтверждаю, что фильтры и охват совпадают …». */
             revision_confirmed?: boolean;
-            search_kind?: null | components["schemas"]["EvalImportSearchKind"];
+            search_kind?: components["schemas"]["EvalImportSearchKind"] | null;
             sheets: components["schemas"]["EvalImportSheetInput"][];
         };
         /** @description A reason an import cannot be confirmed yet (legacy `g5EvalIssues`), in display order. */
@@ -6827,7 +6827,7 @@ export interface components {
             campaign_type: string;
             confirmed: boolean;
             conversion_definition: string;
-            conversion_kind?: null | components["schemas"]["EvalImportConversionKind"];
+            conversion_kind?: components["schemas"]["EvalImportConversionKind"] | null;
             coverage: string;
             currency: string;
             /** @description «ID объекта, если он отсутствует в файле». */
@@ -6840,7 +6840,7 @@ export interface components {
             sales_definition: components["schemas"]["EvalImportSalesDefinition"];
             scope: components["schemas"]["EvalImportScope"];
             time_zone: string;
-            tool?: null | components["schemas"]["EvaluationTool"];
+            tool?: components["schemas"]["EvaluationTool"] | null;
             vat: string;
         };
         /**
@@ -6912,9 +6912,9 @@ export interface components {
             kind: "multiple_values";
         };
         EvalImportPreview: {
-            failure?: null | components["schemas"]["EvalImportFailure"];
-            report?: null | components["schemas"]["EvalImportReportPreview"];
-            structure?: null | components["schemas"]["EvalImportStructurePreview"];
+            failure?: components["schemas"]["EvalImportFailure"] | null;
+            report?: components["schemas"]["EvalImportReportPreview"] | null;
+            structure?: components["schemas"]["EvalImportStructurePreview"] | null;
         };
         /** @description One data row of a report. */
         EvalImportRecord: {
@@ -6945,7 +6945,7 @@ export interface components {
         };
         /** @description What the preview of a statistics / business report shows («Проверка источника и принадлежности»). */
         EvalImportReportPreview: {
-            direct?: null | components["schemas"]["EvalImportDirect"];
+            direct?: components["schemas"]["EvalImportDirect"] | null;
             /** @description «Совпадений с активными версиями: N». */
             duplicates: number;
             entity_ids: string[];
@@ -6958,7 +6958,7 @@ export interface components {
             meta: components["schemas"]["EvalImportMeta"];
             report_type: components["schemas"]["EvalImportReportType"];
             rows: number;
-            search_proof?: null | components["schemas"]["EvalImportSearchProof"];
+            search_proof?: components["schemas"]["EvalImportSearchProof"] | null;
             source_columns: string[];
         };
         /**
@@ -6969,14 +6969,14 @@ export interface components {
         EvalImportResult: {
             /** @description «Обновлено кампаний: N». */
             campaigns: number;
-            failure?: null | components["schemas"]["EvalImportFailure"];
+            failure?: components["schemas"]["EvalImportFailure"] | null;
             /**
              * Format: uuid
              * @description The history entry written (also for a failed import); `null` when nothing was written.
              */
             import_id?: string | null;
-            outcome?: null | components["schemas"]["EvalImportOutcome"];
-            structure?: null | components["schemas"]["EvalImportStructureOutcome"];
+            outcome?: components["schemas"]["EvalImportOutcome"] | null;
+            structure?: components["schemas"]["EvalImportStructureOutcome"] | null;
         };
         /** @description Why a cell is not a metric value. */
         EvalImportRowProblem: {
@@ -7127,7 +7127,7 @@ export interface components {
             product_id?: string | null;
             reason?: string;
             status: components["schemas"]["EvalIterationStatus"];
-            target_metric?: null | components["schemas"]["EvalIterationMetric"];
+            target_metric?: components["schemas"]["EvalIterationMetric"] | null;
         };
         /**
          * @description «Уровень» of a change.
@@ -7161,7 +7161,7 @@ export interface components {
             product_id?: string | null;
             reason: string;
             status: components["schemas"]["EvalIterationStatus"];
-            target_metric?: null | components["schemas"]["EvalIterationMetric"];
+            target_metric?: components["schemas"]["EvalIterationMetric"] | null;
         };
         /**
          * @description «Событие» of a journal event.
@@ -7179,11 +7179,11 @@ export interface components {
             before: string;
             campaign: string;
             campaign_type: string;
-            change?: null | components["schemas"]["EvalJournalChange"];
+            change?: components["schemas"]["EvalJournalChange"] | null;
             /** Format: date-time */
             created_at: string;
-            iteration?: null | components["schemas"]["EvalIterationView"];
-            level?: null | components["schemas"]["EvalJournalLevel"];
+            iteration?: components["schemas"]["EvalIterationView"] | null;
+            level?: components["schemas"]["EvalJournalLevel"] | null;
             source: string;
         };
         /** @description A metric change against the comparable earlier period. */
@@ -7217,7 +7217,7 @@ export interface components {
             campaign_id: string;
             conversion_definition: string;
             currency: string;
-            dynamics?: null | components["schemas"]["EvalDynamicsView"];
+            dynamics?: components["schemas"]["EvalDynamicsView"] | null;
             /** @description The cabinet id of the campaign. */
             external_id: string;
             finance: components["schemas"]["EvalObservationFinance"];
@@ -7232,7 +7232,7 @@ export interface components {
             period_start: string;
             /** @description The linked Gate 3 plan id. */
             plan_key?: string | null;
-            plan_reason?: null | components["schemas"]["EvalPlanReason"];
+            plan_reason?: components["schemas"]["EvalPlanReason"] | null;
             /** Format: uuid */
             product_id?: string | null;
             /** @description «Показатель / единица · План · Факт · Отклонение». */
@@ -7333,8 +7333,8 @@ export interface components {
             phrases: number;
             regions: string[];
             source: string;
-            status?: null | components["schemas"]["EvalAdStatus"];
-            tool?: null | components["schemas"]["EvaluationTool"];
+            status?: components["schemas"]["EvalAdStatus"] | null;
+            tool?: components["schemas"]["EvaluationTool"] | null;
         };
         /**
          * @description «Автовывод» of a query / condition / placement row (02 «Nine blocks» 3).
@@ -7346,7 +7346,7 @@ export interface components {
             columns: string[];
             import: components["schemas"]["EvalSearchImport"];
             levels: components["schemas"]["EvalSearchLevel"][];
-            proof?: null | components["schemas"]["EvalImportSearchProof"];
+            proof?: components["schemas"]["EvalImportSearchProof"] | null;
             /** @description The report rows as in the file. */
             rows: string[][];
             /**
@@ -7403,7 +7403,7 @@ export interface components {
             previous?: string | null;
             total_used: boolean;
             trend: components["schemas"]["EvalSearchDelta"][];
-            trend_reason?: null | components["schemas"]["EvalSearchTrendReason"];
+            trend_reason?: components["schemas"]["EvalSearchTrendReason"] | null;
         };
         /**
          * @description A Search panel metric.
@@ -7411,7 +7411,7 @@ export interface components {
          */
         EvalSearchMetric: "impressions" | "clicks" | "spend" | "ctr" | "cpc" | "conversions" | "cr" | "cpa" | "bounce_rate" | "direct_revenue" | "direct_orders" | "direct_profit" | "direct_roi" | "direct_drr";
         EvalSearchPanel: {
-            current?: null | components["schemas"]["EvalSearchCurrent"];
+            current?: components["schemas"]["EvalSearchCurrent"] | null;
             imports: components["schemas"]["EvalSearchImport"][];
             kind: components["schemas"]["EvalImportSearchKind"];
         };
@@ -7510,7 +7510,7 @@ export interface components {
             blocks: components["schemas"]["EvaluationBlockView"][];
             /** @description The lines under «5. Финансовая оценка». */
             finance_checks: components["schemas"]["EvaluationFinanceCheckView"][];
-            first_tool?: null | components["schemas"]["EvaluationTool"];
+            first_tool?: components["schemas"]["EvaluationTool"] | null;
             /** @description «<название> · <сервис> · источник Gate3» lines (company 5A tools only). */
             gate3_sources: components["schemas"]["EvaluationGate3Source"][];
             /** @description Platform groups in live order; a platform without visible tools is not listed. */
@@ -7581,7 +7581,7 @@ export interface components {
          */
         EvaluationTool: "yandex_metrika" | "google_analytics" | "yandex_search" | "yandex_rsya" | "yandex_organic" | "google_search" | "google_display" | "google_organic" | "youtube_content" | "youtube_video" | "meta_ads" | "instagram_content" | "facebook_content" | "vk_ads" | "vk_content" | "telegram_ads" | "telegram_seeding" | "telegram_content" | "email" | "site" | "pr" | "articles_cases" | "yandex_business" | "google_business" | "online_chat" | "online_payment" | "abandoned_cart" | "review_collection" | "referral" | "loyalty";
         EvaluationToolView: {
-            status?: null | components["schemas"]["EvaluationImportStatus"];
+            status?: components["schemas"]["EvaluationImportStatus"] | null;
             tool: components["schemas"]["EvaluationTool"];
         };
         EvaluationTools: {
@@ -7601,7 +7601,7 @@ export interface components {
             format: string;
             gate: components["schemas"]["ExportGateRef"];
             project: components["schemas"]["ExportProjectRef"];
-            structure?: null | components["schemas"]["SidebarGate"];
+            structure?: components["schemas"]["SidebarGate"] | null;
         };
         /** @description A gate as the navigation shows it. */
         ExportGateRef: {
@@ -7628,7 +7628,7 @@ export interface components {
         ExportProjectGate: {
             content_tables: string[];
             gate: components["schemas"]["ExportGateRef"];
-            structure?: null | components["schemas"]["SidebarGate"];
+            structure?: components["schemas"]["SidebarGate"] | null;
         };
         /** @description The exported project. */
         ExportProjectRef: {
@@ -7683,20 +7683,20 @@ export interface components {
             question_open: boolean;
         };
         FooterItem: {
-            card?: null | components["schemas"]["AuditCard"];
+            card?: components["schemas"]["AuditCard"] | null;
             copy_text?: string | null;
             group: components["schemas"]["Group"];
             key: string;
             missing_data: boolean;
             name?: string | null;
-            note?: null | components["schemas"]["LegalLabel"];
+            note?: components["schemas"]["LegalLabel"] | null;
             optional: boolean;
-            page?: null | components["schemas"]["LegalPage"];
+            page?: components["schemas"]["LegalPage"] | null;
             parent?: string | null;
             /** @description Why a page «в работе» is not ready: the first is shown, the rest under «Остальные причины». */
             reasons: components["schemas"]["FooterReason"][];
             show_url: boolean;
-            status?: null | components["schemas"]["BlockStatus"];
+            status?: components["schemas"]["BlockStatus"] | null;
             url: string;
         };
         FooterLegalCard: {
@@ -7789,7 +7789,7 @@ export interface components {
             current: boolean;
             /** Format: date */
             deadline?: string | null;
-            metric?: null | components["schemas"]["GoalMetric"];
+            metric?: components["schemas"]["GoalMetric"] | null;
             /** @description «Для проверки достижения цели укажите …». */
             missing: components["schemas"]["ForecastGoalGap"][];
             /** @description Decimal string. */
@@ -7808,7 +7808,7 @@ export interface components {
         ForecastInputs: {
             /** @description «Бюджет на период, ₽», decimal string. */
             budget?: string | null;
-            calendar?: null | components["schemas"]["ForecastCalendar"];
+            calendar?: components["schemas"]["ForecastCalendar"] | null;
             /**
              * Format: int64
              * @description «Кампании в реестре оценки: N».
@@ -7832,7 +7832,7 @@ export interface components {
             change: string;
             /** @description «Дней» of «Своя», as typed. */
             custom: string;
-            duration?: null | components["schemas"]["PassportPeriodLength"];
+            duration?: components["schemas"]["PassportPeriodLength"] | null;
         };
         FoundInput: {
             /** Format: uuid */
@@ -7847,7 +7847,7 @@ export interface components {
             deadline?: string | null;
             /** Format: uuid */
             id: string;
-            metric?: null | components["schemas"]["GoalMetric"];
+            metric?: components["schemas"]["GoalMetric"] | null;
             primary: boolean;
             status: components["schemas"]["BlockStatus"];
             target_value?: string | null;
@@ -7935,7 +7935,7 @@ export interface components {
         FunnelCertainty: "hypothesis" | "conflict" | "confirmed";
         /** @description One checklist line. */
         FunnelEntry: {
-            fact?: null | components["schemas"]["FunnelFact"];
+            fact?: components["schemas"]["FunnelFact"] | null;
             /** @description «Готовность подтверждена», else «Требует проверки». */
             ready: boolean;
             source: components["schemas"]["FunnelSource"];
@@ -8003,7 +8003,7 @@ export interface components {
             fields: {
                 [key: string]: string;
             };
-            legal?: null | components["schemas"]["LegalNotice"];
+            legal?: components["schemas"]["LegalNotice"] | null;
             page_needed: components["schemas"]["PageNeeded"];
             page_status: components["schemas"]["BlockStatus"];
             /** @description The page sections, then «page_heading» and «seo», then «final_cta» on a legal page. */
@@ -8034,7 +8034,7 @@ export interface components {
             /** Format: date */
             deadline?: string | null;
             description?: string | null;
-            metric?: null | components["schemas"]["GoalMetric"];
+            metric?: components["schemas"]["GoalMetric"] | null;
             target_value?: string | null;
         };
         GoalWeek: {
@@ -8231,7 +8231,7 @@ export interface components {
             /** @description Default row key, or `null` with `name` for a custom row. */
             key?: string | null;
             name?: string | null;
-            status?: null | components["schemas"]["ToolStatus"];
+            status?: components["schemas"]["ToolStatus"] | null;
         };
         InfraItem: {
             comment?: string | null;
@@ -8246,8 +8246,8 @@ export interface components {
             platform: string;
             /** @description «Роль / назначение» cell; `hint` is its tooltip. */
             role: string;
-            source?: null | components["schemas"]["RowSource"];
-            status?: null | components["schemas"]["ToolStatus"];
+            source?: components["schemas"]["RowSource"] | null;
+            status?: components["schemas"]["ToolStatus"] | null;
             /** @description `false` → listed under «Неиспользуемые инструменты». */
             visible: boolean;
         };
@@ -8458,13 +8458,13 @@ export interface components {
         LearningBlock: "no_goal" | "no_period" | "started";
         /** @description One link of a lock: «Моя гипотеза» and «Прогноз Aladdin». */
         LearningChainItem: {
-            aladdin?: null | components["schemas"]["LearningBand"];
+            aladdin?: components["schemas"]["LearningBand"] | null;
             /**
              * Format: double
              * @description A rate as a share 0–1.
              */
             hypothesis?: number | null;
-            link?: null | components["schemas"]["LearningLink"];
+            link?: components["schemas"]["LearningLink"] | null;
         };
         LearningCloseInput: {
             /** @description «Что изменили в следующем цикле». */
@@ -8539,7 +8539,7 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "fix_link";
-            link?: null | components["schemas"]["LearningLink"];
+            link?: components["schemas"]["LearningLink"] | null;
             /** Format: double */
             stop_chance?: number | null;
         } | {
@@ -8557,10 +8557,10 @@ export interface components {
         };
         /** @description «3. Разбор промаха». */
         LearningDiagnosis: {
-            broken_link?: null | components["schemas"]["LearningLink"];
+            broken_link?: components["schemas"]["LearningLink"] | null;
             /** Format: double */
             clicks_needed?: number | null;
-            miss?: null | components["schemas"]["LearningMiss"];
+            miss?: components["schemas"]["LearningMiss"] | null;
             outcome: components["schemas"]["LearningOutcome"];
             steps: components["schemas"]["LearningStep"][];
         };
@@ -8582,7 +8582,7 @@ export interface components {
         /** @description Aladdin's column for a new lock (legacy `gllAladdin`). */
         LearningForecast: {
             /** @description In [`Link::ALL`] order; `None` → «Недостаточно данных». */
-            chain: (null | components["schemas"]["LearningBand"])[];
+            chain: (components["schemas"]["LearningBand"] | null)[];
             channel: string;
             derived: components["schemas"]["LearningDerived"];
             /**
@@ -8605,7 +8605,7 @@ export interface components {
         };
         /** @description The product goal as «1. Фиксация до запуска» reads it. */
         LearningGoalView: {
-            metric?: null | components["schemas"]["GoalMetric"];
+            metric?: components["schemas"]["GoalMetric"] | null;
             /** Format: double */
             target?: number | null;
             /** @description A metric and a target. */
@@ -8627,7 +8627,7 @@ export interface components {
             date?: string | null;
             /** @description «Внешние факторы: сезонность, ставки конкурентов, спрос Вордстата». */
             external?: string | null;
-            goal_ok?: null | components["schemas"]["LearningYesNo"];
+            goal_ok?: components["schemas"]["LearningYesNo"] | null;
             /**
              * Format: double
              * @description «Показы (если нет отчёта Директа)».
@@ -8640,7 +8640,7 @@ export interface components {
              * @description «Заявки».
              */
             leads?: number | null;
-            moderation?: null | components["schemas"]["LearningYesNo"];
+            moderation?: components["schemas"]["LearningYesNo"] | null;
             /** @description «Комментарий». */
             note?: string | null;
             /**
@@ -8663,7 +8663,7 @@ export interface components {
              * @description «Потрачено, ₽».
              */
             spend?: number | null;
-            test_lead_ok?: null | components["schemas"]["LearningYesNo"];
+            test_lead_ok?: components["schemas"]["LearningYesNo"] | null;
         };
         /** @description A journal entry as typed: numbers and dates as text, checks `yes` / `no` / "". */
         LearningJournalInput: {
@@ -8752,7 +8752,7 @@ export interface components {
         };
         /** @description A fixed forecast with its journal and review. */
         LearningLockView: {
-            closed?: null | components["schemas"]["LearningClosed"];
+            closed?: components["schemas"]["LearningClosed"] | null;
             /** @description The period has ended: the facts, «3–5» and «Закрыть цикл» are available. */
             ended: boolean;
             /** @description «Факт» per link in link order once there is a review (`null` → «Недостаточно данных»). */
@@ -8765,7 +8765,7 @@ export interface components {
             lock: components["schemas"]["LearningLock"];
             /** Format: date-time */
             locked_at: string;
-            review?: null | components["schemas"]["LearningReview"];
+            review?: components["schemas"]["LearningReview"] | null;
         };
         /**
          * @description «Тип промаха».
@@ -8909,14 +8909,14 @@ export interface components {
         LearningYesNo: "yes" | "no";
         /** @description Answers to «Условия проекта» (empty = «Уточнить»). */
         LegalAnswers: {
-            audience?: null | components["schemas"]["Audience"];
-            contract?: null | components["schemas"]["ContractKind"];
-            data_basis?: null | components["schemas"]["DataBasis"];
+            audience?: components["schemas"]["Audience"] | null;
+            contract?: components["schemas"]["ContractKind"] | null;
+            data_basis?: components["schemas"]["DataBasis"] | null;
             distance_goods?: boolean | null;
             processes_personal_data?: boolean | null;
-            sale_type?: null | components["schemas"]["SaleType"];
-            site_functions?: null | components["schemas"]["SiteFunctions"];
-            site_rules_placement?: null | components["schemas"]["RulesPlacement"];
+            sale_type?: components["schemas"]["SaleType"] | null;
+            site_functions?: components["schemas"]["SiteFunctions"] | null;
+            site_rules_placement?: components["schemas"]["RulesPlacement"] | null;
             tracking_consent?: boolean | null;
         };
         /**
@@ -8949,7 +8949,7 @@ export interface components {
             /** @description An unanswered blocking question: the link reads «Открыть незаполненное поле в Gate 0». */
             question_open: boolean;
             rules: components["schemas"]["LegalNoticeRule"][];
-            status_label?: null | components["schemas"]["LegalLabel"];
+            status_label?: components["schemas"]["LegalLabel"] | null;
         };
         LegalNoticeRule: {
             label: components["schemas"]["LegalLabel"];
@@ -8969,7 +8969,7 @@ export interface components {
         LegalPageView: {
             /** @description «Сведения есть, подтвердить вручную» is offered. */
             can_confirm: boolean;
-            check?: null | components["schemas"]["LegalPageCheckView"];
+            check?: components["schemas"]["LegalPageCheckView"] | null;
             /** @description The required markers the last check found. */
             found: components["schemas"]["Marker"][];
             /** @description Confirmed by hand for the current URL / contract. */
@@ -9032,7 +9032,7 @@ export interface components {
         };
         /** @description «Юридическая защита · Компания». */
         LegalService: {
-            agreement_label?: null | components["schemas"]["LegalLabel"];
+            agreement_label?: components["schemas"]["LegalLabel"] | null;
             /** @description «Что проверяет ИИ»: the shown documents, lower-cased. */
             ai_documents: string[];
             /** @description «Вне сайта GURU не видит, отметьте вручную: …». */
@@ -9051,7 +9051,7 @@ export interface components {
             hidden: string[];
             /** @description The jurisdictions in force (Russia until a choice is confirmed). */
             jurisdictions: components["schemas"]["Jurisdiction"][];
-            pending_question?: null | components["schemas"]["Question"];
+            pending_question?: components["schemas"]["Question"] | null;
             /** @description The policy is needed but has no URL («Открыть поле URL политики в Gate 0»). */
             policy_missing: boolean;
             /** @description «Открыть политику ↗»; empty → «URL политики не указан». */
@@ -9066,16 +9066,16 @@ export interface components {
             total: number;
         };
         LegalStep: {
-            action?: null | components["schemas"]["ServiceLink"];
+            action?: components["schemas"]["ServiceLink"] | null;
             /** @description «Что проверить» of a manual duty. */
             check: string;
-            gate1_card?: null | components["schemas"]["AuditCard"];
+            gate1_card?: components["schemas"]["AuditCard"] | null;
             guide: components["schemas"]["ServiceGuidePart"][];
             id: string;
             kind: components["schemas"]["LegalStepKind"];
-            page?: null | components["schemas"]["LegalPageView"];
+            page?: components["schemas"]["LegalPageView"] | null;
             requirements: components["schemas"]["LegalRequirement"][];
-            result?: null | components["schemas"]["StepResult"];
+            result?: components["schemas"]["StepResult"] | null;
             /** @description Shows «Адрес сайта из Gate 0». */
             site_context: boolean;
             source_url: string;
@@ -9084,7 +9084,7 @@ export interface components {
             what: string;
         };
         LegalStepInput: {
-            result?: null | components["schemas"]["StepResult"];
+            result?: components["schemas"]["StepResult"] | null;
         };
         /** @enum {string} */
         LegalStepKind: "scope" | "https" | "policy" | "check" | "result" | "page" | "cookie" | "manual";
@@ -9154,7 +9154,7 @@ export interface components {
             campaign_name: string;
             /** @description «Креатив / объявление». */
             creative: string;
-            decision?: null | components["schemas"]["MasterCampaignDecision"];
+            decision?: components["schemas"]["MasterCampaignDecision"] | null;
             /** @description Placeholders. */
             default_name: string;
             default_objective?: string | null;
@@ -9163,7 +9163,7 @@ export interface components {
             label: components["schemas"]["MasterCampaignLabel"];
             /** @description «Посадочная · из Платформы»; empty = «URL не указан». */
             landing_url: string;
-            launch_status?: null | components["schemas"]["MasterCampaignLaunchStatus"];
+            launch_status?: components["schemas"]["MasterCampaignLaunchStatus"] | null;
             /** @description «Следующее действие». */
             notes: string;
             objective: string;
@@ -9171,7 +9171,7 @@ export interface components {
             segment_id?: string | null;
             segments: components["schemas"]["SearchSegmentOption"][];
             status: components["schemas"]["BlockStatus"];
-            summary?: null | components["schemas"]["MasterCampaignSummary"];
+            summary?: components["schemas"]["MasterCampaignSummary"] | null;
             targeting: components["schemas"]["MasterCampaignTargeting"][];
             utm: string;
         };
@@ -9259,7 +9259,7 @@ export interface components {
         MessageFact: {
             /** @description «Полный текст» is offered (a value longer than its preview). */
             full_text: boolean;
-            gate?: null | components["schemas"]["GateSlug"];
+            gate?: components["schemas"]["GateSlug"] | null;
             /**
              * Format: int32
              * @description «Gate N».
@@ -9360,7 +9360,7 @@ export interface components {
         };
         /** @description A part of a summary row, in reading order. */
         MessageSummaryPart: {
-            fact?: null | components["schemas"]["MessageFact"];
+            fact?: components["schemas"]["MessageFact"] | null;
             /** @description The whole value when  is cut («Полный текст»). */
             full_text?: string | null;
             kind: components["schemas"]["MessageSummaryPartKind"];
@@ -9408,13 +9408,13 @@ export interface components {
         MetrikaField: "counter_id" | "automatic_goals" | "webvisor" | "filter_mode" | "counter_check";
         /** @description The saved values of the block. */
         MetrikaFields: {
-            automatic_goals?: null | components["schemas"]["MetrikaYesNo"];
-            counter_check?: null | components["schemas"]["MetrikaCounterCheck"];
+            automatic_goals?: components["schemas"]["MetrikaYesNo"] | null;
+            counter_check?: components["schemas"]["MetrikaCounterCheck"] | null;
             /** @description «ID счётчика» (1.2), trimmed; any text is kept, only digits count. */
             counter_id?: string | null;
-            filter_mode?: null | components["schemas"]["MetrikaFilterMode"];
-            primary_goal?: null | components["schemas"]["MetrikaPrimaryGoal"];
-            webvisor?: null | components["schemas"]["MetrikaYesNo"];
+            filter_mode?: components["schemas"]["MetrikaFilterMode"] | null;
+            primary_goal?: components["schemas"]["MetrikaPrimaryGoal"] | null;
+            webvisor?: components["schemas"]["MetrikaYesNo"] | null;
         };
         /**
          * @description «Фактический режим в Метрике» of 2.4.
@@ -9449,12 +9449,12 @@ export interface components {
             id: string;
             /** @description The goal name as Metrika gave it when it was picked. */
             name: string;
-            state?: null | components["schemas"]["MetrikaGoalState"];
+            state?: components["schemas"]["MetrikaGoalState"] | null;
         };
         MetrikaPrimaryGoalInput: {
             /** @description The Metrika goal ID; `""` clears the main goal. */
             goal_id: string;
-            state?: null | components["schemas"]["MetrikaGoalState"];
+            state?: components["schemas"]["MetrikaGoalState"] | null;
         };
         /**
          * @description «Вкл» / «Откл» (legacy `G2_METRIKA_COMPANY_SETTING_STATE_V376`).
@@ -9471,7 +9471,7 @@ export interface components {
             missing: components["schemas"]["NavigatorMissing"][];
             /** @description «Вне расчёта»: units of mixed ownership. */
             out_of_scope: components["schemas"]["NavigatorUnitRef"][];
-            product_path?: null | components["schemas"]["NavigatorPath"];
+            product_path?: components["schemas"]["NavigatorPath"] | null;
         };
         NavigatorDirection: {
             goals: components["schemas"]["NavigatorGoal"][];
@@ -9483,7 +9483,7 @@ export interface components {
             /** @description The subgroup inside «Практическая реализация». */
             group?: string | null;
             key: string;
-            product?: null | components["schemas"]["NavigatorRoute"];
+            product?: components["schemas"]["NavigatorRoute"] | null;
             title: string;
         };
         /** @description «Что мешает готовности · Не хватает:» / «Что заполнить» of one quick-route step (05 «What blocks readiness»). */
@@ -9495,7 +9495,7 @@ export interface components {
             items: components["schemas"]["NavigatorMissingItem"][];
             /** @description The unit key. */
             key: string;
-            note?: null | components["schemas"]["NavigatorMissingNote"];
+            note?: components["schemas"]["NavigatorMissingNote"] | null;
             /** @description A step of «Продукт или услуга целиком» (else «Компания целиком»). */
             product: boolean;
         };
@@ -9579,13 +9579,13 @@ export interface components {
             check?: string | null;
             /** @description «Внешний шаг». */
             external: boolean;
-            gate?: null | components["schemas"]["GateSlug"];
+            gate?: components["schemas"]["GateSlug"] | null;
             /** @description What the deep link opens: a sidebar unit key of `gate` or a navigator block key (`plan`, `tool:vk_ads`, …). */
             open?: string | null;
             /** @description Why the step is unavailable or has no status. */
             reason?: string | null;
             state: components["schemas"]["NavigatorStepState"];
-            status?: null | components["schemas"]["BlockStatus"];
+            status?: components["schemas"]["BlockStatus"] | null;
             /** @description The action («Заполнить базовые сведения»). */
             title: string;
         };
@@ -9653,7 +9653,7 @@ export interface components {
             label: string;
             /** @description Chosen by hand («Вернуть автоопределение» is offered). */
             manual: boolean;
-            primary?: null | components["schemas"]["Intent"];
+            primary?: components["schemas"]["Intent"] | null;
             /** @description «Почему так определено». */
             rationale: string;
             secondary: components["schemas"]["Intent"][];
@@ -9707,7 +9707,7 @@ export interface components {
             key: string;
             /** @description The channel's materials («объявления, быстрые ссылки, уточнения»). */
             materials: string;
-            status?: null | components["schemas"]["ToolStatus"];
+            status?: components["schemas"]["ToolStatus"] | null;
         };
         /** @description A compared pair. */
         PassportChange: {
@@ -9784,21 +9784,21 @@ export interface components {
          */
         PassportMetricReason: "not_connected" | "no_url" | "shared_url" | "no_goal" | "product_leads" | "product_calls" | "no_ads_data" | "no_sales" | "goal_not_confirmed" | "missing_inputs" | "awaiting_statistics" | "fetching" | "fetch_failed" | "notice";
         PassportMetricRow: {
-            change?: null | components["schemas"]["PassportChange"];
+            change?: components["schemas"]["PassportChange"] | null;
             /** @description The failure or notice code of [`Reason::FetchFailed`] / [`Reason::Notice`]. */
             code?: string | null;
-            compare_why?: null | components["schemas"]["PassportCompareWhy"];
+            compare_why?: components["schemas"]["PassportCompareWhy"] | null;
             /** @description How the value is shown and judged. */
             kind: components["schemas"]["PassportMetricKind"];
-            left?: null | components["schemas"]["PassportFact"];
+            left?: components["schemas"]["PassportFact"] | null;
             /** @description The side is «Не рассчитано» (its denominator is zero). */
             left_missing: boolean;
             metric: components["schemas"]["PassportMetric"];
-            phase?: null | components["schemas"]["PassportMetricReason"];
+            phase?: components["schemas"]["PassportMetricReason"] | null;
             provider: components["schemas"]["PassportProvider"];
-            right?: null | components["schemas"]["PassportFact"];
+            right?: components["schemas"]["PassportFact"] | null;
             right_missing: boolean;
-            why?: null | components["schemas"]["PassportMetricReason"];
+            why?: components["schemas"]["PassportMetricReason"] | null;
         };
         PassportMetrics: {
             company: components["schemas"]["PassportScope"];
@@ -9863,9 +9863,9 @@ export interface components {
              * @description «Данные получены за N из E прошедших дней»: the longest compared run of a tracked metric.
              */
             covered: number;
-            display_after?: null | components["schemas"]["PassportRange"];
-            display_before?: null | components["schemas"]["PassportRange"];
-            landing?: null | components["schemas"]["PassportLanding"];
+            display_after?: components["schemas"]["PassportRange"] | null;
+            display_before?: components["schemas"]["PassportRange"] | null;
+            landing?: components["schemas"]["PassportLanding"] | null;
             rows: components["schemas"]["PassportMetricRow"][];
             /** @description `""` for the company, `category:<id>` or the product id. */
             scope: string;
@@ -9891,8 +9891,8 @@ export interface components {
             site: string;
         };
         PassportTiming: {
-            after?: null | components["schemas"]["PassportRange"];
-            before?: null | components["schemas"]["PassportRange"];
+            after?: components["schemas"]["PassportRange"] | null;
+            before?: components["schemas"]["PassportRange"] | null;
             /** Format: int64 */
             elapsed: number;
             /**
@@ -9905,7 +9905,7 @@ export interface components {
             /** Format: int64 */
             remaining: number;
             status: components["schemas"]["PassportPeriodStatus"];
-            why?: null | components["schemas"]["PassportPeriodWhy"];
+            why?: components["schemas"]["PassportPeriodWhy"] | null;
         };
         /** @enum {string} */
         PassportTone: "good" | "bad" | "neutral";
@@ -9941,7 +9941,7 @@ export interface components {
         PlanActivityView: {
             /** Format: uuid */
             id: string;
-            kind?: null | components["schemas"]["PlanActivityKind"];
+            kind?: components["schemas"]["PlanActivityKind"] | null;
             /** @description The final message the activity was planned with. */
             message: string;
             /**
@@ -9957,7 +9957,7 @@ export interface components {
              * @description «Дата планирования».
              */
             scheduled_date?: string | null;
-            tool?: null | components["schemas"]["ImplementationToolGroup"];
+            tool?: components["schemas"]["ImplementationToolGroup"] | null;
             topic: components["schemas"]["PlanTopic"];
             /** @description Shown for the priority (follows its row). */
             visible: boolean;
@@ -10106,7 +10106,7 @@ export interface components {
         PlanPriority: "base" | "improve" | "scale" | "all";
         /** @description «Базовая норма: N публикаций за период» and its split. */
         PlanProgress: {
-            company?: null | components["schemas"]["PlanProgressLine"];
+            company?: components["schemas"]["PlanProgressLine"] | null;
             /** @description «Продукт / Услуга · всего · 60%» in the company plan, «Продукт / Услуга · 100%» in a product plan. */
             product: components["schemas"]["PlanProgressLine"];
             /** Format: int32 */
@@ -10177,7 +10177,7 @@ export interface components {
              * @description «Идеи»: the ideas (formats) or planned activities of the row.
              */
             count: number;
-            kind?: null | components["schemas"]["PlanActivityKind"];
+            kind?: components["schemas"]["PlanActivityKind"] | null;
             note: components["schemas"]["PlanVolumeLine"];
             /** @description Formats only: the platforms Gate 0 did not switch off. */
             platforms: components["schemas"]["PlanPlatform"][];
@@ -10349,7 +10349,7 @@ export interface components {
         Product: {
             /** @description Never contains the primary category. */
             additional_category_ids: string[];
-            continuum?: null | components["schemas"]["Continuum"];
+            continuum?: components["schemas"]["Continuum"] | null;
             /** Format: date-time */
             created_at: string;
             /** @description «Фактическое описание». */
@@ -10387,7 +10387,7 @@ export interface components {
              *     `imported`, `manual`).
              */
             origin: string;
-            relevance?: null | components["schemas"]["Relevance"];
+            relevance?: components["schemas"]["Relevance"] | null;
             /** @description Metrics in [`Metric`] order; empty when none is stored. */
             values: string[];
         };
@@ -10511,13 +10511,13 @@ export interface components {
             jtbd: string;
             key: string;
             phrase: string;
-            relevance?: null | components["schemas"]["Relevance"];
+            relevance?: components["schemas"]["Relevance"] | null;
             selected: boolean;
         };
         ProductCompetitor: {
             /** @description The answer of every criterion in [`ProductComparison::criteria`] order. */
             answers: components["schemas"]["ProductCriterionAnswer"][];
-            chosen_kind?: null | components["schemas"]["ProductCompetitorKind"];
+            chosen_kind?: components["schemas"]["ProductCompetitorKind"] | null;
             ctas: string[];
             domain: string;
             fields: {
@@ -10577,15 +10577,15 @@ export interface components {
         ProductCompetitorKind: "direct" | "substitute" | "potential" | "unrelated" | "unclassified";
         /** @description Changes of one competitor; every present part is applied. */
         ProductCompetitorPatch: {
-            answer?: null | components["schemas"]["ProductCriterionText"];
+            answer?: components["schemas"]["ProductCriterionText"] | null;
             ctas?: string[] | null;
             /** @description Empty clears it; an invalid one is refused. */
             domain?: string | null;
-            field?: null | components["schemas"]["ProductCompetitorField"];
+            field?: components["schemas"]["ProductCompetitorField"] | null;
             /** @description `direct` or `substitute`. */
             kind?: string | null;
             name?: string | null;
-            note?: null | components["schemas"]["ProductCriterionText"];
+            note?: components["schemas"]["ProductCriterionText"] | null;
             /** @description `yes`, `no` or empty («Не указано»). */
             similarity?: string | null;
         };
@@ -10607,7 +10607,7 @@ export interface components {
              */
             group: number;
             id: string;
-            own?: null | components["schemas"]["ProductCriterionAnswer"];
+            own?: components["schemas"]["ProductCriterionAnswer"] | null;
             source: components["schemas"]["ProductCriterionSource"];
             /** @description «Наш источник»; empty → «Источник не заполнен». */
             source_text: string;
@@ -10632,17 +10632,17 @@ export interface components {
             value: string;
         };
         ProductDemand: {
-            card?: null | components["schemas"]["ProductCardCandidates"];
+            card?: components["schemas"]["ProductCardCandidates"] | null;
             /** @description Phrases per tab key (`all`, `primary`, `additional:<id>`, `outside`, `pending`, `company`). */
             counts: {
                 [key: string]: number;
             };
             /** @description The product's Gate 0 JTBD; the first is JTBD №1. */
             jtbd: components["schemas"]["ProductDemandJtbd"][];
-            last_import?: null | components["schemas"]["ProductDemandImport"];
+            last_import?: components["schemas"]["ProductDemandImport"] | null;
             name: string;
-            page_blocked?: null | components["schemas"]["ProductDemandPageBlocked"];
-            page_target?: null | components["schemas"]["ProductDemandSource"];
+            page_blocked?: components["schemas"]["ProductDemandPageBlocked"] | null;
+            page_target?: components["schemas"]["ProductDemandSource"] | null;
             phrases: components["schemas"]["ProductDemandPhrase"][];
             /** Format: uuid */
             product_id: string;
@@ -10749,7 +10749,7 @@ export interface components {
             /** @description «Семантика страницы · Показы: 120 · …» for a stored phrase that has page metrics. */
             page_metrics?: string | null;
             phrase: string;
-            relevance?: null | components["schemas"]["Relevance"];
+            relevance?: components["schemas"]["Relevance"] | null;
             sources: components["schemas"]["ProductDemandSource"][];
             /** @description Stored in the analysis (its text can be edited and it can be removed from the analysis). */
             stored: boolean;
@@ -10766,7 +10766,7 @@ export interface components {
              *     other choice clears it.
              */
             not_relevant?: boolean;
-            relevance?: null | components["schemas"]["Relevance"];
+            relevance?: components["schemas"]["Relevance"] | null;
         };
         ProductDemandRenameInput: {
             key: string;
@@ -10847,7 +10847,7 @@ export interface components {
              * @description The entered end («По датам»).
              */
             end?: string | null;
-            metric?: null | components["schemas"]["ProductGoalMetric"];
+            metric?: components["schemas"]["ProductGoalMetric"] | null;
             mode: components["schemas"]["ProductGoalMode"];
             plan: components["schemas"]["ProductGoalPlan"];
             planned_sales?: string | null;
@@ -10868,7 +10868,7 @@ export interface components {
         ProductGoalDetail: {
             allowed_cost?: string | null;
             description?: string | null;
-            metric?: null | components["schemas"]["ProductGoalMetric"];
+            metric?: components["schemas"]["ProductGoalMetric"] | null;
             /** @description Target for the whole period (always the ROI target). Decimal string. */
             range?: string | null;
             /** @description Target per 7 days. Decimal string. */
@@ -10934,7 +10934,7 @@ export interface components {
             description?: string | null;
             /** Format: date */
             end?: string | null;
-            metric?: null | components["schemas"]["ProductGoalMetric"];
+            metric?: components["schemas"]["ProductGoalMetric"] | null;
             mode?: components["schemas"]["ProductGoalMode"];
             planned_sales?: string | null;
             /** Format: date */
@@ -10968,7 +10968,7 @@ export interface components {
         };
         /** @description «Цикл обучения» of one product. */
         ProductLearning: {
-            block?: null | components["schemas"]["LearningBlock"];
+            block?: components["schemas"]["LearningBlock"] | null;
             /** @description Aladdin's column with the niche, channel, calibration and source weights. */
             forecast: components["schemas"]["LearningForecast"];
             goal: components["schemas"]["LearningGoalView"];
@@ -10976,7 +10976,7 @@ export interface components {
             knowledge: components["schemas"]["LearningKnowledgeRow"][];
             /** @description Newest first. */
             locks: components["schemas"]["LearningLockView"][];
-            period?: null | components["schemas"]["PassportRange"];
+            period?: components["schemas"]["PassportRange"] | null;
             product_name: string;
         };
         ProductLink: {
@@ -11088,7 +11088,7 @@ export interface components {
          */
         ProductPageSection: "hero" | "gallery" | "delivery" | "meaning" | "creation" | "reviews" | "final_cta" | "related" | "page_semantics" | "page_heading" | "seo";
         ProductPageSectionState: {
-            decision?: null | components["schemas"]["Decision"];
+            decision?: components["schemas"]["Decision"] | null;
             section: components["schemas"]["ProductPageSection"];
             status: components["schemas"]["BlockStatus"];
             /** @description The template's Tilda codes (empty for «не блок Tilda»). */
@@ -11122,11 +11122,11 @@ export interface components {
         ProductPositioning: {
             /** @description The company positioning, shown when inherited and copied by «Переопределить для продукта». */
             company: components["schemas"]["CompanyPositioning"];
-            own?: null | components["schemas"]["CompanyPositioning"];
+            own?: components["schemas"]["CompanyPositioning"] | null;
         };
         ProductRequest: {
             additional_category_ids?: string[];
-            continuum?: null | components["schemas"]["Continuum"];
+            continuum?: components["schemas"]["Continuum"] | null;
             description?: string | null;
             name: string;
             /** Format: uuid */
@@ -11179,7 +11179,7 @@ export interface components {
             /** @description «Проверка результата» is shown. */
             has_outcome: boolean;
             id: string;
-            outcome?: null | components["schemas"]["ProductOutcome"];
+            outcome?: components["schemas"]["ProductOutcome"] | null;
             route: components["schemas"]["Route"];
             sections: components["schemas"]["ProductSection"][];
             status: components["schemas"]["ServiceStatus"];
@@ -11200,7 +11200,7 @@ export interface components {
             source_url: string;
             /** @description A mark was made for another route, address or receiving system. */
             stale: boolean;
-            technical?: null | components["schemas"]["ProductTechnical"];
+            technical?: components["schemas"]["ProductTechnical"] | null;
             /** @description The step heading («Сверьте пиксель компании»); empty = none. */
             title: string;
             what: string;
@@ -11211,7 +11211,7 @@ export interface components {
         };
         /** @description «Техническая проверка» guide (legacy `G2_SEO_LANDING_GUIDES`). */
         ProductTechnical: {
-            action?: null | components["schemas"]["ProductLink"];
+            action?: components["schemas"]["ProductLink"] | null;
             purpose: string;
             reconciliation: string;
             reference: components["schemas"]["ProductLink"];
@@ -11273,8 +11273,8 @@ export interface components {
             counter_id: string;
             /** @description «Кабинет Директа · компания»: the company 1.1 status key. */
             direct_account: string;
-            goal?: null | components["schemas"]["ProductYandexGoal"];
-            indexed?: null | components["schemas"]["ProductIndexed"];
+            goal?: components["schemas"]["ProductYandexGoal"] | null;
+            indexed?: components["schemas"]["ProductIndexed"] | null;
             /** @description «Тест заявки · сквозная проверка»: «Успешно подтверждён». */
             lead_passed: boolean;
             /** @description «Основное действие продукта · сохранённое поле». */
@@ -11303,7 +11303,7 @@ export interface components {
         };
         ProductYandexService: {
             done: number;
-            extra_doc?: null | components["schemas"]["ProductLink"];
+            extra_doc?: components["schemas"]["ProductLink"] | null;
             id: string;
             purpose: string;
             service_url: string;
@@ -11329,7 +11329,7 @@ export interface components {
             missing: components["schemas"]["ProductYandexMissing"][];
             /** @description «Где нажать / Как проверить». */
             place: string[];
-            review?: null | components["schemas"]["ProductYandexReview"];
+            review?: components["schemas"]["ProductYandexReview"] | null;
             status: components["schemas"]["ProductYandexStatus"];
             title: string;
             what: string;
@@ -11337,7 +11337,7 @@ export interface components {
         /** @description The product's own values (all replaced). */
         ProductYandexValuesInput: {
             checked_note?: string | null;
-            indexed?: null | components["schemas"]["ProductIndexed"];
+            indexed?: components["schemas"]["ProductIndexed"] | null;
             main_action?: string | null;
         };
         Project: {
@@ -11399,7 +11399,7 @@ export interface components {
             export: string[][];
             /** @description «История развития», newest first (10 shown, the rest under «Более ранние события · N»). */
             history: components["schemas"]["ReportHistoryEvent"][];
-            initial_goal?: null | components["schemas"]["ReportInitialGoal"];
+            initial_goal?: components["schemas"]["ReportInitialGoal"] | null;
             /** @description «Журнал и выводы». */
             journal: components["schemas"]["ReportJournalSummary"];
         };
@@ -11477,7 +11477,7 @@ export interface components {
             kind: components["schemas"]["ReportEventSourceKind"];
             /** @description The goal label or the task title (may be empty → «Задача» … the id). */
             label: string;
-            section?: null | components["schemas"]["JournalSection"];
+            section?: components["schemas"]["JournalSection"] | null;
         };
         /** @enum {string} */
         ReportEventSourceKind: "passport" | "checkpoint" | "task" | "goal" | "unavailable";
@@ -11494,17 +11494,17 @@ export interface components {
             deadline?: string | null;
             /** @description Empty → «Нет данных». */
             description?: string | null;
-            metric?: null | components["schemas"]["GoalMetric"];
+            metric?: components["schemas"]["GoalMetric"] | null;
             source: components["schemas"]["ReportSource"];
             /** @description Decimal string. */
             target?: string | null;
         };
         /** @description One entry of «История развития»: «<время> <событие> <до → после>» and its source. */
         ReportHistoryEvent: {
-            after?: null | components["schemas"]["ReportEventValue"];
+            after?: components["schemas"]["ReportEventValue"] | null;
             /** Format: date-time */
             at: string;
-            before?: null | components["schemas"]["ReportEventValue"];
+            before?: components["schemas"]["ReportEventValue"] | null;
             key: string;
             kind: components["schemas"]["ReportEventKind"];
             source: components["schemas"]["ReportEventSource"];
@@ -11654,7 +11654,7 @@ export interface components {
             ad: components["schemas"]["RsyaAd"];
             /** Format: int32 */
             callout_length: number;
-            callout_warning?: null | components["schemas"]["RsyaCalloutWarning"];
+            callout_warning?: components["schemas"]["RsyaCalloutWarning"] | null;
             /** @description One per image of `ad.images`. */
             images: components["schemas"]["RsyaImageView"][];
             issues: components["schemas"]["RsyaAdIssue"][];
@@ -12063,7 +12063,7 @@ export interface components {
             value: string;
         };
         RsyaPlacementView: {
-            duplicate?: null | components["schemas"]["RsyaPlacementDuplicate"];
+            duplicate?: components["schemas"]["RsyaPlacementDuplicate"] | null;
             placement: components["schemas"]["RsyaPlacement"];
         };
         RsyaPromotion: {
@@ -12283,7 +12283,7 @@ export interface components {
             required_budget?: number | null;
             /** Format: double */
             required_clicks?: number | null;
-            risk?: null | components["schemas"]["SearchRisk"];
+            risk?: components["schemas"]["SearchRisk"] | null;
             risk_status: components["schemas"]["SearchRowStatus"];
             scenarios: components["schemas"]["SearchScenario"][];
         };
@@ -12375,7 +12375,7 @@ export interface components {
             day14: components["schemas"]["SearchExpected"];
             day7: components["schemas"]["SearchExpected"];
             period: components["schemas"]["SearchExpected"];
-            risk?: null | components["schemas"]["SearchRisk"];
+            risk?: components["schemas"]["SearchRisk"] | null;
         };
         /**
          * @description A phrase's cost status against its group (`G4_V392_COST_STATUS`).
@@ -12976,8 +12976,8 @@ export interface components {
         SemanticKeyword: {
             /** @description The normalised query (the key of its metrics and of its «Семантика и спрос» link). */
             key: string;
-            link?: null | components["schemas"]["SemanticLink"];
-            metrics?: null | components["schemas"]["SemanticMetrics"];
+            link?: components["schemas"]["SemanticLink"] | null;
+            metrics?: components["schemas"]["SemanticMetrics"] | null;
             /** @description A product page's query marked «Не релевантна» (in «Семантика и спрос» or here): it stays on the page. */
             not_relevant: boolean;
             value: string;
@@ -12999,7 +12999,7 @@ export interface components {
             not_relevant: boolean;
             /** @description The relevance when picked. */
             picked: components["schemas"]["Relevance"];
-            relevance?: null | components["schemas"]["Relevance"];
+            relevance?: components["schemas"]["Relevance"] | null;
             sources: components["schemas"]["ProductDemandSource"][];
             status: components["schemas"]["SemanticLinkStatus"];
             stored: boolean;
@@ -13137,7 +13137,7 @@ export interface components {
             /** @description The step was added by the project («+ Добавить шаг»). */
             custom: boolean;
             fail_label: string;
-            field?: null | components["schemas"]["MetrikaField"];
+            field?: components["schemas"]["MetrikaField"] | null;
             /** @description The fields the user gave the step in «Изменить», with their values. */
             fields: components["schemas"]["TrafficStepField"][];
             guide: components["schemas"]["ServiceGuidePart"][];
@@ -13157,7 +13157,7 @@ export interface components {
             /** @description Offers «Не требуется». */
             optional: boolean;
             reconciliation: string;
-            result?: null | components["schemas"]["StepResult"];
+            result?: components["schemas"]["StepResult"] | null;
             review: components["schemas"]["Review"];
             /** @description Shows «Адрес сайта из Gate 0». */
             site_context: boolean;
@@ -13169,13 +13169,13 @@ export interface components {
             /** @description Empty: titled by `what`. */
             title: string;
             troubleshooting: string;
-            vk_field?: null | components["schemas"]["VkField"];
+            vk_field?: components["schemas"]["VkField"] | null;
             what: string;
             /** @description «Где нажать». */
             where: string;
         };
         ServiceStepInput: {
-            result?: null | components["schemas"]["StepResult"];
+            result?: components["schemas"]["StepResult"] | null;
         };
         ServiceSubsection: {
             first_step: string;
@@ -13228,7 +13228,7 @@ export interface components {
             landing: components["schemas"]["LandingAudit"];
             /** @description Cards on the shared page model, in live order. */
             pages: components["schemas"]["GenericPageAudit"][];
-            product_card_decision?: null | components["schemas"]["Decision"];
+            product_card_decision?: components["schemas"]["Decision"] | null;
             /** @description Products that get «Карточка товара» (goods or no continuum); services get «Страница услуги». */
             product_card_products: string[];
             /** @description «Карточка товара · Продукт/Услуга» of the products whose page was added. */
@@ -13240,7 +13240,7 @@ export interface components {
             ready: number;
             /** @description «Семантика страницы» of every page that has queries. */
             semantics: components["schemas"]["PageSemantics"][];
-            service_page_decision?: null | components["schemas"]["Decision"];
+            service_page_decision?: components["schemas"]["Decision"] | null;
             /** @description Products that get «Страница услуги» (services or no continuum). */
             service_page_products: string[];
             /** @description «Страница услуги · Продукт/Услуга» of the services whose page was added. */
@@ -13251,7 +13251,7 @@ export interface components {
         };
         SiteAuditCard: {
             card: components["schemas"]["AuditCard"];
-            decision?: null | components["schemas"]["Decision"];
+            decision?: components["schemas"]["Decision"] | null;
             status: components["schemas"]["BlockStatus"];
         };
         SiteAuditCaseInput: {
@@ -13259,7 +13259,7 @@ export interface components {
             value: string;
         };
         SiteAuditDecisionInput: {
-            decision?: null | components["schemas"]["Decision"];
+            decision?: components["schemas"]["Decision"] | null;
         };
         SiteAuditFieldInput: {
             key: string;
@@ -13305,7 +13305,7 @@ export interface components {
         SiteCheckChain: {
             /** Format: int32 */
             code?: number | null;
-            error?: null | components["schemas"]["SiteCheckIssue"];
+            error?: components["schemas"]["SiteCheckIssue"] | null;
             final_url?: string | null;
             hops: components["schemas"]["SiteCheckHop"][];
             result: components["schemas"]["SiteCheckVerdict"];
@@ -13324,13 +13324,13 @@ export interface components {
         SiteCheckFailure: "tls_invalid" | "http_error" | "redirect_loop" | "redirect_limit" | "redirect_target" | "redirect_wrong" | "private_address" | "invalid_domain" | "timeout" | "network" | "request_limit";
         /** @description One answered request. */
         SiteCheckHop: {
-            certificate?: null | components["schemas"]["SiteCheckCertificate"];
+            certificate?: components["schemas"]["SiteCheckCertificate"] | null;
             /**
              * Format: int32
              * @description The HTTP status; null when TLS stopped the request.
              */
             code?: number | null;
-            error?: null | components["schemas"]["SiteCheckFailure"];
+            error?: components["schemas"]["SiteCheckFailure"] | null;
             ip: string;
             location: string;
             url: string;
@@ -13350,7 +13350,7 @@ export interface components {
         };
         /** @description One check of the site: «Общий результат» and «Детали проверки». */
         SiteCheckObservation: {
-            certificate?: null | components["schemas"]["SiteCheckCertificate"];
+            certificate?: components["schemas"]["SiteCheckCertificate"] | null;
             certificates: components["schemas"]["SiteCheckUrlCertificate"][];
             chains: components["schemas"]["SiteCheckChain"][];
             /** Format: date-time */
@@ -13505,7 +13505,7 @@ export interface components {
         };
         TrafficLayoutInput: {
             layout: components["schemas"]["TrafficLayout"];
-            restore?: null | components["schemas"]["TrafficStepRestore"];
+            restore?: components["schemas"]["TrafficStepRestore"] | null;
         };
         TrafficReadiness: {
             /** @description «CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»). */
@@ -13534,7 +13534,7 @@ export interface components {
         TrafficRelatedRow: {
             /** @description The block that replaced the card; empty → none. */
             replaced_by: string;
-            source_gate?: null | components["schemas"]["GateSlug"];
+            source_gate?: components["schemas"]["GateSlug"] | null;
             /**
              * Format: int32
              * @description The displayed number of the source gate («Gate 0»).
@@ -13551,7 +13551,7 @@ export interface components {
             /** @description The header shows «Изменить» (the step editor). */
             editable: boolean;
             id: string;
-            layout?: null | components["schemas"]["TrafficLayout"];
+            layout?: components["schemas"]["TrafficLayout"] | null;
             /** @description The «Не требуется» label when Gate 0 says so. */
             not_needed_reason: string;
             notice: string;
@@ -13598,7 +13598,7 @@ export interface components {
         };
         /** @description One step to bring back with a layout («Шаг удалён · Отменить»). */
         TrafficStepRestore: {
-            result?: null | components["schemas"]["StepResult"];
+            result?: components["schemas"]["StepResult"] | null;
             step_id: string;
             /** @description Field id → value. */
             values: {
@@ -13708,7 +13708,7 @@ export interface components {
              */
             price?: number | null;
             price_status: components["schemas"]["UnitPriceStatus"];
-            published?: null | components["schemas"]["UnitPublished"];
+            published?: components["schemas"]["UnitPublished"] | null;
             /** Format: double */
             quality?: number | null;
             /** @description «Расчёт готов». */
@@ -13947,7 +13947,7 @@ export interface components {
             labor_id?: string;
         };
         UpdateProjectRequest: {
-            lifecycle_status?: null | components["schemas"]["ProjectLifecycle"];
+            lifecycle_status?: components["schemas"]["ProjectLifecycle"] | null;
             name?: string | null;
         };
         UploadedImage: {
@@ -14023,11 +14023,11 @@ export interface components {
             destination: string;
             /** @description «Destination URL» shown when the card has none, with its note. */
             destination_fallback: string;
-            destination_origin?: null | components["schemas"]["VkAdsOrigin"];
+            destination_origin?: components["schemas"]["VkAdsOrigin"] | null;
             format: string;
             /** @description «Цель кампании» shown when the card has none, with its note. */
             goal_fallback: string;
-            goal_origin?: null | components["schemas"]["VkAdsOrigin"];
+            goal_origin?: components["schemas"]["VkAdsOrigin"] | null;
             headline: string;
             /** Format: uuid */
             id: string;
@@ -14088,7 +14088,7 @@ export interface components {
             missing: boolean;
             /** @description Records of a `source` field. */
             options: components["schemas"]["VkAdsOption"][];
-            origin?: null | components["schemas"]["VkAdsOrigin"];
+            origin?: components["schemas"]["VkAdsOrigin"] | null;
             /** @description «*». */
             required: boolean;
             /** @description The value the stage reads (typed, inherited or picked by default). */
@@ -14122,7 +14122,7 @@ export interface components {
         /** @description An option of a Gate 0 select. */
         VkAdsOption: {
             id: string;
-            role?: null | components["schemas"]["VkAdsCtaRole"];
+            role?: components["schemas"]["VkAdsCtaRole"] | null;
             value: string;
         };
         /**
@@ -14163,7 +14163,7 @@ export interface components {
              */
             number: number;
             stage: components["schemas"]["VkAdsStage"];
-            stage_override?: null | components["schemas"]["VkAdsOverride"];
+            stage_override?: components["schemas"]["VkAdsOverride"] | null;
             status: components["schemas"]["VkAdsStatus"];
         };
         /**
@@ -14182,7 +14182,7 @@ export interface components {
             budget: string;
             campaign_name: string;
             creative: string;
-            decision?: null | components["schemas"]["MasterCampaignDecision"];
+            decision?: components["schemas"]["MasterCampaignDecision"] | null;
             /** @description Placeholders; no objective = «Дать охват и привести аудиторию к офферу». */
             default_name: string;
             default_objective?: string | null;
@@ -14191,14 +14191,14 @@ export interface components {
             label: components["schemas"]["MasterCampaignLabel"];
             /** @description «Посадочная · ← из Платформы»; empty = «URL не указан». */
             landing_url: string;
-            launch_status?: null | components["schemas"]["MasterCampaignLaunchStatus"];
+            launch_status?: components["schemas"]["MasterCampaignLaunchStatus"] | null;
             notes: string;
             objective: string;
             /** Format: uuid */
             segment_id?: string | null;
             segments: components["schemas"]["VkAdsSegmentOption"][];
             status: components["schemas"]["BlockStatus"];
-            summary?: null | components["schemas"]["VkAdsSummary"];
+            summary?: components["schemas"]["VkAdsSummary"] | null;
             targeting: components["schemas"]["VkAdsTargeting"][];
             utm: string;
         };
@@ -14268,7 +14268,7 @@ export interface components {
             catalog_evidence?: string | null;
             /** @description «Причина «Не требуется»». */
             catalog_reason?: string | null;
-            catalog_use?: null | components["schemas"]["VkCatalogUse"];
+            catalog_use?: components["schemas"]["VkCatalogUse"] | null;
             /** @description «ID пикселя / Top.Mail.ru» (3.1 «Пиксель сайта»). */
             pixel_id?: string | null;
             /** @description «Название или ID кабинета» (1.1 of the ads); only digits let 1.1 be confirmed. */
@@ -14283,7 +14283,7 @@ export interface components {
              *     `host_not_found`, `host_not_verified`, `permission_missing`, `rate_limit`, …).
              */
             error: string;
-            reports?: null | components["schemas"]["WebmasterReports"];
+            reports?: components["schemas"]["WebmasterReports"] | null;
             status: components["schemas"]["WebmasterApiStatus"];
             /** @description The site the read was made for (`https://host/`). */
             target: string;
@@ -14402,7 +14402,7 @@ export interface components {
         WebmasterService: {
             /** @description The main address: the Gate 0 «Платформа» home page, else the passport website. */
             address: string;
-            api?: null | components["schemas"]["WebmasterApiAudit"];
+            api?: components["schemas"]["WebmasterApiAudit"] | null;
             /** @description The Sitemap problem the API read reports: `errors` or `undiscovered`. */
             api_sitemap?: string | null;
             /** @description The passport Webmaster source («Подключение Яндекс Вебмастера»: Яндекс ID, данные сайта). */
@@ -14411,7 +14411,7 @@ export interface components {
             done: number;
             /** @description «Домен и HTTPS» passed: 1.1 adds «HTTPS уже подтверждён общей проверкой домена.». */
             https_confirmed: boolean;
-            pages?: null | components["schemas"]["WebmasterPageObservation"];
+            pages?: components["schemas"]["WebmasterPageObservation"] | null;
             /** @description The crawl still describes the project (same site and pages, under 24 hours). */
             pages_current: boolean;
             sections: components["schemas"]["WebmasterSection"][];
@@ -14454,8 +14454,8 @@ export interface components {
         };
         /** @description A step of «Яндекс Вебмастер · Компания». */
         WebmasterStep: {
-            api?: null | components["schemas"]["StepState"];
-            crawl?: null | components["schemas"]["SiteCheckVerdict"];
+            api?: components["schemas"]["StepState"] | null;
+            crawl?: components["schemas"]["SiteCheckVerdict"] | null;
             /** @description `s11`, `s12`, `s21`, `s22`, `s34`. */
             id: string;
             /** @description What the mark was made for (main address, platform). */
@@ -14467,7 +14467,7 @@ export interface components {
             manual: boolean;
             /** @description «1.1». */
             number: string;
-            result?: null | components["schemas"]["StepResult"];
+            result?: components["schemas"]["StepResult"] | null;
             state: components["schemas"]["StepState"];
         };
         YandexAccount: {
@@ -14547,7 +14547,7 @@ export interface components {
         YandexSourceView: {
             /** @description `available` / `forbidden` from the last check of the bound resource. */
             access?: string | null;
-            account?: null | components["schemas"]["YandexAccount"];
+            account?: components["schemas"]["YandexAccount"] | null;
             /** @description Direct: the advertiser login the user named («Логин рекламодателя»); empty when none. */
             advertiser: string;
             /** Format: date-time */
@@ -14555,7 +14555,7 @@ export interface components {
             /** @description The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика». */
             error?: string | null;
             note: components["schemas"]["YandexGuideNote"];
-            resource?: null | components["schemas"]["YandexResource"];
+            resource?: components["schemas"]["YandexResource"] | null;
             source: components["schemas"]["YandexSource"];
             state: components["schemas"]["YandexConnectionState"];
         };
@@ -14983,13 +14983,13 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description «Представление» (default «Все события»). */
-                scope?: null | components["schemas"]["CalendarScope"];
+                scope?: components["schemas"]["CalendarScope"] | null;
                 /** @description «Выбранный продукт» (product scope; default the first product). */
                 product?: string | null;
                 /** @description The selected day `YYYY-MM-DD` (default today). */
                 date?: string | null;
                 /** @description «Показать» (default «Квартал»). */
-                range?: null | components["schemas"]["CalendarRange"];
+                range?: components["schemas"]["CalendarRange"] | null;
                 /** @description «Платформа»: a tool id. */
                 tool?: string | null;
             };
@@ -17742,7 +17742,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description «Приоритеты продвижения» (a view setting; default «Обязательный минимум»). */
-                priority?: null | components["schemas"]["PlanPriority"];
+                priority?: components["schemas"]["PlanPriority"] | null;
             };
             header?: never;
             path: {
@@ -18080,7 +18080,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description «Приоритеты продвижения» of the plan (default «Обязательный минимум»). */
-                priority?: null | components["schemas"]["PlanPriority"];
+                priority?: components["schemas"]["PlanPriority"] | null;
                 /** @description A day of the week to show (default: the current week). */
                 week?: string | null;
             };
@@ -21185,7 +21185,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description «Приоритеты продвижения» (a view setting; default «Обязательный минимум»). */
-                priority?: null | components["schemas"]["PlanPriority"];
+                priority?: components["schemas"]["PlanPriority"] | null;
             };
             header?: never;
             path: {
@@ -21442,7 +21442,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description «Приоритеты продвижения» of the plan (default «Обязательный минимум»). */
-                priority?: null | components["schemas"]["PlanPriority"];
+                priority?: components["schemas"]["PlanPriority"] | null;
                 /** @description A day of the week to show (default: the current week). */
                 week?: string | null;
             };

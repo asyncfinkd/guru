@@ -21,12 +21,12 @@ pub async fn active(
     project_id: Uuid,
     scope: &str,
 ) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select c.signature, c.recommendation_id from forecast_recommendation_confirmations c
           where c.project_id = $1 and c.scope = $3 and c.withdrawn_at is null and {}
           order by c.confirmed_at, c.id",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(scope)
