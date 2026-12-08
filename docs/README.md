@@ -11,9 +11,6 @@ Context for humans and AI agents working on the rewrite. Read in this order.
 | 4b | [domain/05-navigator.md](domain/05-navigator.md) | «Навигатор»: goal catalog model, step addresses and readiness, quick routes. Canonical catalog: [domain/navigator-spec.md](domain/navigator-spec.md). |
 | 4a | [domain/04-live-inventory.md](domain/04-live-inventory.md) | **Porting checklist:** every block the live legacy site shows, per gate and scope, with rewrite status and doc gaps. Check it before starting a block. |
 | 4b | [integrations/yandex.md](integrations/yandex.md) | Yandex OAuth and data-source connections: configuration (env vars), flow, storage, error codes, import hooks. |
-| 5 | [legacy/problems.md](legacy/problems.md) | Audit findings and structural problems — why we rewrite, what to keep. |
-| 6 | [legacy/data-model.md](legacy/data-model.md) | Legacy workspace JSON, storage, migrations, → target PostgreSQL tables. |
-| 7 | [legacy/backend.md](legacy/backend.md) | Legacy endpoints, integrations, site-check, build, tests; preserve vs drop. |
 | 8 | [TECH.md](TECH.md) | Stack, crates, packages, rules, CI, deployment. **Binding.** |
 | 9 | [PLAN.md](PLAN.md) | Phased rewrite plan with deliverables and definition of done. |
 

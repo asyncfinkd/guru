@@ -797,7 +797,7 @@ Section «Продукт/Услуга» — «Проверка целевого 
 | Yandex product workflow | |
 
 ### Integrations
-Yandex Webmaster OAuth + API (hosts, pages in search, events, diagnostics like `NO_SITEMAPS`, `DNS_ERROR`, recrawl). Site-check (DNS/TLS/HTTP, sitemap, robots, cookie signals, legal markers). See [../legacy/backend.md](../legacy/backend.md).
+Yandex Webmaster OAuth + API (hosts, pages in search, events, diagnostics like `NO_SITEMAPS`, `DNS_ERROR`, recrawl). Site-check (DNS/TLS/HTTP, sitemap, robots, cookie signals, legal markers).
 
 ### Outputs
 Metrika counter/goal register (read by Implementation), readiness statuses consumed by Implementation's launch checks.

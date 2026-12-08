@@ -1,8 +1,8 @@
 # PLAN.md — rewrite plan
 
-Goal: rebuild GURU as a maintainable product — React + Rust + PostgreSQL in one monorepo — **keeping the methodology and the good logic, dropping the accidental complexity**. The legacy app stays frozen in `legacy/` as a reference until phase 6 ends.
+Goal: rebuild GURU as a maintainable product — React + Rust + PostgreSQL in one monorepo — **keeping the methodology and the good logic, dropping the accidental complexity**. The legacy app is preserved on the `main_with_legacy` branch as a reference.
 
-Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/problems.md](legacy/problems.md), [TECH.md](TECH.md).
+Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [TECH.md](TECH.md).
 
 ## Principles
 
@@ -11,7 +11,7 @@ Read first: [domain/00-gates-overview.md](domain/00-gates-overview.md), [legacy/
 3. **One source of truth per thing.** Gate order, statuses, readiness rules, content — each exists once, in a typed, tested place.
 4. **Server owns the data.** Postgres is the store; the browser caches. No workspace blob in localStorage.
 5. **Thin slices, always shippable.** Every phase ends with something a user can log into and use for real work on real projects.
-6. **Delete on purpose.** Everything in [legacy/problems.md](legacy/problems.md) «drop» lists is not ported.
+6. **Delete on purpose.** Everything in the legacy audit's «drop» lists is not ported.
 7. **Clean start, no data migration.** Existing legacy projects and their data are not imported (decision 2026-12-05, ADR 0002). Projects start fresh in the new app; legacy is only a reference for behaviour.
 8. **Live site first.** The porting checklist is [domain/04-live-inventory.md](domain/04-live-inventory.md): every block the live legacy site shows (build 2.3.526) with its status. Before porting a block, open it on the live site and port what it shows (the last-loaded override), not an older `app.js` definition. A block on the live site that is not in the inventory is added there first.
 
@@ -95,7 +95,7 @@ In progress (2026-12-05): Gate 1 page with «Стратегическая осн
 
 ## Cross-cutting workstreams
 
-- **Testing:** domain unit tests from day 1; `sqlx::test` integration tests per repository; Playwright smoke per gate per phase; the valuable legacy smokes become Playwright specs (list in [legacy/backend.md](legacy/backend.md) §8).
+- **Testing:** domain unit tests from day 1; `sqlx::test` integration tests per repository; Playwright smoke per gate per phase; the valuable legacy smokes become Playwright specs.
 - **Observability:** tracing + request ids from phase 1; error budget dashboards before phase 4.
 - **Docs:** each phase updates `docs/domain/*` and adds `docs/schema/<table>.md` for every JSONB column; ADRs in `docs/adr/` for decisions that change TECH.md.
 - **Content:** card instructions and guides move from `seed-data.js`/`.md` into `packages/content` with a build-time validator.
