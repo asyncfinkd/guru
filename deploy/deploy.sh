@@ -22,6 +22,8 @@ echo "==> api: build on server, install, restart"
 ssh "$HOST" 'set -euo pipefail
   export PATH="$HOME/.cargo/bin:$PATH"
   cd /opt/guru/src
+  # Link with mold when present (~10s/deploy faster linking; falls back to the default linker).
+  if command -v mold >/dev/null 2>&1; then export RUSTFLAGS="-C link-arg=-fuse-ld=mold"; fi
   cargo build --release --locked -p guru-api
   install -m 755 target/release/guru-api /opt/guru/bin/guru-api.new
   mv /opt/guru/bin/guru-api.new /opt/guru/bin/guru-api

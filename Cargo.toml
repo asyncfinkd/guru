@@ -63,3 +63,11 @@ all = { level = "warn", priority = -1 }
 
 [profile.dev.package."*"]
 opt-level = 1
+
+# Deploys rebuild crates/http + the binary on every ship; opt-level 3 dominates that time.
+# This is a low-traffic, I/O-bound (Postgres + HTTP) service, so trade a little runtime speed
+# for much faster builds: opt-level 1, more parallel codegen units, and incremental reuse.
+[profile.release]
+opt-level = 1
+codegen-units = 256
+incremental = true
