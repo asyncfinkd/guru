@@ -66,7 +66,11 @@ fn binding_required() -> ApiError {
 }
 
 /// The counter bound to a connected Metrika (refused otherwise).
-async fn bound_counter(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<String> {
+pub(crate) async fn bound_counter(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+) -> ApiResult<String> {
     connected_sources(state, user, pid)
         .await?
         .into_iter()
@@ -75,7 +79,7 @@ async fn bound_counter(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiRe
         .ok_or_else(binding_required)
 }
 
-async fn goals(
+pub(crate) async fn goals(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

@@ -201,8 +201,9 @@ impl Review {
     }
 }
 
-/// What the product's Yandex checks read (legacy `g2ypSource`). The goal registry, e-commerce settings and the
-/// company Webmaster checks are not ported: the goal is always missing and the company index «not_started».
+/// What the product's Yandex checks read (legacy `g2ypSource`). The product goal is picked in step 2 from the active
+/// goals of the counter bound in the passport (issue #4); e-commerce settings and the company Webmaster checks are not
+/// ported (the company index is «not_started»).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source<'a> {
     pub product_id: &'a str,
@@ -212,6 +213,9 @@ pub struct Source<'a> {
     /// `found` / `not_found` / empty.
     pub counter_check: &'a str,
     pub main_action: &'a str,
+    /// The product's Metrika goal picked in step 2 (empty = none) and its name as Metrika returned it.
+    pub goal_id: &'a str,
+    pub goal_name: &'a str,
     /// «Сквозная проверка заявки» is ready.
     pub lead_passed: bool,
     pub indexed: Option<Indexed>,
@@ -236,11 +240,12 @@ pub fn fingerprint(service: &str, step: &str, s: &Source) -> String {
         METRIKA_ID => {
             base.extend([json!(s.counter_id), json!(s.counter_check)]);
             if step != "counter" {
-                // goalRefId, goal ID, name, type, condition (no goal registry yet), main action.
+                // goalRefId, goal ID, name, type, condition (no registry entry: the ref is the goal ID; type and
+                // condition are not read), main action.
                 base.extend([
-                    json!(""),
-                    json!(""),
-                    json!(""),
+                    json!(s.goal_id),
+                    json!(s.goal_id),
+                    json!(s.goal_name),
                     json!(""),
                     json!(""),
                     json!(s.main_action),
@@ -276,19 +281,62 @@ pub fn applicable(service: &str, s: &Source) -> bool {
         }
 }
 
-/// «Подтвердить сверку» is possible (legacy `g2ypPrerequisites`); the steps that need a company goal cannot be
-/// confirmed until the goal registry is ported.
+/// «Подтвердить сверку» is possible (legacy `g2ypPrerequisites`). Step 2 needs the picked product goal and the main
+/// action (issue #4). Step 3 and Директ keep waiting for the goal: they are changed in their own tickets (#5 for
+/// Директ).
 pub fn prerequisites(service: &str, step: &str, s: &Source) -> bool {
     let goal = false;
     match (service, step) {
-        (METRIKA_ID, "counter") => {
-            !s.url.is_empty() && digits(s.counter_id) && s.counter_check == "found"
-        }
-        (METRIKA_ID, "goal") => goal && !s.main_action.is_empty(),
+        (METRIKA_ID, "counter") => missing(service, step, s).is_empty(),
+        (METRIKA_ID, "goal") => missing(service, step, s).is_empty(),
         (METRIKA_ID, _) => goal && !s.url.is_empty() && s.lead_passed,
         (WEBMASTER_ID, _) => s.indexed == Some(Indexed::Yes) && !s.url.is_empty(),
         _ => !s.url.is_empty() && digits(s.counter_id) && goal,
     }
+}
+
+/// Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint
+/// names the reason and where to fix it). Known for the Метрика counter and goal steps; empty elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ProductYandexMissing)]
+pub enum Missing {
+    /// No product URL (Gate 0 «Платформа»).
+    Url,
+    /// No numeric counter ID in «Яндекс Метрика · Компания».
+    CounterId,
+    /// The company counter check is not «Найден».
+    CounterCheck,
+    /// «Основное действие продукта» is empty.
+    MainAction,
+    /// No product goal is picked.
+    Goal,
+}
+
+pub fn missing(service: &str, step: &str, s: &Source) -> Vec<Missing> {
+    let mut out = Vec::new();
+    match (service, step) {
+        (METRIKA_ID, "counter") => {
+            if s.url.is_empty() {
+                out.push(Missing::Url);
+            }
+            if !digits(s.counter_id) {
+                out.push(Missing::CounterId);
+            } else if s.counter_check != "found" {
+                out.push(Missing::CounterCheck);
+            }
+        }
+        (METRIKA_ID, "goal") => {
+            if s.main_action.is_empty() {
+                out.push(Missing::MainAction);
+            }
+            if s.goal_id.is_empty() || s.goal_name.is_empty() {
+                out.push(Missing::Goal);
+            }
+        }
+        _ => {}
+    }
+    out
 }
 
 /// A step's status (legacy `g2ypStepStatus`).
@@ -373,6 +421,8 @@ mod tests {
             counter_id: "123",
             counter_check: "found",
             main_action: "",
+            goal_id: "",
+            goal_name: "",
             lead_passed: false,
             indexed: None,
             checked_note: "",
@@ -401,6 +451,60 @@ mod tests {
             fingerprint(DIRECT_ID, "readiness", &s),
             r#"["p1","website","https://shop.example/p","123","","",true,"not_started"]"#
         );
+    }
+
+    /// 01 «Яндекс · Продукт/Услуга» step 2: the picked product goal and the main action unlock «Подтвердить сверку»;
+    /// the hint names what is missing; changing the goal asks for a recheck; step 3 and Директ keep waiting.
+    #[test]
+    fn product_yandex_goal_step() {
+        let mut s = source();
+        assert_eq!(
+            missing(METRIKA_ID, "goal", &s),
+            vec![Missing::MainAction, Missing::Goal]
+        );
+        s.main_action = "Оформить заказ";
+        assert_eq!(missing(METRIKA_ID, "goal", &s), vec![Missing::Goal]);
+        assert!(!prerequisites(METRIKA_ID, "goal", &s));
+        s.goal_id = "42";
+        s.goal_name = "Заказ · форма";
+        assert!(missing(METRIKA_ID, "goal", &s).is_empty());
+        assert!(prerequisites(METRIKA_ID, "goal", &s));
+        let fp = fingerprint(METRIKA_ID, "goal", &s);
+        assert_eq!(
+            fp,
+            r#"["p1","website","https://shop.example/p","123","found","42","42","Заказ · форма","","","Оформить заказ"]"#
+        );
+        assert_eq!(
+            step_status(METRIKA_ID, "goal", &s, Some((Review::Passed, &fp))),
+            Status::Ready
+        );
+        s.goal_id = "43";
+        assert_eq!(
+            step_status(METRIKA_ID, "goal", &s, Some((Review::Passed, &fp))),
+            Status::Recheck
+        );
+        // Not changed by issue #4.
+        assert!(!prerequisites(METRIKA_ID, "conversion", &s));
+        assert!(!prerequisites(DIRECT_ID, "readiness", &s));
+    }
+
+    /// 01 «Яндекс · Продукт/Услуга»: the counter step names a missing URL, counter ID or counter check.
+    #[test]
+    fn product_yandex_counter_missing() {
+        let mut s = source();
+        assert!(missing(METRIKA_ID, "counter", &s).is_empty());
+        s.counter_check = "";
+        assert_eq!(
+            missing(METRIKA_ID, "counter", &s),
+            vec![Missing::CounterCheck]
+        );
+        s.url = "";
+        s.counter_id = "";
+        assert_eq!(
+            missing(METRIKA_ID, "counter", &s),
+            vec![Missing::Url, Missing::CounterId]
+        );
+        assert!(missing(WEBMASTER_ID, "indexing", &s).is_empty());
     }
 
     #[test]

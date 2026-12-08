@@ -766,3 +766,145 @@ async fn passport_fetch_fills_goal_rows(pool: PgPool) {
     let (_, m, _) = call(&app, "GET", &uri, c, None).await;
     assert_eq!(row(&m, "target_visits")["phase"], "no_goal");
 }
+
+/// 01 «Яндекс · Продукт/Услуга» step 2 (issue #4): the product goal is picked from the active goals of the counter
+/// bound in the passport, independent of the company «Главная цель»; the step names what is missing.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_yandex_goal_from_counter_goals(pool: PgPool) {
+    let stub = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/12345678/goals"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"goals": [
+            {"id": 101, "name": "Спасибо за заказ", "type": "url", "status": "Active"},
+            {"id": 104, "name": "Оформить заказ · форма", "type": "form", "status": "Active"},
+            {"id": 103, "name": "Старая", "type": "url", "status": "Archived"}
+        ]})))
+        .mount(&stub)
+        .await;
+    let app = guru_http::router(state(pool.clone(), &stub.uri()));
+    let (_, _, cookie) = call(
+        &app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({"email": "product-goal@example.com", "name": "Тест", "password": "очень-длинный-пароль"})),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user: Uuid = me["id"].as_str().unwrap().parse().unwrap();
+    let (_, p, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name": "Яблоко"})),
+    )
+    .await;
+    let project: Uuid = p["id"].as_str().unwrap().parse().unwrap();
+    call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{project}/profile"),
+        c,
+        Some(json!({"niche": "подарки", "website": "https://pizza.ru", "geography": "Москва"})),
+    )
+    .await;
+    let (_, cat, _) = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/categories"),
+        c,
+        Some(json!({"name": "Сувениры"})),
+    )
+    .await;
+    let (_, product, _) = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/products"),
+        c,
+        Some(json!({"name": "Коза", "primary_category_id": cat["id"], "additional_category_ids": []})),
+    )
+    .await;
+    let product = product["id"].as_str().unwrap().to_owned();
+    let base = format!("/api/projects/{project}/products/{product}/traffic-readiness");
+    let goal_uri = format!("{base}/yandex/goal");
+    let goal_step = |body: &Value| {
+        body["yandex"]["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "product-yandex-metrika")
+            .unwrap()["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "goal")
+            .unwrap()
+            .clone()
+    };
+
+    // Nothing picked: «Не выбрана»; the hint names the main action and the goal.
+    let (_, body, _) = call(&app, "GET", &base, c, None).await;
+    assert!(body["yandex"]["goal"].is_null());
+    assert_eq!(goal_step(&body)["missing"], json!(["main_action", "goal"]));
+    assert_eq!(goal_step(&body)["can_confirm"], false);
+
+    // Metrika not connected: 409.
+    let (status, _, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "104"}))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let (_, sources, _) = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/yandex"),
+        c,
+        None,
+    )
+    .await;
+    let target = sources["target"].as_str().unwrap().to_owned();
+    grant(&pool, project, user, "metrika", "12345678", &target, &[]).await;
+
+    // Not an active goal of the counter / not digits: 422.
+    let (status, _, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "103"}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "x"}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Picked without a company «Главная цель»: name from Metrika, kept with the other values.
+    let (status, body, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": "104"}))).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["yandex"]["goal"]["id"], "104");
+    assert_eq!(body["yandex"]["goal"]["name"], "Оформить заказ · форма");
+    assert_eq!(body["yandex"]["goal"]["counter"], "12345678");
+    assert_eq!(goal_step(&body)["missing"], json!(["main_action"]));
+    let (_, body, _) = call(
+        &app,
+        "PUT",
+        &format!("{base}/yandex/values"),
+        c,
+        Some(json!({"main_action": "Оформить заказ"})),
+    )
+    .await;
+    assert_eq!(body["yandex"]["goal"]["id"], "104", "values keep the goal");
+    assert_eq!(goal_step(&body)["missing"], json!([]));
+    assert_eq!(goal_step(&body)["can_confirm"], true);
+    let (_, tr, _) = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project}/traffic-readiness"),
+        c,
+        None,
+    )
+    .await;
+    assert!(
+        tr["metrika"]["primary_goal"].is_null(),
+        "the company goal is not touched"
+    );
+
+    // Cleared.
+    let (_, body, _) = call(&app, "PUT", &goal_uri, c, Some(json!({"goal_id": ""}))).await;
+    assert!(body["yandex"]["goal"].is_null());
+    assert_eq!(body["yandex"]["main_action"], "Оформить заказ");
+}

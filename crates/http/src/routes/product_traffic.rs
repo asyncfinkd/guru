@@ -23,6 +23,7 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::marketing::entries;
+use crate::routes::metrika_goal;
 use crate::routes::product_strategy::require_product;
 use crate::routes::traffic_readiness::{build, company_site, metrika_fields};
 
@@ -55,6 +56,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/values",
             put(set_product_yandex_values),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal",
+            put(set_product_yandex_goal),
         )
 }
 
@@ -172,6 +177,8 @@ pub struct ProductYandexStep {
     pub status: YandexStatus,
     /// «Подтвердить сверку» is enabled; otherwise «Для подтверждения не хватает исходных данных…».
     pub can_confirm: bool,
+    /// Why it cannot be confirmed yet, in hint order (Метрика counter and goal steps; empty elsewhere).
+    pub missing: Vec<yandex::Missing>,
     pub review: Option<ProductYandexReview>,
 }
 
@@ -207,7 +214,23 @@ pub struct ProductYandexGroup {
     pub lead_passed: bool,
     /// «Кабинет Директа · компания»: the company 1.1 status key.
     pub direct_account: String,
+    /// The product goal picked in Метрика step 2 (issue #4); none = «Не выбрана».
+    pub goal: Option<ProductYandexGoal>,
     pub services: Vec<ProductYandexService>,
+}
+
+/// A product goal: the Metrika goal ID, its name and the counter it belongs to.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductYandexGoal {
+    pub id: String,
+    pub name: String,
+    pub counter: String,
+}
+
+/// Picks the product goal by its Metrika ID (`""` clears it).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProductYandexGoalInput {
+    pub goal_id: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -554,6 +577,8 @@ impl Context {
                 .counter_check
                 .map_or("", guru_domain::metrika_company::CounterCheck::key),
             main_action: self.yandex.main_action.as_deref().unwrap_or_default(),
+            goal_id: self.yandex.goal_id.as_deref().unwrap_or_default(),
+            goal_name: self.yandex.goal_name.as_deref().unwrap_or_default(),
             lead_passed,
             indexed: self.yandex.indexed.as_deref().and_then(Indexed::from_key),
             checked_note: self.yandex.checked_note.as_deref().unwrap_or_default(),
@@ -596,6 +621,7 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
                         doc: st.doc.to_owned(),
                         status: yandex::step_status(s.id, st.id, &source, review),
                         can_confirm: yandex::prerequisites(s.id, st.id, &source),
+                        missing: yandex::missing(s.id, st.id, &source),
                         review: saved.and_then(|r| {
                             YandexReview::from_key(&r.result).map(|result| ProductYandexReview {
                                 result,
@@ -638,6 +664,18 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
         checked_note: c.yandex.checked_note.clone().unwrap_or_default(),
         lead_passed,
         direct_account: c.direct_account.to_owned(),
+        goal: match (
+            &c.yandex.goal_id,
+            &c.yandex.goal_name,
+            &c.yandex.goal_counter,
+        ) {
+            (Some(id), Some(name), Some(counter)) => Some(ProductYandexGoal {
+                id: id.clone(),
+                name: name.clone(),
+                counter: counter.clone(),
+            }),
+            _ => None,
+        },
         services,
     }
 }
@@ -869,7 +907,48 @@ pub async fn set_product_yandex_values(
             input.checked_note.as_deref(),
             yandex::CHECKED_NOTE_MAX_CHARS,
         )?,
+        // `save_values` does not write the goal.
+        ..Default::default()
     };
     guru_db::product_yandex::save_values(&state.pool, project_id, product_id, &values).await?;
+    respond(&state, &user, project_id, product_id).await
+}
+
+/// Picks the product goal of Метрика step 2 from the active goals of the counter bound in the passport (its name is
+/// taken from Metrika), or clears it. Independent of the company «Главная цель» and its check (issue #4). 409
+/// `binding_required` while Metrika is not «Подключён»; 422 for an ID the counter does not list.
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal", tag = "traffic-readiness",
+    request_body = ProductYandexGoalInput,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = ProductTrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_yandex_goal(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<ProductYandexGoalInput>,
+) -> ApiResult<Json<ProductTrafficReadiness>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    let goal_id = input.goal_id.trim();
+    let goal = if goal_id.is_empty() {
+        None
+    } else {
+        if !guru_domain::metrika_company::goal_id_valid(goal_id) {
+            return Err(ApiError::validation("goal_id", "expected digits"));
+        }
+        let counter = metrika_goal::bound_counter(&state, &user, project_id).await?;
+        let name = metrika_goal::goals(&state, &user, project_id, &counter)
+            .await?
+            .into_iter()
+            .find(|g| g.id == goal_id)
+            .map(|g| g.name)
+            .ok_or_else(|| ApiError::validation("goal_id", "not a goal of the counter"))?;
+        Some(guru_db::product_yandex::Goal {
+            id: goal_id.to_owned(),
+            name,
+            counter,
+        })
+    };
+    guru_db::product_yandex::save_goal(&state.pool, project_id, product_id, goal.as_ref()).await?;
     respond(&state, &user, project_id, product_id).await
 }

@@ -3207,6 +3207,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Picks the product goal of Метрика step 2 from the active goals of the counter bound in the passport (its name is
+         *     taken from Metrika), or clears it. Independent of the company «Главная цель» and its check (issue #4). 409
+         *     `binding_required` while Metrika is not «Подключён»; 422 for an ID the counter does not list.
+         */
+        put: operations["set_product_yandex_goal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values": {
         parameters: {
             query?: never;
@@ -11233,6 +11254,16 @@ export interface components {
             saved: boolean;
             status: components["schemas"]["UnitStatus"];
         };
+        /** @description A product goal: the Metrika goal ID, its name and the counter it belongs to. */
+        ProductYandexGoal: {
+            counter: string;
+            id: string;
+            name: string;
+        };
+        /** @description Picks the product goal by its Metrika ID (`""` clears it). */
+        ProductYandexGoalInput: {
+            goal_id: string;
+        };
         /** @description «Яндекс · Продукт/Услуга · Аналитика, поиск и реклама выбранного продукта». */
         ProductYandexGroup: {
             /** @description «Когда и что проверялось». */
@@ -11242,6 +11273,7 @@ export interface components {
             counter_id: string;
             /** @description «Кабинет Директа · компания»: the company 1.1 status key. */
             direct_account: string;
+            goal?: null | components["schemas"]["ProductYandexGoal"];
             indexed?: null | components["schemas"]["ProductIndexed"];
             /** @description «Тест заявки · сквозная проверка»: «Успешно подтверждён». */
             lead_passed: boolean;
@@ -11252,6 +11284,12 @@ export interface components {
             ready: number;
             services: components["schemas"]["ProductYandexService"][];
         };
+        /**
+         * @description Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint
+         *     names the reason and where to fix it). Known for the Метрика counter and goal steps; empty elsewhere.
+         * @enum {string}
+         */
+        ProductYandexMissing: "url" | "counter_id" | "counter_check" | "main_action" | "goal";
         ProductYandexReview: {
             /** Format: date-time */
             checked_at: string;
@@ -11286,6 +11324,8 @@ export interface components {
             /** @description «Официальная справка Яндекса ↗». */
             doc: string;
             id: string;
+            /** @description Why it cannot be confirmed yet, in hint order (Метрика counter and goal steps; empty elsewhere). */
+            missing: components["schemas"]["ProductYandexMissing"][];
             /** @description «Где нажать / Как проверить». */
             place: string[];
             review?: null | components["schemas"]["ProductYandexReview"];
@@ -23695,6 +23735,64 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_yandex_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductYandexGoalInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

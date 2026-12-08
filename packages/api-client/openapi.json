@@ -14550,6 +14550,97 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal": {
+      "put": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Picks the product goal of Метрика step 2 from the active goals of the counter bound in the passport (its name is\ntaken from Metrika), or clears it. Independent of the company «Главная цель» and its check (issue #4). 409\n`binding_required` while Metrika is not «Подключён»; 422 for an ID the counter does not list.",
+        "operationId": "set_product_yandex_goal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductYandexGoalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values": {
       "put": {
         "tags": [
@@ -43198,6 +43289,38 @@
           }
         }
       },
+      "ProductYandexGoal": {
+        "type": "object",
+        "description": "A product goal: the Metrika goal ID, its name and the counter it belongs to.",
+        "required": [
+          "id",
+          "name",
+          "counter"
+        ],
+        "properties": {
+          "counter": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductYandexGoalInput": {
+        "type": "object",
+        "description": "Picks the product goal by its Metrika ID (`\"\"` clears it).",
+        "required": [
+          "goal_id"
+        ],
+        "properties": {
+          "goal_id": {
+            "type": "string"
+          }
+        }
+      },
       "ProductYandexGroup": {
         "type": "object",
         "description": "«Яндекс · Продукт/Услуга · Аналитика, поиск и реклама выбранного продукта».",
@@ -43228,6 +43351,17 @@
           "direct_account": {
             "type": "string",
             "description": "«Кабинет Директа · компания»: the company 1.1 status key."
+          },
+          "goal": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductYandexGoal",
+                "description": "The product goal picked in Метрика step 2 (issue #4); none = «Не выбрана»."
+              }
+            ]
           },
           "indexed": {
             "oneOf": [
@@ -43264,6 +43398,17 @@
             }
           }
         }
+      },
+      "ProductYandexMissing": {
+        "type": "string",
+        "description": "Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint\nnames the reason and where to fix it). Known for the Метрика counter and goal steps; empty elsewhere.",
+        "enum": [
+          "url",
+          "counter_id",
+          "counter_check",
+          "main_action",
+          "goal"
+        ]
       },
       "ProductYandexReview": {
         "type": "object",
@@ -43373,7 +43518,8 @@
           "compare",
           "doc",
           "status",
-          "can_confirm"
+          "can_confirm",
+          "missing"
         ],
         "properties": {
           "can_confirm": {
@@ -43393,6 +43539,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductYandexMissing"
+            },
+            "description": "Why it cannot be confirmed yet, in hint order (Метрика counter and goal steps; empty elsewhere)."
           },
           "place": {
             "type": "array",

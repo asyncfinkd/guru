@@ -1,13 +1,15 @@
 import {
+  ApiError,
   type ProductTrafficReadiness,
   type ProductYandexIndexed,
   type ProductYandexResult,
   type ProductYandexService,
   type ProductYandexStatus,
+  type ProductYandexMissing,
   type ProductYandexStep,
   unwrap,
 } from "@guru/api-client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -90,6 +92,7 @@ export function ProductYandexGroup({
             sources={(step) => (
               <Sources
                 projectId={projectId}
+                productId={productId}
                 service={s.id}
                 step={step}
                 data={data}
@@ -248,11 +251,13 @@ function Step({
             })}
             {saved?.current && (
               <span className="text-xs text-ink-muted">
-                {t(`${k}.checked`, { date: new Date(saved.checked_at).toLocaleDateString(locale) })}
+                {t(`${k}.checked`, {
+                  date: new Date(saved.checked_at).toLocaleDateString(locale),
+                })}
               </span>
             )}
           </div>
-          {!step.can_confirm && <p className="text-xs text-status-work">{t(`${k}.missing`)}</p>}
+          {!step.can_confirm && <MissingHint missing={step.missing} />}
         </>
       )}
       {saved && !saved.current && <p className="text-xs text-status-work">{t(`${k}.stale`)}</p>}
@@ -281,6 +286,7 @@ function Source({ label, value, href }: { label: string; value: string; href?: s
 /** The source lines and fields of a step (legacy `g2ypSourceHtml`). */
 function Sources({
   projectId,
+  productId,
   service,
   step,
   data,
@@ -288,6 +294,7 @@ function Sources({
   onValues,
 }: {
   projectId: string;
+  productId: string;
   service: string;
   step: string;
   data: ProductTrafficReadiness;
@@ -336,7 +343,11 @@ function Sources({
             className={input}
             value={y.indexed ?? ""}
             disabled={disabled}
-            onChange={(e) => onValues({ indexed: (e.target.value || null) as ProductYandexIndexed | null })}
+            onChange={(e) =>
+              onValues({
+                indexed: (e.target.value || null) as ProductYandexIndexed | null,
+              })
+            }
           >
             <option value="">{t(`${k}.notChecked`)}</option>
             <option value="yes">{t(`${k}.yes`)}</option>
@@ -380,6 +391,7 @@ function Sources({
         <label className="flex flex-col gap-1 text-xs">
           <span className="text-ink-muted">{t(`${k}.mainAction`)}</span>
           <input
+            id="g2-product-yandex-main-action"
             className={input}
             value={action ?? y.main_action}
             placeholder={t(`${k}.mainActionPlaceholder`)}
@@ -391,17 +403,16 @@ function Sources({
             }}
           />
         </label>
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="text-ink-muted">{t(`${k}.existingGoal`)}</span>
-          <select className={input} disabled value="">
-            <option value="">{t(`${k}.chooseGoal`)}</option>
-          </select>
-        </label>
+        <ProductGoal projectId={projectId} productId={productId} data={data} className={input} />
       </div>
     );
   return (
     <div className="flex flex-col gap-1">
-      <Source label={t(`${k}.chosenGoal`)} value={noGoal} />
+      <Source
+        label={t(`${k}.chosenGoal`)}
+        value={y.goal ? t(`${k}.goalOption`, { name: y.goal.name || "—", id: y.goal.id }) : noGoal}
+        href="#g2-product-yandex-metrika-goal"
+      />
       <Source
         label={t(`${k}.leadTest`)}
         value={t(`${k}.${y.lead_passed ? "leadPassed" : "leadNone"}`)}
@@ -409,5 +420,147 @@ function Sources({
       />
       <Source label={t(`${k}.ecommerce`)} value={t(`${k}.ecommerceUnknown`)} href="#g2-company-yandex-metrika" />
     </div>
+  );
+}
+
+/** Метрика step 2 «Существующая цель компании» (issue #4): the product goal is picked from the active goals of the
+ * counter bound in the passport, independent of the company «Главная цель». A blocked list says why and where to go. */
+function ProductGoal({
+  projectId,
+  productId,
+  data,
+  className,
+}: {
+  projectId: string;
+  productId: string;
+  data: ProductTrafficReadiness;
+  className: string;
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const goal = data.yandex.goal ?? null;
+  const list = useQuery({
+    queryKey: ["project", projectId, "metrika-goals"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/projects/{id}/traffic-readiness/metrika/goals", {
+          params: { path: { id: projectId } },
+        }),
+      ),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const save = useMutation({
+    mutationFn: (goal_id: string) =>
+      unwrap(
+        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal", {
+          params: { path: { id: projectId, product_id: productId } },
+          body: { goal_id },
+        }),
+      ),
+    onSuccess: (next) => qc.setQueryData(productTrafficQuery(projectId, productId).queryKey, next),
+  });
+  const notConnected = list.error instanceof ApiError && list.error.status === 409;
+  const goals = list.data?.goals ?? [];
+  const counter = list.data?.counter ?? "";
+  const listed = goal !== null && goal.counter === counter && goals.some((g) => g.id === goal.id);
+  const usable = list.isSuccess && goals.length > 0;
+  const link = "font-medium text-ink underline underline-offset-2";
+
+  return (
+    <div className="flex flex-col gap-1 text-xs">
+      <label className="flex flex-col gap-1">
+        <span className="text-ink-muted">{t(`${k}.existingGoal`)}</span>
+        <select
+          id="g2-product-yandex-goal"
+          className={className}
+          value={listed ? goal.id : ""}
+          disabled={!usable || save.isPending}
+          onChange={(e) => save.mutate(e.target.value)}
+        >
+          <option value="">{t(`${k}.chooseGoal`)}</option>
+          {goals.map((g) => (
+            <option key={g.id} value={g.id}>
+              {t(`${k}.goalOption`, { name: g.name || "—", id: g.id })}
+            </option>
+          ))}
+        </select>
+      </label>
+      {list.isPending && <p className="text-ink-muted">{t(`${k}.goal.loading`)}</p>}
+      {notConnected && (
+        <p className="flex flex-wrap gap-x-2 text-status-work">
+          {t(`${k}.goal.notConnected`)}
+          <Link to="/projects/$projectId/passport" params={{ projectId }} className={link}>
+            {t(`${k}.goal.openPassport`)}
+          </Link>
+        </p>
+      )}
+      {list.isError && !notConnected && (
+        <p className="flex flex-wrap gap-x-2 text-status-work">
+          {t(`${k}.goal.loadFailed`, {
+            error: errorMessage(list.error, t("errors.generic")),
+          })}
+          <button type="button" className={link} onClick={() => void list.refetch()}>
+            {t(`${k}.goal.retry`)}
+          </button>
+        </p>
+      )}
+      {list.isSuccess && goals.length === 0 && (
+        <p className="flex flex-wrap gap-x-2 text-status-work">
+          {t(`${k}.goal.empty`, { counter })}
+          <a
+            href={`https://metrika.yandex.ru/goals?id=${encodeURIComponent(counter)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={link}
+          >
+            {t(`${k}.goal.openMetrika`)}
+          </a>
+          <button type="button" className={link} onClick={() => void list.refetch()}>
+            {t(`${k}.goal.reload`)}
+          </button>
+        </p>
+      )}
+      {usable && goal !== null && !listed && (
+        <p className="text-status-work">
+          {t(`${k}.goal.gone`, {
+            name: goal.name || "—",
+            id: goal.id,
+            counter,
+          })}
+        </p>
+      )}
+      {usable && <p className="text-ink-muted">{t(`${k}.goal.note`)}</p>}
+      {save.isError && <Alert>{errorMessage(save.error, t("errors.generic"))}</Alert>}
+    </div>
+  );
+}
+
+/** Where each missing source is fixed (issue #4: the hint names the reason and where to go). */
+const MISSING_HREF: Record<ProductYandexMissing, string> = {
+  url: "",
+  counter_id: "#g2-company-yandex-metrika",
+  counter_check: "#g2-company-yandex-metrika",
+  main_action: "#g2-product-yandex-main-action",
+  goal: "#g2-product-yandex-goal",
+};
+
+/** Why «Подтвердить сверку» is not possible yet: each named reason with its place, else the general text. */
+function MissingHint({ missing }: { missing: ProductYandexMissing[] }) {
+  const { t } = useTranslation();
+  if (missing.length === 0) return <p className="text-xs text-status-work">{t(`${k}.missing`)}</p>;
+  return (
+    <ul className="flex flex-col gap-0.5 text-xs text-status-work">
+      {missing.map((m) => (
+        <li key={m} className="flex flex-wrap gap-x-2">
+          {t(`${k}.missingReason.${m}`)}
+          {MISSING_HREF[m] && (
+            <a href={MISSING_HREF[m]} className="font-medium text-ink underline underline-offset-2">
+              {t(`${k}.missingFix.${m}`)}
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -12,6 +12,18 @@ pub struct Values {
     pub main_action: Option<String>,
     pub indexed: Option<String>,
     pub checked_note: Option<String>,
+    /// The product goal of step 2 (all three set or none).
+    pub goal_id: Option<String>,
+    pub goal_name: Option<String>,
+    pub goal_counter: Option<String>,
+}
+
+/// A picked product goal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Goal {
+    pub id: String,
+    pub name: String,
+    pub counter: String,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -30,7 +42,7 @@ pub async fn values(
     product_id: Uuid,
 ) -> Result<Option<Values>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "select y.main_action, y.indexed, y.checked_note from product_yandex y
+        "select y.main_action, y.indexed, y.checked_note, y.goal_id, y.goal_name, y.goal_counter from product_yandex y
           where y.project_id = $1 and y.product_id = $2 and {}",
         project_access("y.project_id", "$3")
     ))
@@ -58,6 +70,29 @@ pub async fn save_values(
     .bind(&v.main_action)
     .bind(&v.indexed)
     .bind(&v.checked_note)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Picks (or, with `None`, clears) the product goal; the other values stay.
+pub async fn save_goal(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    goal: Option<&Goal>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_yandex (product_id, project_id, goal_id, goal_name, goal_counter)
+         values ($1, $2, $3, $4, $5)
+         on conflict (product_id) do update set goal_id = excluded.goal_id, goal_name = excluded.goal_name,
+           goal_counter = excluded.goal_counter",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .bind(goal.map(|g| g.id.as_str()))
+    .bind(goal.map(|g| g.name.as_str()))
+    .bind(goal.map(|g| g.counter.as_str()))
     .execute(pool)
     .await?;
     Ok(())
