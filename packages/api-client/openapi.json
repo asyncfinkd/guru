@@ -43401,7 +43401,7 @@
       },
       "ProductYandexMissing": {
         "type": "string",
-        "description": "Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint\nnames the reason and where to fix it). Known for the Метрика counter and goal steps; empty elsewhere.",
+        "description": "Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint\nnames the reason and where to fix it). Known for the Метрика counter and goal steps and for Директ (issue #5);\nempty elsewhere.",
         "enum": [
           "url",
           "counter_id",

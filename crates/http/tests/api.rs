@@ -8213,7 +8213,7 @@ async fn traffic_readiness_product_services(pool: PgPool) {
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn traffic_readiness_product_yandex(pool: PgPool) {
-    let app = app(pool, true);
+    let app = app(pool.clone(), true);
     let cookie = register(&app, "owner@example.com").await;
     let project = new_project(&app, &cookie).await;
     let c = Some(cookie.as_str());
@@ -8395,6 +8395,58 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
         values(json!({"main_action": "x".repeat(501)})).await.status,
         StatusCode::UNPROCESSABLE_ENTITY
     );
+
+    // Direct (issue #5): without the product goal «Подтвердить сверку» is refused and the hint names the goal.
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let d = svc(&r.body, "product-yandex-direct");
+    assert_eq!(
+        (
+            d["steps"][0]["status"].as_str(),
+            d["steps"][0]["can_confirm"].as_bool()
+        ),
+        (Some("not_started"), Some(false))
+    );
+    assert_eq!(d["steps"][0]["missing"], json!(["goal"]));
+    assert_eq!(
+        review("product-yandex-direct", "readiness", "passed")
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    // The goal saved in Метрика step 2 unlocks it; «Готово» survives a reload.
+    let (project_id, product_id) = (
+        uuid::Uuid::parse_str(&project).unwrap(),
+        uuid::Uuid::parse_str(&product).unwrap(),
+    );
+    let goal = |id: &str| guru_db::product_yandex::Goal {
+        id: id.to_owned(),
+        name: "Оформить заказ".to_owned(),
+        counter: "124".to_owned(),
+    };
+    guru_db::product_yandex::save_goal(&pool, project_id, product_id, Some(&goal("42")))
+        .await
+        .unwrap();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let d = svc(&r.body, "product-yandex-direct");
+    assert_eq!(
+        (
+            d["steps"][0]["status"].as_str(),
+            d["steps"][0]["can_confirm"].as_bool()
+        ),
+        (Some("in_progress"), Some(true))
+    );
+    assert_eq!(d["steps"][0]["missing"], json!([]));
+    let r = review("product-yandex-direct", "readiness", "passed").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(svc(&r.body, "product-yandex-direct")["status"], "ready");
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(svc(&r.body, "product-yandex-direct")["status"], "ready");
+    // Another goal asks for a recheck.
+    guru_db::product_yandex::save_goal(&pool, project_id, product_id, Some(&goal("43")))
+        .await
+        .unwrap();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(svc(&r.body, "product-yandex-direct")["status"], "recheck");
 
     // Direct: «Проблема» any time; Gate 0 «Яндекс Директ» «Не требуется» drops it.
     let r = review("product-yandex-direct", "readiness", "failed").await;

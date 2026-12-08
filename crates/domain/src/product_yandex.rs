@@ -260,10 +260,11 @@ pub fn fingerprint(service: &str, step: &str, s: &Source) -> String {
             json!(s.checked_note),
             json!(COMPANY_INDEX),
         ]),
+        // goalRefId (no registry entry: the goal ID), goal ID.
         _ => base.extend([
             json!(s.counter_id),
-            json!(""),
-            json!(""),
+            json!(s.goal_id),
+            json!(s.goal_id),
             json!(s.direct_applicable),
             json!(s.direct_account),
         ]),
@@ -282,21 +283,21 @@ pub fn applicable(service: &str, s: &Source) -> bool {
 }
 
 /// «Подтвердить сверку» is possible (legacy `g2ypPrerequisites`). Step 2 needs the picked product goal and the main
-/// action (issue #4). Step 3 and Директ keep waiting for the goal: they are changed in their own tickets (#5 for
-/// Директ).
+/// action (issue #4); Директ needs the URL, the counter ID and the picked product goal (issue #5). Step 3 keeps
+/// waiting for the goal registry: it is changed in its own ticket.
 pub fn prerequisites(service: &str, step: &str, s: &Source) -> bool {
-    let goal = false;
+    let goal_registry = false;
     match (service, step) {
-        (METRIKA_ID, "counter") => missing(service, step, s).is_empty(),
-        (METRIKA_ID, "goal") => missing(service, step, s).is_empty(),
-        (METRIKA_ID, _) => goal && !s.url.is_empty() && s.lead_passed,
+        (METRIKA_ID, "counter" | "goal") => missing(service, step, s).is_empty(),
+        (METRIKA_ID, _) => goal_registry && !s.url.is_empty() && s.lead_passed,
         (WEBMASTER_ID, _) => s.indexed == Some(Indexed::Yes) && !s.url.is_empty(),
-        _ => !s.url.is_empty() && digits(s.counter_id) && goal,
+        _ => missing(service, step, s).is_empty(),
     }
 }
 
 /// Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint
-/// names the reason and where to fix it). Known for the Метрика counter and goal steps; empty elsewhere.
+/// names the reason and where to fix it). Known for the Метрика counter and goal steps and for Директ (issue #5);
+/// empty elsewhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ProductYandexMissing)]
@@ -331,6 +332,17 @@ pub fn missing(service: &str, step: &str, s: &Source) -> Vec<Missing> {
                 out.push(Missing::MainAction);
             }
             if s.goal_id.is_empty() || s.goal_name.is_empty() {
+                out.push(Missing::Goal);
+            }
+        }
+        (DIRECT_ID, _) => {
+            if s.url.is_empty() {
+                out.push(Missing::Url);
+            }
+            if !digits(s.counter_id) {
+                out.push(Missing::CounterId);
+            }
+            if s.goal_id.is_empty() {
                 out.push(Missing::Goal);
             }
         }
@@ -485,7 +497,49 @@ mod tests {
         );
         // Not changed by issue #4.
         assert!(!prerequisites(METRIKA_ID, "conversion", &s));
+    }
+
+    /// 01 «Яндекс · Продукт/Услуга» Директ (issue #5): the URL, the counter ID and the product goal saved in Метрика
+    /// step 2 unlock «Подтвердить сверку»; the hint names what is missing; «Готово» holds while the goal stays and
+    /// another goal asks for a recheck.
+    #[test]
+    fn product_yandex_direct_step() {
+        let mut s = source();
+        assert_eq!(missing(DIRECT_ID, "readiness", &s), vec![Missing::Goal]);
         assert!(!prerequisites(DIRECT_ID, "readiness", &s));
+        assert_eq!(
+            step_status(DIRECT_ID, "readiness", &s, None),
+            Status::NotStarted
+        );
+        s.goal_id = "42";
+        s.goal_name = "Оформить заказ";
+        assert!(missing(DIRECT_ID, "readiness", &s).is_empty());
+        assert!(prerequisites(DIRECT_ID, "readiness", &s));
+        assert_eq!(
+            step_status(DIRECT_ID, "readiness", &s, None),
+            Status::InProgress
+        );
+        let fp = fingerprint(DIRECT_ID, "readiness", &s);
+        assert_eq!(
+            fp,
+            r#"["p1","website","https://shop.example/p","123","42","42",true,"not_started"]"#
+        );
+        assert_eq!(
+            step_status(DIRECT_ID, "readiness", &s, Some((Review::Passed, &fp))),
+            Status::Ready
+        );
+        s.goal_id = "43";
+        assert_eq!(
+            step_status(DIRECT_ID, "readiness", &s, Some((Review::Passed, &fp))),
+            Status::Recheck
+        );
+        s.url = "";
+        s.counter_id = "";
+        s.goal_id = "";
+        assert_eq!(
+            missing(DIRECT_ID, "readiness", &s),
+            vec![Missing::Url, Missing::CounterId, Missing::Goal]
+        );
     }
 
     /// 01 «Яндекс · Продукт/Услуга»: the counter step names a missing URL, counter ID or counter check.
