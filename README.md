@@ -14,7 +14,6 @@ crates/http         axum routes, errors, OpenAPI
 packages/api-client generated TS client (do not edit schema.d.ts)
 packages/content    Russian UI strings and methodology content
 db/migrations       SQL migrations
-legacy/             previous vanilla-JS app, read-only reference
 ```
 
 ## Run locally
