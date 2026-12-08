@@ -375,7 +375,11 @@ function Sources({
         {url}
         <Source label={t(`${k}.directAccount`)} value={status(y.direct_account)} href="#g2-company-yandex-direct" />
         {counter}
-        <Source label={t(`${k}.companyGoal`)} value={noGoal} href="#g2-company-yandex-metrika" />
+        <Source
+          label={t(`${k}.productGoal`)}
+          value={y.goal ? t(`${k}.goalOption`, { name: y.goal.name || "—", id: y.goal.id }) : noGoal}
+          href="#g2-product-yandex-metrika-goal"
+        />
       </div>
     );
   if (step === "counter")
