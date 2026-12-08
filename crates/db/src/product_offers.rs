@@ -41,10 +41,10 @@ pub async fn list_for_project(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<ProductOfferRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from product_offers o where o.project_id = $1 and {} order by o.created_at, o.id",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -66,10 +66,10 @@ pub async fn create(
     can_add: fn(usize) -> bool,
 ) -> Result<CreateOutcome, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+    let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select p.id from products p where p.id = $3 and p.project_id = $1 and {} for update",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -85,9 +85,9 @@ pub async fn create(
     if !can_add(usize::try_from(n).unwrap_or(usize::MAX)) {
         return Ok(CreateOutcome::LimitReached);
     }
-    let row: ProductOfferRow = sqlx::query_as(&format!(
+    let row: ProductOfferRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into product_offers as o (id, project_id, product_id) values ($1, $2, $3) returning {COLUMNS}"
-    ))
+    )))
     .bind(new_id())
     .bind(project_id)
     .bind(product_id)
@@ -109,10 +109,10 @@ async fn get(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<ProductOfferRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from product_offers o where o.id = $3 and o.project_id = $1 and {}",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -129,12 +129,12 @@ pub async fn update(
     expected_version: i64,
     v: OfferValues<'_>,
 ) -> Result<UpdateOutcome, sqlx::Error> {
-    let saved: Option<ProductOfferRow> = sqlx::query_as(&format!(
+    let saved: Option<ProductOfferRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update product_offers o set rational = $4, irrational = $5, social = $6, unified = $7,
              cta_primary = $8, cta_secondary = $9, cta_alternative = $10, version = o.version + 1, updated_at = now()
           where o.id = $3 and o.project_id = $1 and o.version = $11 and {} returning {COLUMNS}",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -164,10 +164,10 @@ pub async fn delete(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let r = sqlx::query(&format!(
+    let r = sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from product_offers o where o.id = $3 and o.project_id = $1 and {}",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)

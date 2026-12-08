@@ -17,11 +17,11 @@ pub struct Row {
 }
 
 pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.scope, p.change, p.duration, p.custom, p.from_date, p.after_date from passport_periods p
           where p.project_id = $1 and {} order by p.scope",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

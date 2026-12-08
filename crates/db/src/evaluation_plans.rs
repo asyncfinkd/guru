@@ -29,7 +29,7 @@ pub async fn plan_cards(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<PlanCardRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select card, product_id, campaign_name, objective, launch_status, budget, notes from (
             select 'master' as card, product_id, campaign_name, objective, launch_status, budget, notes
               from product_master_campaigns where project_id = $1
@@ -38,7 +38,7 @@ pub async fn plan_cards(
               from product_vk_targets where project_id = $1
          ) c where {} order by product_id, card",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -57,11 +57,11 @@ pub async fn plan_links(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<PlanLinkRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select campaign_id, tool, plan_key from evaluation_plan_links
           where project_id = $1 and {} order by campaign_id, tool",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -143,11 +143,11 @@ pub async fn iterations(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<IterationRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {ITERATION_COLUMNS} from evaluation_iterations
           where project_id = $1 and {} order by created_at desc, id desc",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -201,12 +201,12 @@ pub async fn insert_iteration(
         },
         None => String::new(),
     };
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into evaluation_iterations (id, project_id, product_id, campaign_id, campaign_name, change_date, level,
                 before, after, reason, hypothesis, target_metric, check_date, status, outcome, created_by)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          returning {ITERATION_COLUMNS}"
-    ))
+    )))
     .bind(crate::new_id())
     .bind(project_id)
     .bind(input.product_id)
@@ -242,14 +242,14 @@ pub async fn update_iteration(
         },
         None => None,
     };
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update evaluation_iterations set product_id = $3, campaign_id = $4,
                 campaign_name = coalesce($5, case when $4::uuid is null then '' else campaign_name end),
                 change_date = $6, level = $7, before = $8, after = $9, reason = $10, hypothesis = $11,
                 target_metric = $12, check_date = $13, status = $14, outcome = $15, updated_at = now()
           where id = $1 and project_id = $2
          returning {ITERATION_COLUMNS}"
-    ))
+    )))
     .bind(id)
     .bind(project_id)
     .bind(input.product_id)
@@ -290,11 +290,11 @@ pub async fn import_records(
     project_id: Uuid,
     import_ids: &[Uuid],
 ) -> Result<Vec<RecordRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.import_id, t.campaign_id, t.record from evaluation_rows t
           where t.project_id = $1 and t.import_id = any($3) and {} order by t.id",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(import_ids)

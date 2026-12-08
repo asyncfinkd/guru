@@ -105,12 +105,12 @@ pub async fn workspace(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<VkWorkspaceRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select w.fields, w.stage_overrides, w.format_plans
            from product_vk_workspaces w
           where w.project_id = $1 and w.product_id = $2 and {}",
         project_access("w.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -146,14 +146,14 @@ pub async fn save_workspace_value(
     value: Option<serde_json::Value>,
 ) -> Result<(), sqlx::Error> {
     let column = map.column();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_vk_workspaces (product_id, project_id, {column})
          values ($1, $2, case when $4::jsonb is null then '{{}}'::jsonb else jsonb_build_object($3::text, $4::jsonb) end)
          on conflict (product_id) do update
             set {column} = case when $4::jsonb is null then product_vk_workspaces.{column} - $3::text
                                 else product_vk_workspaces.{column} || jsonb_build_object($3::text, $4::jsonb) end,
                 updated_at = now()"
-    ))
+    )))
     .bind(product_id)
     .bind(project_id)
     .bind(key)
@@ -169,14 +169,14 @@ pub async fn creatives(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<VkCreativeRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select c.id, c.format, c.campaign_goal, c.creative_angle, c.offer_ref, c.cta_ref, c.asset, c.text,
                 c.headline, c.destination, c.budget, c.spend, c.result, c.status
            from product_vk_creatives c
           where c.project_id = $1 and c.product_id = $2 and {}
           order by c.created_at, c.id",
         project_access("c.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -229,9 +229,9 @@ pub async fn save_creative_text(
         CREATIVE_COLUMNS.contains(&column),
         "unknown column {column}"
     );
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "update product_vk_creatives set {column} = $4 where id = $1 and project_id = $2 and product_id = $3"
-    ))
+    )))
     .bind(id)
     .bind(project_id)
     .bind(product_id)
@@ -276,14 +276,14 @@ pub async fn target(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<VkTargetRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.decision, t.launch_status, t.campaign_name, t.objective, t.budget, t.utm, t.creative, t.notes,
                 t.segment_id, t.jtbd_key, t.geography, t.age, t.gender, t.search_queries, t.interests,
                 t.communities, t.customer_bases, t.site_visitors, t.lookalikes
            from product_vk_targets t
           where t.project_id = $1 and t.product_id = $2 and {}",
         project_access("t.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -303,10 +303,10 @@ pub async fn save_target_text(
         TARGET_TEXT_COLUMNS.contains(&column),
         "unknown column {column}"
     );
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_vk_targets (product_id, project_id, {column}) values ($1, $2, $3)
          on conflict (product_id) do update set {column} = excluded.{column}, updated_at = now()"
-    ))
+    )))
     .bind(product_id)
     .bind(project_id)
     .bind(value)

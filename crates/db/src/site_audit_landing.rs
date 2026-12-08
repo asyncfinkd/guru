@@ -22,12 +22,12 @@ pub async fn pages(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<LandingPageRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.id, p.platform_page_id, p.name, p.page_needed, p.fields
            from site_audit_landing_pages p where p.project_id = $1 and {}
           order by p.created_at, p.id",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

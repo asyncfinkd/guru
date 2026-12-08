@@ -737,7 +737,9 @@ impl Loaded {
 
     /// The «Кандидаты из карточки» row of a key.
     fn candidate(&self, key: &str) -> Option<&KeywordRow> {
-        self.card_rows.iter().find(|r| !key.is_empty() && normalize(&r.value) == key)
+        self.card_rows
+            .iter()
+            .find(|r| !key.is_empty() && normalize(&r.value) == key)
     }
 
     fn view(&self, product: Uuid) -> ProductDemand {
@@ -906,7 +908,9 @@ impl Loaded {
             .map(|r| {
                 let key = normalize(&r.value);
                 let stored = self.demand_rows.get(&key);
-                let values = stored.map(guru_db::product_demand::DemandRow::values).unwrap_or_default();
+                let values = stored
+                    .map(guru_db::product_demand::DemandRow::values)
+                    .unwrap_or_default();
                 ProductCardCandidateData {
                     keyword_id: r.id,
                     anomaly: domain::anomaly(&values),

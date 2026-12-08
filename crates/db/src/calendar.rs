@@ -69,7 +69,7 @@ pub async fn events(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<EventRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select e.id, e.title, e.event_date, e.preparation_date, e.event_type, e.tool, e.format, e.details, e.yearly,
                 e.status, e.completed_at, e.task_id, e.source_href, e.source_checked, e.source_geography,
                 array(select p.product_id from calendar_event_products p where p.event_id = e.id
@@ -79,7 +79,7 @@ pub async fn events(
           where e.project_id = $1 and {}
           order by e.created_at, e.id",
         project_access("e.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -92,13 +92,13 @@ pub async fn runs(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<RunRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select r.event_id, r.run_date, r.status, r.completed_at, r.task_id
            from calendar_event_runs r join calendar_events e on e.id = r.event_id
           where e.project_id = $1 and {}
           order by r.event_id, r.run_date",
         project_access("e.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -111,13 +111,13 @@ pub async fn plans(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<PlanRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.product_id, t.template_key, t.decision, t.campaign, t.preparation
            from calendar_template_plans t
           where t.project_id = $1 and {}
           order by t.created_at, t.id",
         project_access("t.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -126,10 +126,10 @@ pub async fn plans(
 
 /// «Примечание о периоде» (empty when never saved).
 pub async fn note(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<String, sqlx::Error> {
-    let row: Option<(String,)> = sqlx::query_as(&format!(
+    let row: Option<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select s.period_note from calendar_settings s where s.project_id = $1 and {}",
         project_access("s.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)

@@ -57,10 +57,10 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<GoalRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_goals g where g.project_id = $1 and {} order by g.created_at, g.id",
         project_access("g.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -72,9 +72,9 @@ async fn get(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<GoalRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_goals g where g.id = $2 and g.project_id = $1"
-    ))
+    )))
     .bind(project_id)
     .bind(id)
     .fetch_optional(conn)
@@ -87,10 +87,10 @@ async fn lock_project(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+    let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select p.id from projects p where p.id = $1 and {} for update",
         project_access("p.id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(conn)
@@ -137,11 +137,11 @@ pub async fn create(
     if !(rules.can_activate)(active) {
         return Ok(ActivateOutcome::LimitReached);
     }
-    let row: GoalRow = sqlx::query_as(&format!(
+    let row: GoalRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into company_goals as g (id, project_id, description, metric, target_value, deadline, budget,
              allowed_cost, is_primary)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning {COLUMNS}"
-    ))
+    )))
     .bind(new_id())
     .bind(project_id)
     .bind(v.description)
@@ -179,12 +179,12 @@ pub async fn update(
     if old.version != expected_version {
         return Ok(UpdateOutcome::VersionMismatch(old));
     }
-    let row: GoalRow = sqlx::query_as(&format!(
+    let row: GoalRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update company_goals g set description = $3, metric = $4, target_value = $5, deadline = $6, budget = $7,
              allowed_cost = $8, version = g.version + 1, updated_at = now()
           where g.id = $2 and g.project_id = $1
           returning {COLUMNS}"
-    ))
+    )))
     .bind(project_id)
     .bind(id)
     .bind(v.description)
@@ -216,10 +216,10 @@ pub async fn make_primary(
     match get(&mut tx, project_id, id).await? {
         Some(g) if g.archived_at.is_none() => {
             if !g.is_primary {
-                let previous: Option<GoalRow> = sqlx::query_as(&format!(
+                let previous: Option<GoalRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                     "select {COLUMNS} from company_goals g
                       where g.project_id = $1 and g.is_primary and g.archived_at is null"
-                ))
+                )))
                 .bind(project_id)
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -295,10 +295,10 @@ pub async fn restore(
     if !(rules.can_activate)(active) {
         return Ok(ActivateOutcome::LimitReached);
     }
-    let row: GoalRow = sqlx::query_as(&format!(
+    let row: GoalRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update company_goals g set archived_at = null, is_primary = $3, version = g.version + 1, updated_at = now()
           where g.id = $2 and g.project_id = $1 returning {COLUMNS}"
-    ))
+    )))
     .bind(project_id)
     .bind(id)
     .bind((rules.becomes_primary)(active))
@@ -323,11 +323,11 @@ pub async fn get_economics(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<EconomicsRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select e.average_check, e.target_cpa, e.version, e.updated_at from project_economics e
           where e.project_id = $1 and {}",
         project_access("e.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)
@@ -364,7 +364,7 @@ pub async fn save_economics(
             project_access("e.project_id", "$2")
         )
     };
-    let saved: Option<EconomicsRow> = sqlx::query_as(&sql)
+    let saved: Option<EconomicsRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(average_check)

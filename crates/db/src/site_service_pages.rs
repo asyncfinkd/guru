@@ -19,11 +19,11 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<ServicePageRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.product_id, p.page_needed, p.fields from site_service_pages p
           where p.project_id = $1 and {} order by p.created_at, p.product_id",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

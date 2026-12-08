@@ -34,12 +34,12 @@ pub async fn competitors(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<CompetitorRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COMPETITOR} from product_competitors c
           where c.project_id = $1 and c.deleted_at is null and {}
           order by c.position",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -59,11 +59,11 @@ pub async fn phrases(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<PhraseRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.key, p.finished, p.selected from product_comparison_phrases p
           where p.project_id = $1 and p.product_id = $3 and {}",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -78,11 +78,11 @@ pub async fn own(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<JsonValue, sqlx::Error> {
-    let row: Option<(JsonValue,)> = sqlx::query_as(&format!(
+    let row: Option<(JsonValue,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select o.answers from product_comparison_own o
           where o.project_id = $1 and o.product_id = $3 and {}",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -195,7 +195,9 @@ pub async fn update(
         id: Uuid,
         product_id: Uuid,
     ) -> sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments> {
-        sqlx::query(sql).bind(id).bind(product_id)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .bind(product_id)
     }
     let done = match change {
         Change::Name(v) => {

@@ -24,13 +24,13 @@ pub async fn get(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<Values>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select m.counter_id, m.automatic_goals, m.webvisor, m.filter_mode, m.counter_check, m.primary_goal_id,
                 m.primary_goal_name, m.primary_goal_counter, m.primary_goal_state
            from metrika_company m
           where m.project_id = $1 and {}",
         project_access("m.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)

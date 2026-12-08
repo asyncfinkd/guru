@@ -31,14 +31,14 @@ pub async fn list(
     project_id: Uuid,
     scope: &str,
 ) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select f.scope, f.source, f.role, f.metric, f.resource_id, f.goal_id, f.period_start, f.period_end,
                 f.value::float8 as value, f.complete, f.currency, f.received_at
            from passport_metric_facts f
           where f.project_id = $1 and f.scope = $2 and {}
           order by f.source, f.role, f.metric",
         project_access("f.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(scope)
     .bind(user_id)

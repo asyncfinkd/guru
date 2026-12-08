@@ -62,37 +62,37 @@ pub struct ArticleSave {
 
 pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Articles, sqlx::Error> {
     let access = project_access("a.project_id", "$2");
-    let articles = sqlx::query_as(&format!(
+    let articles = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select a.id, a.toc, a.faq_questions, a.faq_answers from blog_articles a
           where a.project_id = $1 and {access} order by a.created_at, a.id"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let fields = sqlx::query_as(&format!(
+    let fields = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select f.article_id, f.key, f.value from blog_article_fields f
            join blog_articles a on a.id = f.article_id
           where a.project_id = $1 and {access} order by f.article_id, f.key"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let blocks = sqlx::query_as(&format!(
+    let blocks = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select b.id, b.article_id, b.kind, b.text, b.src, b.alt, b.caption from blog_article_blocks b
            join blog_articles a on a.id = b.article_id
           where a.project_id = $1 and {access} order by b.article_id, b.position"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let links = sqlx::query_as(&format!(
+    let links = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select l.article_id, l.product_id from blog_article_products l
            join blog_articles a on a.id = l.article_id
           where a.project_id = $1 and {access} order by l.article_id, l.position"
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

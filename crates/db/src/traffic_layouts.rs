@@ -23,11 +23,11 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<SavedLayout>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select l.service_id, l.layout, l.field_values from traffic_step_layouts l
           where l.project_id = $1 and {} order by l.service_id",
         project_access("l.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

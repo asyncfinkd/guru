@@ -72,11 +72,11 @@ pub async fn rows(
         ),
     };
     let omit: Vec<String> = omit.iter().map(|c| (*c).to_owned()).collect();
-    let found: Vec<JsonRow> = sqlx::query_as(&format!(
+    let found: Vec<JsonRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select x.row from (select to_jsonb(t) - $3::text[] as row from {table} t where {filter} and {}) x \
          order by x.row",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(&omit)

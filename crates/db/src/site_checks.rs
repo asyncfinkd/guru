@@ -24,11 +24,11 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<SiteCheck>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select c.id, c.target, c.result, c.checked_at, c.observation from site_checks c
           where c.project_id = $1 and {} order by c.checked_at desc, c.id desc",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

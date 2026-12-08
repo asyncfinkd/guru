@@ -41,11 +41,11 @@ pub async fn values(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<Values>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select y.main_action, y.indexed, y.checked_note, y.goal_id, y.goal_name, y.goal_counter from product_yandex y
           where y.project_id = $1 and y.product_id = $2 and {}",
         project_access("y.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
@@ -104,11 +104,11 @@ pub async fn reviews(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<Review>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select r.service_id, r.step_id, r.result, r.fingerprint, r.checked_at from product_yandex_reviews r
           where r.project_id = $1 and r.product_id = $2 and {} order by r.service_id, r.step_id",
         project_access("r.project_id", "$3")
-    ))
+    )))
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)

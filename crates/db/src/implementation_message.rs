@@ -19,11 +19,11 @@ pub async fn list(
     project_id: Uuid,
     scope: &str,
 ) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select m.stage, m.variants, m.selected from implementation_messages m
           where m.project_id = $1 and m.scope = $3 and {} order by m.stage",
         project_access("m.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(scope)

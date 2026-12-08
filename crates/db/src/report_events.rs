@@ -38,13 +38,13 @@ pub async fn list(
     project_id: Uuid,
     product_id: Option<Uuid>,
 ) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select e.id, e.at, e.kind, e.subject, e.ref_id, e.before_kind, e.before_text, e.after_kind, e.after_text
            from report_events e
           where e.project_id = $1 and e.product_id is not distinct from $3 and {}
           order by e.at, e.id",
         project_access("e.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)

@@ -47,12 +47,12 @@ pub async fn list(
     project_id: Uuid,
     owner: Option<Uuid>,
 ) -> Result<Vec<KeywordRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_keywords k
           where k.project_id = $1 and k.product_id is not distinct from $3 and not k.card and {}
           order by k.position",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(owner)
@@ -66,11 +66,11 @@ pub async fn list_products(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<KeywordRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_keywords k
           where k.project_id = $1 and k.product_id is not null and not k.card and {} order by k.position",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -95,7 +95,7 @@ pub async fn last_generation_added(
             project_access("f.project_id", "$2")
         ),
     };
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(owner)
@@ -110,10 +110,10 @@ async fn lock_project(
     project_id: Uuid,
     owner: Option<Uuid>,
 ) -> Result<bool, sqlx::Error> {
-    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+    let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select p.id from projects p where p.id = $1 and {} for update",
         project_access("p.id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(&mut *conn)
@@ -157,12 +157,12 @@ pub(crate) async fn insert(
     card: bool,
     k: &NewKeyword,
 ) -> Result<KeywordRow, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into company_keywords as k (id, project_id, value, source, status, strategy_fingerprint,
              strategy_source_field, strategy_source_fields, confirmed_at, product_id, card)
          values ($1, $2, $3, $4, $5, $6, $7, $8, case when $5 = 'confirmed' then now() end, $9, $10)
          returning {COLUMNS}"
-    ))
+    )))
     .bind(new_id())
     .bind(project_id)
     .bind(&k.value)
@@ -289,11 +289,11 @@ pub async fn update_value(
     expected_version: i64,
     value: &str,
 ) -> Result<UpdateOutcome, sqlx::Error> {
-    let updated: Option<KeywordRow> = sqlx::query_as(&format!(
+    let updated: Option<KeywordRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update company_keywords k set value = $5, version = k.version + 1, updated_at = now()
           where k.id = $3 and k.project_id = $1 and k.version = $4 and {} returning {COLUMNS}",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -316,10 +316,10 @@ pub async fn get(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<KeywordRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_keywords k where k.id = $3 and k.project_id = $1 and {}",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -334,12 +334,12 @@ pub async fn confirm(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<KeywordRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update company_keywords k set status = 'confirmed', confirmed_at = now(), version = k.version + 1,
              updated_at = now()
           where k.id = $3 and k.project_id = $1 and {} returning {COLUMNS}",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -354,10 +354,10 @@ pub async fn delete(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from company_keywords k where k.id = $3 and k.project_id = $1 and {}",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -378,10 +378,10 @@ pub async fn ownership(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<OwnershipRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select o.key, o.product_id from keyword_ownership o where o.project_id = $1 and {}",
         project_access("o.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -427,11 +427,11 @@ pub async fn delete_company(
     project_id: Uuid,
     ids: &[Uuid],
 ) -> Result<u64, sqlx::Error> {
-    let done = sqlx::query(&format!(
+    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
         "delete from company_keywords k
           where k.id = any($3) and k.project_id = $1 and k.product_id is null and {}",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(ids)
@@ -447,11 +447,11 @@ pub async fn list_card(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Vec<KeywordRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_keywords k
           where k.project_id = $1 and k.product_id = $3 and k.card and {} order by k.position",
         project_access("k.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)
@@ -466,11 +466,11 @@ pub async fn card_last_generation_added(
     project_id: Uuid,
     product_id: Uuid,
 ) -> Result<Option<i32>, sqlx::Error> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select f.last_generation_added from product_card_keyword_foundation f
           where f.project_id = $1 and f.product_id = $3 and {}",
         project_access("f.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product_id)

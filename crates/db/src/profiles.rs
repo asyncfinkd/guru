@@ -35,10 +35,10 @@ pub async fn get(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<ProfileRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from project_profiles pp where pp.project_id = $1 and {}",
         project_access("pp.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)
@@ -77,7 +77,7 @@ pub async fn save(
             project_access("pp.project_id", "$2")
         )
     };
-    let saved: Option<ProfileRow> = sqlx::query_as(&sql)
+    let saved: Option<ProfileRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(v.niche)

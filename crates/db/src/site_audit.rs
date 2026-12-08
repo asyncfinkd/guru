@@ -31,10 +31,10 @@ pub async fn decisions(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<DecisionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select c.card, c.decision from site_audit_cards c where c.project_id = $1 and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -46,10 +46,10 @@ pub async fn pages(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<PageRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select p.card, p.page_needed, p.fields, p.cases, p.links, p.links_approved from site_audit_pages p where p.project_id = $1 and {}",
         project_access("p.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -64,11 +64,11 @@ pub async fn set_decision(
     card: &str,
     decision: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into site_audit_cards as c (project_id, card, decision) select $1, $3, $4 where {}
          on conflict (project_id, card) do update set decision = excluded.decision, updated_at = now()",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(card)
@@ -90,11 +90,11 @@ async fn upsert(
     value: JsonValue,
 ) -> Result<bool, sqlx::Error> {
     let (column, expr) = insert;
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into site_audit_pages as p (project_id, card, {column}) select $1, $3, {expr} where {}
          on conflict (project_id, card) do update set {set}, updated_at = now()",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(card)
@@ -132,12 +132,12 @@ pub async fn set_field(
     key: &str,
     value: &str,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into site_audit_pages as p (project_id, card, fields) select $1, $3, jsonb_build_object($4::text, $5::text)
           where {}
          on conflict (project_id, card) do update set fields = p.fields || excluded.fields, updated_at = now()",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(card)

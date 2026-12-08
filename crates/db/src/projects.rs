@@ -33,12 +33,12 @@ pub async fn list_for_user(
     user_id: Uuid,
     include_archived: bool,
 ) -> Result<Vec<ProjectRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from projects p
          where {visible} and ($2 or p.lifecycle_status = 'active')
          order by p.updated_at desc, p.id",
         visible = crate::project_visible("$1")
-    ))
+    )))
     .bind(user_id)
     .bind(include_archived)
     .fetch_all(pool)
@@ -50,11 +50,11 @@ pub async fn get_for_user(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<ProjectRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from projects p
          where p.id = $2 and {visible}",
         visible = crate::project_visible("$1")
-    ))
+    )))
     .bind(user_id)
     .bind(project_id)
     .fetch_optional(pool)
@@ -67,10 +67,10 @@ pub async fn create(
     created_by: Uuid,
     name: &str,
 ) -> Result<ProjectRow, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into projects as p (id, organization_id, name, created_by) values ($1, $2, $3, $4)
          returning {COLUMNS}"
-    ))
+    )))
     .bind(new_id())
     .bind(organization_id)
     .bind(name)
@@ -99,7 +99,7 @@ pub async fn update_for_user(
     expected_version: i64,
     patch: ProjectPatch<'_>,
 ) -> Result<UpdateOutcome, sqlx::Error> {
-    let updated: Option<ProjectRow> = sqlx::query_as(&format!(
+    let updated: Option<ProjectRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update projects p set
             name = coalesce($4, p.name),
             lifecycle_status = coalesce($5, p.lifecycle_status),
@@ -108,7 +108,7 @@ pub async fn update_for_user(
          where p.id = $2 and p.version = $3 and {visible}
          returning {COLUMNS}",
         visible = crate::project_visible("$1")
-    ))
+    )))
     .bind(user_id)
     .bind(project_id)
     .bind(expected_version)

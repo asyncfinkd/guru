@@ -22,10 +22,10 @@ pub async fn get(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<BrandPurposeRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {RETURNING} from project_brand_purpose b where b.project_id = $1 and {}",
         project_access("b.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)
@@ -66,7 +66,7 @@ pub async fn save(
             project_access("b.project_id", "$2")
         )
     };
-    let saved: Option<BrandPurposeRow> = sqlx::query_as(&sql)
+    let saved: Option<BrandPurposeRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
         .bind(user_id)
         .bind(v.functional)

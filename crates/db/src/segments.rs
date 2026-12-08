@@ -56,10 +56,10 @@ pub async fn list(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<SegmentRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_segments s where s.project_id = $1 and {} order by s.created_at, s.id",
         project_access("s.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -71,9 +71,9 @@ async fn get(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<SegmentRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {COLUMNS} from company_segments s where s.id = $2 and s.project_id = $1"
-    ))
+    )))
     .bind(project_id)
     .bind(id)
     .fetch_optional(conn)
@@ -85,10 +85,10 @@ async fn lock_project(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let found: Option<Uuid> = sqlx::query_scalar(&format!(
+    let found: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select p.id from projects p where p.id = $1 and {} for update",
         project_access("p.id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(conn)
@@ -121,11 +121,11 @@ pub async fn create(
     if !(rules.can_activate)(active) {
         return Ok(ActivateOutcome::LimitReached);
     }
-    let inserted = sqlx::query_as(&format!(
+    let inserted = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into company_segments as s (id, project_id, name, geography, demographics, psychographics, behavior,
              need_response, unified, is_primary)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning {COLUMNS}"
-    ))
+    )))
     .bind(new_id())
     .bind(project_id)
     .bind(v.name)
@@ -159,13 +159,13 @@ pub async fn update(
     v: SegmentValues<'_>,
 ) -> Result<UpdateOutcome<SegmentRow>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let updated: Option<SegmentRow> = sqlx::query_as(&format!(
+    let updated: Option<SegmentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update company_segments s set name = $5, geography = $6, demographics = $7, psychographics = $8,
              behavior = $9, need_response = $10, unified = $11, version = s.version + 1, updated_at = now()
           where s.id = $3 and s.project_id = $1 and s.version = $4 and s.archived_at is null and {}
           returning {COLUMNS}",
         project_access("s.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)
@@ -283,10 +283,10 @@ pub async fn restore(
     if !(rules.can_activate)(active) {
         return Ok(ActivateOutcome::LimitReached);
     }
-    let restored = sqlx::query_as(&format!(
+    let restored = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "update company_segments s set archived_at = null, is_primary = $3, version = s.version + 1, updated_at = now()
           where s.id = $2 and s.project_id = $1 returning {COLUMNS}"
-    ))
+    )))
     .bind(project_id)
     .bind(id)
     .bind((rules.becomes_primary)(active))

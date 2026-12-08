@@ -38,11 +38,11 @@ pub async fn settings(
     project_id: Uuid,
     product: Option<Uuid>,
 ) -> Result<Option<Settings>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select c.period_count, c.period_unit, c.base_format, c.base_ad from content_plans c
           where c.project_id = $1 and c.product_id is not distinct from $3 and {}",
         project_access("c.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product)
@@ -101,11 +101,11 @@ pub async fn activities(
     project_id: Uuid,
     product: Option<Uuid>,
 ) -> Result<Vec<ActivityRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select a.id, a.row_key, a.topic, a.message, a.scheduled_date from content_plan_activities a
           where a.project_id = $1 and a.product_id is not distinct from $3 and {} order by a.created_at, a.id",
         project_access("a.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(product)
@@ -182,11 +182,11 @@ pub async fn docks(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<DockRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select d.tool_group, d.activity_id from content_plan_tool_docks d
           where d.project_id = $1 and {} order by d.tool_group",
         project_access("d.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)
@@ -237,11 +237,11 @@ pub async fn article_dates(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Vec<ArticleDateRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select d.article_id, d.scheduled_date from content_plan_article_dates d
           where d.project_id = $1 and {} order by d.article_id",
         project_access("d.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_all(pool)

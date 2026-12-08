@@ -39,10 +39,10 @@ pub async fn get(
     project_id: Uuid,
     id: Uuid,
 ) -> Result<Option<ImageRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select i.mime, i.bytes from site_images i where i.id = $3 and i.project_id = $1 and {}",
         project_access("i.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(id)

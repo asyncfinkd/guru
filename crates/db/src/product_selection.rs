@@ -17,11 +17,11 @@ pub async fn get(
     user_id: Uuid,
     project_id: Uuid,
 ) -> Result<Option<SelectionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select s.category_id, s.uncategorized, s.product_id from product_selection s
           where s.project_id = $1 and s.user_id = $2 and {}",
         project_access("s.project_id", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .fetch_optional(pool)
@@ -35,7 +35,7 @@ pub async fn save(
     project_id: Uuid,
     v: &SelectionRow,
 ) -> Result<Option<SelectionRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "insert into product_selection as s (user_id, project_id, category_id, uncategorized, product_id)
          select $2, $1, $3, $4, $5 where {}
          on conflict (user_id, project_id) do update
@@ -43,7 +43,7 @@ pub async fn save(
                 product_id = excluded.product_id, updated_at = now()
          returning s.category_id, s.uncategorized, s.product_id",
         project_access("$1", "$2")
-    ))
+    )))
     .bind(project_id)
     .bind(user_id)
     .bind(v.category_id)
