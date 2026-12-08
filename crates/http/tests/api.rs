@@ -20,7 +20,6 @@ fn app_with_cors(pool: PgPool, allow_signup: bool, cors_origins: Vec<String>) ->
             allow_signup,
             cookie_secure: false,
             cors_origins,
-            swagger: true,
         },
     })
 }
@@ -1509,32 +1508,21 @@ async fn positioning_save_and_status(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
+/// Swagger UI was removed: the OpenAPI document exists only as `guru-api openapi` output for `pnpm gen`.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
-async fn swagger_ui_and_openapi_document(pool: PgPool) {
-    let app = app(pool.clone(), false);
-    let doc = call(&app, "GET", "/openapi.json", None, None, None).await;
-    assert_eq!(doc.status, StatusCode::OK);
-    assert_eq!(doc.body["info"]["title"], "GURU API");
-    assert!(doc.body["paths"]["/api/projects"].is_object());
-    let ui = app
-        .clone()
-        .oneshot(Request::get("/docs/").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(ui.status(), StatusCode::OK);
-
-    let off = guru_http::router(guru_http::AppState {
-        pool,
-        integrations: Default::default(),
-        config: guru_http::HttpConfig {
-            allow_signup: false,
-            cookie_secure: false,
-            cors_origins: Vec::new(),
-            swagger: false,
-        },
-    });
-    let r = call(&off, "GET", "/openapi.json", None, None, None).await;
-    assert_eq!(r.status, StatusCode::NOT_FOUND);
+async fn api_docs_are_not_served(pool: PgPool) {
+    let app = app(pool, false);
+    for path in ["/docs/", "/openapi.json"] {
+        let r = app
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    let doc: serde_json::Value = serde_json::from_str(&guru_http::openapi_json()).unwrap();
+    assert_eq!(doc["info"]["title"], "GURU API");
+    assert!(doc["paths"]["/api/projects"].is_object());
 }
 
 /// docs/domain/01-gates-0-2.md «УТП · Компания».
@@ -13680,7 +13668,6 @@ fn yandex_app(pool: PgPool, stub: &str) -> Router {
             allow_signup: true,
             cookie_secure: false,
             cors_origins: Vec::new(),
-            swagger: false,
         },
     })
 }

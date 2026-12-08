@@ -16,7 +16,6 @@ fn app(pool: PgPool) -> Router {
             allow_signup: true,
             cookie_secure: false,
             cors_origins: Vec::new(),
-            swagger: false,
         },
     })
 }

@@ -53,9 +53,6 @@ struct ServeArgs {
     db: DbArgs,
     #[arg(long, env = "GURU_BIND", default_value = "127.0.0.1:8080")]
     bind: SocketAddr,
-    /// Serve Swagger UI at `/docs` (OpenAPI document at `/openapi.json`).
-    #[arg(long, env = "GURU_SWAGGER", default_value_t = false)]
-    swagger: bool,
     #[arg(long, env = "GURU_ALLOW_SIGNUP", default_value_t = false)]
     allow_signup: bool,
     #[arg(long, env = "GURU_COOKIE_SECURE", default_value_t = true)]
@@ -223,7 +220,6 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         integrations: integrations(&args.yandex, &cors_origins)?,
         config: guru_http::HttpConfig {
             allow_signup: args.allow_signup,
-            swagger: args.swagger,
             cookie_secure: args.cookie_secure,
             cors_origins,
         },
