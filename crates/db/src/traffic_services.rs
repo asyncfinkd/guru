@@ -1,7 +1,7 @@
 //! Gate 2 «Готовность к трафику»: the saved results of the company service steps. Reads are scoped by
 //! membership; writes run after the route checked access (`require_project`).
 
-use sqlx::{FromRow, PgPool};
+use sqlx::{Executor, FromRow, PgPool, Postgres};
 use uuid::Uuid;
 
 use crate::project_access;
@@ -41,6 +41,16 @@ pub async fn set(
     step_id: &str,
     result: Option<(&str, &str)>,
 ) -> Result<(), sqlx::Error> {
+    set_on(pool, project_id, service_id, step_id, result).await
+}
+
+pub(crate) async fn set_on<'e>(
+    executor: impl Executor<'e, Database = Postgres>,
+    project_id: Uuid,
+    service_id: &str,
+    step_id: &str,
+    result: Option<(&str, &str)>,
+) -> Result<(), sqlx::Error> {
     let query = match result {
         Some((r, value)) => sqlx::query(
             "insert into company_service_steps (project_id, service_id, step_id, result, value)
@@ -59,24 +69,24 @@ pub async fn set(
         .bind(service_id)
         .bind(step_id),
     };
-    query.execute(pool).await?;
+    query.execute(executor).await?;
     Ok(())
 }
 
 /// Clears the marks of a service's steps that are not in `keep` (steps deleted in «Изменить»).
-pub async fn retain(
-    pool: &PgPool,
+pub(crate) async fn retain<'e>(
+    executor: impl Executor<'e, Database = Postgres>,
     project_id: Uuid,
     service_id: &str,
     keep: &[String],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "delete from company_service_steps where project_id = $1 and service_id = $2 and step_id <> all($3)",
+    sqlx::query_as::<_, (String,)>(
+        "delete from company_service_steps where project_id = $1 and service_id = $2 and step_id <> all($3) returning step_id",
     )
     .bind(project_id)
     .bind(service_id)
     .bind(keep)
-    .execute(pool)
+    .fetch_all(executor)
     .await?;
     Ok(())
 }

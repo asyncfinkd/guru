@@ -1522,7 +1522,7 @@ fn layout_error(e: layout::LayoutError) -> ApiError {
     request_body = TrafficLayoutInput,
     params(("id" = Uuid, Path), ("service_id" = String, Path)),
     responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 422, body = ErrorBody)))]
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_service_layout(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1534,42 +1534,12 @@ pub async fn set_service_layout(
         .filter(|s| layout::editable(s.id))
         .ok_or(ApiError::NotFound)?;
     let next = layout::validate(service, input.layout).map_err(layout_error)?;
-    let previous = layouts(&state.pool, &user, project_id).await?;
-    let mut values = previous
-        .get(service.id)
-        .map(|(_, v)| v.clone())
-        .unwrap_or_default();
     let groups = layout::resolve(service, Some(&next));
     let keep: Vec<String> = groups
         .iter()
         .flat_map(|g| g.steps.iter().map(|s| s.id.clone()))
         .collect();
-    // Keep only the values of fields that still exist.
-    let mut pruned = serde_json::Map::new();
-    for r in groups.iter().flat_map(|g| &g.steps) {
-        let mut fields = serde_json::Map::new();
-        for f in &r.fields {
-            let v = values[&r.id][&f.id].clone();
-            if v.is_string() {
-                fields.insert(f.id.clone(), v);
-            }
-        }
-        if let Some(restore) = input.restore.as_ref().filter(|x| x.step_id == r.id) {
-            for f in &r.fields {
-                if let Some(v) = restore.values.get(&f.id) {
-                    fields.insert(f.id.clone(), serde_json::Value::String(v.clone()));
-                }
-            }
-        }
-        if !fields.is_empty() {
-            pruned.insert(r.id.clone(), serde_json::Value::Object(fields));
-        }
-    }
-    values = serde_json::Value::Object(pruned);
-    let json = serde_json::to_value(&next).map_err(|e| ApiError::Internal(e.to_string()))?;
-    guru_db::traffic_layouts::save(&state.pool, project_id, service.id, &json, &values).await?;
-    guru_db::traffic_services::retain(&state.pool, project_id, service.id, &keep).await?;
-    if let Some(restore) = input.restore.filter(|x| keep.contains(&x.step_id))
+    let restored = if let Some(restore) = input.restore.as_ref()
         && let Some(result) = restore.result
     {
         let step = groups
@@ -1584,18 +1554,57 @@ pub async fn set_service_layout(
             StepResult::Review => st.review == Review::Three,
             StepResult::NotNeeded => st.optional,
         });
-        if ok {
-            guru_db::traffic_services::set(
-                &state.pool,
-                project_id,
-                service.id,
-                &restore.step_id,
-                Some((result.key(), "")),
-            )
-            .await?;
+        ok.then_some((restore.step_id.as_str(), result.key()))
+    } else {
+        None
+    };
+    let json = serde_json::to_value(&next).map_err(|e| ApiError::Internal(e.to_string()))?;
+    for _ in 0..3 {
+        let saved = guru_db::traffic_layouts::list(&state.pool, user.id, project_id).await?;
+        let previous = saved.iter().find(|row| row.service_id == service.id);
+        let empty = serde_json::Value::Null;
+        let values = previous.map_or(&empty, |row| &row.field_values.0);
+        // Keep only the values of fields that still exist.
+        let mut pruned = serde_json::Map::new();
+        for r in groups.iter().flat_map(|g| &g.steps) {
+            let mut fields = serde_json::Map::new();
+            for f in &r.fields {
+                let v = values[&r.id][&f.id].clone();
+                if v.is_string() {
+                    fields.insert(f.id.clone(), v);
+                }
+            }
+            if let Some(restore) = input.restore.as_ref().filter(|x| x.step_id == r.id) {
+                for f in &r.fields {
+                    if let Some(v) = restore.values.get(&f.id) {
+                        fields.insert(f.id.clone(), serde_json::Value::String(v.clone()));
+                    }
+                }
+            }
+            if !fields.is_empty() {
+                pruned.insert(r.id.clone(), serde_json::Value::Object(fields));
+            }
+        }
+        if guru_db::traffic_layouts::replace(
+            &state.pool,
+            project_id,
+            service.id,
+            previous,
+            guru_db::traffic_layouts::Replacement {
+                layout: &json,
+                fields: &serde_json::Value::Object(pruned),
+                keep: &keep,
+                restore: restored,
+            },
+        )
+        .await?
+        {
+            return Ok(Json(build(&state, &user, project_id).await?));
         }
     }
-    Ok(Json(build(&state, &user, project_id).await?))
+    Err(ApiError::Busy(
+        "Шаги одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1608,7 +1617,7 @@ pub struct TrafficFieldInput {
     tag = "traffic-readiness", request_body = TrafficFieldInput,
     params(("id" = Uuid, Path), ("service_id" = String, Path), ("step_id" = String, Path), ("field_id" = String, Path)),
     responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 422, body = ErrorBody)))]
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_step_field(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1619,34 +1628,39 @@ pub async fn set_step_field(
     let service = domain::service(&service_id)
         .filter(|s| layout::editable(s.id))
         .ok_or(ApiError::NotFound)?;
-    let saved = layouts(&state.pool, &user, project_id).await?;
-    let (l, values) = saved.get(service.id).ok_or(ApiError::NotFound)?;
-    let exists = layout::resolve(service, Some(l))
-        .iter()
-        .flat_map(|g| &g.steps)
-        .any(|s| s.id == step_id && s.fields.iter().any(|f| f.id == field_id));
-    if !exists {
-        return Err(ApiError::NotFound);
+    for _ in 0..3 {
+        let saved = guru_db::traffic_layouts::list(&state.pool, user.id, project_id).await?;
+        let row = saved
+            .iter()
+            .find(|row| row.service_id == service.id)
+            .ok_or(ApiError::NotFound)?;
+        let l: Layout =
+            serde_json::from_value(row.layout.0.clone()).map_err(|_| ApiError::NotFound)?;
+        let exists = layout::resolve(service, Some(&l))
+            .iter()
+            .flat_map(|group| &group.steps)
+            .any(|step| step.id == step_id && step.fields.iter().any(|field| field.id == field_id));
+        if !exists {
+            return Err(ApiError::NotFound);
+        }
+        if input.value.chars().count() > layout::VALUE_MAX_CHARS {
+            return Err(ApiError::validation("value", "Слишком длинный текст."));
+        }
+        if guru_db::traffic_layouts::set_field(
+            &state.pool,
+            project_id,
+            service.id,
+            &row.layout,
+            &step_id,
+            &field_id,
+            &input.value,
+        )
+        .await?
+        {
+            return Ok(Json(build(&state, &user, project_id).await?));
+        }
     }
-    if input.value.chars().count() > layout::VALUE_MAX_CHARS {
-        return Err(ApiError::validation("value", "Слишком длинный текст."));
-    }
-    let mut values = values.clone();
-    if !values.is_object() {
-        values = serde_json::json!({});
-    }
-    let step = values
-        .as_object_mut()
-        .expect("object")
-        .entry(step_id)
-        .or_insert_with(|| serde_json::json!({}));
-    if !step.is_object() {
-        *step = serde_json::json!({});
-    }
-    step.as_object_mut()
-        .expect("object")
-        .insert(field_id, serde_json::Value::String(input.value));
-    let json = serde_json::to_value(l).map_err(|e| ApiError::Internal(e.to_string()))?;
-    guru_db::traffic_layouts::save(&state.pool, project_id, service.id, &json, &values).await?;
-    Ok(Json(build(&state, &user, project_id).await?))
+    Err(ApiError::Busy(
+        "Шаги одновременно изменили в другом окне. Повторите действие.",
+    ))
 }

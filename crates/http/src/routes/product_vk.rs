@@ -5,7 +5,7 @@
 use axum::extract::{Path, State};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use guru_db::product_vk::{VkCreativeRow, VkTargetRow, WorkspaceMap};
+use guru_db::product_vk::{CheckedEdit, Snapshot, VkCreativeRow, WorkspaceMap};
 use guru_domain::implementation_message::Scope;
 use guru_domain::marketing::channel_rows;
 use guru_domain::master_campaign::{self as master, Decision, LaunchStatus};
@@ -306,7 +306,7 @@ struct Loaded {
     sources: Sources,
     workspace: Workspace,
     creative_ids: Vec<Uuid>,
-    target: VkTargetRow,
+    snapshot: Snapshot,
 }
 
 fn workspace_of(
@@ -468,16 +468,20 @@ impl Loaded {
                 .map(|g| (g.id, g.text))
                 .collect(),
             sources,
-            workspace: workspace_of(row, &creatives),
+            workspace: workspace_of(row.clone(), &creatives),
             creative_ids: creatives.iter().map(|c| c.id).collect(),
-            target: guru_db::product_vk::target(pool, user.id, pid, product)
-                .await?
-                .unwrap_or_default(),
+            snapshot: Snapshot {
+                workspace: row,
+                creatives,
+                target: guru_db::product_vk::target(pool, user.id, pid, product)
+                    .await?
+                    .unwrap_or_default(),
+            },
         })
     }
 
     fn campaign(&self) -> master::Campaign {
-        let t = &self.target;
+        let t = &self.snapshot.target;
         master::Campaign {
             decision: Decision::parse(&t.decision),
             launch_status: LaunchStatus::parse(&t.launch_status),
@@ -490,7 +494,7 @@ impl Loaded {
     }
 
     fn upstream(&self) -> domain::Upstream {
-        let t = &self.target;
+        let t = &self.snapshot.target;
         let cta = self
             .sources
             .cta
@@ -529,7 +533,11 @@ impl Loaded {
         let target = self.target_view();
         let row_status = domain::row_status(
             model.platform_status(),
-            domain::target_status(&self.campaign(), &self.landing, &self.target.creative),
+            domain::target_status(
+                &self.campaign(),
+                &self.landing,
+                &self.snapshot.target.creative,
+            ),
         );
         VkAds {
             row_status: row_status.into(),
@@ -693,7 +701,7 @@ impl Loaded {
     }
 
     fn target_view(&self) -> VkAdsTarget {
-        let t = &self.target;
+        let t = &self.snapshot.target;
         let c = self.campaign();
         let segment_id = t
             .segment_id
@@ -818,27 +826,37 @@ pub async fn get_vk_ads(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/vk/field", tag = "implementation",
     request_body = VkAdsFieldInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 200, body = VkAds), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = VkAds), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_vk_field(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id)): Path<(Uuid, Uuid)>,
     Json(input): Json<VkAdsFieldInput>,
 ) -> ApiResult<Json<VkAds>> {
-    let l = Loaded::load(&state, &user, id, product_id).await?;
-    let up = l.upstream();
-    let model = Model::new(&l.workspace, &l.sources, &up);
-    let value = domain::normalize(&model, input.field, &input.value).map_err(edit_error)?;
-    guru_db::product_vk::save_workspace_value(
-        &state.pool,
-        id,
-        product_id,
-        WorkspaceMap::Fields,
-        input.field.key(),
-        (!value.is_empty()).then_some(serde_json::Value::String(value)),
-    )
-    .await?;
-    respond(&state, &user, id, product_id).await
+    for _ in 0..3 {
+        let l = Loaded::load(&state, &user, id, product_id).await?;
+        let up = l.upstream();
+        let model = Model::new(&l.workspace, &l.sources, &up);
+        let value = domain::normalize(&model, input.field, &input.value).map_err(edit_error)?;
+        if guru_db::product_vk::apply_checked(
+            &state.pool,
+            user.id,
+            id,
+            product_id,
+            &l.snapshot,
+            CheckedEdit::Field(
+                input.field.key(),
+                (!value.is_empty()).then_some(serde_json::Value::String(value)),
+            ),
+        )
+        .await?
+        {
+            return respond(&state, &user, id, product_id).await;
+        }
+    }
+    Err(ApiError::Busy(
+        "Настройки VK одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// «Статус этапа»: «Авто» or a manual status (not for «Запуск»).
@@ -906,28 +924,38 @@ pub async fn set_vk_plan(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/vk/launch", tag = "implementation",
     request_body = VkAdsLaunchInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 200, body = VkAds), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = VkAds), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_vk_launch(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id)): Path<(Uuid, Uuid)>,
     Json(input): Json<VkAdsLaunchInput>,
 ) -> ApiResult<Json<VkAds>> {
-    let l = Loaded::load(&state, &user, id, product_id).await?;
-    let up = l.upstream();
-    let model = Model::new(&l.workspace, &l.sources, &up);
-    let status = if input.launched { "launched" } else { "ready" };
-    let value = domain::normalize(&model, Field::LaunchStatus, status).map_err(edit_error)?;
-    guru_db::product_vk::save_workspace_value(
-        &state.pool,
-        id,
-        product_id,
-        WorkspaceMap::Fields,
-        Field::LaunchStatus.key(),
-        Some(serde_json::Value::String(value)),
-    )
-    .await?;
-    respond(&state, &user, id, product_id).await
+    for _ in 0..3 {
+        let l = Loaded::load(&state, &user, id, product_id).await?;
+        let up = l.upstream();
+        let model = Model::new(&l.workspace, &l.sources, &up);
+        let status = if input.launched { "launched" } else { "ready" };
+        let value = domain::normalize(&model, Field::LaunchStatus, status).map_err(edit_error)?;
+        if guru_db::product_vk::apply_checked(
+            &state.pool,
+            user.id,
+            id,
+            product_id,
+            &l.snapshot,
+            CheckedEdit::Field(
+                Field::LaunchStatus.key(),
+                Some(serde_json::Value::String(value)),
+            ),
+        )
+        .await?
+        {
+            return respond(&state, &user, id, product_id).await;
+        }
+    }
+    Err(ApiError::Busy(
+        "Настройки VK одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// «+ Креатив» / «Создать из идеи»: a new card «Не начато».
@@ -971,38 +999,46 @@ pub async fn add_vk_creative(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/vk/creatives/{creative}", tag = "implementation",
     request_body = VkAdsCreativeFieldInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("creative" = Uuid, Path)),
-    responses((status = 200, body = VkAds), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = VkAds), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn edit_vk_creative(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, creative)): Path<(Uuid, Uuid, Uuid)>,
     Json(input): Json<VkAdsCreativeFieldInput>,
 ) -> ApiResult<Json<VkAds>> {
-    let l = Loaded::load(&state, &user, id, product_id).await?;
-    let key = creative.to_string();
-    let card = l
-        .workspace
-        .creatives
-        .iter()
-        .find(|c| c.id == key)
-        .ok_or(ApiError::NotFound)?;
-    let up = l.upstream();
-    let model = Model::new(&l.workspace, &l.sources, &up);
-    let value =
-        domain::normalize_creative(&model, card, input.field, &input.value).map_err(edit_error)?;
-    if !guru_db::product_vk::save_creative_text(
-        &state.pool,
-        id,
-        product_id,
-        creative,
-        input.field.column(),
-        &value,
-    )
-    .await?
-    {
-        return Err(ApiError::NotFound);
+    for _ in 0..3 {
+        let l = Loaded::load(&state, &user, id, product_id).await?;
+        let key = creative.to_string();
+        let card = l
+            .workspace
+            .creatives
+            .iter()
+            .find(|c| c.id == key)
+            .ok_or(ApiError::NotFound)?;
+        let up = l.upstream();
+        let model = Model::new(&l.workspace, &l.sources, &up);
+        let value = domain::normalize_creative(&model, card, input.field, &input.value)
+            .map_err(edit_error)?;
+        if guru_db::product_vk::apply_checked(
+            &state.pool,
+            user.id,
+            id,
+            product_id,
+            &l.snapshot,
+            CheckedEdit::Creative {
+                id: creative,
+                column: input.field.column(),
+                value: &value,
+            },
+        )
+        .await?
+        {
+            return respond(&state, &user, id, product_id).await;
+        }
     }
-    respond(&state, &user, id, product_id).await
+    Err(ApiError::Busy(
+        "Настройки VK одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// «Удалить карточку».

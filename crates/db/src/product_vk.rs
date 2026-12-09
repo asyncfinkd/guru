@@ -5,20 +5,20 @@
 use std::collections::BTreeMap;
 
 use sqlx::types::Json;
-use sqlx::{FromRow, PgPool};
+use sqlx::{Executor, FromRow, PgConnection, PgPool, Postgres};
 use uuid::Uuid;
 
 use crate::project_access;
 
 /// The workspace values; every map defaults to empty.
-#[derive(Debug, Clone, Default, FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, FromRow)]
 pub struct VkWorkspaceRow {
     pub fields: Json<BTreeMap<String, String>>,
     pub stage_overrides: Json<BTreeMap<String, String>>,
     pub format_plans: Json<BTreeMap<String, u32>>,
 }
 
-#[derive(Debug, Clone, Default, FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, FromRow)]
 pub struct VkCreativeRow {
     pub id: Uuid,
     pub format: String,
@@ -37,7 +37,7 @@ pub struct VkCreativeRow {
 }
 
 /// The «Таргет · VK Реклама» campaign card; every text column defaults to empty.
-#[derive(Debug, Clone, Default, FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, FromRow)]
 pub struct VkTargetRow {
     pub decision: String,
     pub launch_status: String,
@@ -82,7 +82,7 @@ pub const TARGET_TEXT_COLUMNS: [&str; 18] = [
     "lookalikes",
 ];
 
-/// Creative columns [`save_creative_text`] may write.
+/// Creative columns editable by the workspace.
 pub const CREATIVE_COLUMNS: [&str; 13] = [
     "format",
     "campaign_goal",
@@ -99,8 +99,8 @@ pub const CREATIVE_COLUMNS: [&str; 13] = [
     "status",
 ];
 
-pub async fn workspace(
-    pool: &PgPool,
+pub async fn workspace<'e>(
+    executor: impl Executor<'e, Database = Postgres>,
     user_id: Uuid,
     project_id: Uuid,
     product_id: Uuid,
@@ -114,7 +114,7 @@ pub async fn workspace(
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
 }
 
@@ -136,6 +136,80 @@ impl WorkspaceMap {
     }
 }
 
+async fn lock_product(
+    conn: &mut PgConnection,
+    project: Uuid,
+    product: Uuid,
+    user: Option<Uuid>,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
+        "select p.id from products p where p.id = $1 and p.project_id = $2
+            and ($3::uuid is null or {}) for no key update",
+        project_access("$2", "$3")
+    )))
+    .bind(product)
+    .bind(project)
+    .bind(user)
+    .fetch_optional(conn)
+    .await?
+    .is_some())
+}
+
+#[derive(Default, PartialEq, Eq)]
+pub struct Snapshot {
+    pub workspace: VkWorkspaceRow,
+    pub creatives: Vec<VkCreativeRow>,
+    pub target: VkTargetRow,
+}
+
+pub enum CheckedEdit<'a> {
+    Field(&'a str, Option<serde_json::Value>),
+    Creative {
+        id: Uuid,
+        column: &'a str,
+        value: &'a str,
+    },
+}
+
+/// Writes only if the VK-owned inputs used to validate the edit still match.
+pub async fn apply_checked(
+    pool: &PgPool,
+    user: Uuid,
+    project: Uuid,
+    product: Uuid,
+    expected: &Snapshot,
+    edit: CheckedEdit<'_>,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_product(&mut tx, project, product, Some(user)).await? {
+        return Ok(false);
+    }
+    let current = Snapshot {
+        workspace: workspace(&mut *tx, user, project, product)
+            .await?
+            .unwrap_or_default(),
+        creatives: creatives(&mut *tx, user, project, product).await?,
+        target: target(&mut *tx, user, project, product)
+            .await?
+            .unwrap_or_default(),
+    };
+    if &current != expected {
+        return Ok(false);
+    }
+    match edit {
+        CheckedEdit::Field(key, value) => {
+            save_workspace_on(&mut tx, project, product, WorkspaceMap::Fields, key, value).await?;
+        }
+        CheckedEdit::Creative { id, column, value } => {
+            if !save_creative_text(&mut tx, project, product, id, column, value).await? {
+                return Ok(false);
+            }
+        }
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// Sets one key of a workspace map; `None` removes it.
 pub async fn save_workspace_value(
     pool: &PgPool,
@@ -145,26 +219,41 @@ pub async fn save_workspace_value(
     key: &str,
     value: Option<serde_json::Value>,
 ) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if lock_product(&mut tx, project_id, product_id, None).await? {
+        save_workspace_on(&mut tx, project_id, product_id, map, key, value).await?;
+    }
+    tx.commit().await
+}
+
+async fn save_workspace_on(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    product_id: Uuid,
+    map: WorkspaceMap,
+    key: &str,
+    value: Option<serde_json::Value>,
+) -> Result<(), sqlx::Error> {
     let column = map.column();
-    sqlx::query(sqlx::AssertSqlSafe(format!(
+    sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
         "insert into product_vk_workspaces (product_id, project_id, {column})
          values ($1, $2, case when $4::jsonb is null then '{{}}'::jsonb else jsonb_build_object($3::text, $4::jsonb) end)
          on conflict (product_id) do update
             set {column} = case when $4::jsonb is null then product_vk_workspaces.{column} - $3::text
                                 else product_vk_workspaces.{column} || jsonb_build_object($3::text, $4::jsonb) end,
-                updated_at = now()"
+                updated_at = now() returning product_id"
     )))
     .bind(product_id)
     .bind(project_id)
     .bind(key)
     .bind(value.map(Json))
-    .execute(pool)
+    .fetch_one(conn)
     .await?;
     Ok(())
 }
 
-pub async fn creatives(
-    pool: &PgPool,
+pub async fn creatives<'e>(
+    executor: impl Executor<'e, Database = Postgres>,
     user_id: Uuid,
     project_id: Uuid,
     product_id: Uuid,
@@ -180,7 +269,7 @@ pub async fn creatives(
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
 }
 
@@ -193,14 +282,7 @@ pub async fn insert_creative(
     limit: i64,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let product = sqlx::query_as::<_, (Uuid,)>(
-        "select id from products where id = $1 and project_id = $2 for no key update",
-    )
-    .bind(product_id)
-    .bind(project_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if product.is_none() {
+    if !lock_product(&mut tx, project_id, product_id, None).await? {
         return Ok(false);
     }
     let inserted = sqlx::query_as::<_, (Uuid,)>(
@@ -235,8 +317,8 @@ pub async fn insert_creative(
 }
 
 /// Saves one column of a card; `column` must be one of [`CREATIVE_COLUMNS`]. True when the card exists.
-pub async fn save_creative_text(
-    pool: &PgPool,
+async fn save_creative_text(
+    conn: &mut PgConnection,
     project_id: Uuid,
     product_id: Uuid,
     id: Uuid,
@@ -247,16 +329,16 @@ pub async fn save_creative_text(
         CREATIVE_COLUMNS.contains(&column),
         "unknown column {column}"
     );
-    let done = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "update product_vk_creatives set {column} = $4 where id = $1 and project_id = $2 and product_id = $3"
+    let done = sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
+        "update product_vk_creatives set {column} = $4 where id = $1 and project_id = $2 and product_id = $3 returning id"
     )))
     .bind(id)
     .bind(project_id)
     .bind(product_id)
     .bind(value)
-    .execute(pool)
+    .fetch_optional(conn)
     .await?;
-    Ok(done.rows_affected() > 0)
+    Ok(done.is_some())
 }
 
 /// Deletes a card and clears «Рекламная идея / креатив» when it pointed to it; true when the card existed.
@@ -267,6 +349,9 @@ pub async fn delete_creative(
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    if !lock_product(&mut tx, project_id, product_id, None).await? {
+        return Ok(false);
+    }
     let done = sqlx::query(
         "delete from product_vk_creatives where id = $1 and project_id = $2 and product_id = $3",
     )
@@ -288,8 +373,8 @@ pub async fn delete_creative(
     Ok(done.rows_affected() > 0)
 }
 
-pub async fn target(
-    pool: &PgPool,
+pub async fn target<'e>(
+    executor: impl Executor<'e, Database = Postgres>,
     user_id: Uuid,
     project_id: Uuid,
     product_id: Uuid,
@@ -305,7 +390,7 @@ pub async fn target(
     .bind(project_id)
     .bind(product_id)
     .bind(user_id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
 }
 
@@ -321,6 +406,10 @@ pub async fn save_target_text(
         TARGET_TEXT_COLUMNS.contains(&column),
         "unknown column {column}"
     );
+    let mut tx = pool.begin().await?;
+    if !lock_product(&mut tx, project_id, product_id, None).await? {
+        return Ok(());
+    }
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into product_vk_targets (product_id, project_id, {column}) values ($1, $2, $3)
          on conflict (product_id) do update set {column} = excluded.{column}, updated_at = now()"
@@ -328,9 +417,9 @@ pub async fn save_target_text(
     .bind(product_id)
     .bind(project_id)
     .bind(value)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await
 }
 
 /// «Сегмент аудитории»: choosing one clears the JTBD.
@@ -340,6 +429,10 @@ pub async fn save_target_segment(
     product_id: Uuid,
     segment_id: Option<Uuid>,
 ) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !lock_product(&mut tx, project_id, product_id, None).await? {
+        return Ok(());
+    }
     sqlx::query(
         "insert into product_vk_targets (product_id, project_id, segment_id) values ($1, $2, $3)
          on conflict (product_id) do update set segment_id = excluded.segment_id, jtbd_key = '', updated_at = now()",
@@ -347,7 +440,7 @@ pub async fn save_target_segment(
     .bind(product_id)
     .bind(project_id)
     .bind(segment_id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await
 }
