@@ -20,7 +20,7 @@ Migrations run automatically when the API starts.
 just deploy
 ```
 
-Same as `./deploy/deploy.sh`: builds the web app locally with `VITE_API_URL=https://guru-api.shamiladze.com`, uploads the source, builds the API on the server (`cargo build --release --locked`), restarts `guru-api`, checks `/readyz`, then uploads the web build. Needs SSH key access as root (`GURU_HOST` overrides the target). The server links the release binary with **mold** when it is installed (`apt install mold`; ~10s faster per deploy, measured) and falls back to the default linker otherwise — set server-side via `RUSTFLAGS` in `deploy.sh`, not committed to `.cargo/config`, so local/dev builds are untouched. Switching linker invalidates `target/` once (a full rebuild), so keep it consistent.
+Same as `./deploy/deploy.sh`: builds the web app locally with `VITE_API_URL=https://guru-api.shamiladze.com`, uploads the source, builds the API on the server (`cargo build --release --locked`), restarts `guru-api`, checks `/readyz`, then uploads the web build (always as `root:root`, directories `755`, files `644`, whatever the local umask, so nginx can read it). Needs SSH key access as root (`GURU_HOST` overrides the target). The server links the release binary with **mold** when it is installed (`apt install mold`; ~10s faster per deploy, measured) and falls back to the default linker otherwise — set server-side via `RUSTFLAGS` in `deploy.sh`, not committed to `.cargo/config`, so local/dev builds are untouched. Switching linker invalidates `target/` once (a full rebuild), so keep it consistent.
 
 ## First-time setup
 

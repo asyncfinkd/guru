@@ -43,5 +43,7 @@ ssh "$HOST" 'set -euo pipefail
   curl -sf http://127.0.0.1:8081/readyz >/dev/null && echo "api ready" || { journalctl -u guru-api -n 30 --no-pager; exit 1; }'
 
 echo "==> web: upload"
-rsync -az --delete apps/web/dist/ "$HOST:/var/www/guru/"
+# Set owner and modes on the server instead of copying the local ones: a build made under a strict umask
+# (e.g. 0007) would otherwise leave files nginx (www-data) cannot read, and every page returns 500.
+rsync -az --delete --chown=root:root --chmod=D755,F644 apps/web/dist/ "$HOST:/var/www/guru/"
 echo "==> done"
