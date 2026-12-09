@@ -86,6 +86,7 @@ export function ProductYandexGroup({
         {y.services.map((s) => (
           <ServiceBlock
             key={s.id}
+            projectId={projectId}
             service={s}
             busy={review.isPending || values.isPending}
             onReview={(step, result) => review.mutate({ service: s.id, step, result })}
@@ -112,11 +113,13 @@ function statusLabel(t: (k: string) => string, status: ProductYandexStatus, bloc
 }
 
 function ServiceBlock({
+  projectId,
   service,
   busy,
   onReview,
   sources,
 }: {
+  projectId: string;
   service: ProductYandexService;
   busy: boolean;
   onReview: (step: string, result: ProductYandexResult) => void;
@@ -145,6 +148,7 @@ function ServiceBlock({
         {service.steps.map((step, i) => (
           <Step
             key={step.id}
+            projectId={projectId}
             service={service}
             step={step}
             number={i + 1}
@@ -160,6 +164,7 @@ function ServiceBlock({
 }
 
 function Step({
+  projectId,
   service,
   step,
   number,
@@ -168,6 +173,7 @@ function Step({
   sources,
   locale,
 }: {
+  projectId: string;
   service: ProductYandexService;
   step: ProductYandexStep;
   number: number;
@@ -257,7 +263,7 @@ function Step({
               </span>
             )}
           </div>
-          {!step.can_confirm && <MissingHint missing={step.missing} />}
+          {!step.can_confirm && <MissingHint missing={step.missing} projectId={projectId} />}
         </>
       )}
       {saved && !saved.current && <p className="text-xs text-status-work">{t(`${k}.stale`)}</p>}
@@ -547,10 +553,12 @@ const MISSING_HREF: Record<ProductYandexMissing, string> = {
   counter_check: "#g2-company-yandex-metrika",
   main_action: "#g2-product-yandex-main-action",
   goal: "#g2-product-yandex-goal",
+  goal_counter: "#g2-product-yandex-goal",
+  lead_check: "#g2-product-lead",
 };
 
 /** Why «Подтвердить сверку» is not possible yet: each named reason with its place, else the general text. */
-function MissingHint({ missing }: { missing: ProductYandexMissing[] }) {
+function MissingHint({ missing, projectId }: { missing: ProductYandexMissing[]; projectId: string }) {
   const { t } = useTranslation();
   if (missing.length === 0) return <p className="text-xs text-status-work">{t(`${k}.missing`)}</p>;
   return (
@@ -558,7 +566,15 @@ function MissingHint({ missing }: { missing: ProductYandexMissing[] }) {
       {missing.map((m) => (
         <li key={m} className="flex flex-wrap gap-x-2">
           {t(`${k}.missingReason.${m}`)}
-          {MISSING_HREF[m] && (
+          {m === "url" ? (
+            <Link
+              to="/projects/$projectId/gates/$gateSlug"
+              params={{ projectId, gateSlug: "starting-point" }}
+              className="font-medium text-ink underline underline-offset-2"
+            >
+              {t(`${k}.missingFix.${m}`)}
+            </Link>
+          ) : (
             <a href={MISSING_HREF[m]} className="font-medium text-ink underline underline-offset-2">
               {t(`${k}.missingFix.${m}`)}
             </a>

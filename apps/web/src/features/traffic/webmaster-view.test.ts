@@ -140,7 +140,7 @@ describe("Яндекс Вебмастер · Компания", () => {
   });
 });
 
-describe("Проверить Яндекс", () => {
+describe("HTML counter result for company Metrika", () => {
   it("compares the Metrika counter with the published home page", () => {
     const a = "traffic.yandex.audit";
     expect(metrikaAuditFact("", ["1"]).key).toBe(`${a}.metrikaNoCounter`);

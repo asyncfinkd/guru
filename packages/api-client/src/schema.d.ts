@@ -11286,11 +11286,18 @@ export interface components {
         };
         /**
          * @description Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint
-         *     names the reason and where to fix it). Known for the Метрика counter and goal steps and for Директ (issue #5);
-         *     empty elsewhere.
+         *     names the reason and where to fix it). Known for the Метрика counter, goal and conversion steps and for Директ
+         *     (issue #5).
          * @enum {string}
          */
-        ProductYandexMissing: "url" | "counter_id" | "counter_check" | "main_action" | "goal";
+        ProductYandexMissing:
+            | "url"
+            | "counter_id"
+            | "counter_check"
+            | "main_action"
+            | "goal"
+            | "goal_counter"
+            | "lead_check";
         ProductYandexReview: {
             /** Format: date-time */
             checked_at: string;

@@ -579,6 +579,7 @@ impl Context {
             main_action: self.yandex.main_action.as_deref().unwrap_or_default(),
             goal_id: self.yandex.goal_id.as_deref().unwrap_or_default(),
             goal_name: self.yandex.goal_name.as_deref().unwrap_or_default(),
+            goal_counter: self.yandex.goal_counter.as_deref().unwrap_or_default(),
             lead_passed,
             indexed: self.yandex.indexed.as_deref().and_then(Indexed::from_key),
             checked_note: self.yandex.checked_note.as_deref().unwrap_or_default(),

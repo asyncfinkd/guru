@@ -216,6 +216,8 @@ pub struct Source<'a> {
     /// The product's Metrika goal picked in step 2 (empty = none) and its name as Metrika returned it.
     pub goal_id: &'a str,
     pub goal_name: &'a str,
+    /// Counter the picked goal belongs to (empty = no saved binding).
+    pub goal_counter: &'a str,
     /// «Сквозная проверка заявки» is ready.
     pub lead_passed: bool,
     pub indexed: Option<Indexed>,
@@ -252,7 +254,7 @@ pub fn fingerprint(service: &str, step: &str, s: &Source) -> String {
                 ]);
             }
             if step == "conversion" {
-                base.extend([json!(s.lead_passed), json!("")]);
+                base.extend([json!(s.goal_counter), json!(s.lead_passed)]);
             }
         }
         WEBMASTER_ID => base.extend([
@@ -283,21 +285,20 @@ pub fn applicable(service: &str, s: &Source) -> bool {
 }
 
 /// «Подтвердить сверку» is possible (legacy `g2ypPrerequisites`). Step 2 needs the picked product goal and the main
-/// action (issue #4); Директ needs the URL, the counter ID and the picked product goal (issue #5). Step 3 keeps
-/// waiting for the goal registry: it is changed in its own ticket.
+/// action (issue #4); conversion also needs a matching current counter and a completed lead check (issue #9).
+/// Директ needs the URL, the counter ID and the picked product goal (issue #5).
 pub fn prerequisites(service: &str, step: &str, s: &Source) -> bool {
-    let goal_registry = false;
     match (service, step) {
         (METRIKA_ID, "counter" | "goal") => missing(service, step, s).is_empty(),
-        (METRIKA_ID, _) => goal_registry && !s.url.is_empty() && s.lead_passed,
+        (METRIKA_ID, "conversion") => missing(service, step, s).is_empty() && s.lead_passed,
         (WEBMASTER_ID, _) => s.indexed == Some(Indexed::Yes) && !s.url.is_empty(),
         _ => missing(service, step, s).is_empty(),
     }
 }
 
 /// Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint
-/// names the reason and where to fix it). Known for the Метрика counter and goal steps and for Директ (issue #5);
-/// empty elsewhere.
+/// names the reason and where to fix it). Known for the Метрика counter, goal and conversion steps and for Директ
+/// (issue #5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ProductYandexMissing)]
@@ -312,6 +313,10 @@ pub enum Missing {
     MainAction,
     /// No product goal is picked.
     Goal,
+    /// The picked product goal belongs to a different counter.
+    GoalCounter,
+    /// The product's «Сквозная проверка заявки» is not complete.
+    LeadCheck,
 }
 
 pub fn missing(service: &str, step: &str, s: &Source) -> Vec<Missing> {
@@ -333,6 +338,19 @@ pub fn missing(service: &str, step: &str, s: &Source) -> Vec<Missing> {
             }
             if s.goal_id.is_empty() || s.goal_name.is_empty() {
                 out.push(Missing::Goal);
+            }
+        }
+        (METRIKA_ID, "conversion") => {
+            if s.url.is_empty() {
+                out.push(Missing::Url);
+            }
+            if s.goal_id.is_empty() {
+                out.push(Missing::Goal);
+            } else if !digits(s.counter_id) || s.goal_counter != s.counter_id {
+                out.push(Missing::GoalCounter);
+            }
+            if !s.lead_passed {
+                out.push(Missing::LeadCheck);
             }
         }
         (DIRECT_ID, _) => {
@@ -435,6 +453,7 @@ mod tests {
             main_action: "",
             goal_id: "",
             goal_name: "",
+            goal_counter: "",
             lead_passed: false,
             indexed: None,
             checked_note: "",
@@ -453,7 +472,7 @@ mod tests {
         );
         assert_eq!(
             fingerprint(METRIKA_ID, "conversion", &s),
-            r#"["p1","website","https://shop.example/p","123","found","","","","","","",false,""]"#
+            r#"["p1","website","https://shop.example/p","123","found","","","","","","","",false]"#
         );
         assert_eq!(
             fingerprint(WEBMASTER_ID, "indexing", &s),

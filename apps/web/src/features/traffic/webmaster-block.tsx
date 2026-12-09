@@ -26,9 +26,30 @@ import {
 } from "./webmaster-view";
 
 const k = "traffic.webmaster";
+const a = "traffic.yandex.audit";
+const API_ACCESS = new Set([
+  "authorization_required",
+  "authorization_revoked",
+  "host_not_found",
+  "host_not_verified",
+  "permission_missing",
+  "rate_limit",
+]);
 const WEBMASTER_URL = "https://webmaster.yandex.ru/";
 const btn = "rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
 const link = "text-xs font-medium underline underline-offset-2";
+
+function revealWebmasterStep(stepId: string) {
+  const block = document.getElementById("g2-company-webmaster");
+  if (block instanceof HTMLDetailsElement) block.open = true;
+  const row = document.getElementById(`g2-company-webmaster-${stepId}`);
+  const section = row?.closest("details");
+  if (section instanceof HTMLDetailsElement && section !== block) section.open = true;
+  if (!row) return;
+  row.scrollIntoView({ block: "start" });
+  row.setAttribute("tabindex", "-1");
+  row.focus({ preventScroll: true });
+}
 
 /** «Проверить Вебмастер» / «Проверить Яндекс» (`audit`: the Webmaster API and the crawl) and «Проверить» of 2.1 /
  * 2.2 / 3.4 (`pages`: the crawl only); both answer the whole Gate 2 company state. */
@@ -56,6 +77,9 @@ export function WebmasterBlock({ projectId, service }: { projectId: string; serv
   const { t } = useTranslation();
   const qc = useQueryClient();
   const notNeeded = service.status === "not_needed";
+  const next = service.sections
+    .flatMap((section) => section.steps)
+    .find((step) => step.state !== "ready" && step.state !== "not_needed");
   const audit = useWebmasterRun(projectId, "audit");
   const pages = useWebmasterRun(projectId, "pages");
   const conn = connectionView(service.connection);
@@ -101,9 +125,6 @@ export function WebmasterBlock({ projectId, service }: { projectId: string; serv
               {t(`${k}.connection.connect`)}
             </Link>
           )}
-          <a href={WEBMASTER_URL} target="_blank" rel="noopener noreferrer" className={link}>
-            {t("traffic.openService")}
-          </a>
         </span>
       </summary>
       <div className="flex flex-col gap-4 border-t border-line px-5 py-4">
@@ -218,6 +239,11 @@ function Connection({
           {auditing ? t(`${c}.auditing`) : t(`${c}.audit`)}
         </button>
       </header>
+      {!notNeeded && next && (
+        <button type="button" className={`${btn} self-start`} onClick={() => revealWebmasterStep(next.id)}>
+          {t(`${a}.open`, { number: next.number, title: t(`${k}.step.${next.id}.title`) })}
+        </button>
+      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
         <dt className="text-ink-muted">{t(`${c}.yandexId`)}</dt>
         <dd>{t(v.auth)}</dd>
@@ -235,6 +261,21 @@ function Connection({
           <strong>{t(`${c}.outcome`)}</strong> {t(v.label)}
           <br />
           {t(`${c}.source`, { source: "Яндекс Вебмастер API", at: checkedAt })}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-2 text-xs">
+        {service.api && (
+          <span>{t(`${a}.api`, { at: new Date(service.api.checked_at).toLocaleString(i18n.language) })}</span>
+        )}
+        <a href={WEBMASTER_URL} target="_blank" rel="noopener noreferrer" className={link}>
+          {t(`${a}.openService`)}
+        </a>
+      </div>
+      {service.api?.error && (
+        <p className="text-xs text-status-work">
+          {t(
+            `${a}.access.${API_ACCESS.has(service.api.error) ? service.api.error : "fallback"}`,
+          )}
         </p>
       )}
       {check.isError && <Alert>{errorMessage(check.error, t("errors.generic"))}</Alert>}
@@ -437,6 +478,7 @@ function Details({
               {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
             </p>
           )}
+          <ApiDiagnostics service={service} />
           {pre}
           <a
             href="https://yandex.ru/support/webmaster/ru/indexing-options/sitemap"
@@ -451,6 +493,7 @@ function Details({
         <div className="mt-2 flex flex-col gap-2">
           <p>{t(`${d}.sources`)}</p>
           <p>{t(`${d}.http`)}</p>
+          {step.id === "s22" && <ApiSitemaps service={service} />}
           {o && !step.manual && <CrawlFacts service={service} sitemap={step.id !== "s21"} />}
           {pages.length > 0 && (
             <details>
@@ -492,6 +535,76 @@ function Details({
           {pre}
         </div>
       )}
+    </details>
+  );
+}
+
+/** Full Webmaster API diagnostics shown in 2.1 after removing the shared «Проверить Яндекс» panel. */
+function ApiDiagnostics({ service }: { service: WebmasterService }) {
+  const { t } = useTranslation();
+  const diagnostic = service.api?.reports?.diagnostics;
+  if (!diagnostic) return null;
+  return (
+    <details>
+      <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${a}.diagnosticsTitle`)}</summary>
+      <div className="mt-2 text-sm">
+        {diagnostic.status === "data" ? (
+          <>
+            {diagnostic.issues.length > 0 ? (
+              <ul className="list-disc pl-5">
+                {diagnostic.issues.map((issue) => (
+                  <li key={issue.code}>
+                    {t(`${a}.diagnostic.${issue.code}`, { defaultValue: issue.code })}
+                    {issue.severity ? ` · ${issue.severity}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>{t(`${a}.diagnosticsClean`)}</p>
+            )}
+            {diagnostic.incomplete && <p>{t(`${a}.diagnosticsIncomplete`)}</p>}
+          </>
+        ) : (
+          <p>{t(`${a}.diagnosticsUnavailable`)}</p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** The Webmaster API sitemap rows belong to 2.2; its diagnostics stay in 2.1. */
+function ApiSitemaps({ service }: { service: WebmasterService }) {
+  const { t, i18n } = useTranslation();
+  const maps = service.api?.reports?.sitemaps;
+  if (!maps) return null;
+  return (
+    <details>
+      <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${a}.sitemapsTitle`)}</summary>
+      <div className="mt-2 text-sm">
+        {maps.status === "data" ? (
+          <>
+            <p>
+              {t(`${a}.sitemaps`, { count: maps.files.length })}
+              {maps.incomplete ? t(`${a}.sitemapsIncomplete`) : ""}.
+            </p>
+            {maps.files.length > 0 && (
+              <ul className="list-disc pl-5">
+                {maps.files.map((file) => (
+                  <li key={file.url}>
+                    {file.url} ·{" "}
+                    {file.checked_at
+                      ? t(`${a}.sitemapRead`, { at: new Date(file.checked_at).toLocaleString(i18n.language) })
+                      : t(`${a}.sitemapUnread`)}
+                    {file.errors == null ? "" : t(`${a}.sitemapErrors`, { count: file.errors })}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <p>{t(`${a}.sitemapsUnavailable`)}</p>
+        )}
+      </div>
     </details>
   );
 }

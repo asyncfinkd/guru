@@ -28,8 +28,8 @@ import { ProductServices } from "./product-services";
 import { RelatedSettings } from "./related-settings";
 import { RetiredCards } from "./retired-cards";
 import { StepEditor, StepEditorProvider, StepFieldInputs } from "./step-editor";
-import { YandexAudit } from "./yandex-audit";
 import { WebmasterBlock } from "./webmaster-block";
+import { metrikaAuditFact } from "./webmaster-view";
 import { GuideLink, Pill } from "./traffic-ui";
 import {
   currentStep,
@@ -170,7 +170,6 @@ function YandexGroup({
         </summary>
       }
     >
-      <YandexAudit projectId={projectId} data={data} services={services} />
       {yandexGroups.map(([key, ids]) => {
         const items = services.filter((s) => ids.includes(s.id));
         const webmaster = ids.includes("company-webmaster");
@@ -417,6 +416,7 @@ function ServiceBlock({
                         website={data.website}
                         crm={data.crm}
                         metrika={data.metrika}
+                        webmaster={data.webmaster}
                         vk={data.vk}
                         projectId={projectId}
                         open={current === step.id}
@@ -449,6 +449,7 @@ function StepItem({
   website,
   crm,
   metrika,
+  webmaster,
   vk,
   projectId,
   open,
@@ -461,6 +462,7 @@ function StepItem({
   website: string;
   crm: string;
   metrika: MetrikaFields;
+  webmaster: TrafficReadiness["webmaster"];
   vk: VkFields;
   projectId: string;
   open: boolean;
@@ -477,6 +479,10 @@ function StepItem({
   const plain = !service.sectioned;
   const title = stepTitle(step);
   const description = step.title ? step.what : "";
+  const metrikaHtml = metrikaAuditFact(
+    metrika.counter_id ?? "",
+    webmaster.pages_current ? (webmaster.pages?.metrika_ids ?? null) : null,
+  );
   const fallback = [
     ["where", step.where],
     ["check", step.check],
@@ -582,6 +588,14 @@ function StepItem({
           {step.field && (
             <MetrikaField projectId={projectId} field={step.field} values={metrika} disabled={notNeeded} />
           )}
+          {service.id === "company-yandex-metrika" &&
+            step.field === "counter_check" &&
+            webmaster.pages_current &&
+            webmaster.pages && (
+              <p className="text-xs text-ink-muted">
+                {t(`${k}.yandex.audit.metrikaHtmlLabel`)} {t(metrikaHtml.key, metrikaHtml.params)}
+              </p>
+            )}
           {step.vk_field && <VkField projectId={projectId} field={step.vk_field} values={vk} disabled={notNeeded} />}
           {!plain && step.ok_label && (
             <div className="flex flex-wrap gap-2">
