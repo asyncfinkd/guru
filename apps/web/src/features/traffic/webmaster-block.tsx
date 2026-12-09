@@ -77,9 +77,6 @@ export function WebmasterBlock({ projectId, service }: { projectId: string; serv
   const { t } = useTranslation();
   const qc = useQueryClient();
   const notNeeded = service.status === "not_needed";
-  const next = service.sections
-    .flatMap((section) => section.steps)
-    .find((step) => step.state !== "ready" && step.state !== "not_needed");
   const audit = useWebmasterRun(projectId, "audit");
   const pages = useWebmasterRun(projectId, "pages");
   const conn = connectionView(service.connection);
@@ -216,6 +213,9 @@ function Connection({
       ]),
   });
   const notNeeded = service.status === "not_needed";
+  const next = service.sections
+    .flatMap((section) => section.steps)
+    .find((step) => step.state !== "ready" && step.state !== "not_needed");
   const checkedAt = service.connection.checked_at
     ? new Date(service.connection.checked_at).toLocaleString(i18n.language)
     : "";
