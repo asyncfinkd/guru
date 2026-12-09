@@ -88,6 +88,10 @@ pub(crate) fn job_error(e: ApiError) -> JobError {
         },
         ApiError::Yandex { code, .. } => JobError::fatal(code),
         ApiError::Database(_) => JobError::retry("database"),
+        // A file upload committed while the job planned this slice: plan again from the new ledger.
+        ApiError::Busy(crate::routes::evaluation_import::STALE_IMPORT) => {
+            JobError::retry("stale_ledger")
+        }
         ApiError::NotFound => JobError::fatal("not_found"),
         _ => JobError::fatal("internal"),
     }

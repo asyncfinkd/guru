@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use guru_db::evaluation::{
     EvaluationData, NewCampaign, NewJournalEvent, NewLink, NewReport, NewSnapshot, NewStructure,
+    ReportWrite,
 };
 use guru_domain::evaluation_import::{
     self as import, DirectReport, Evidence, Meta, MetaScope, ParseError, Report, ReportType, Sheet,
@@ -599,6 +600,10 @@ async fn record_failure(
     })
 }
 
+/// Another import of the project committed while this one was planned.
+pub(crate) const STALE_IMPORT: &str =
+    "Пока шёл импорт, данные оценки изменились. Повторите импорт.";
+
 /// Validates, plans (`evaluation_ledger::commit`) and writes a parsed statistics / business report: the one commit
 /// path of file uploads and API imports. A refused report is kept as «Ошибка импорта».
 pub(crate) async fn commit_report(
@@ -635,6 +640,11 @@ pub(crate) async fn commit_report(
         .await;
     }
     let search = options.search_kind.is_some();
+    let planned_from: Vec<Uuid> = ledger
+        .imports
+        .iter()
+        .filter_map(|i| i.id.parse().ok())
+        .collect();
     let ctx = Context {
         entry,
         products: products(state, user_id, id).await?,
@@ -715,6 +725,7 @@ pub(crate) async fn commit_report(
         source_columns: report.source_columns.clone(),
         counts,
         superseded,
+        planned_from,
         campaigns: plan
             .campaigns
             .iter()
@@ -764,7 +775,11 @@ pub(crate) async fn commit_report(
             })
             .collect(),
     };
-    let import_id = guru_db::evaluation::insert_report(&state.pool, id, user_id, &new).await?;
+    let import_id = match guru_db::evaluation::insert_report(&state.pool, id, user_id, &new).await?
+    {
+        ReportWrite::Inserted(import_id) => import_id,
+        ReportWrite::Stale => return Err(ApiError::Busy(STALE_IMPORT)),
+    };
     Ok(EvalImportResult {
         import_id: Some(import_id),
         campaigns: if plan.outcome == Outcome::Unchanged {

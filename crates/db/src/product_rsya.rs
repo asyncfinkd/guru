@@ -145,19 +145,30 @@ pub async fn save_rsya_placements(
     Ok(())
 }
 
-pub async fn save_rsya_checks(
+/// Sets or clears one «Проверка перед запуском» item in a single statement, so parallel toggles of different items
+/// do not overwrite each other.
+pub async fn set_rsya_check(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
-    checks: &[String],
+    key: &str,
+    checked: bool,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into product_rsya_builds (product_id, project_id, prelaunch_checks) values ($1, $2, $3)
-         on conflict (product_id) do update set prelaunch_checks = excluded.prelaunch_checks, updated_at = now()",
+        "insert into product_rsya_builds (product_id, project_id, prelaunch_checks)
+         values ($1, $2, case when $4 then array[$3::text] else '{}'::text[] end)
+         on conflict (product_id) do update set
+             prelaunch_checks = (
+                 select coalesce(array_agg(distinct k order by k), '{}')
+                   from unnest(array_remove(product_rsya_builds.prelaunch_checks, $3)
+                               || case when $4 then array[$3::text] else '{}'::text[] end) as k
+             ),
+             updated_at = now()",
     )
     .bind(product_id)
     .bind(project_id)
-    .bind(checks)
+    .bind(key)
+    .bind(checked)
     .execute(pool)
     .await?;
     Ok(())

@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::error::{ApiResult, ErrorBody};
+use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::starting_point::{BlockStatus, require_project};
 
@@ -238,10 +238,13 @@ pub(crate) async fn collect(
         .collect();
 
     // Gate 1.
-    let demand = crate::routes::demand::build(state, user, project_id).await?;
-    let comparison = crate::routes::comparison::build(state, user, project_id).await?;
-    let audience = crate::routes::audience::build(state, user, project_id).await?;
-    let audit = crate::routes::site_audit::build(state, user, project_id).await?;
+    // Independent builders: read them concurrently (the sidebar is refetched after every save).
+    let (demand, comparison, audience, audit) = tokio::try_join!(
+        crate::routes::demand::build(state, user, project_id),
+        crate::routes::comparison::build(state, user, project_id),
+        crate::routes::audience::build(state, user, project_id),
+        crate::routes::site_audit::build(state, user, project_id),
+    )?;
     let product = match selected {
         Some(pid) => {
             let page = if audit.product_card_products.contains(&pid) {
@@ -297,8 +300,15 @@ pub(crate) async fn collect(
         product,
     });
 
-    // Gate 2.
-    let traffic = crate::routes::traffic_readiness::build(state, user, project_id).await?;
+    // Gate 2. The Gate 4 evaluation data is the largest read; load it alongside.
+    let (traffic, evaluation) = tokio::try_join!(
+        crate::routes::traffic_readiness::build(state, user, project_id),
+        async {
+            guru_db::evaluation::load(&state.pool, user.id, project_id)
+                .await
+                .map_err(ApiError::from)
+        },
+    )?;
     let company = traffic_units(&traffic);
     let company: Vec<(&str, ServiceStatus)> =
         company.iter().map(|(k, s)| (k.as_str(), *s)).collect();
@@ -309,11 +319,10 @@ pub(crate) async fn collect(
     let gate2_units = sidebar::traffic(&company, &product_services);
 
     // Gate 3.
-    let gate3_units = implementation_units(state, user, project_id, selected).await?;
     let tools = crate::routes::implementation_tools::view(state, user, project_id).await?;
+    let gate3_units = implementation_units(state, user, project_id, selected, &tools).await?;
 
     // Gate 4: the six counted blocks read the evaluation data, as the Gate 4 page does.
-    let evaluation = guru_db::evaluation::load(&state.pool, user.id, project_id).await?;
     let evaluation_statuses = |product: Option<Uuid>| {
         let facts = crate::routes::evaluation_data::Scoped::new(&evaluation, product).facts();
         evaluation_counted(&facts)
@@ -371,12 +380,12 @@ async fn implementation_units(
     user: &CurrentUser,
     project_id: Uuid,
     selected: Option<Uuid>,
+    tools: &crate::routes::implementation_tools::CompanyTools,
 ) -> ApiResult<Vec<sidebar::Unit>> {
     use guru_domain::implementation_message::Scope;
     use guru_domain::marketing::ToolStatus;
     let message =
         crate::routes::implementation::view(state, user, project_id, Scope::Company).await?;
-    let tools = crate::routes::implementation_tools::view(state, user, project_id).await?;
     let blog = crate::routes::implementation_blog::view(state, user, project_id).await?;
     let product = match selected {
         Some(pid) => {

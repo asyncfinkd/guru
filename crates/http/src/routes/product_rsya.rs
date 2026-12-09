@@ -892,23 +892,12 @@ pub async fn set_rsya_check(
     Path((id, product_id)): Path<(Uuid, Uuid)>,
     Json(input): Json<RsyaCheckInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
+    load(&state, &user, id, product_id).await?;
     if !CHECKS.contains(&input.key.as_str()) {
         return Err(ApiError::validation("key", "Неизвестный пункт."));
     }
-    let mut checks: Vec<String> = l
-        .paid
-        .rsya
-        .prelaunch_checks
-        .iter()
-        .filter(|k| **k != input.key)
-        .cloned()
-        .collect();
-    if input.checked {
-        checks.push(input.key);
-        checks.sort();
-    }
-    guru_db::product_rsya::save_rsya_checks(&state.pool, id, product_id, &checks).await?;
+    guru_db::product_rsya::set_rsya_check(&state.pool, id, product_id, &input.key, input.checked)
+        .await?;
     respond(&state, &user, id, product_id).await
 }
 

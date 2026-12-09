@@ -339,21 +339,30 @@ async fn set_period(
         }
         _ => {}
     }
-    let before = settings(guru_db::forecast_periods::get(&state.pool, user.id, id, &scope).await?);
-    let next = domain::apply(&before, input.key, &input.value);
-    if next != before {
-        guru_db::forecast_periods::save(
-            &state.pool,
-            id,
-            &scope,
-            &guru_db::forecast_periods::Row {
-                change: next.change.clone(),
-                duration: next.duration.map(PeriodLength::key).unwrap_or("").into(),
-                custom: next.custom.clone(),
-            },
-        )
-        .await?;
-    }
+    // Read-modify-write: a parallel change of another key is reloaded and this one applied again on top of it.
+    let mut attempt = 0;
+    let next = loop {
+        attempt += 1;
+        let stored = guru_db::forecast_periods::get(&state.pool, user.id, id, &scope).await?;
+        let before = settings(stored.clone());
+        let next = domain::apply(&before, input.key, &input.value);
+        if next == before {
+            break next;
+        }
+        let row = guru_db::forecast_periods::Row {
+            change: next.change.clone(),
+            duration: next.duration.map(PeriodLength::key).unwrap_or("").into(),
+            custom: next.custom.clone(),
+        };
+        if guru_db::forecast_periods::save(&state.pool, id, &scope, stored.as_ref(), &row).await? {
+            break next;
+        }
+        if attempt >= 3 {
+            return Err(ApiError::Busy(
+                "Настройки периода одновременно изменили в другом окне. Повторите действие.",
+            ));
+        }
+    };
     Ok(Json(view(state, user, id, product, next).await?))
 }
 
