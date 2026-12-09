@@ -103,7 +103,10 @@ impl Extra {
         Ok(Extra {
             rsya: guru_db::product_rsya::rsya_build(pool, user.id, pid, product)
                 .await?
-                .unwrap_or_default(),
+                .unwrap_or_else(|| RsyaBuildRow {
+                    placements: DbJson(serde_json::json!([])),
+                    ..RsyaBuildRow::default()
+                }),
             groups: guru_db::product_rsya::rsya_groups(pool, user.id, pid, product).await?,
             master: guru_db::product_rsya::master(pool, user.id, pid, product)
                 .await?
@@ -853,31 +856,15 @@ pub async fn set_rsya_field(
         EditError::TooLong => ApiError::validation("value", "Слишком длинный текст."),
         _ => ApiError::validation("value", "Недопустимое значение."),
     })?;
-    let pool = &state.pool;
-    guru_db::product_rsya::save_rsya_text(pool, id, product_id, column(input.field), &value)
-        .await?;
-    if matches!(
-        input.field,
-        Field::VolumeFrom | Field::VolumeTo | Field::VolumeCount | Field::VolumeEvidence
-    ) {
-        let next = domain::volume_entry(
-            &volume_check(&l.paid.rsya),
-            input.field,
-            &value,
-            "",
-            &l.paid.counter,
-            Utc::now(),
-        );
-        guru_db::product_rsya::save_rsya_volume_stamp(
-            pool,
-            id,
-            product_id,
-            next.checked_at,
-            &next.goal_id,
-            &next.counter_id,
-        )
-        .await?;
-    }
+    guru_db::product_rsya::save_rsya_field(
+        &state.pool,
+        id,
+        product_id,
+        column(input.field),
+        &value,
+        &l.paid.counter,
+    )
+    .await?;
     respond(&state, &user, id, product_id).await
 }
 
@@ -901,85 +888,108 @@ pub async fn set_rsya_check(
     respond(&state, &user, id, product_id).await
 }
 
+const SAVE_ATTEMPTS: u32 = 3;
+
 async fn save_placements(
     state: &AppState,
     id: Uuid,
     product_id: Uuid,
+    previous: &DbJson<serde_json::Value>,
     rows: &[Placement],
-) -> ApiResult<()> {
+) -> ApiResult<bool> {
     let value = DbJson(serde_json::to_value(rows).unwrap_or_default());
-    guru_db::product_rsya::save_rsya_placements(&state.pool, id, product_id, &value).await?;
-    Ok(())
+    Ok(
+        guru_db::product_rsya::save_rsya_placements(&state.pool, id, product_id, previous, &value)
+            .await?,
+    )
 }
 
 /// «+ Добавить площадку» (up to 1000).
 #[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/placements", tag = "implementation",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn add_rsya_placement(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut rows = placements_of(&l.paid.rsya);
-    if rows.len() >= domain::MAX_PLACEMENTS {
-        return Err(ApiError::validation("placement", "Не более 1000 площадок."));
+    for _ in 0..SAVE_ATTEMPTS {
+        let l = load(&state, &user, id, product_id).await?;
+        let mut rows = placements_of(&l.paid.rsya);
+        if rows.len() >= domain::MAX_PLACEMENTS {
+            return Err(ApiError::validation("placement", "Не более 1000 площадок."));
+        }
+        rows.push(Placement {
+            id: guru_db::new_id().to_string(),
+            ..Placement::default()
+        });
+        if save_placements(&state, id, product_id, &l.paid.rsya.placements, &rows).await? {
+            return respond(&state, &user, id, product_id).await;
+        }
     }
-    rows.push(Placement {
-        id: guru_db::new_id().to_string(),
-        ..Placement::default()
-    });
-    save_placements(&state, id, product_id, &rows).await?;
-    respond(&state, &user, id, product_id).await
+    Err(ApiError::Busy(
+        "Площадки одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// «Площадка / домен» or «Причина исключения».
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/placements/{placement}", tag = "implementation",
     request_body = RsyaPlacementInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("placement" = String, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn edit_rsya_placement(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, placement)): Path<(Uuid, Uuid, String)>,
     Json(input): Json<RsyaPlacementInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut rows = placements_of(&l.paid.rsya);
-    let row = rows
-        .iter_mut()
-        .find(|r| r.id == placement)
-        .ok_or(ApiError::NotFound)?;
-    if input.value.chars().count() > domain::TEXT_MAX {
-        return Err(ApiError::validation("value", "Слишком длинный текст."));
+    for _ in 0..SAVE_ATTEMPTS {
+        let l = load(&state, &user, id, product_id).await?;
+        let mut rows = placements_of(&l.paid.rsya);
+        let row = rows
+            .iter_mut()
+            .find(|r| r.id == placement)
+            .ok_or(ApiError::NotFound)?;
+        if input.value.chars().count() > domain::TEXT_MAX {
+            return Err(ApiError::validation("value", "Слишком длинный текст."));
+        }
+        match input.field {
+            RsyaPlacementField::Placement => row.placement = input.value.clone(),
+            RsyaPlacementField::Reason => row.reason = input.value.clone(),
+        }
+        if save_placements(&state, id, product_id, &l.paid.rsya.placements, &rows).await? {
+            return respond(&state, &user, id, product_id).await;
+        }
     }
-    match input.field {
-        RsyaPlacementField::Placement => row.placement = input.value,
-        RsyaPlacementField::Reason => row.reason = input.value,
-    }
-    save_placements(&state, id, product_id, &rows).await?;
-    respond(&state, &user, id, product_id).await
+    Err(ApiError::Busy(
+        "Площадки одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// «×» of a placement.
 #[utoipa::path(delete, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/placements/{placement}", tag = "implementation",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("placement" = String, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn delete_rsya_placement(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, placement)): Path<(Uuid, Uuid, String)>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut rows = placements_of(&l.paid.rsya);
-    let before = rows.len();
-    rows.retain(|r| r.id != placement);
-    if rows.len() == before {
-        return Err(ApiError::NotFound);
+    for _ in 0..SAVE_ATTEMPTS {
+        let l = load(&state, &user, id, product_id).await?;
+        let mut rows = placements_of(&l.paid.rsya);
+        let before = rows.len();
+        rows.retain(|r| r.id != placement);
+        if rows.len() == before {
+            return Err(ApiError::NotFound);
+        }
+        if save_placements(&state, id, product_id, &l.paid.rsya.placements, &rows).await? {
+            return respond(&state, &user, id, product_id).await;
+        }
     }
-    save_placements(&state, id, product_id, &rows).await?;
-    respond(&state, &user, id, product_id).await
+    Err(ApiError::Busy(
+        "Площадки одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 fn new_group(jtbd_key: &str) -> RsyaGroupRow {
@@ -1052,64 +1062,82 @@ fn image_allowed(project: Uuid, url: &str) -> bool {
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}", tag = "implementation",
     request_body = Edit,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn edit_rsya_group(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
     Json(input): Json<Edit>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut g = find(&l, group)?;
-    if g.fixed {
-        return Err(ApiError::validation(
-            "group",
-            "Группа зафиксирована. Верните её в редактирование.",
-        ));
+    for _ in 0..SAVE_ATTEMPTS {
+        let l = load(&state, &user, id, product_id).await?;
+        let previous = find(&l, group)?;
+        let mut g = previous.clone();
+        if g.fixed {
+            return Err(ApiError::validation(
+                "group",
+                "Группа зафиксирована. Верните её в редактирование.",
+            ));
+        }
+        if let Edit::ImageAdd { image, .. } | Edit::ImageSet { image, .. } = &input
+            && !image_allowed(id, &image.url)
+        {
+            return Err(ApiError::validation(
+                "image",
+                "Укажите полный URL с http:// или https://",
+            ));
+        }
+        let mut new_id = || guru_db::new_id().to_string();
+        let next = domain::apply(&content_of(&g), &input, &mut new_id).map_err(edit_error)?;
+        store(&mut g, &next);
+        if guru_db::product_rsya::save_rsya_group(&state.pool, id, product_id, &previous, &g)
+            .await?
+        {
+            return respond(&state, &user, id, product_id).await;
+        }
     }
-    if let Edit::ImageAdd { image, .. } | Edit::ImageSet { image, .. } = &input
-        && !image_allowed(id, &image.url)
-    {
-        return Err(ApiError::validation(
-            "image",
-            "Укажите полный URL с http:// или https://",
-        ));
-    }
-    let mut new_id = || guru_db::new_id().to_string();
-    let next = domain::apply(&content_of(&g), &input, &mut new_id).map_err(edit_error)?;
-    store(&mut g, &next);
-    guru_db::product_rsya::save_rsya_group(&state.pool, id, product_id, &g).await?;
-    respond(&state, &user, id, product_id).await
+    Err(ApiError::Busy(
+        "Группу одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// «Зафиксировать группу» (conditions of the audience and a complete ad) / «Вернуть в редактирование».
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}/fixed", tag = "implementation",
     request_body = RsyaGroupFixedInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_rsya_group_fixed(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
     Json(input): Json<RsyaGroupFixedInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut g = find(&l, group)?;
-    if input.fixed && !g.fixed {
-        if !domain::card_readiness(&rule_group(&l, &g).0).ready {
-            return Err(ApiError::validation(
-                "group",
-                "Группа ещё не готова к фиксации.",
-            ));
+    for _ in 0..SAVE_ATTEMPTS {
+        let l = load(&state, &user, id, product_id).await?;
+        let previous = find(&l, group)?;
+        let mut g = previous.clone();
+        if input.fixed && !g.fixed {
+            if !domain::card_readiness(&rule_group(&l, &g).0).ready {
+                return Err(ApiError::validation(
+                    "group",
+                    "Группа ещё не готова к фиксации.",
+                ));
+            }
+            g.fixed = true;
+            g.fixed_at = Some(Utc::now());
+        } else if !input.fixed {
+            g.fixed = false;
+            g.fixed_at = None;
         }
-        g.fixed = true;
-        g.fixed_at = Some(Utc::now());
-    } else if !input.fixed {
-        g.fixed = false;
-        g.fixed_at = None;
+        if guru_db::product_rsya::save_rsya_group(&state.pool, id, product_id, &previous, &g)
+            .await?
+        {
+            return respond(&state, &user, id, product_id).await;
+        }
     }
-    guru_db::product_rsya::save_rsya_group(&state.pool, id, product_id, &g).await?;
-    respond(&state, &user, id, product_id).await
+    Err(ApiError::Busy(
+        "Группу одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// «Дублировать»: an editing copy for the first JTBD without a group (name and keywords start empty).
@@ -1146,35 +1174,46 @@ pub async fn duplicate_rsya_group(
         a.preview_image = preview.map(|p| a.images[p].id.clone()).unwrap_or_default();
     }
     store(&mut copy, &c);
-    guru_db::product_rsya::insert_rsya_group(&state.pool, id, product_id, &copy).await?;
+    if !guru_db::product_rsya::insert_rsya_group(&state.pool, id, product_id, &copy).await? {
+        return Err(ApiError::validation(
+            "group",
+            "У этого JTBD уже есть группа.",
+        ));
+    }
     respond(&state, &user, id, product_id).await
 }
 
 /// «×» of a group: an editing group that is not the only one.
 #[utoipa::path(delete, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}", tag = "implementation",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn delete_rsya_group(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let g = find(&l, group)?;
-    if g.fixed {
-        return Err(ApiError::validation(
-            "group",
-            "Сначала верните группу в редактирование",
-        ));
+    for _ in 0..SAVE_ATTEMPTS {
+        let l = load(&state, &user, id, product_id).await?;
+        let g = find(&l, group)?;
+        if g.fixed {
+            return Err(ApiError::validation(
+                "group",
+                "Сначала верните группу в редактирование",
+            ));
+        }
+        if l.paid.groups.len() <= 1 {
+            return Err(ApiError::validation(
+                "group",
+                "Нельзя удалить единственную группу",
+            ));
+        }
+        if guru_db::product_rsya::delete_rsya_group(&state.pool, id, product_id, group).await? {
+            return respond(&state, &user, id, product_id).await;
+        }
     }
-    if l.paid.groups.len() <= 1 {
-        return Err(ApiError::validation(
-            "group",
-            "Нельзя удалить единственную группу",
-        ));
-    }
-    guru_db::product_rsya::delete_rsya_group(&state.pool, id, product_id, group).await?;
-    respond(&state, &user, id, product_id).await
+    Err(ApiError::Busy(
+        "Группу одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 /// A value of the Мастер кампаний card (selects, texts, the JTBD, the targeting fields).

@@ -1220,18 +1220,9 @@ pub async fn set_metrika_fields(
     Json(input): Json<metrika::Fields>,
 ) -> ApiResult<Json<TrafficReadiness>> {
     require_project(&state, &user, project_id).await?;
-    let mut f =
+    let f =
         metrika::normalize(input).map_err(|e| ApiError::validation("counter_id", e.to_string()))?;
-    // The counter check is set by 1.4 only; another counter ID clears it (legacy `g2wSetValue`).
-    let saved = metrika_fields(&state.pool, &user, project_id).await?;
-    f.counter_check = if saved.counter_id == f.counter_id {
-        saved.counter_check
-    } else {
-        None
-    };
-    // The main goal is set by its own route only.
-    f.primary_goal = saved.primary_goal;
-    guru_db::metrika_company::save(&state.pool, project_id, &metrika_values(&f)).await?;
+    guru_db::metrika_company::save_settings(&state.pool, project_id, &metrika_values(&f)).await?;
     Ok(Json(build(&state, &user, project_id).await?))
 }
 
@@ -1370,7 +1361,7 @@ pub async fn get_traffic_readiness(
 #[utoipa::path(put, path = "/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}", tag = "traffic-readiness",
     request_body = ServiceStepInput,
     params(("id" = Uuid, Path), ("service_id" = String, Path), ("step_id" = String, Path)),
-    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = TrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 409, body = ErrorBody)))]
 pub async fn set_service_step(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1438,9 +1429,20 @@ pub async fn set_service_step(
         if step.id == "s14"
             && let Some(check) = input.result.and_then(metrika::CounterCheck::from_result)
         {
+            if !guru_db::metrika_company::save_counter_check(
+                &state.pool,
+                project_id,
+                fields.counter_id.as_deref(),
+                check.key(),
+            )
+            .await?
+            {
+                let current = build(&state, &user, project_id).await?;
+                return Err(ApiError::Conflict(
+                    serde_json::to_value(current).map_err(|e| ApiError::Internal(e.to_string()))?,
+                ));
+            }
             fields.counter_check = Some(check);
-            guru_db::metrika_company::save(&state.pool, project_id, &metrika_values(&fields))
-                .await?;
         }
         metrika::fingerprint(step.id, &site, &fields)
     } else if service.id == vk::COMMUNITY_ID || service.id == vk::ADS_ID {

@@ -444,7 +444,10 @@ async fn view(
 fn invalid(e: PlanError) -> ApiError {
     let field = match e {
         PlanError::NotAnActivity | PlanError::Excluded => "row",
-        PlanError::UnknownTopic | PlanError::Duplicate => "topic",
+        PlanError::UnknownTopic => "topic",
+        PlanError::Duplicate => {
+            return ApiError::validation("topic", "Это мероприятие уже запланировано.");
+        }
         PlanError::NoMessage => "message",
         PlanError::PeriodOutOfRange => "count",
         PlanError::NoTool => "group",
@@ -528,7 +531,7 @@ async fn add_activity(
     )
     .map_err(invalid)?;
     let activity = Uuid::now_v7();
-    guru_db::content_plan::add_activity(
+    if !guru_db::content_plan::add_activity(
         &state.pool,
         pid,
         product_of(scope),
@@ -537,7 +540,10 @@ async fn add_activity(
         input.topic.key(),
         &message,
     )
-    .await?;
+    .await?
+    {
+        return Err(invalid(PlanError::Duplicate));
+    }
     Ok((
         StatusCode::CREATED,
         Json(PlanActivityCreated { id: activity }),

@@ -121,10 +121,12 @@ pub async fn add_activity(
     row: &str,
     topic: &str,
     message: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<bool, sqlx::Error> {
+    let inserted = sqlx::query_as::<_, (Uuid,)>(
         "insert into content_plan_activities (id, project_id, product_id, row_key, topic, message)
-         values ($1, $2, $3, $4, $5, $6)",
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict on constraint content_plan_activities_scope_key do nothing
+         returning id",
     )
     .bind(id)
     .bind(project_id)
@@ -132,9 +134,9 @@ pub async fn add_activity(
     .bind(row)
     .bind(topic)
     .bind(message)
-    .execute(pool)
+    .fetch_optional(pool)
     .await?;
-    Ok(())
+    Ok(inserted.is_some())
 }
 
 /// «Дата планирования»; false when the activity is not in this plan.

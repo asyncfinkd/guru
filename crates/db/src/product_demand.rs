@@ -195,21 +195,36 @@ pub async fn set_metric(
     column: &str,
     value: &str,
 ) -> Result<bool, sqlx::Error> {
+    set_metric_if_unchanged(pool, project_id, product_id, key, column, value, None).await
+}
+
+/// An automatic metric fill must not overwrite an edit made after the page was read.
+pub async fn set_metric_if_unchanged(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    key: &str,
+    column: &str,
+    value: &str,
+    expected: Option<&str>,
+) -> Result<bool, sqlx::Error> {
     if !METRIC_COLUMNS.contains(&column) {
         return Ok(false);
     }
-    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
+    let saved = sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
         "update product_demand_rows set {column} = $4, updated_at = now()
-          where project_id = $1 and product_id = $2 and key = $3"
+          where project_id = $1 and product_id = $2 and key = $3
+            and ($5::text is null or {column} = $5)
+          returning product_id"
     )))
     .bind(project_id)
     .bind(product_id)
     .bind(key)
     .bind(value)
-    .execute(pool)
-    .await?
-    .rows_affected()
-        == 1)
+    .bind(expected)
+    .fetch_optional(pool)
+    .await?;
+    Ok(saved.is_some())
 }
 
 /// The «JTBD» choice; `None` restores the automatic one.

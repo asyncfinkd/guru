@@ -149,23 +149,33 @@ pub async fn set_field(
         == 1)
 }
 
+/// Updates the repeatable cases only if the stored JSON matches the editor's snapshot.
 pub async fn set_cases(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Uuid,
     card: &str,
-    cases: JsonValue,
+    previous: &JsonValue,
+    cases: &JsonValue,
 ) -> Result<bool, sqlx::Error> {
-    upsert(
-        pool,
-        user_id,
-        project_id,
-        card,
-        ("cases", "$4"),
-        "cases = excluded.cases",
-        cases,
-    )
-    .await
+    let saved = sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
+        "insert into site_audit_pages as p (project_id, card, cases)
+         select $1, $3, $4 where {} and ($5 = '[]'::jsonb or exists (
+             select 1 from site_audit_pages where project_id = $1 and card = $3
+         ))
+         on conflict (project_id, card) do update set cases = excluded.cases, updated_at = now()
+          where p.cases = $5
+         returning project_id",
+        project_access("$1", "$2")
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(card)
+    .bind(cases)
+    .bind(previous)
+    .fetch_optional(pool)
+    .await?;
+    Ok(saved.is_some())
 }
 
 /// Replaces the chosen links; a confirmation of another selection no longer applies and is dropped.

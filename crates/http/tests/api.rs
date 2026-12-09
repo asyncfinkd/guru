@@ -15623,3 +15623,146 @@ async fn page_semantics_pick_from_product_demand(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn rsya_rejects_stale_snapshots_and_rolls_back_failed_volume_stamp(pool: PgPool) {
+    use guru_db::product_rsya as db;
+    use sqlx::types::Json;
+
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "rsya-race@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let user = guru_db::users::find_by_email(&pool, "rsya-race@example.com")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let category = call(
+        &app,
+        "POST",
+        &format!("/api/projects/{project}/categories"),
+        Some(&cookie),
+        Some(json!({"name": "Пицца"})),
+        None,
+    )
+    .await;
+    let created = call(
+        &app, "POST", &format!("/api/projects/{project}/products"), Some(&cookie),
+        Some(json!({"name": "Маргарита", "continuum": "pure_product", "primary_category_id": category.body["id"]})),
+        None,
+    ).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+    let product = created.body["id"].as_str().unwrap().parse().unwrap();
+    let project = project.parse().unwrap();
+
+    let empty = Json(json!([]));
+    let first = Json(json!([{"id": "first", "placement": "", "reason": ""}]));
+    let second = Json(json!([{"id": "second", "placement": "", "reason": ""}]));
+    assert!(
+        db::save_rsya_placements(&pool, project, product, &empty, &first)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !db::save_rsya_placements(&pool, project, product, &empty, &second)
+            .await
+            .unwrap()
+    );
+
+    let old = db::RsyaGroupRow {
+        id: guru_db::new_id(),
+        jtbd_key: String::new(),
+        fixed: false,
+        fixed_at: None,
+        name: String::new(),
+        keywords: String::new(),
+        interests: String::new(),
+        ads: Json(json!([])),
+    };
+    assert!(
+        db::insert_rsya_group(&pool, project, product, &old)
+            .await
+            .unwrap()
+    );
+    let first_edit = db::RsyaGroupRow {
+        name: "Первое изменение".into(),
+        ..old.clone()
+    };
+    let stale_edit = db::RsyaGroupRow {
+        interests: "Другое изменение".into(),
+        ..old.clone()
+    };
+    assert!(
+        db::save_rsya_group(&pool, project, product, &old, &first_edit)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !db::save_rsya_group(&pool, project, product, &old, &stale_edit)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        db::rsya_groups(&pool, user, project, product)
+            .await
+            .unwrap()[0]
+            .name,
+        first_edit.name
+    );
+
+    let other = db::RsyaGroupRow {
+        id: guru_db::new_id(),
+        jtbd_key: "second".into(),
+        ..old.clone()
+    };
+    assert!(
+        db::insert_rsya_group(&pool, project, product, &other)
+            .await
+            .unwrap()
+    );
+    let (a, b) = tokio::join!(
+        db::delete_rsya_group(&pool, project, product, old.id),
+        db::delete_rsya_group(&pool, project, product, other.id),
+    );
+    assert_ne!(a.unwrap(), b.unwrap());
+    assert_eq!(
+        db::rsya_groups(&pool, user, project, product)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    db::save_rsya_field(&pool, project, product, "volume_count", "12", "123")
+        .await
+        .unwrap();
+    db::save_rsya_field(
+        &pool,
+        project,
+        product,
+        "volume_evidence",
+        "https://example.com",
+        "",
+    )
+    .await
+    .unwrap();
+    assert!(
+        db::save_rsya_field(
+            &pool,
+            project,
+            product,
+            "volume_count",
+            "99",
+            &"1".repeat(10_001)
+        )
+        .await
+        .is_err()
+    );
+    let row = db::rsya_build(&pool, user, project, product)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.volume_count, "12");
+    assert_eq!(row.volume_counter_id, "123");
+    assert_eq!(row.placements.0, first.0);
+}

@@ -416,6 +416,8 @@ Live 2.3.526: `gate1-company-target-audience.js`, model in `app.js` (`TARGET_AUD
 Not stored per user: open/closed state and expanded rows stay in the browser.
 
 ### Структура сайта — аудит · Компания
+
+Concurrent edits to the home page case list are reapplied to the latest list, with 429 after three attempts (ADR 0003).
 Header «N из M блоков готово · K не учитывается» and a status (live shows «0 из 17 блоков готово · 1 не учитывается» because one of its 18 cards is excluded). Intro: «Служебные страницы — не формальность, а сигналы доверия: есть ли адрес, реквизиты, условия гарантии, кто автор материала. По ним и поисковик, и человек решают, можно ли верить сайту. Задача — закрыть эти страницы реальным содержанием, а не пустыми заглушками.» Link «← Gate 1 · структура сайта».
 
 **Block header and card status** (rewrite; legacy `gate1-site-audit-decisions.js`, `pageStructureStatus`):
@@ -570,6 +572,8 @@ Header «N из M блоков готово · K не учитывается» a
 Card statuses: Не начато / В работе / Готово / Нужно уточнить / Не известно (legal cards take «Нужно уточнить / Не известно» from the Gate 0 legal model). Section values: Работает / Требует улучшения / Не работает / Отсутствует / Не требуется. «Вне расчёта» (navigator): Gate 1 `card-22`, `card-25`, `card-legal-offer`, `card-legal-user-agreement`, `card-legal-returns` and Gate 0 `card-7` are not counted in readiness (mixed ownership).
 
 ### Product scope
+
+When a page query is removed, an automatic metric fill cannot overwrite a demand metric edited after the original page was read.
 Live order: Стратегическая основа · Продукт/Услуга → Страница услуги and/or Карточка товара (a product without a continuum shows both, «Страница услуги» first) → Спрос, ценность, позиционирование → Сравнение проектов · Продукт/Услуга → Юнит-экономика.
 - **Стратегическая основа · Продукт/Услуга:** read-only summary of the selected product's Gate 0 strategy («Показать подробности»), like the company panel.
 - **Selector (same as Gate 0, one saved choice for every gate):** «Для какой категории…» / «Для какого продукта…», filters, path «Проект → Категория → Продукт» (legacy `guruV194ProductSelectHtml`). Gate 1 product options end in «✓ Заполнен» or «Не заполнен» (Gate 1 product readiness; every product counts as «Не заполнен» until all Gate 1 product blocks are ported). Placeholders: «Выберите категорию» / «Сначала создайте категорию», «Сначала выберите категорию» / «В категории пока нет продуктов» / «По фильтру продуктов нет» / «Выберите продукт».
@@ -669,6 +673,8 @@ Confirmed phrases + metrics, competitors, allowed CPL/CPA, page URLs and structu
 ---
 
 ## Gate 2 · Готовность к трафику (Traffic readiness)
+
+Company Metrika settings, counter checks and the main goal write only their own columns. A check for a concurrently changed counter is rejected with 409.
 
 **Question answered:** does measurement, lead capture, search visibility and legal infrastructure work *before* paying for traffic («бренд не слепой»).
 

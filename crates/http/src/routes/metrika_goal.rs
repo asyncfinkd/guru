@@ -163,6 +163,6 @@ pub async fn set_metrika_primary_goal(
             state: input.state,
         });
     }
-    guru_db::metrika_company::save(&state.pool, id, &metrika_values(&fields)).await?;
+    guru_db::metrika_company::save_primary_goal(&state.pool, id, &metrika_values(&fields)).await?;
     Ok(Json(build(&state, &user, id).await?))
 }

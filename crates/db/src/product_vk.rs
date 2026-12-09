@@ -184,16 +184,32 @@ pub async fn creatives(
     .await
 }
 
+/// Serializes additions of cards for a product so parallel requests cannot exceed the limit.
 pub async fn insert_creative(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
     c: &VkCreativeRow,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+    limit: i64,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let product = sqlx::query_as::<_, (Uuid,)>(
+        "select id from products where id = $1 and project_id = $2 for no key update",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if product.is_none() {
+        return Ok(false);
+    }
+    let inserted = sqlx::query_as::<_, (Uuid,)>(
+
         "insert into product_vk_creatives (id, project_id, product_id, format, campaign_goal, creative_angle,
                 offer_ref, cta_ref, asset, text, headline, destination, budget, spend, result, status)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+          where (select count(*) from product_vk_creatives where project_id = $2 and product_id = $3) < $17
+         returning id",
     )
     .bind(c.id)
     .bind(project_id)
@@ -211,9 +227,11 @@ pub async fn insert_creative(
     .bind(&c.spend)
     .bind(&c.result)
     .bind(&c.status)
-    .execute(pool)
+    .bind(limit)
+    .fetch_optional(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await?;
+    Ok(inserted.is_some())
 }
 
 /// Saves one column of a card; `column` must be one of [`CREATIVE_COLUMNS`]. True when the card exists.

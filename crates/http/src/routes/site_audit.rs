@@ -1782,31 +1782,38 @@ pub async fn set_site_audit_field(
     Ok(Json(build(&state, &user, id).await?))
 }
 
-async fn load_cases(
+/// Replays a case operation if another edit landed after the case list was read.
+async fn edit_cases(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,
     card: AuditCard,
-) -> ApiResult<Vec<Case>> {
-    let pages = guru_db::site_audit::pages(&state.pool, user.id, pid).await?;
-    Ok(page_cases(pages.iter().find(|p| p.card == card.key())))
-}
-
-async fn save_cases(
-    state: &AppState,
-    user: &CurrentUser,
-    pid: Uuid,
-    card: AuditCard,
-    cases: &[Case],
-) -> ApiResult<()> {
-    let value = serde_json::to_value(cases).map_err(|e| ApiError::Internal(e.to_string()))?;
-    found(guru_db::site_audit::set_cases(&state.pool, user.id, pid, card.key(), value).await?)
+    edit: impl Fn(&mut Vec<Case>) -> ApiResult<()>,
+) -> ApiResult<Json<SiteAudit>> {
+    for _ in 0..3 {
+        let pages = guru_db::site_audit::pages(&state.pool, user.id, pid).await?;
+        let page = pages.iter().find(|p| p.card == card.key());
+        let previous = page.map_or_else(|| serde_json::json!([]), |p| p.cases.clone());
+        let mut cases = page_cases(page);
+        edit(&mut cases)?;
+        let value = serde_json::to_value(cases).map_err(|e| ApiError::Internal(e.to_string()))?;
+        if guru_db::site_audit::set_cases(&state.pool, user.id, pid, card.key(), &previous, &value)
+            .await?
+        {
+            return Ok(Json(build(state, user, pid).await?));
+        }
+        // Preserve NotFound if access was revoked during the edit.
+        require_project(state, user, pid).await?;
+    }
+    Err(ApiError::Busy(
+        "Кейсы одновременно изменили в другом окне. Повторите действие.",
+    ))
 }
 
 #[utoipa::path(post, path = "/api/projects/{id}/site-audit/cards/{card}/cases", tag = "analytics",
     params(("id" = Uuid, Path), ("card" = AuditCard, Path)),
     responses((status = 200, body = SiteAudit), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 422, body = ErrorBody)))]
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn add_site_audit_case(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1814,19 +1821,21 @@ pub async fn add_site_audit_case(
 ) -> ApiResult<Json<SiteAudit>> {
     require_project(&state, &user, id).await?;
     home_only(card)?;
-    let mut cases = load_cases(&state, &user, id, card).await?;
-    if cases.len() >= domain::MAX_CASES {
-        return Err(ApiError::validation(
-            "cases",
-            format!("Не больше {} кейсов.", domain::MAX_CASES),
-        ));
-    }
-    cases.push(Case {
+    let case = Case {
         id: guru_db::new_id(),
         ..Default::default()
-    });
-    save_cases(&state, &user, id, card, &cases).await?;
-    Ok(Json(build(&state, &user, id).await?))
+    };
+    edit_cases(&state, &user, id, card, |cases| {
+        if cases.len() >= domain::MAX_CASES {
+            return Err(ApiError::validation(
+                "cases",
+                format!("Не больше {} кейсов.", domain::MAX_CASES),
+            ));
+        }
+        cases.push(case.clone());
+        Ok(())
+    })
+    .await
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1838,7 +1847,7 @@ pub struct SiteAuditCaseInput {
 #[utoipa::path(patch, path = "/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}", tag = "analytics",
     params(("id" = Uuid, Path), ("card" = AuditCard, Path), ("case_id" = Uuid, Path)), request_body = SiteAuditCaseInput,
     responses((status = 200, body = SiteAudit), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 422, body = ErrorBody)))]
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn update_site_audit_case(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1848,20 +1857,21 @@ pub async fn update_site_audit_case(
     require_project(&state, &user, id).await?;
     home_only(card)?;
     too_long("value", &input.value)?;
-    let mut cases = load_cases(&state, &user, id, card).await?;
-    cases
-        .iter_mut()
-        .find(|c| c.id == case_id)
-        .ok_or(ApiError::NotFound)?
-        .set(input.field, input.value);
-    save_cases(&state, &user, id, card, &cases).await?;
-    Ok(Json(build(&state, &user, id).await?))
+    edit_cases(&state, &user, id, card, |cases| {
+        cases
+            .iter_mut()
+            .find(|c| c.id == case_id)
+            .ok_or(ApiError::NotFound)?
+            .set(input.field, input.value.clone());
+        Ok(())
+    })
+    .await
 }
 
 #[utoipa::path(post, path = "/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}/remove", tag = "analytics",
     params(("id" = Uuid, Path), ("card" = AuditCard, Path), ("case_id" = Uuid, Path)),
     responses((status = 200, body = SiteAudit), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 422, body = ErrorBody)))]
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn remove_site_audit_case(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1869,12 +1879,12 @@ pub async fn remove_site_audit_case(
 ) -> ApiResult<Json<SiteAudit>> {
     require_project(&state, &user, id).await?;
     home_only(card)?;
-    let mut cases = load_cases(&state, &user, id, card).await?;
-    let before = cases.len();
-    cases.retain(|c| c.id != case_id);
-    found(cases.len() < before)?;
-    save_cases(&state, &user, id, card, &cases).await?;
-    Ok(Json(build(&state, &user, id).await?))
+    edit_cases(&state, &user, id, card, |cases| {
+        let before = cases.len();
+        cases.retain(|c| c.id != case_id);
+        found(cases.len() < before)
+    })
+    .await
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

@@ -948,7 +948,7 @@ pub async fn add_vk_creative(
     }
     let new_id = guru_db::new_id();
     let c = domain::new_creative(&l.workspace, new_id.to_string()).map_err(edit_error)?;
-    guru_db::product_vk::insert_creative(
+    if !guru_db::product_vk::insert_creative(
         &state.pool,
         id,
         product_id,
@@ -958,8 +958,12 @@ pub async fn add_vk_creative(
             status: c.status.key().to_owned(),
             ..VkCreativeRow::default()
         },
+        domain::CREATIVES_MAX as i64,
     )
-    .await?;
+    .await?
+    {
+        return Err(edit_error(EditError::Limit));
+    }
     respond(&state, &user, id, product_id).await
 }
 

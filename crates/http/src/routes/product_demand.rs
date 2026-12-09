@@ -1417,13 +1417,14 @@ async fn keep_in_analysis(state: &AppState, id: Uuid, product: Uuid, e: &Entry) 
         for (i, value) in row.values().iter().enumerate() {
             if value.trim().is_empty() && !page[i].trim().is_empty() {
                 let column = guru_db::product_demand::METRIC_COLUMNS[i];
-                guru_db::product_demand::set_metric(
+                guru_db::product_demand::set_metric_if_unchanged(
                     &state.pool,
                     id,
                     product,
                     &e.key,
                     column,
                     &page[i],
+                    Some(value),
                 )
                 .await?;
             }

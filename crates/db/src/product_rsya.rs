@@ -77,72 +77,82 @@ pub async fn rsya_build(
     .await
 }
 
-/// Saves one text column; `column` must be one of [`RSYA_TEXT_COLUMNS`].
-pub async fn save_rsya_text(
+/// Saves a text field and its volume stamp together. Evidence changes the timestamp without
+/// replacing the goal/counter recorded by the most recent count edit.
+pub async fn save_rsya_field(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
     column: &str,
     value: &str,
+    counter: &str,
 ) -> Result<(), sqlx::Error> {
     assert!(
         RSYA_TEXT_COLUMNS.contains(&column),
         "unknown column {column}"
     );
-    sqlx::query(sqlx::AssertSqlSafe(format!(
+    let text = sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
         "insert into product_rsya_builds (product_id, project_id, {column}) values ($1, $2, $3)
-         on conflict (product_id) do update set {column} = excluded.{column}, updated_at = now()"
+         on conflict (product_id) do update set {column} = excluded.{column}, updated_at = now()
+         returning product_id"
     )))
     .bind(product_id)
     .bind(project_id)
-    .bind(value)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
+    .bind(value);
+    if !matches!(
+        column,
+        "volume_from" | "volume_to" | "volume_count" | "volume_evidence"
+    ) {
+        text.fetch_one(pool).await?;
+        return Ok(());
+    }
 
-/// The volume check's stamp: when it was entered and for which goal and counter.
-pub async fn save_rsya_volume_stamp(
-    pool: &PgPool,
-    project_id: Uuid,
-    product_id: Uuid,
-    checked_at: Option<DateTime<Utc>>,
-    goal_id: &str,
-    counter_id: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "insert into product_rsya_builds (product_id, project_id, volume_checked_at, volume_goal_id, volume_counter_id)
-         values ($1, $2, $3, $4, $5)
-         on conflict (product_id) do update set volume_checked_at = excluded.volume_checked_at,
-                volume_goal_id = excluded.volume_goal_id, volume_counter_id = excluded.volume_counter_id,
-                updated_at = now()",
+    let mut tx = pool.begin().await?;
+    text.fetch_one(&mut *tx).await?;
+    sqlx::query_as::<_, (Uuid,)>(
+        "update product_rsya_builds set volume_checked_at = clock_timestamp(),
+                volume_goal_id = case when $3 then volume_goal_id else '' end,
+                volume_counter_id = case when $3 then volume_counter_id else $4 end
+          where product_id = $1 and project_id = $2 returning product_id",
     )
     .bind(product_id)
     .bind(project_id)
-    .bind(checked_at)
-    .bind(goal_id)
-    .bind(counter_id)
-    .execute(pool)
+    .bind(column == "volume_evidence")
+    .bind(if column == "volume_count" {
+        counter
+    } else {
+        ""
+    })
+    .fetch_one(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await
 }
 
+/// Saves a placement edit only if the stored array still matches the input snapshot.
 pub async fn save_rsya_placements(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
+    previous: &Json<serde_json::Value>,
     placements: &Json<serde_json::Value>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "insert into product_rsya_builds (product_id, project_id, placements) values ($1, $2, $3)
-         on conflict (product_id) do update set placements = excluded.placements, updated_at = now()",
+) -> Result<bool, sqlx::Error> {
+    let saved = sqlx::query_as::<_, (Uuid,)>(
+        "insert into product_rsya_builds (product_id, project_id, placements)
+         select $1, $2, $3
+          where $4 = '[]'::jsonb or exists (
+              select 1 from product_rsya_builds where product_id = $1 and project_id = $2
+          )
+         on conflict (product_id) do update set placements = excluded.placements, updated_at = now()
+          where product_rsya_builds.project_id = $2 and product_rsya_builds.placements = $4
+         returning product_id",
     )
     .bind(product_id)
     .bind(project_id)
     .bind(placements)
-    .execute(pool)
+    .bind(previous)
+    .fetch_optional(pool)
     .await?;
-    Ok(())
+    Ok(saved.is_some())
 }
 
 /// Sets or clears one «Проверка перед запуском» item in a single statement, so parallel toggles of different items
@@ -235,16 +245,20 @@ pub async fn insert_rsya_group(
     Ok(done.rows_affected() > 0)
 }
 
-/// Saves everything a user edits on a group (its JTBD never changes).
+/// Saves an edit only while the group still matches the snapshot used to compute it.
 pub async fn save_rsya_group(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
+    previous: &RsyaGroupRow,
     g: &RsyaGroupRow,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query_as::<_, (Uuid,)>(
         "update product_rsya_groups set fixed = $4, fixed_at = $5, name = $6, keywords = $7, interests = $8, ads = $9
-          where id = $1 and project_id = $2 and product_id = $3",
+          where id = $1 and project_id = $2 and product_id = $3
+            and fixed = $10 and fixed_at is not distinct from $11 and name = $12
+            and keywords = $13 and interests = $14 and ads = $15
+          returning id",
     )
     .bind(g.id)
     .bind(project_id)
@@ -255,27 +269,49 @@ pub async fn save_rsya_group(
     .bind(&g.keywords)
     .bind(&g.interests)
     .bind(&g.ads)
-    .execute(pool)
+    .bind(previous.fixed)
+    .bind(previous.fixed_at)
+    .bind(&previous.name)
+    .bind(&previous.keywords)
+    .bind(&previous.interests)
+    .bind(&previous.ads)
+    .fetch_optional(pool)
     .await?;
-    Ok(())
+    Ok(updated.is_some())
 }
 
-/// Deletes a group; true when it existed.
+/// Serializes deletes for the product so two requests cannot each remove the other's fallback group.
 pub async fn delete_rsya_group(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
     id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(
-        "delete from product_rsya_groups where id = $1 and project_id = $2 and product_id = $3",
+    let mut tx = pool.begin().await?;
+    let product = sqlx::query_as::<_, (Uuid,)>(
+        "select id from products where id = $1 and project_id = $2 for update",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if product.is_none() {
+        return Ok(false);
+    }
+    let removed = sqlx::query_as::<_, (Uuid,)>(
+        "delete from product_rsya_groups g
+          where g.id = $1 and g.project_id = $2 and g.product_id = $3 and not g.fixed
+            and exists (select 1 from product_rsya_groups other
+                         where other.project_id = $2 and other.product_id = $3 and other.id <> $1)
+         returning g.id",
     )
     .bind(id)
     .bind(project_id)
     .bind(product_id)
-    .execute(pool)
+    .fetch_optional(&mut *tx)
     .await?;
-    Ok(done.rows_affected() > 0)
+    tx.commit().await?;
+    Ok(removed.is_some())
 }
 
 /// The Мастер кампаний card; every text column defaults to empty.
