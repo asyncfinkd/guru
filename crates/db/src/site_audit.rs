@@ -1,7 +1,7 @@
 //! Gate 1 «Структура сайта — аудит · Компания»: card decisions and audited pages. Scoped by membership in every query.
 
 use sqlx::types::JsonValue;
-use sqlx::{FromRow, PgPool};
+use sqlx::{Executor, FromRow, PgPool, Postgres};
 use uuid::Uuid;
 
 use crate::project_access;
@@ -64,19 +64,47 @@ pub async fn set_decision(
     card: &str,
     decision: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
+    set_decision_on(pool, user_id, project_id, card, decision).await
+}
+
+async fn set_decision_on<'e>(
+    executor: impl Executor<'e, Database = Postgres>,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    decision: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let row = sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
         "insert into site_audit_cards as c (project_id, card, decision) select $1, $3, $4 where {}
-         on conflict (project_id, card) do update set decision = excluded.decision, updated_at = now()",
+         on conflict (project_id, card) do update set decision = excluded.decision, updated_at = now() returning project_id",
         project_access("$1", "$2")
     )))
     .bind(project_id)
     .bind(user_id)
     .bind(card)
     .bind(decision)
-    .execute(pool)
-    .await?
-    .rows_affected()
-        == 1)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row.is_some())
+}
+
+/// Commits a decision and its confirming field together, or neither when access is lost.
+pub async fn set_decision_with_field(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    decision: &str,
+    field: (&str, &str),
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if !set_decision_on(&mut *tx, user_id, project_id, card, Some(decision)).await?
+        || !set_field_on(&mut *tx, user_id, project_id, card, field.0, field.1).await?
+    {
+        return Ok(false);
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Upserts the page row and applies `set` (an SQL assignment over `$4`).
@@ -132,10 +160,21 @@ pub async fn set_field(
     key: &str,
     value: &str,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
+    set_field_on(pool, user_id, project_id, card, key, value).await
+}
+
+async fn set_field_on<'e>(
+    executor: impl Executor<'e, Database = Postgres>,
+    user_id: Uuid,
+    project_id: Uuid,
+    card: &str,
+    key: &str,
+    value: &str,
+) -> Result<bool, sqlx::Error> {
+    let row = sqlx::query_as::<_, (Uuid,)>(sqlx::AssertSqlSafe(format!(
         "insert into site_audit_pages as p (project_id, card, fields) select $1, $3, jsonb_build_object($4::text, $5::text)
           where {}
-         on conflict (project_id, card) do update set fields = p.fields || excluded.fields, updated_at = now()",
+         on conflict (project_id, card) do update set fields = p.fields || excluded.fields, updated_at = now() returning project_id",
         project_access("$1", "$2")
     )))
     .bind(project_id)
@@ -143,10 +182,9 @@ pub async fn set_field(
     .bind(card)
     .bind(key)
     .bind(value)
-    .execute(pool)
-    .await?
-    .rows_affected()
-        == 1)
+    .fetch_optional(executor)
+    .await?;
+    Ok(row.is_some())
 }
 
 /// Updates the repeatable cases only if the stored JSON matches the editor's snapshot.

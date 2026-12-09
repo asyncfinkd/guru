@@ -128,22 +128,58 @@ pub async fn save_segment(
     Ok(())
 }
 
-pub async fn save_checks(
+/// Toggles a single check. Group checks take the same row lock as group deletion.
+pub async fn set_check(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
-    checks: &[String],
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "insert into product_search_builds (product_id, project_id, launch_checks) values ($1, $2, $3)
-         on conflict (product_id) do update set launch_checks = excluded.launch_checks, updated_at = now()",
+    key: &str,
+    checked: bool,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if let Some(key_tail) = key.strip_prefix("group:") {
+        let Some(id) = key_tail.split(':').next().and_then(|id| id.parse().ok()) else {
+            return Ok(false);
+        };
+        if lock_group(&mut tx, project_id, product_id, id).await? != Some(true) {
+            return Ok(false);
+        }
+    }
+    sqlx::query_as::<_, (Uuid,)>(
+        "insert into product_search_builds as b (product_id, project_id, launch_checks)
+         values ($1, $2, case when $4 then array[$3::text] else '{}'::text[] end)
+         on conflict (product_id) do update set launch_checks = (
+             select coalesce(array_agg(distinct k order by k), '{}')
+               from unnest(array_remove(b.launch_checks, $3) || excluded.launch_checks) as k
+         ), updated_at = now()
+         returning product_id",
     )
     .bind(product_id)
     .bind(project_id)
-    .bind(checks)
-    .execute(pool)
+    .bind(key)
+    .bind(checked)
+    .fetch_one(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await?;
+    Ok(true)
+}
+
+async fn lock_group(
+    conn: &mut sqlx::PgConnection,
+    project: Uuid,
+    product: Uuid,
+    group: Uuid,
+) -> Result<Option<bool>, sqlx::Error> {
+    Ok(sqlx::query_as::<_, (bool,)>(
+        "select fixed from product_search_groups
+          where id = $1 and project_id = $2 and product_id = $3 for update",
+    )
+    .bind(group)
+    .bind(project)
+    .bind(product)
+    .fetch_optional(conn)
+    .await?
+    .map(|(fixed,)| fixed))
 }
 
 pub async fn save_excluded(
@@ -260,20 +296,44 @@ pub async fn save_group(
     Ok(updated > 0)
 }
 
-/// Deletes a group; true when it existed.
+pub enum DeleteGroup {
+    Deleted,
+    Missing,
+    Fixed,
+}
+
+/// Deletes an editing group and removes only its keys from the current check list.
 pub async fn delete_group(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
     id: Uuid,
-) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query(
-        "delete from product_search_groups where id = $1 and project_id = $2 and product_id = $3",
+) -> Result<DeleteGroup, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    match lock_group(&mut tx, project_id, product_id, id).await? {
+        None => return Ok(DeleteGroup::Missing),
+        Some(true) => return Ok(DeleteGroup::Fixed),
+        Some(false) => {}
+    }
+    sqlx::query_as::<_, (Uuid,)>(
+        "delete from product_search_groups where id = $1 and project_id = $2 and product_id = $3 returning id",
     )
-    .bind(id)
+    .bind(id).bind(project_id).bind(product_id)
+    .fetch_one(&mut *tx).await?;
+    sqlx::query_as::<_, (Uuid,)>(
+        "update product_search_builds set launch_checks = array(
+             select k from unnest(launch_checks) with ordinality as keys(k, n)
+              where not starts_with(k, $3) order by n
+         ), updated_at = now()
+         where project_id = $1 and product_id = $2
+           and exists (select 1 from unnest(launch_checks) as k where starts_with(k, $3))
+         returning product_id",
+    )
     .bind(project_id)
     .bind(product_id)
-    .execute(pool)
+    .bind(format!("group:{id}:"))
+    .fetch_optional(&mut *tx)
     .await?;
-    Ok(done.rows_affected() > 0)
+    tx.commit().await?;
+    Ok(DeleteGroup::Deleted)
 }

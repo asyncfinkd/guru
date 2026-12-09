@@ -417,6 +417,9 @@ Not stored per user: open/closed state and expanded rows stay in the browser.
 
 ### Структура сайта — аудит · Компания
 
+The User Agreement implementation decision and its confirming platform rule key commit together.
+
+
 Concurrent edits to the home page case list are reapplied to the latest list, with 429 after three attempts (ADR 0003).
 Header «N из M блоков готово · K не учитывается» and a status (live shows «0 из 17 блоков готово · 1 не учитывается» because one of its 18 cards is excluded). Intro: «Служебные страницы — не формальность, а сигналы доверия: есть ли адрес, реквизиты, условия гарантии, кто автор материала. По ним и поисковик, и человек решают, можно ли верить сайту. Задача — закрыть эти страницы реальным содержанием, а не пустыми заглушками.» Link «← Gate 1 · структура сайта».
 

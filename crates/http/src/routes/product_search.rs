@@ -859,14 +859,11 @@ pub async fn set_search_check(
     if !domain::valid_check_key(&input.key, &ids) {
         return Err(ApiError::validation("key", "Неизвестный пункт."));
     }
-    let mut checks: BTreeSet<String> = l.build.launch_checks.iter().cloned().collect();
-    if input.checked {
-        checks.insert(input.key);
-    } else {
-        checks.remove(&input.key);
+    if !guru_db::product_search::set_check(&state.pool, id, product_id, &input.key, input.checked)
+        .await?
+    {
+        return Err(ApiError::validation("key", "Неизвестный пункт."));
     }
-    let checks: Vec<String> = checks.into_iter().collect();
-    guru_db::product_search::save_checks(&state.pool, id, product_id, &checks).await?;
     respond(&state, &user, id, product_id).await
 }
 
@@ -1101,20 +1098,18 @@ pub async fn delete_search_group(
     user: CurrentUser,
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    editable(&l, group)?;
-    guru_db::product_search::delete_group(&state.pool, id, product_id, group).await?;
-    // The group's launch checks go with it.
-    let prefix = format!("group:{group}:");
-    let checks: Vec<String> = l
-        .build
-        .launch_checks
-        .iter()
-        .filter(|k| !k.starts_with(&prefix))
-        .cloned()
-        .collect();
-    if checks.len() != l.build.launch_checks.len() {
-        guru_db::product_search::save_checks(&state.pool, id, product_id, &checks).await?;
+    use guru_db::product_search::DeleteGroup;
+
+    require_scope(&state, &user, id, Scope::Product(product_id)).await?;
+    match guru_db::product_search::delete_group(&state.pool, id, product_id, group).await? {
+        DeleteGroup::Deleted => {}
+        DeleteGroup::Missing => return Err(ApiError::NotFound),
+        DeleteGroup::Fixed => {
+            return Err(ApiError::validation(
+                "group",
+                "Группа зафиксирована. Верните её в редактирование.",
+            ));
+        }
     }
     respond(&state, &user, id, product_id).await
 }

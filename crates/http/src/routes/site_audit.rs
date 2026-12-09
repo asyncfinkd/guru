@@ -1657,22 +1657,23 @@ pub async fn set_site_audit_decision(
         }
     }
     let decision = input.decision.map(Decision::key);
-    found(
-        guru_db::site_audit::set_decision(&state.pool, user.id, id, card.key(), decision).await?,
-    )?;
     if card == AuditCard::LegalUserAgreement && input.decision == Some(Decision::Implemented) {
-        // Remember the rule «Реализовано» confirms (`siteAuditAgreementKey`).
         let (_, key) = Loaded::load(&state, &user, id).await?.agreement();
         found(
-            guru_db::site_audit::set_field(
+            guru_db::site_audit::set_decision_with_field(
                 &state.pool,
                 user.id,
                 id,
                 card.key(),
-                guru_domain::site_audit_generic::AGREEMENT_KEY,
-                &key,
+                Decision::Implemented.key(),
+                (guru_domain::site_audit_generic::AGREEMENT_KEY, &key),
             )
             .await?,
+        )?;
+    } else {
+        found(
+            guru_db::site_audit::set_decision(&state.pool, user.id, id, card.key(), decision)
+                .await?,
         )?;
     }
     Ok(Json(build(&state, &user, id).await?))
