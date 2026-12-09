@@ -280,6 +280,9 @@ pub struct NewReport {
     pub counts: Value,
     /// Active imports this one replaces («Заменён после подтверждения»).
     pub superseded: Vec<Uuid>,
+    /// The active report imports (`imported` / `updated`) the plan was computed from. The write is refused as
+    /// [`ReportWrite::Stale`] when another import changed that set in the meantime.
+    pub planned_from: Vec<Uuid>,
     pub campaigns: Vec<NewCampaign>,
     /// (campaign external id, `EvalImportRecord`).
     pub records: Vec<(String, Value)>,
@@ -287,15 +290,43 @@ pub struct NewReport {
     pub links: Vec<NewLink>,
 }
 
-/// Writes a report in one transaction; returns the import id.
+/// Outcome of [`insert_report`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportWrite {
+    Inserted(Uuid),
+    /// Another import committed after the plan was made; nothing was written. Reload and plan again.
+    Stale,
+}
+
+/// Writes a report in one transaction. Imports of one project are serialised on the project row, and the plan is
+/// only written when the active imports it was computed from are still the active ones (no double counting when a
+/// file upload and the Direct import job commit the same period at once).
 pub async fn insert_report(
     pool: &PgPool,
     project_id: Uuid,
     user_id: Uuid,
     r: &NewReport,
-) -> Result<Uuid, sqlx::Error> {
+) -> Result<ReportWrite, sqlx::Error> {
     let id = crate::new_id();
     let mut tx = pool.begin().await?;
+    sqlx::query("select id from projects where id = $1 for update")
+        .bind(project_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let active: Vec<Uuid> = sqlx::query_scalar(
+        "select id from evaluation_imports
+          where project_id = $1 and kind = 'report' and status in ('imported', 'updated')
+          order by id",
+    )
+    .bind(project_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut planned = r.planned_from.clone();
+    planned.sort();
+    planned.dedup();
+    if active != planned {
+        return Ok(ReportWrite::Stale);
+    }
     sqlx::query(
         "insert into evaluation_imports (id, project_id, product_id, kind, source, tool, report_type, search_kind,
              file_name, status, import_key, import_axis, entity_ids, digest, direct_digest, meta, direct,
@@ -325,7 +356,7 @@ pub async fn insert_report(
     .await?;
     sqlx::query(
         "update evaluation_imports set status = 'superseded', superseded_by = $1
-          where project_id = $2 and id = any($3)",
+          where project_id = $2 and id = any($3) and status in ('imported', 'updated')",
     )
     .bind(id)
     .bind(project_id)
@@ -419,7 +450,7 @@ pub async fn insert_report(
         .await?;
     }
     tx.commit().await?;
-    Ok(id)
+    Ok(ReportWrite::Inserted(id))
 }
 
 /// The latest active structure of a Direct campaign: (import id, signature, rows).

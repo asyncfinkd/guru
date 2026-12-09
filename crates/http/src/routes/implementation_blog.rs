@@ -238,7 +238,12 @@ pub async fn edit_blog_article(
     Json(edit): Json<Edit>,
 ) -> ApiResult<Json<CompanyBlog>> {
     require_project(&state, &user, id).await?;
-    let list = articles(guru_db::implementation_blog::list(&state.pool, user.id, id).await?);
+    // Read, apply and write under the article's row lock: parallel autosaves of different fields both survive.
+    let mut tx = state.pool.begin().await?;
+    if !guru_db::implementation_blog::lock_article(&mut tx, id, article).await? {
+        return Err(ApiError::NotFound);
+    }
+    let list = articles(guru_db::implementation_blog::list_in(&mut tx, user.id, id).await?);
     let current = list
         .into_iter()
         .find(|a| a.id == article)
@@ -281,9 +286,10 @@ pub async fn edit_blog_article(
                 .collect(),
             products: next.products.clone(),
         };
-        if !guru_db::implementation_blog::save(&state.pool, id, &save).await? {
+        if !guru_db::implementation_blog::save_in(&mut tx, id, &save).await? {
             return Err(ApiError::NotFound);
         }
     }
+    tx.commit().await?;
     Ok(Json(view(&state, &user, id).await?))
 }

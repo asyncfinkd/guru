@@ -720,6 +720,30 @@ pub(crate) async fn respond(
 }
 
 /// An editable group of the product (fixed groups refuse edits until «Вернуть в редактирование»).
+/// Edits made while another request changed the group are applied again on the new state, at most this many times.
+const SAVE_ATTEMPTS: u32 = 3;
+
+/// [`guru_db::product_search::save_group`] for a read-modify-write: `Ok(false)` asks the caller to reload and apply
+/// its edit again; after [`SAVE_ATTEMPTS`] the request gives up with 429.
+async fn save_group(
+    state: &AppState,
+    id: Uuid,
+    product_id: Uuid,
+    previous: &GroupRow,
+    g: &GroupRow,
+    attempt: u32,
+) -> ApiResult<bool> {
+    if guru_db::product_search::save_group(&state.pool, id, product_id, previous, g).await? {
+        return Ok(true);
+    }
+    if attempt >= SAVE_ATTEMPTS {
+        return Err(ApiError::Busy(
+            "Группу одновременно изменили в другом окне. Повторите действие.",
+        ));
+    }
+    Ok(false)
+}
+
 fn editable(l: &Loaded, group: Uuid) -> ApiResult<GroupRow> {
     let g = l
         .groups
@@ -850,30 +874,37 @@ pub async fn set_search_check(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/exclusions", tag = "implementation",
     request_body = SearchExclusionInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_search_exclusion(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id)): Path<(Uuid, Uuid)>,
     Json(input): Json<SearchExclusionInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut excluded = l.build.excluded_phrases.clone();
-    if input.excluded {
-        if !l.phrases.contains_key(&input.key) {
-            return Err(ApiError::validation("key", "Фраза не найдена."));
+    let mut attempt = 0;
+    let excluded = 'retry: loop {
+        attempt += 1;
+        let l = load(&state, &user, id, product_id).await?;
+        let mut excluded = l.build.excluded_phrases.clone();
+        if input.excluded {
+            if !l.phrases.contains_key(&input.key) {
+                return Err(ApiError::validation("key", "Фраза не найдена."));
+            }
+            if !excluded.contains(&input.key) {
+                excluded.push(input.key.clone());
+            }
+            for prev in l.groups.iter().filter(|g| g.phrases.contains(&input.key)) {
+                let mut g = prev.clone();
+                g.phrases.retain(|k| k != &input.key);
+                if !save_group(&state, id, product_id, prev, &g, attempt).await? {
+                    continue 'retry;
+                }
+            }
+        } else {
+            excluded.retain(|k| k != &input.key);
         }
-        if !excluded.contains(&input.key) {
-            excluded.push(input.key.clone());
-        }
-        for g in l.groups.iter().filter(|g| g.phrases.contains(&input.key)) {
-            let mut g = g.clone();
-            g.phrases.retain(|k| k != &input.key);
-            guru_db::product_search::save_group(&state.pool, id, product_id, &g).await?;
-        }
-    } else {
-        excluded.retain(|k| k != &input.key);
-    }
+        break excluded;
+    };
     guru_db::product_search::save_excluded(&state.pool, id, product_id, &excluded).await?;
     respond(&state, &user, id, product_id).await
 }
@@ -916,18 +947,23 @@ pub async fn add_search_group(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}", tag = "implementation",
     request_body = Edit,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn edit_search_group(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
     Json(input): Json<Edit>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut g = editable(&l, group)?;
-    let next = domain::apply(&content_of(&g), &input).map_err(edit_error)?;
-    store_content(&mut g, &next);
-    guru_db::product_search::save_group(&state.pool, id, product_id, &g).await?;
+    for attempt in 1.. {
+        let l = load(&state, &user, id, product_id).await?;
+        let prev = editable(&l, group)?;
+        let mut g = prev.clone();
+        let next = domain::apply(&content_of(&g), &input).map_err(edit_error)?;
+        store_content(&mut g, &next);
+        if save_group(&state, id, product_id, &prev, &g, attempt).await? {
+            break;
+        }
+    }
     respond(&state, &user, id, product_id).await
 }
 
@@ -935,44 +971,49 @@ pub async fn edit_search_group(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/phrase", tag = "implementation",
     request_body = SearchGroupPhraseInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_search_group_phrase(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
     Json(input): Json<SearchGroupPhraseInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut g = editable(&l, group)?;
-    if input.included {
-        let in_jtbd = l
-            .jtbd
-            .iter()
-            .any(|(k, .., keys)| *k == g.jtbd_key && keys.contains(&input.key));
-        if !in_jtbd {
-            return Err(ApiError::validation(
-                "key",
-                "Фраза не относится к этому JTBD.",
-            ));
+    for attempt in 1.. {
+        let l = load(&state, &user, id, product_id).await?;
+        let prev = editable(&l, group)?;
+        let mut g = prev.clone();
+        if input.included {
+            let in_jtbd = l
+                .jtbd
+                .iter()
+                .any(|(k, .., keys)| *k == g.jtbd_key && keys.contains(&input.key));
+            if !in_jtbd {
+                return Err(ApiError::validation(
+                    "key",
+                    "Фраза не относится к этому JTBD.",
+                ));
+            }
+            g.phrases = domain::add_phrase(
+                &g.phrases,
+                &input.key,
+                &l.build.excluded_phrases,
+                &taken(&l, group),
+            )
+            .map_err(|e| {
+                let message = match e {
+                    PhraseError::Excluded => "Фраза исключена для всей кампании.",
+                    PhraseError::Taken => "Фраза уже в другой группе.",
+                    PhraseError::Limit => "Не более 200 фраз в группе.",
+                };
+                ApiError::validation("key", message)
+            })?;
+        } else {
+            g.phrases.retain(|k| k != &input.key);
         }
-        g.phrases = domain::add_phrase(
-            &g.phrases,
-            &input.key,
-            &l.build.excluded_phrases,
-            &taken(&l, group),
-        )
-        .map_err(|e| {
-            let message = match e {
-                PhraseError::Excluded => "Фраза исключена для всей кампании.",
-                PhraseError::Taken => "Фраза уже в другой группе.",
-                PhraseError::Limit => "Не более 200 фраз в группе.",
-            };
-            ApiError::validation("key", message)
-        })?;
-    } else {
-        g.phrases.retain(|k| k != &input.key);
+        if save_group(&state, id, product_id, &prev, &g, attempt).await? {
+            break;
+        }
     }
-    guru_db::product_search::save_group(&state.pool, id, product_id, &g).await?;
     respond(&state, &user, id, product_id).await
 }
 
@@ -980,45 +1021,50 @@ pub async fn set_search_group_phrase(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/fixed", tag = "implementation",
     request_body = SearchGroupFixedInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_search_group_fixed(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
     Json(input): Json<SearchGroupFixedInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let l = load(&state, &user, id, product_id).await?;
-    let mut g = l
-        .groups
-        .iter()
-        .find(|g| g.id == group)
-        .cloned()
-        .ok_or(ApiError::NotFound)?;
-    if input.fixed && !g.fixed {
-        let rule = l.group(&g);
-        let c = content_of(&g);
-        let a = domain::assess(
-            &rule.phrases,
-            domain::AssessInput {
-                strategy_set: false,
-                allowed_cpa: None,
-                desired_leads: domain::desired_leads(&c.desired_leads),
-                desired_scenario: c.desired_scenario,
-            },
-        );
-        if !domain::can_fix(&rule, &a) {
-            return Err(ApiError::validation(
-                "group",
-                "Группа ещё не готова к фиксации.",
-            ));
+    for attempt in 1.. {
+        let l = load(&state, &user, id, product_id).await?;
+        let prev = l
+            .groups
+            .iter()
+            .find(|g| g.id == group)
+            .cloned()
+            .ok_or(ApiError::NotFound)?;
+        let mut g = prev.clone();
+        if input.fixed && !g.fixed {
+            let rule = l.group(&g);
+            let c = content_of(&g);
+            let a = domain::assess(
+                &rule.phrases,
+                domain::AssessInput {
+                    strategy_set: false,
+                    allowed_cpa: None,
+                    desired_leads: domain::desired_leads(&c.desired_leads),
+                    desired_scenario: c.desired_scenario,
+                },
+            );
+            if !domain::can_fix(&rule, &a) {
+                return Err(ApiError::validation(
+                    "group",
+                    "Группа ещё не готова к фиксации.",
+                ));
+            }
+            g.fixed = true;
+            g.fixed_at = Some(Utc::now());
+        } else if !input.fixed {
+            g.fixed = false;
+            g.fixed_at = None;
         }
-        g.fixed = true;
-        g.fixed_at = Some(Utc::now());
-    } else if !input.fixed {
-        g.fixed = false;
-        g.fixed_at = None;
+        if save_group(&state, id, product_id, &prev, &g, attempt).await? {
+            break;
+        }
     }
-    guru_db::product_search::save_group(&state.pool, id, product_id, &g).await?;
     respond(&state, &user, id, product_id).await
 }
 

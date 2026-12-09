@@ -2,7 +2,7 @@
 //! by membership; writes run after the route checked access (`require_project`) and that the article belongs to the
 //! project.
 
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::project_access;
@@ -61,6 +61,16 @@ pub struct ArticleSave {
 }
 
 pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Articles, sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    list_in(&mut conn, user_id, project_id).await
+}
+
+/// [`list`] on a given connection (inside the transaction of [`lock_article`]).
+pub async fn list_in(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Articles, sqlx::Error> {
     let access = project_access("a.project_id", "$2");
     let articles = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select a.id, a.toc, a.faq_questions, a.faq_answers from blog_articles a
@@ -68,7 +78,7 @@ pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Arti
     )))
     .bind(project_id)
     .bind(user_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     let fields = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select f.article_id, f.key, f.value from blog_article_fields f
@@ -77,7 +87,7 @@ pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Arti
     )))
     .bind(project_id)
     .bind(user_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     let blocks = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select b.id, b.article_id, b.kind, b.text, b.src, b.alt, b.caption from blog_article_blocks b
@@ -86,7 +96,7 @@ pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Arti
     )))
     .bind(project_id)
     .bind(user_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     let links = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select l.article_id, l.product_id from blog_article_products l
@@ -95,7 +105,7 @@ pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Arti
     )))
     .bind(project_id)
     .bind(user_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     Ok(Articles {
         articles,
@@ -103,6 +113,24 @@ pub async fn list(pool: &PgPool, user_id: Uuid, project_id: Uuid) -> Result<Arti
         blocks,
         links,
     })
+}
+
+/// Locks an article of the project for a read-modify-write (`select … for update`); `false` when it is not there.
+/// Run [`list_in`] and [`save_in`] on the same transaction so parallel edits of one article are applied one after
+/// another instead of the last save erasing the other.
+pub async fn lock_article(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    article: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(
+        sqlx::query("select id from blog_articles where id = $1 and project_id = $2 for update")
+            .bind(article)
+            .bind(project_id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .is_some(),
+    )
 }
 
 /// «+ Добавить статью»: an empty article (one empty table-of-contents and FAQ entry).
@@ -117,8 +145,12 @@ pub async fn create(pool: &PgPool, project_id: Uuid, id: Uuid) -> Result<(), sql
 
 /// Replaces an article's lists, fields and blocks; product links not in `products` are removed, new ones are added
 /// with status «Не начато», kept ones keep their status. `false` when the article is not in the project.
-pub async fn save(pool: &PgPool, project_id: Uuid, a: &ArticleSave) -> Result<bool, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+/// Runs on the caller's transaction (see [`lock_article`]).
+pub async fn save_in(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    a: &ArticleSave,
+) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query(
         "update blog_articles set toc = $3, faq_questions = $4, faq_answers = $5, updated_at = now()
           where id = $1 and project_id = $2",
@@ -128,7 +160,7 @@ pub async fn save(pool: &PgPool, project_id: Uuid, a: &ArticleSave) -> Result<bo
     .bind(&a.toc)
     .bind(&a.faq_questions)
     .bind(&a.faq_answers)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?
     .rows_affected();
     if updated == 0 {
@@ -141,7 +173,7 @@ pub async fn save(pool: &PgPool, project_id: Uuid, a: &ArticleSave) -> Result<bo
         .unzip();
     sqlx::query("delete from blog_article_fields where article_id = $1")
         .bind(a.id)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await?;
     sqlx::query(
         "insert into blog_article_fields (article_id, key, value)
@@ -150,11 +182,11 @@ pub async fn save(pool: &PgPool, project_id: Uuid, a: &ArticleSave) -> Result<bo
     .bind(a.id)
     .bind(&keys)
     .bind(&values)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
     sqlx::query("delete from blog_article_blocks where article_id = $1")
         .bind(a.id)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await?;
     for (position, b) in a.blocks.iter().enumerate() {
         sqlx::query(
@@ -169,7 +201,7 @@ pub async fn save(pool: &PgPool, project_id: Uuid, a: &ArticleSave) -> Result<bo
         .bind(&b.src)
         .bind(&b.alt)
         .bind(&b.caption)
-        .execute(&mut *tx)
+        .execute(&mut *conn)
         .await?;
     }
     sqlx::query(
@@ -177,7 +209,7 @@ pub async fn save(pool: &PgPool, project_id: Uuid, a: &ArticleSave) -> Result<bo
     )
     .bind(a.id)
     .bind(&a.products)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
     sqlx::query(
         "insert into blog_article_products (article_id, product_id, position)
@@ -186,8 +218,7 @@ pub async fn save(pool: &PgPool, project_id: Uuid, a: &ArticleSave) -> Result<bo
     )
     .bind(a.id)
     .bind(&a.products)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
-    tx.commit().await?;
     Ok(true)
 }

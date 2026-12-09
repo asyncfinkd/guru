@@ -291,7 +291,7 @@ pub async fn get_product_forecast(
 #[utoipa::path(put, path = "/api/projects/{id}/forecast/company/period", tag = "forecasting",
     request_body = ForecastPeriodInput,
     params(("id" = Uuid, Path)),
-    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_company_forecast_period(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -306,7 +306,7 @@ pub async fn set_company_forecast_period(
 #[utoipa::path(put, path = "/api/projects/{id}/forecast/products/{product_id}/period", tag = "forecasting",
     request_body = ForecastPeriodInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_product_forecast_period(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -339,21 +339,30 @@ async fn set_period(
         }
         _ => {}
     }
-    let before = settings(guru_db::forecast_periods::get(&state.pool, user.id, id, &scope).await?);
-    let next = domain::apply(&before, input.key, &input.value);
-    if next != before {
-        guru_db::forecast_periods::save(
-            &state.pool,
-            id,
-            &scope,
-            &guru_db::forecast_periods::Row {
-                change: next.change.clone(),
-                duration: next.duration.map(PeriodLength::key).unwrap_or("").into(),
-                custom: next.custom.clone(),
-            },
-        )
-        .await?;
-    }
+    // Read-modify-write: a parallel change of another key is reloaded and this one applied again on top of it.
+    let mut attempt = 0;
+    let next = loop {
+        attempt += 1;
+        let stored = guru_db::forecast_periods::get(&state.pool, user.id, id, &scope).await?;
+        let before = settings(stored.clone());
+        let next = domain::apply(&before, input.key, &input.value);
+        if next == before {
+            break next;
+        }
+        let row = guru_db::forecast_periods::Row {
+            change: next.change.clone(),
+            duration: next.duration.map(PeriodLength::key).unwrap_or("").into(),
+            custom: next.custom.clone(),
+        };
+        if guru_db::forecast_periods::save(&state.pool, id, &scope, stored.as_ref(), &row).await? {
+            break next;
+        }
+        if attempt >= 3 {
+            return Err(ApiError::Busy(
+                "Настройки периода одновременно изменили в другом окне. Повторите действие.",
+            ));
+        }
+    };
     Ok(Json(view(state, user, id, product, next).await?))
 }
 

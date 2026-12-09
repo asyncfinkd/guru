@@ -216,17 +216,22 @@ pub async fn insert_group(
     Ok(())
 }
 
-/// Saves everything a user edits on a group (its JTBD never changes).
+/// Writes a group only when it is still as `previous` (the state the edit was computed from): `false` when another
+/// request changed it in the meantime; reload and apply the edit again.
 pub async fn save_group(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
+    previous: &GroupRow,
     g: &GroupRow,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query(
         "update product_search_groups set fixed = $4, fixed_at = $5, phrases = $6, minus = $7, desired_leads = $8,
                 desired_scenario = $9, ads = $10, callouts = $11, sitelinks = $12
-          where id = $1 and project_id = $2 and product_id = $3",
+          where id = $1 and project_id = $2 and product_id = $3
+            and fixed = $13 and fixed_at is not distinct from $14 and phrases = $15 and minus = $16
+            and desired_leads = $17 and desired_scenario = $18 and ads = $19 and callouts = $20
+            and sitelinks = $21",
     )
     .bind(g.id)
     .bind(project_id)
@@ -240,9 +245,19 @@ pub async fn save_group(
     .bind(&g.ads)
     .bind(&g.callouts)
     .bind(&g.sitelinks)
+    .bind(previous.fixed)
+    .bind(previous.fixed_at)
+    .bind(&previous.phrases)
+    .bind(&previous.minus)
+    .bind(&previous.desired_leads)
+    .bind(&previous.desired_scenario)
+    .bind(&previous.ads)
+    .bind(&previous.callouts)
+    .bind(&previous.sitelinks)
     .execute(pool)
-    .await?;
-    Ok(())
+    .await?
+    .rows_affected();
+    Ok(updated > 0)
 }
 
 /// Deletes a group; true when it existed.
