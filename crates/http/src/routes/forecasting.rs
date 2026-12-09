@@ -291,7 +291,7 @@ pub async fn get_product_forecast(
 #[utoipa::path(put, path = "/api/projects/{id}/forecast/company/period", tag = "forecasting",
     request_body = ForecastPeriodInput,
     params(("id" = Uuid, Path)),
-    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_company_forecast_period(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -306,7 +306,7 @@ pub async fn set_company_forecast_period(
 #[utoipa::path(put, path = "/api/projects/{id}/forecast/products/{product_id}/period", tag = "forecasting",
     request_body = ForecastPeriodInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = CompanyForecast), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_product_forecast_period(
     State(state): State<AppState>,
     user: CurrentUser,

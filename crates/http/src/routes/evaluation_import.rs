@@ -431,7 +431,7 @@ fn product_uuid(meta: &Meta) -> Option<Uuid> {
 /// Import a confirmed file. A refused import is kept in the history as «Ошибка импорта».
 #[utoipa::path(post, path = "/api/projects/{id}/evaluation/imports", tag = "evaluation",
     params(("id" = Uuid, Path)), request_body = EvalImportInput,
-    responses((status = 200, body = EvalImportResult), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = EvalImportResult), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn commit_evaluation_import(
     State(state): State<AppState>,
     user: CurrentUser,

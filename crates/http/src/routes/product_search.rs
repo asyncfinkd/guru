@@ -874,7 +874,7 @@ pub async fn set_search_check(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/exclusions", tag = "implementation",
     request_body = SearchExclusionInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_search_exclusion(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -947,7 +947,7 @@ pub async fn add_search_group(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}", tag = "implementation",
     request_body = Edit,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn edit_search_group(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -971,7 +971,7 @@ pub async fn edit_search_group(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/phrase", tag = "implementation",
     request_body = SearchGroupPhraseInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_search_group_phrase(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1021,7 +1021,7 @@ pub async fn set_search_group_phrase(
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/fixed", tag = "implementation",
     request_body = SearchGroupFixedInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
-    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+    responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub async fn set_search_group_fixed(
     State(state): State<AppState>,
     user: CurrentUser,
