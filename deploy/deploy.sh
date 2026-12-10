@@ -45,5 +45,8 @@ ssh "$HOST" 'set -euo pipefail
 echo "==> web: upload"
 # Set owner and modes on the server instead of copying the local ones: a build made under a strict umask
 # (e.g. 0007) would otherwise leave files nginx (www-data) cannot read, and every page returns 500.
-rsync -az --delete --chown=root:root --chmod=D755,F644 apps/web/dist/ "$HOST:/var/www/guru/"
+# version.json goes last: open tabs see the new build id only once index.html and every asset are in place,
+# so «Обновить» in the «Доступна новая версия» dialog always loads a complete build (docs/DEPLOY.md).
+rsync -az --delete --exclude version.json --chown=root:root --chmod=D755,F644 apps/web/dist/ "$HOST:/var/www/guru/"
+rsync -az --chown=root:root --chmod=F644 apps/web/dist/version.json "$HOST:/var/www/guru/version.json"
 echo "==> done"

@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { NewVersionGate } from "./components/new-version";
 import "./i18n";
 import "./styles.css";
 import { makeRouter } from "./router";
@@ -20,6 +21,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <NewVersionGate />
     </QueryClientProvider>
   </StrictMode>,
 );

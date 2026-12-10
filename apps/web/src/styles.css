@@ -78,3 +78,16 @@
     outline-offset: 2px;
   }
 }
+
+/* «Доступна новая версия» dialog (components/new-version.tsx). */
+@keyframes guru-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes guru-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}

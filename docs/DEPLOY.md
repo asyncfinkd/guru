@@ -22,6 +22,14 @@ just deploy
 
 Same as `./deploy/deploy.sh`: builds the web app locally with `VITE_API_URL=https://guru-api.shamiladze.com`, uploads the source, builds the API on the server (`cargo build --release --locked`), restarts `guru-api`, checks `/readyz`, then uploads the web build (always as `root:root`, directories `755`, files `644`, whatever the local umask, so nginx can read it). Needs SSH key access as root (`GURU_HOST` overrides the target). The server links the release binary with **mold** when it is installed (`apt install mold`; ~10s faster per deploy, measured) and falls back to the default linker otherwise — set server-side via `RUSTFLAGS` in `deploy.sh`, not committed to `.cargo/config`, so local/dev builds are untouched. Switching linker invalidates `target/` once (a full rebuild), so keep it consistent.
 
+### Новая версия
+
+Every web build gets a unique id (`<commit>-<build time>`, or `GURU_BUILD_ID`), compiled into the bundle and written to `apps/web/dist/version.json` (`{"build": "<id>"}`). Two builds of the same commit still differ, so every deploy counts.
+
+An open tab (production builds only, `components/new-version.tsx`) reads `/version.json?t=<now>` with `cache: "no-store"` right away, every 30 s while visible, on return to the tab, on focus and when the network is back. A readable, different id (or a failed lazy chunk, `vite:preloadError`) shows the dialog «Доступна новая версия GURU». The dialog cannot be closed (no Escape, no backdrop click; the app under it is `inert`). «Обновить» waits ~0.7 s for debounced autosaves to start, then for every save in flight (`useIsMutating`), then reloads; `index.html` is `no-cache`, so the reload gets the new build. A network error, an HTTP error or a body that is not the JSON above (e.g. the SPA fallback before the first deploy with this file) never shows the dialog.
+
+`deploy.sh` uploads `version.json` after `index.html` and the assets, so a tab never sees the new id before the new files are served.
+
 ## First-time setup
 
 `deploy/setup-server.sh` (idempotent; run once as root on the server): build tools, rustup, `guru` system user, directories, Postgres role/database with a generated password, `/etc/guru/guru.env`. Then `just deploy`, then HTTPS:
