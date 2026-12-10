@@ -24,7 +24,7 @@ use crate::site_check::{FailureCode, Target, Verdict, within};
 use crate::traffic_services::StepState;
 
 /// The crawl policy; an observation made under another policy is never current.
-pub const POLICY: &str = "webmaster-pages-v1";
+pub const POLICY: &str = "webmaster-pages-v2";
 /// Both observations are trusted for 24 hours (legacy `86400000`).
 pub const FRESH_HOURS: i64 = 24;
 /// At most this many Sitemap files a run (legacy `files.length>=8`).
@@ -651,6 +651,7 @@ pub struct KnownPage {
     pub name: String,
     /// Technical pages (404, thank you, policies) are not for search: no noindex / robots / Sitemap issues.
     pub indexable: bool,
+    pub service_404: bool,
 }
 
 /// What the HTML says about indexing (legacy `htmlFacts`).
@@ -899,12 +900,23 @@ pub fn page_set(
         url: target.url.clone(),
         name: String::new(),
         indexable: true,
+        service_404: false,
     };
     let from_map = locations.iter().map(|u| KnownPage {
         url: u.clone(),
         name: String::new(),
         indexable: true,
+        service_404: false,
     });
+    let excluded: BTreeSet<_> = known
+        .iter()
+        .filter(|p| p.service_404)
+        .filter_map(|p| Url::parse(p.url.trim()).ok())
+        .map(|mut u| {
+            u.set_fragment(None);
+            String::from(u)
+        })
+        .collect();
     for p in std::iter::once(home)
         .chain(known.iter().cloned())
         .chain(from_map)
@@ -917,7 +929,7 @@ pub fn page_set(
             continue;
         }
         let url = u.as_str().to_owned();
-        if seen.insert(url.clone()) {
+        if !excluded.contains(&url) && seen.insert(url.clone()) {
             all.push(KnownPage { url, ..p });
         }
     }
@@ -980,9 +992,9 @@ pub struct PageObservation {
 
 /// What a crawl depends on: the site and the known pages (legacy `g2wmDiagnosticSettings`).
 pub fn settings(target: &str, known: &[KnownPage]) -> String {
-    let mut urls: Vec<(&str, bool)> = known
+    let mut urls: Vec<(&str, bool, bool)> = known
         .iter()
-        .map(|p| (p.url.as_str(), p.indexable))
+        .map(|p| (p.url.as_str(), p.indexable, p.service_404))
         .collect();
     urls.sort();
     serde_json::to_string(&(POLICY, target, urls)).expect("strings serialize")
