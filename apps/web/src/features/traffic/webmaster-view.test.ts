@@ -6,6 +6,7 @@ import {
   metrikaAuditFact,
   webmasterHistory,
   webmasterMarker,
+  webmasterSettingUrl,
   webmasterStateKey,
   webmasterStepView,
 } from "./webmaster-view";
@@ -148,5 +149,16 @@ describe("HTML counter result for company Metrika", () => {
     expect(metrikaAuditFact("5", ["6", "7"])).toEqual({ key: `${a}.metrikaOther`, params: { ids: "6, 7" } });
     expect(metrikaAuditFact("5", []).key).toBe(`${a}.metrikaMissing`);
     expect(metrikaAuditFact("5", null).key).toBe(`${a}.metrikaUnchecked`);
+  });
+});
+
+describe("webmasterSettingUrl", () => {
+  it("opens «Файлы Sitemap» on 2.2 and «Переобход страниц» on 3.4, not a registrar help page", () => {
+    expect(webmasterSettingUrl("s22")).toBe("https://webmaster.yandex.ru/site/indexing/sitemap/");
+    expect(webmasterSettingUrl("s34")).toBe("https://webmaster.yandex.ru/site/indexing/reindex/");
+  });
+
+  it("falls back to the Вебмастер home for other steps", () => {
+    expect(webmasterSettingUrl("s11")).toBe("https://webmaster.yandex.ru/");
   });
 });

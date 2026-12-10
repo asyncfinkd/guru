@@ -9,6 +9,21 @@ import type {
 
 const k = "traffic.webmaster";
 
+/** «Яндекс Вебмастер» home: the manual steps and the generic «Открыть Вебмастер» links. */
+export const WEBMASTER_URL = "https://webmaster.yandex.ru/";
+
+/** Sections of «Яндекс Вебмастер» behind «Открыть настройку» of the automatic steps (2.2 «Файлы Sitemap», 3.4
+ * «Переобход страниц»); Вебмастер asks which site when the link has no host. */
+const SETTING_URLS: Record<string, string> = {
+  s22: "https://webmaster.yandex.ru/site/indexing/sitemap/",
+  s34: "https://webmaster.yandex.ru/site/indexing/reindex/",
+};
+
+/** «Открыть настройку» of a step: its «Яндекс Вебмастер» section, else the Вебмастер home. */
+export function webmasterSettingUrl(stepId: string): string {
+  return SETTING_URLS[stepId] ?? WEBMASTER_URL;
+}
+
 /** i18n key of a step state (legacy `g2wmLabel`). */
 export function webmasterStateKey(state: TrafficStepState): string {
   switch (state) {
