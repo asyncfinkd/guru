@@ -203,7 +203,8 @@ impl Review {
 
 /// What the product's Yandex checks read (legacy `g2ypSource`). The product goal is picked in step 2 from the active
 /// goals of the counter bound in the passport (issue #4); e-commerce settings and the company Webmaster checks are not
-/// ported (the company index is «not_started»).
+/// ported (the company index is «not_started»: a fixed part of the Вебмастер fingerprint, never shown, so the company
+/// Вебмастер status changes no product result; issue #15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source<'a> {
     pub product_id: &'a str,
