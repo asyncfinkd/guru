@@ -273,6 +273,7 @@ fn page(url: &str, indexable: bool) -> KnownPage {
         url: url.into(),
         name: String::new(),
         indexable,
+        service_404: false,
     }
 }
 
@@ -452,4 +453,16 @@ fn webmaster_automatic_checks_verdicts() {
         crawl_state("s22", Some(&partial), &t.url, &s, at(11)),
         Some(StepState::NeedsCheck)
     );
+}
+
+#[test]
+fn webmaster_crawl_excludes_only_gate_0_service_404_from_page_set() {
+    let target = crate::site_check::target("example.com").unwrap();
+    let mut service = page("https://example.com/error", false);
+    service.service_404 = true;
+    let ordinary = page("https://example.com/articles/404", true);
+    let known = [service.clone(), ordinary.clone()];
+    let (selected, total) = page_set(&target, &known, &[service.url], 40);
+    assert_eq!(total, 2);
+    assert_eq!(selected[1], ordinary);
 }

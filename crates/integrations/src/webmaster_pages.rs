@@ -221,6 +221,7 @@ mod tests {
             url: "https://site.ru/contacts".into(),
             name: "Контакты".into(),
             indexable: true,
+            service_404: false,
         }];
         let o = crawl(&f, &known);
         assert!(o.robots_readable);

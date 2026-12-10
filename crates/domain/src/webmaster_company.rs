@@ -230,7 +230,7 @@ pub fn unpublished(pages: &[SitePage]) -> Vec<&SitePage> {
 }
 
 /// The published Gate 0 pages the crawl knows (legacy `g2wmDiagnosticInputs`): a public URL without an anchor;
-/// technical pages (404, thank you, legal documents) are checked but not expected in search.
+/// the 404 role excludes that URL from page checks, even if it is listed in a Sitemap.
 pub fn known_pages(pages: &[SitePage]) -> Vec<crate::webmaster_audit::KnownPage> {
     pages
         .iter()
@@ -241,6 +241,7 @@ pub fn known_pages(pages: &[SitePage]) -> Vec<crate::webmaster_audit::KnownPage>
         .map(|p| crate::webmaster_audit::KnownPage {
             url: p.url.trim().to_owned(),
             name: p.name.clone(),
+            service_404: p.key == "fixed:not_found",
             indexable: !p
                 .key
                 .strip_prefix("fixed:")
