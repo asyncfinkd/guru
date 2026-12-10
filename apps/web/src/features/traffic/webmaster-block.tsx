@@ -17,10 +17,12 @@ import { trafficReadinessQuery } from "./traffic-query";
 import { Pill } from "./traffic-ui";
 import {
   type Fact,
+  WEBMASTER_URL,
   connectionView,
   issueFact,
   webmasterHistory,
   webmasterMarker,
+  webmasterSettingUrl,
   webmasterStateKey,
   webmasterStepView,
 } from "./webmaster-view";
@@ -35,7 +37,6 @@ const API_ACCESS = new Set([
   "permission_missing",
   "rate_limit",
 ]);
-const WEBMASTER_URL = "https://webmaster.yandex.ru/";
 const btn = "rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
 const link = "text-xs font-medium underline underline-offset-2";
 
@@ -355,7 +356,7 @@ function StepItem({
                   <h5 className="text-xs font-medium text-ink-muted">{t(`${k}.how.where`)}</h5>
                   <p>{step.manual ? t(`${s}.instruction`) : t(`${k}.how.autoInstruction`)}</p>
                   <a
-                    href={step.manual ? WEBMASTER_URL : "https://www.nic.ru/help/"}
+                    href={step.manual ? WEBMASTER_URL : webmasterSettingUrl(step.id)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={link}
