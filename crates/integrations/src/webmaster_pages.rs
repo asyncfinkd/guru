@@ -1,7 +1,7 @@
 //! The public crawl of «Яндекс Вебмастер · Компания» 2.1 / 2.2 / 3.4 (legacy `diagnose` with `discover` in
 //! `site-check.cjs`): robots.txt, the Sitemap files it declares (else `/sitemap.xml`, at most 8, indexes
-//! expanded), then the Passport home, the published Gate 0 pages and the Sitemap locations (at most 40 pages),
-//! all on the site's own names, under one budget of 30 s and 80 requests, 5 s a hop, three pages at a time.
+//! expanded), then the Passport home, the published Gate 0 pages and the Sitemap locations (in batches of 40),
+//! all on the site's own names, with bounded discovery and per-batch budgets, three pages at a time.
 //! Every decision is in `guru_domain::webmaster_audit`. Rules: docs/domain/01-gates-0-2.md
 //! «Яндекс Вебмастер · автоматические проверки».
 
@@ -18,26 +18,42 @@ use url::Url;
 use crate::legal_pages::{PageFetch, Run};
 use crate::site_check::Net;
 
-/// Crawls the site of `home` (the Passport website) with the known project pages.
-pub async fn crawl(home: &str, known: &[KnownPage]) -> Result<PageObservation, FailureCode> {
+#[derive(Debug, thiserror::Error)]
+pub enum CrawlError<E> {
+    #[error("invalid crawl target: {0:?}")]
+    Target(FailureCode),
+    #[error("could not save crawl progress")]
+    Checkpoint(E),
+}
+
+pub async fn crawl<E>(
+    home: &str,
+    known: &[KnownPage],
+    previous: Option<&PageObservation>,
+    save: impl AsyncFnMut(PageObservation) -> Result<(), E>,
+) -> Result<(), CrawlError<E>> {
     crawl_with(
         &Net::new(),
         home,
         known,
+        previous,
         Duration::from_millis(TOTAL_MS),
         Duration::from_millis(HOP_MS),
+        save,
     )
     .await
 }
 
-pub async fn crawl_with<F: PageFetch>(
+async fn crawl_with<F: PageFetch, E>(
     fetch: &F,
     home: &str,
     known: &[KnownPage],
+    previous: Option<&PageObservation>,
     total: Duration,
     hop: Duration,
-) -> Result<PageObservation, FailureCode> {
-    let target = site::target(home)?;
+    mut save: impl AsyncFnMut(PageObservation) -> Result<(), E>,
+) -> Result<(), CrawlError<E>> {
+    let target = site::target(home).map_err(CrawlError::Target)?;
     let run = Run {
         fetch,
         target: &target,
@@ -46,10 +62,11 @@ pub async fn crawl_with<F: PageFetch>(
         hop,
         requests: AtomicU32::new(0),
     };
-    let origin = Url::parse(&target.url).map_err(|_| FailureCode::InvalidDomain)?;
+    let origin =
+        Url::parse(&target.url).map_err(|_| CrawlError::Target(FailureCode::InvalidDomain))?;
     let robots_url = origin
         .join("/robots.txt")
-        .map_err(|_| FailureCode::InvalidDomain)?;
+        .map_err(|_| CrawlError::Target(FailureCode::InvalidDomain))?;
     let robots = domain::robots_from(&run.walk(robots_url.as_str()).await);
 
     // Sitemap files: declared in robots.txt, else the conventional address; indexes add their children.
@@ -96,35 +113,76 @@ pub async fn crawl_with<F: PageFetch>(
         .filter(|u| !queue[..i].contains(u))
         .count();
 
-    let (pages, known_total) = domain::page_set(&target, known, &locations, MAX_PAGES);
-    let cursor = AtomicUsize::new(0);
-    let out: Mutex<Vec<Option<Response>>> = Mutex::new(vec![None; pages.len()]);
-    let worker = || async {
-        loop {
-            let n = cursor.fetch_add(1, Ordering::SeqCst);
-            let Some(p) = pages.get(n) else { break };
-            let r = run.walk(&p.url).await;
-            out.lock().unwrap_or_else(|e| e.into_inner())[n] = Some(r);
-        }
-    };
-    tokio::join!(worker(), worker(), worker());
-    let responses = out.into_inner().unwrap_or_else(|e| e.into_inner());
-    let fetched: Vec<(KnownPage, Response)> = pages
+    let (pages, known_total) = domain::page_set(&target, known, &locations, usize::MAX);
+    let settings = domain::settings(&target.url, known);
+    let resumable = previous.filter(|o| {
+        domain::crawl_current(o, &target.url, &settings, Utc::now())
+            && !o.pages.is_empty()
+            && o.pages.len() < known_total
+            && o.coverage.total == known_total
+            && o.pages
+                .iter()
+                .zip(&pages)
+                .all(|(checked, page)| checked.input == page.url)
+    });
+    let mut checked: Vec<_> = resumable
         .into_iter()
-        .zip(responses)
-        .filter_map(|(p, r)| r.map(|r| (p, r)))
+        .flat_map(|o| o.pages.iter().cloned())
+        .zip(&pages)
+        .map(|(result, p)| (p.indexable, result))
         .collect();
-    Ok(domain::observe(domain::Crawl {
-        target: &target,
-        settings: domain::settings(&target.url, known),
-        robots: robots.as_ref(),
-        files,
-        skipped,
-        locations: &locations,
-        pages: fetched,
-        total: known_total,
-        at: Utc::now(),
-    }))
+    let mut metrika_ids = resumable.and_then(|o| o.metrika_ids.clone());
+    let remaining = &pages[checked.len()..];
+    let batches = remaining
+        .chunks(MAX_PAGES)
+        .chain(remaining.is_empty().then_some(remaining));
+    for batch in batches {
+        let run = Run {
+            fetch,
+            target: &target,
+            started: Instant::now(),
+            total,
+            hop,
+            requests: AtomicU32::new(0),
+        };
+        let cursor = AtomicUsize::new(0);
+        let out: Mutex<Vec<Option<Response>>> = Mutex::new(vec![None; batch.len()]);
+        let worker = || async {
+            loop {
+                let n = cursor.fetch_add(1, Ordering::SeqCst);
+                let Some(p) = batch.get(n) else { break };
+                let r = run.walk(&p.url).await;
+                out.lock().unwrap_or_else(|e| e.into_inner())[n] = Some(r);
+            }
+        };
+        tokio::join!(worker(), worker(), worker());
+        let responses = out.into_inner().unwrap_or_else(|e| e.into_inner());
+        for (page, response) in batch.iter().zip(responses) {
+            let response = response.expect("each batch slot is assigned once");
+            domain::capture_metrika(&mut metrika_ids, &target.url, page, &response);
+            checked.push((
+                page.indexable,
+                domain::page_result(page, &response, robots.as_ref()),
+            ));
+        }
+        let observation = domain::summarize(
+            domain::Crawl {
+                target: &target,
+                settings: settings.clone(),
+                robots: robots.as_ref(),
+                files: files.clone(),
+                skipped,
+                locations: &locations,
+                pages: vec![],
+                total: known_total,
+                at: Utc::now(),
+            },
+            &checked,
+            metrika_ids.clone(),
+        );
+        save(observation).await.map_err(CrawlError::Checkpoint)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -171,6 +229,7 @@ mod tests {
     }
 
     fn crawl(f: &Fake, known: &[KnownPage]) -> PageObservation {
+        let mut observation = None;
         tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .build()
@@ -179,10 +238,16 @@ mod tests {
                 f,
                 "site.ru",
                 known,
+                None,
                 Duration::from_secs(30),
                 Duration::from_secs(5),
+                async |o| {
+                    observation = Some(o);
+                    Ok::<_, ()>(())
+                },
             ))
-            .unwrap()
+            .unwrap();
+        observation.unwrap()
     }
 
     const URLSET: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -253,5 +318,75 @@ mod tests {
         assert!(!o.coverage.complete);
         assert_eq!(domain::step_verdict("s21", &o), Verdict::Unknown);
         assert_eq!(domain::step_verdict("s34", &o), Verdict::Failed);
+    }
+    #[tokio::test]
+    async fn webmaster_crawl_saves_and_resumes_batches() {
+        let f = Fake {
+            pages: [("https://site.ru/", html(""))].into_iter().collect(),
+        };
+        let known: Vec<_> = (1..92)
+            .map(|i| KnownPage {
+                url: format!("https://site.ru/page-{i}"),
+                name: String::new(),
+                indexable: true,
+                service_404: false,
+            })
+            .collect();
+        let mut lengths = Vec::new();
+        crawl_with(
+            &f,
+            "site.ru",
+            &known,
+            None,
+            Duration::from_secs(30),
+            Duration::from_secs(5),
+            async |o| {
+                lengths.push(o.pages.len());
+                Ok::<_, ()>(())
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(lengths, [40, 80, 92]);
+
+        let mut interrupted = None;
+        let result = crawl_with(
+            &f,
+            "site.ru",
+            &known,
+            None,
+            Duration::from_secs(30),
+            Duration::from_secs(5),
+            async |o| {
+                interrupted = Some(o);
+                Err(())
+            },
+        )
+        .await;
+        assert!(matches!(result, Err(CrawlError::Checkpoint(()))));
+        let interrupted = interrupted.unwrap();
+        assert_eq!(interrupted.pages.len(), 40);
+        assert_eq!(interrupted.coverage.total, 92);
+        assert!(!interrupted.coverage.complete);
+        let mut snapshots = Vec::new();
+        crawl_with(
+            &f,
+            "site.ru",
+            &known,
+            Some(&interrupted),
+            Duration::from_secs(30),
+            Duration::from_secs(5),
+            async |o| {
+                snapshots.push(o);
+                Ok::<_, ()>(())
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            snapshots.iter().map(|o| o.pages.len()).collect::<Vec<_>>(),
+            [80, 92]
+        );
+        assert_eq!(snapshots[1].pages[..40], interrupted.pages);
     }
 }
