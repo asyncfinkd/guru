@@ -290,7 +290,7 @@ function Source({ label, value, href }: { label: string; value: string; href?: s
 }
 
 /** The source lines and fields of a step (legacy `g2ypSourceHtml`). */
-function Sources({
+export function Sources({
   projectId,
   productId,
   service,
@@ -342,7 +342,6 @@ function Sources({
     return (
       <div className="flex flex-col gap-1">
         {url}
-        <Source label={t(`${k}.siteChecks`)} value={status("not_started")} href="#g2-company-yandex-metrika" />
         <label className="flex flex-col gap-1 text-xs">
           <span className="text-ink-muted">{t(`${k}.indexed`)}</span>
           <select
