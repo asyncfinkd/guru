@@ -567,7 +567,12 @@ pub(crate) async fn build(
                 }
             };
             let all: Vec<&layout::Resolved> = groups.iter().flat_map(|g| &g.steps).collect();
-            let states: Vec<StepState> = all.iter().map(|r| state(&r.id, r.base())).collect();
+            let required = |r: &layout::Resolved| domain::readiness_step(s.id, r.base().id);
+            let states: Vec<StepState> = all
+                .iter()
+                .filter(|r| required(r))
+                .map(|r| state(&r.id, r.base()))
+                .collect();
             let done = states.iter().filter(|x| **x == StepState::Ready).count();
             let view = |r: &layout::Resolved| {
                 let st = r.base();
@@ -586,7 +591,12 @@ pub(crate) async fn build(
             };
             let section = |title: &str, purpose: &str, items: &[layout::Resolved]| {
                 let steps: Vec<ServiceStep> = items.iter().map(view).collect();
-                let st: Vec<StepState> = steps.iter().map(|x| x.state).collect();
+                let st: Vec<StepState> = items
+                    .iter()
+                    .zip(&steps)
+                    .filter(|(r, _)| required(r))
+                    .map(|(_, step)| step.state)
+                    .collect();
                 ServiceSection {
                     title: title.to_owned(),
                     purpose: purpose.to_owned(),
@@ -638,7 +648,7 @@ pub(crate) async fn build(
                 },
                 not_needed_reason: s.not_needed_reason.to_owned(),
                 done,
-                total: all.len(),
+                total: states.len(),
                 verified: all
                     .iter()
                     .any(|x| x.base().needs_crm || x.base().result.is_some()),

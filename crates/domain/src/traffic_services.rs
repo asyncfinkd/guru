@@ -1642,6 +1642,11 @@ pub fn step_state(step: &Step, result: Option<StepResult>, crm: &str) -> StepSta
     }
 }
 
+/// Ongoing review replies are visible and editable but do not determine initial readiness.
+pub fn readiness_step(service_id: &str, step_id: &str) -> bool {
+    !(service_id == YANDEX_BUSINESS.id && step_id == "reviews")
+}
+
 /// Status of a service from its steps (legacy `g2ServiceBlockStatus`): a problem wins, then all ready.
 pub fn status(needed: bool, states: &[StepState]) -> ServiceStatus {
     if needed {
@@ -1828,6 +1833,30 @@ mod tests {
         let maps = channel_rows(&[channel("yandex-maps", ToolStatus::NotNeeded)]);
         assert!(!needed(&YANDEX_BUSINESS, &none.0, &maps));
         assert!(needed(&YANDEX_BUSINESS, &none.0, &meta));
+    }
+
+    #[test]
+    fn yandex_business_reviews_do_not_block_initial_readiness() {
+        use StepState::{NotStarted, Problem, Ready};
+        let readiness = |site, reviews| {
+            let states = [
+                ("add", Ready),
+                ("rights", Ready),
+                ("info", Ready),
+                ("site", site),
+                ("reviews", reviews),
+            ]
+            .into_iter()
+            .filter(|(id, _)| readiness_step(YANDEX_BUSINESS.id, id))
+            .map(|(_, state)| state)
+            .collect::<Vec<_>>();
+            status(true, &states)
+        };
+        assert_eq!(readiness(Ready, NotStarted), ServiceStatus::Ready);
+        assert_eq!(readiness(Ready, Problem), ServiceStatus::Ready);
+        assert_eq!(readiness(Problem, Ready), ServiceStatus::Problem);
+        assert!(!readiness_step(YANDEX_BUSINESS.id, "reviews"));
+        assert!(readiness_step(YANDEX_DIRECT.id, "reviews"));
     }
 
     #[test]

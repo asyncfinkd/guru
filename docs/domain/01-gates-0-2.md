@@ -670,6 +670,8 @@ Confirmed phrases + metrics, competitors, allowed CPL/CPA, page URLs and structu
 
 ## Gate 2 · Готовность к трафику (Traffic readiness)
 
+For «Яндекс Бизнес», initial Gate 2 readiness counts the organization's listing, access, completed details and correct site link. «Ответьте на отзывы» remains available with its saved history but is excluded from readiness counts and status. Ongoing review handling belongs to Gate 4.
+
 **Question answered:** does measurement, lead capture, search visibility and legal infrastructure work *before* paying for traffic («бренд не слепой»).
 
 ### Model
