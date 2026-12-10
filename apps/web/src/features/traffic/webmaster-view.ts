@@ -19,6 +19,9 @@ const SETTING_URLS: Record<string, string> = {
   s34: "https://webmaster.yandex.ru/site/indexing/reindex/",
 };
 
+/** Яндекс help on «Обход по счётчикам»: an optional setting in 3.4 «Как сделать», not a readiness condition (#27). */
+export const METRIKA_CRAWL_HELP = "https://yandex.ru/support/webmaster/ru/indexing-options/link-metrica";
+
 /** «Открыть настройку» of a step: its «Яндекс Вебмастер» section, else the Вебмастер home. */
 export function webmasterSettingUrl(stepId: string): string {
   return SETTING_URLS[stepId] ?? WEBMASTER_URL;

@@ -1,3 +1,4 @@
+import i18n from "../../i18n";
 import type { WebmasterPageObservation, WebmasterService, WebmasterStep, YandexSourceView } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
@@ -160,5 +161,27 @@ describe("webmasterSettingUrl", () => {
 
   it("falls back to the Вебмастер home for other steps", () => {
     expect(webmasterSettingUrl("s11")).toBe("https://webmaster.yandex.ru/");
+  });
+});
+
+/** docs/domain/01-gates-0-2.md «Яндекс Вебмастер · Компания» 3.4, issue #27. */
+describe("3.4 says what GURU checks", () => {
+  const t = (key: string) => i18n.t(`traffic.webmaster.${key}`);
+
+  it("describes the technical check and the Sitemap, not a Metrika crawl", () => {
+    const what = t("step.s34.what");
+    expect(what).toMatch(/техническую доступность/);
+    expect(what).toMatch(/Sitemap/);
+    expect(what).not.toMatch(/счётчик|Метрик/);
+  });
+
+  it("«Готово» does not claim the Metrika crawl, the recrawl or search presence", () => {
+    expect(t("fact.passed.s34")).toBe(
+      "Страницы и Sitemap технически готовы к индексации. Обход по счётчику, отправку на переобход и присутствие в поиске GURU не проверяет.",
+    );
+  });
+
+  it("keeps «Обход по счётчикам» as an optional hint that does not affect the state", () => {
+    expect(t("how.metrikaCrawl")).toMatch(/не проверяет, и на статус шага она не влияет/);
   });
 });
