@@ -15,7 +15,6 @@ use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
-use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 pub use error::{ApiError, ErrorBody, ErrorDetail};
@@ -139,15 +138,37 @@ pub fn router(state: AppState) -> Router {
                 .layer(SetRequestIdLayer::new(request_id.clone(), MakeRequestUuid))
                 .layer(TraceLayer::new_for_http())
                 .layer(PropagateRequestIdLayer::new(request_id))
-                .layer(TimeoutLayer::with_status_code(
-                    StatusCode::REQUEST_TIMEOUT,
-                    Duration::from_secs(30),
-                )),
+                .layer(axum::middleware::from_fn(request_timeout)),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES));
     match cors {
         Some(cors) => app.layer(cors),
         None => app,
+    }
+}
+
+async fn request_timeout(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let long_crawl = req.method() == axum::http::Method::POST
+        && matches!(
+            req.uri().path().split('/').collect::<Vec<_>>().as_slice(),
+            [
+                "",
+                "api",
+                "projects",
+                _,
+                "traffic-readiness",
+                "webmaster",
+                "pages" | "audit"
+            ]
+        );
+    let limit = Duration::from_secs(if long_crawl { 55 } else { 30 });
+    match tokio::time::timeout(limit, next.run(req)).await {
+        Ok(response) => response,
+        Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
     }
 }
 

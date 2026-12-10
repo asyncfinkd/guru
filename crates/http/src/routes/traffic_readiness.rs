@@ -959,11 +959,20 @@ async fn run_webmaster(
     let known = webmaster::known_pages(&pages);
     let crawl = async {
         if crawl_target.is_empty() {
-            None
-        } else {
-            guru_integrations::webmaster_pages::crawl(&crawl_target, &known)
-                .await
-                .ok()
+            return Ok(());
+        }
+        let previous = current.webmaster.pages.as_ref();
+        use guru_integrations::webmaster_pages::{CrawlError, crawl};
+        match crawl(&crawl_target, &known, previous, |o| async move {
+            let at = o.checked_at;
+            let json = serde_json::to_value(o).map_err(|e| ApiError::Internal(e.to_string()))?;
+            guru_db::webmaster_checks::upsert(&state.pool, pid, "pages", at, &json).await?;
+            Ok::<_, ApiError>(())
+        })
+        .await
+        {
+            Ok(()) | Err(CrawlError::Target(_)) => Ok(()),
+            Err(CrawlError::Checkpoint(e)) => Err(e),
         }
     };
     let api = async {
@@ -975,10 +984,7 @@ async fn run_webmaster(
         }
     };
     let (crawled, read) = tokio::join!(crawl, api);
-    if let Some(o) = crawled {
-        let json = serde_json::to_value(&o).map_err(|e| ApiError::Internal(e.to_string()))?;
-        guru_db::webmaster_checks::upsert(&state.pool, pid, "pages", o.checked_at, &json).await?;
-    }
+    crawled?;
     if let Some(a) = read {
         let a = a?;
         let json = serde_json::to_value(&a).map_err(|e| ApiError::Internal(e.to_string()))?;

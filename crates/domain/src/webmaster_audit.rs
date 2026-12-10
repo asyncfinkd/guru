@@ -24,7 +24,7 @@ use crate::site_check::{FailureCode, Target, Verdict, within};
 use crate::traffic_services::StepState;
 
 /// The crawl policy; an observation made under another policy is never current.
-pub const POLICY: &str = "webmaster-pages-v2";
+pub const POLICY: &str = "webmaster-pages-v3";
 /// Both observations are trusted for 24 hours (legacy `86400000`).
 pub const FRESH_HOURS: i64 = 24;
 /// At most this many Sitemap files a run (legacy `files.length>=8`).
@@ -1016,17 +1016,34 @@ pub struct Crawl<'a> {
 
 /// The observation of a run (legacy `diagnose` result with `discover`).
 pub fn observe(c: Crawl<'_>) -> PageObservation {
-    let robots = c.robots;
-    let home_body = c
+    let mut metrika_ids = None;
+    let pages: Vec<_> = c
         .pages
         .iter()
-        .find(|(p, r)| p.url == c.target.url && r.code == Some(200))
-        .and_then(|(_, r)| r.body.as_deref());
-    let pages: Vec<PageResult> = c
-        .pages
-        .iter()
-        .map(|(p, r)| page_result(p, r, robots))
+        .map(|(p, r)| {
+            capture_metrika(&mut metrika_ids, &c.target.url, p, r);
+            (p.indexable, page_result(p, r, c.robots))
+        })
         .collect();
+    summarize(c, &pages, metrika_ids)
+}
+
+pub fn capture_metrika(ids: &mut Option<Vec<String>>, home: &str, p: &KnownPage, r: &Response) {
+    if p.url == home
+        && r.code == Some(200)
+        && let Some(body) = &r.body
+    {
+        *ids = Some(metrika_ids(body));
+    }
+}
+
+/// Summarize fetched pages without retaining their HTML between batches.
+pub fn summarize(
+    c: Crawl<'_>,
+    checked: &[(bool, PageResult)],
+    metrika_ids: Option<Vec<String>>,
+) -> PageObservation {
+    let robots = c.robots;
     let mut issues: Vec<MapIssue> = c
         .files
         .iter()
@@ -1059,8 +1076,8 @@ pub fn observe(c: Crawl<'_>) -> PageObservation {
         });
     }
     let listed = |p: &PageResult| c.locations.iter().any(|l| *l == p.input || *l == p.url);
-    for ((known, _), p) in c.pages.iter().zip(&pages) {
-        if !known.indexable {
+    for (indexable, p) in checked {
+        if !indexable {
             continue;
         }
         if let Some(block) = p
@@ -1091,6 +1108,7 @@ pub fn observe(c: Crawl<'_>) -> PageObservation {
     } else {
         Verdict::Unknown
     };
+    let pages: Vec<_> = checked.iter().map(|(_, p)| p.clone()).collect();
     let deferred = c.total.saturating_sub(pages.len());
     let unknown = pages
         .iter()
@@ -1123,7 +1141,7 @@ pub fn observe(c: Crawl<'_>) -> PageObservation {
             partial: !maps_read,
         },
         coverage,
-        metrika_ids: home_body.map(metrika_ids),
+        metrika_ids,
     }
 }
 
