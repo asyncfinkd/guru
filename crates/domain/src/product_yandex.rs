@@ -201,10 +201,7 @@ impl Review {
     }
 }
 
-/// What the product's Yandex checks read (legacy `g2ypSource`). The product goal is picked in step 2 from the active
-/// goals of the counter bound in the passport (issue #4); e-commerce settings and the company Webmaster checks are not
-/// ported (the company index is «not_started»: a fixed part of the Вебмастер fingerprint, never shown, so the company
-/// Вебмастер status changes no product result; issue #15).
+/// Current inputs and technical evidence for the selected product.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source<'a> {
     pub product_id: &'a str,
@@ -221,16 +218,13 @@ pub struct Source<'a> {
     pub goal_counter: &'a str,
     /// «Сквозная проверка заявки» is ready.
     pub lead_passed: bool,
-    pub indexed: Option<Indexed>,
-    pub checked_note: &'a str,
+    pub webmaster_technical: Option<crate::site_check::Verdict>,
     /// Gate 0 asks for Яндекс Директ / Вебмастер.
     pub direct_applicable: bool,
     pub webmaster_applicable: bool,
     /// The company «Яндекс Директ · кабинет» 1.1 status key (legacy `g2directStepStatus("account")`).
     pub direct_account: &'a str,
 }
-
-const COMPANY_INDEX: &str = "not_started";
 
 fn digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
@@ -258,11 +252,7 @@ pub fn fingerprint(service: &str, step: &str, s: &Source) -> String {
                 base.extend([json!(s.goal_counter), json!(s.lead_passed)]);
             }
         }
-        WEBMASTER_ID => base.extend([
-            json!(s.indexed.map_or("", Indexed::key)),
-            json!(s.checked_note),
-            json!(COMPANY_INDEX),
-        ]),
+        WEBMASTER_ID => base.push(json!("technical-v1")),
         // goalRefId (no registry entry: the goal ID), goal ID.
         _ => base.extend([
             json!(s.counter_id),
@@ -292,7 +282,9 @@ pub fn prerequisites(service: &str, step: &str, s: &Source) -> bool {
     match (service, step) {
         (METRIKA_ID, "counter" | "goal") => missing(service, step, s).is_empty(),
         (METRIKA_ID, "conversion") => missing(service, step, s).is_empty() && s.lead_passed,
-        (WEBMASTER_ID, _) => s.indexed == Some(Indexed::Yes) && !s.url.is_empty(),
+        (WEBMASTER_ID, _) => {
+            s.webmaster_technical == Some(crate::site_check::Verdict::Passed) && !s.url.is_empty()
+        }
         _ => missing(service, step, s).is_empty(),
     }
 }
@@ -394,7 +386,8 @@ pub fn step_status(
     if !applicable(service, s) {
         return Status::NotNeeded;
     }
-    if service == WEBMASTER_ID && s.indexed == Some(Indexed::No) {
+    if service == WEBMASTER_ID && s.webmaster_technical == Some(crate::site_check::Verdict::Failed)
+    {
         return Status::Problem;
     }
     if let Some((_, fp)) = review
@@ -406,7 +399,10 @@ pub fn step_status(
     match review {
         Some((Review::Failed, _)) => Status::Problem,
         Some((Review::Passed, _)) if ready => Status::Ready,
-        _ if review.is_some() || ready || (service == WEBMASTER_ID && s.indexed.is_some()) => {
+        _ if review.is_some()
+            || ready
+            || (service == WEBMASTER_ID && s.webmaster_technical.is_some()) =>
+        {
             Status::InProgress
         }
         _ => Status::NotStarted,
@@ -440,6 +436,34 @@ pub fn summary(statuses: &[Status]) -> (usize, usize, usize) {
     (ready, statuses.len() - skipped, skipped)
 }
 
+pub fn normalized_webmaster_url(input: &str) -> Option<String> {
+    let mut url = url::Url::parse(input.trim()).ok()?;
+    url.set_fragment(None);
+    Some(url.into())
+}
+
+/// Only the exact Gate 0 URL may supply evidence. Allow HTTP→HTTPS, bare/www
+/// and a trailing slash, but never accept a different path or query as this product.
+pub fn webmaster_page(
+    mut page: crate::webmaster_audit::PageResult,
+) -> crate::webmaster_audit::PageResult {
+    use crate::site_check::Verdict;
+    let bare_host = |u: &url::Url| {
+        let host = u.host_str().unwrap_or_default();
+        host.strip_prefix("www.").unwrap_or(host).to_owned()
+    };
+    if page.code == Some(200)
+        && let (Ok(input), Ok(end)) = (url::Url::parse(&page.input), url::Url::parse(&page.url))
+        && (bare_host(&input) != bare_host(&end)
+            || input.path().trim_end_matches('/') != end.path().trim_end_matches('/')
+            || input.query() != end.query())
+    {
+        page.issues.push("different_product_url".into());
+        page.result = Verdict::Failed;
+    }
+    page
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,8 +480,7 @@ mod tests {
             goal_name: "",
             goal_counter: "",
             lead_passed: false,
-            indexed: None,
-            checked_note: "",
+            webmaster_technical: None,
             direct_applicable: true,
             webmaster_applicable: true,
             direct_account: "not_started",
@@ -477,7 +500,7 @@ mod tests {
         );
         assert_eq!(
             fingerprint(WEBMASTER_ID, "indexing", &s),
-            r#"["p1","website","https://shop.example/p","","","not_started"]"#
+            r#"["p1","website","https://shop.example/p","technical-v1"]"#
         );
         assert_eq!(
             fingerprint(DIRECT_ID, "readiness", &s),
@@ -621,13 +644,14 @@ mod tests {
             Status::NotNeeded
         );
         s.route = Route::Website;
-        // Webmaster: «Нет» is a problem, «Да» with a URL can be confirmed.
-        s.indexed = Some(Indexed::No);
+        // An indexed page is not evidence of technical readiness. A current technical check is required.
+        assert!(!prerequisites(WEBMASTER_ID, "indexing", &s));
+        s.webmaster_technical = Some(crate::site_check::Verdict::Failed);
         assert_eq!(
             step_status(WEBMASTER_ID, "indexing", &s, None),
             Status::Problem
         );
-        s.indexed = Some(Indexed::Yes);
+        s.webmaster_technical = Some(crate::site_check::Verdict::Passed);
         assert_eq!(
             step_status(WEBMASTER_ID, "indexing", &s, None),
             Status::InProgress
@@ -659,5 +683,33 @@ mod tests {
         assert_eq!(service_status(&[Ready, NotStarted]), InProgress);
         assert_eq!(service_status(&[NotStarted, NotStarted]), NotStarted);
         assert_eq!(summary(&[Ready, NotNeeded, InProgress]), (1, 2, 1));
+    }
+}
+
+#[cfg(test)]
+mod webmaster_url_tests {
+    use super::*;
+    use crate::{site_check::Verdict, webmaster_audit::PageResult};
+
+    #[test]
+    fn product_webmaster_rejects_redirect_to_another_product() {
+        let page = PageResult {
+            input: "https://shop.example/item".into(),
+            url: "https://www.shop.example/item/".into(),
+            name: String::new(),
+            code: Some(200),
+            available: true,
+            issues: vec![],
+            rule: String::new(),
+            canonical: String::new(),
+            result: Verdict::Passed,
+        };
+        assert_eq!(webmaster_page(page.clone()).result, Verdict::Passed);
+        let redirected = webmaster_page(PageResult {
+            url: "https://shop.example/other".into(),
+            ..page
+        });
+        assert_eq!(redirected.result, Verdict::Failed);
+        assert_eq!(redirected.issues, ["different_product_url"]);
     }
 }

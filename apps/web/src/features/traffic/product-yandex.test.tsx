@@ -15,6 +15,8 @@ const webmaster = (d: ProductTrafficReadiness) =>
       service="product-yandex-webmaster"
       step="indexing"
       data={d}
+      webmasterPending={false}
+      onWebmasterCheck={() => {}}
       disabled={false}
       onValues={() => {}}
     />,
@@ -36,4 +38,16 @@ describe("Яндекс Вебмастер · Продукт/Услуга: the se
     expect(screen.getByRole("link", { name: /^https:\/\/k-apple\.ru\/shapka-koza/ })).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toHaveValue("");
   });
+  it("keeps the manual index field separate from valid technical evidence", () => {
+    const d = data("https://k-apple.ru/simvol-2027-koza", "no");
+    d.yandex.webmaster_technical = {
+      input: d.url, url: d.url, code: 200, available: true, name: "", issues: [],
+      rule: "", canonical: "", result: "passed",
+    };
+    webmaster(d);
+    expect(screen.getByRole("combobox")).toHaveValue("no");
+    expect(screen.getByText(/Страница доступна для индексирования/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Проверить URL продукта" })).not.toBeInTheDocument();
+  });
+
 });

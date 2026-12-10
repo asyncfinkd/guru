@@ -2,7 +2,7 @@
 //! product. Rules: docs/domain/01-gates-0-2.md «Gate 2 · Product services»; logic: `guru_domain::product_traffic`.
 
 use axum::extract::{Path, State};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use guru_domain::marketing::ToolStatus;
@@ -14,7 +14,9 @@ use guru_domain::product_traffic::{
 use guru_domain::product_yandex::{
     self as yandex, Indexed, Review as YandexReview, Status as YandexStatus,
 };
+use guru_domain::site_check::{self, Verdict};
 use guru_domain::traffic_services::{self as company, ServiceStatus, StepState};
+use guru_domain::webmaster_audit as audit;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -52,6 +54,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}",
             put(set_product_yandex_review),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check",
+            post(run_product_webmaster_check),
         )
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/values",
@@ -208,6 +214,7 @@ pub struct ProductYandexGroup {
     pub main_action: String,
     /// «Страница в индексе».
     pub indexed: Option<Indexed>,
+    pub webmaster_technical: Option<audit::PageResult>,
     /// «Когда и что проверялось».
     pub checked_note: String,
     /// «Тест заявки · сквозная проверка»: «Успешно подтверждён».
@@ -275,6 +282,8 @@ struct Context {
     reviews: Vec<guru_db::product_yandex::Review>,
     direct_applicable: bool,
     webmaster_applicable: bool,
+    webmaster_technical: Option<audit::PageResult>,
+    webmaster_site: String,
     direct_account: &'static str,
     pixel_id: String,
     vk_account: String,
@@ -416,30 +425,54 @@ async fn load(
         .iter()
         .find(|c| c.platform == "SEO" && c.kind == "Страницы сайта")
         .is_some_and(|c| c.status == Some(ToolStatus::NotNeeded));
+    let site = company_site(pool, user, pid).await?;
+    let url = platform
+        .products
+        .get(&product_id)
+        .map(|u| u.trim().to_owned())
+        .unwrap_or_default();
+    let values = guru_db::product_yandex::values(pool, user.id, pid, product_id)
+        .await?
+        .unwrap_or_default();
+    let company_pages = company_state
+        .webmaster
+        .pages
+        .filter(|_| company_state.webmaster.pages_current);
+    let company_page_is_indexable = !guru_domain::webmaster_company::TECHNICAL
+        .iter()
+        .filter_map(|id| platform.fixed.get(*id))
+        .any(|fixed| {
+            yandex::normalized_webmaster_url(fixed).is_some_and(|fixed| {
+                yandex::normalized_webmaster_url(&url).as_ref() == Some(&fixed)
+            })
+        });
+    let technical = webmaster_evidence(
+        &company_state.website,
+        &url,
+        &values,
+        company_pages.as_ref().filter(|_| company_page_is_indexable),
+        Utc::now(),
+    );
     Ok(Context {
         product_id,
         metrika: metrika_fields(pool, user, pid).await?,
-        yandex: guru_db::product_yandex::values(pool, user.id, pid, product_id)
-            .await?
-            .unwrap_or_default(),
+        yandex: values,
+        webmaster_technical: technical,
+        webmaster_site: company_state.website,
         reviews: guru_db::product_yandex::reviews(pool, user.id, pid, product_id).await?,
         direct_applicable: company::needed(&company::YANDEX_DIRECT, &infra, &channels),
         webmaster_applicable: !off("Яндекс Вебмастер") && !seo_off,
         direct_account,
         pixel_id: company_state.vk.pixel_id.clone().unwrap_or_default(),
         vk_account: company_state.vk.vk_account.clone().unwrap_or_default(),
-        site: company_site(pool, user, pid).await?,
+        site,
         project_name: guru_db::projects::get_for_user(pool, user.id, pid)
             .await?
             .map(|p| p.name)
             .unwrap_or_default(),
         vk_needed,
         vk_ready: vk_ads == Some(ServiceStatus::Ready),
-        url: platform
-            .products
-            .get(&product_id)
-            .map(|u| u.trim().to_owned())
-            .unwrap_or_default(),
+        url,
         crm: company::crm_name(&infra),
         lead_needed: company::needed(&company::LEADS, &infra, &channels),
         lead_upstream_problem: leads_problem || crm_bad,
@@ -581,8 +614,7 @@ impl Context {
             goal_name: self.yandex.goal_name.as_deref().unwrap_or_default(),
             goal_counter: self.yandex.goal_counter.as_deref().unwrap_or_default(),
             lead_passed,
-            indexed: self.yandex.indexed.as_deref().and_then(Indexed::from_key),
-            checked_note: self.yandex.checked_note.as_deref().unwrap_or_default(),
+            webmaster_technical: self.webmaster_technical.as_ref().map(|p| p.result),
             direct_applicable: self.direct_applicable,
             webmaster_applicable: self.webmaster_applicable,
             direct_account: self.direct_account,
@@ -661,7 +693,8 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
         not_needed,
         counter_id: c.metrika.counter_id.clone().unwrap_or_default(),
         main_action: c.yandex.main_action.clone().unwrap_or_default(),
-        indexed: source.indexed,
+        indexed: c.yandex.indexed.as_deref().and_then(Indexed::from_key),
+        webmaster_technical: c.webmaster_technical.clone(),
         checked_note: c.yandex.checked_note.clone().unwrap_or_default(),
         lead_passed,
         direct_account: c.direct_account.to_owned(),
@@ -951,5 +984,81 @@ pub async fn set_product_yandex_goal(
         })
     };
     guru_db::product_yandex::save_goal(&state.pool, project_id, product_id, goal.as_ref()).await?;
+    respond(&state, &user, project_id, product_id).await
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredWebmasterCheck {
+    target: String,
+    checked_at: DateTime<Utc>,
+    page: audit::PageResult,
+}
+
+fn webmaster_evidence(
+    site: &str,
+    url: &str,
+    values: &guru_db::product_yandex::Values,
+    company: Option<&audit::PageObservation>,
+    now: DateTime<Utc>,
+) -> Option<audit::PageResult> {
+    let target = site_check::target(site).ok()?;
+    let input = yandex::normalized_webmaster_url(url)?;
+    let own = values
+        .webmaster_check
+        .as_ref()
+        .and_then(|v| serde_json::from_value::<StoredWebmasterCheck>(v.0.clone()).ok())
+        .filter(|o| {
+            o.target == target.url
+                && o.page.input == input
+                && o.checked_at <= now
+                && now - o.checked_at < chrono::Duration::hours(audit::FRESH_HOURS)
+        })
+        .map(|o| (o.checked_at, o.page));
+    let company = company.filter(|o| o.target == target.url).and_then(|o| {
+        o.pages
+            .iter()
+            .find(|p| p.input == input)
+            .map(|p| (o.checked_at, yandex::webmaster_page(p.clone())))
+    });
+    own.into_iter()
+        .chain(company)
+        .max_by_key(|(at, page)| (page.result != Verdict::Unknown, *at))
+        .map(|(_, p)| p)
+}
+
+/// Check only the current Gate 0 URL if no sufficient current evidence exists.
+#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check", tag = "traffic-readiness",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = ProductTrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn run_product_webmaster_check(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<ProductTrafficReadiness>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    let c = load(&state, &user, project_id, product_id).await?;
+    if !yandex::applicable(yandex::WEBMASTER_ID, &c.source("", false)) {
+        return Err(ApiError::validation(
+            "webmaster",
+            "the service is not needed",
+        ));
+    }
+    if c.webmaster_technical
+        .as_ref()
+        .is_some_and(|p| p.result != Verdict::Unknown)
+    {
+        return Ok(Json(view(&c)));
+    }
+    let page = guru_integrations::webmaster_pages::check_product(&c.webmaster_site, &c.url)
+        .await
+        .map_err(|e| ApiError::validation("url", e.key()))?;
+    let check = StoredWebmasterCheck {
+        target: site_check::passport_target(&c.webmaster_site),
+        checked_at: Utc::now(),
+        page,
+    };
+    let json = serde_json::to_value(check).map_err(|e| ApiError::Internal(e.to_string()))?;
+    guru_db::product_yandex::save_webmaster_check(&state.pool, project_id, product_id, &json)
+        .await?;
     respond(&state, &user, project_id, product_id).await
 }
