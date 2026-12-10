@@ -17,6 +17,7 @@ import { trafficReadinessQuery } from "./traffic-query";
 import { Pill } from "./traffic-ui";
 import {
   type Fact,
+  METRIKA_CRAWL_HELP,
   WEBMASTER_URL,
   connectionView,
   issueFact,
@@ -363,6 +364,14 @@ function StepItem({
                   >
                     {t(`${k}.how.openSetting`)}
                   </a>
+                  {step.id === "s34" && (
+                    <>
+                      <p>{t(`${k}.how.metrikaCrawl`)}</p>
+                      <a href={METRIKA_CRAWL_HELP} target="_blank" rel="noopener noreferrer" className={link}>
+                        {t(`${k}.how.metrikaCrawlHelp`)}
+                      </a>
+                    </>
+                  )}
                   <h5 className="text-xs font-medium text-ink-muted">{t(`${k}.how.reconciliation`)}</h5>
                   <p>{t(`${k}.how.${step.manual ? "manualReconciliation" : "autoReconciliation"}`)}</p>
                 </>
