@@ -167,7 +167,7 @@ pub struct SitePage {
 /// Fixed pages whose missing URL is reported (legacy `g2wmIndexingPages`).
 const LISTED_FIXED: [&str; 6] = ["home", "catalog", "contacts", "delivery", "about", "blog"];
 /// Service and legal pages: their indexing limits are expected, so they are never reported.
-const TECHNICAL: [&str; 8] = [
+pub const TECHNICAL: [&str; 8] = [
     "not_found",
     "thank_you",
     "privacy",

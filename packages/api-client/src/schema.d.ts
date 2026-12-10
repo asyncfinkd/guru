@@ -3245,6 +3245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check only the current Gate 0 URL if no sufficient current evidence exists. */
+        post: operations["run_product_webmaster_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}": {
         parameters: {
             query?: never;
@@ -11283,6 +11300,7 @@ export interface components {
             /** @description «N из M разделов готово · K не требуется». */
             ready: number;
             services: components["schemas"]["ProductYandexService"][];
+            webmaster_technical?: components["schemas"]["WebmasterPageResult"] | null;
         };
         /**
          * @description Why «Подтвердить сверку» of a step is not possible yet, in the order the hint lists them (issue #4: the hint
@@ -23882,6 +23900,52 @@ export interface operations {
                 "application/json": components["schemas"]["ProductYandexValuesInput"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_product_webmaster_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

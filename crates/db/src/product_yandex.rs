@@ -12,6 +12,7 @@ pub struct Values {
     pub main_action: Option<String>,
     pub indexed: Option<String>,
     pub checked_note: Option<String>,
+    pub webmaster_check: Option<sqlx::types::Json<serde_json::Value>>,
     /// The product goal of step 2 (all three set or none).
     pub goal_id: Option<String>,
     pub goal_name: Option<String>,
@@ -42,7 +43,7 @@ pub async fn values(
     product_id: Uuid,
 ) -> Result<Option<Values>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select y.main_action, y.indexed, y.checked_note, y.goal_id, y.goal_name, y.goal_counter from product_yandex y
+        "select y.main_action, y.indexed, y.checked_note, y.goal_id, y.goal_name, y.goal_counter, y.webmaster_check from product_yandex y
           where y.project_id = $1 and y.product_id = $2 and {}",
         project_access("y.project_id", "$3")
     )))
@@ -138,6 +139,25 @@ pub async fn save_review(
     .bind(step_id)
     .bind(result)
     .bind(fingerprint)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Replaces only the product's technical readiness evidence.
+pub async fn save_webmaster_check(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    check: &serde_json::Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_yandex (product_id, project_id, webmaster_check) values ($1, $2, $3)
+         on conflict (product_id) do update set webmaster_check = excluded.webmaster_check",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .bind(sqlx::types::Json(check))
     .execute(pool)
     .await?;
     Ok(())

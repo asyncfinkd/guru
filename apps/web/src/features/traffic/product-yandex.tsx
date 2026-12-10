@@ -61,13 +61,21 @@ export function ProductYandexGroup({
       ),
     onSuccess: save,
   });
+  const webmaster = useMutation({
+    mutationFn: () => unwrap(
+      api.POST("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check", {
+        params: { path },
+      }),
+    ),
+    onSuccess: save,
+  });
   const y = data.yandex;
   const current = {
     main_action: y.main_action || null,
     indexed: y.indexed ?? null,
     checked_note: y.checked_note || null,
   };
-  const error = review.error ?? values.error;
+  const error = review.error ?? values.error ?? webmaster.error;
 
   return (
     <details open className="rounded-xl border border-line bg-surface">
@@ -88,7 +96,7 @@ export function ProductYandexGroup({
             key={s.id}
             projectId={projectId}
             service={s}
-            busy={review.isPending || values.isPending}
+            busy={review.isPending || values.isPending || webmaster.isPending}
             onReview={(step, result) => review.mutate({ service: s.id, step, result })}
             sources={(step) => (
               <Sources
@@ -97,7 +105,9 @@ export function ProductYandexGroup({
                 service={s.id}
                 step={step}
                 data={data}
-                disabled={values.isPending}
+                webmasterPending={webmaster.isPending}
+                onWebmasterCheck={() => webmaster.mutate()}
+                disabled={values.isPending || s.status === "not_needed"}
                 onValues={(patch) => values.mutate({ ...current, ...patch })}
               />
             )}
@@ -296,6 +306,8 @@ export function Sources({
   service,
   step,
   data,
+  webmasterPending,
+  onWebmasterCheck,
   disabled,
   onValues,
 }: {
@@ -304,6 +316,8 @@ export function Sources({
   service: string;
   step: string;
   data: ProductTrafficReadiness;
+  webmasterPending: boolean;
+  onWebmasterCheck: () => void;
   disabled: boolean;
   onValues: (patch: {
     main_action?: string | null;
@@ -342,6 +356,27 @@ export function Sources({
     return (
       <div className="flex flex-col gap-1">
         {url}
+        <p className="text-xs text-ink-muted">
+          {t(`${k}.technical.label`)} {t(`${k}.technical.${y.webmaster_technical?.result ?? "not_checked"}`)}
+        </p>
+        {!!y.webmaster_technical?.issues.length && (
+          <ul className="list-disc pl-4 text-xs text-ink-muted">
+            {y.webmaster_technical.issues.map((issue) => (
+              <li key={issue}>{t(`traffic.webmaster.issue.${issue}`, {
+                code: y.webmaster_technical?.code,
+                rule: y.webmaster_technical?.rule,
+                defaultValue: t(`${k}.technical.issues.${issue}`, { defaultValue: t(`${k}.technical.unknown`) }),
+              })}</li>
+            ))}
+          </ul>
+        )}
+        {data.url && !disabled && (!y.webmaster_technical || y.webmaster_technical.result === "unknown") && (
+          <button type="button" className="self-start rounded-lg border border-line px-3 py-1.5 text-xs"
+            onClick={onWebmasterCheck} disabled={webmasterPending}>
+            {t(`${k}.technical.${webmasterPending ? "checking" : "check"}`)}
+          </button>
+        )}
+
         <label className="flex flex-col gap-1 text-xs">
           <span className="text-ink-muted">{t(`${k}.indexed`)}</span>
           <select

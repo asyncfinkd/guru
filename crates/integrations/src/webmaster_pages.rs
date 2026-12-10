@@ -186,6 +186,52 @@ async fn crawl_with<F: PageFetch, E, Fut: Future<Output = Result<(), E>> + Send>
     Ok(())
 }
 
+/// The same page and robots rules as the company crawl, without discovering or fetching other pages.
+pub async fn check_product(home: &str, input: &str) -> Result<domain::PageResult, FailureCode> {
+    check_product_with(&Net::new(), home, input).await
+}
+
+async fn check_product_with<F: PageFetch>(
+    fetch: &F,
+    home: &str,
+    input: &str,
+) -> Result<domain::PageResult, FailureCode> {
+    let target = site::target(home)?;
+    let mut url = Url::parse(input).map_err(|_| FailureCode::InvalidDomain)?;
+    url.set_fragment(None);
+    if !site::within(&target, &url) {
+        return Err(FailureCode::RedirectTarget);
+    }
+    let robots_url = url
+        .join("/robots.txt")
+        .map_err(|_| FailureCode::InvalidDomain)?;
+    let page = KnownPage {
+        url: String::from(url),
+        name: String::new(),
+        indexable: true,
+        service_404: false,
+    };
+    let run = Run {
+        fetch,
+        target: &target,
+        started: Instant::now(),
+        total: Duration::from_secs(22),
+        hop: Duration::from_millis(HOP_MS),
+        requests: AtomicU32::new(0),
+    };
+    let (mut robots, response) = tokio::join!(run.walk(robots_url.as_str()), run.walk(&page.url));
+    if response.code == Some(200)
+        && let Ok(final_url) = Url::parse(&response.url)
+        && final_url.origin() != robots_url.origin()
+        && let Ok(final_robots) = final_url.join("/robots.txt")
+    {
+        robots = run.walk(final_robots.as_str()).await;
+    }
+    Ok(guru_domain::product_yandex::webmaster_page(
+        domain::page_result(&page, &response, domain::robots_from(&robots).as_ref()),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -320,6 +366,40 @@ mod tests {
         assert_eq!(domain::step_verdict("s21", &o), Verdict::Unknown);
         assert_eq!(domain::step_verdict("s34", &o), Verdict::Failed);
     }
+    #[tokio::test]
+    async fn product_webmaster_rejects_noindex_and_robots_blocking() {
+        let f = Fake {
+            pages: [
+                (
+                    "https://site.ru/robots.txt",
+                    ok("text/plain", "User-agent: *\nDisallow: /blocked"),
+                ),
+                ("https://site.ru/product", html("")),
+                ("https://site.ru/blocked", html("")),
+                (
+                    "https://site.ru/noindex",
+                    html(r#"<meta name="robots" content="noindex">"#),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let product = check_product_with(&f, "site.ru", "https://site.ru/product")
+            .await
+            .unwrap();
+        assert_eq!(product.result, Verdict::Passed);
+        let blocked = check_product_with(&f, "site.ru", "https://site.ru/blocked")
+            .await
+            .unwrap();
+        assert_eq!(blocked.result, Verdict::Failed);
+        assert!(blocked.issues.contains(&"robots_blocked".to_owned()));
+        let noindex = check_product_with(&f, "site.ru", "https://site.ru/noindex")
+            .await
+            .unwrap();
+        assert_eq!(noindex.result, Verdict::Failed);
+        assert!(noindex.issues.contains(&"noindex".to_owned()));
+    }
+
     #[tokio::test]
     async fn webmaster_crawl_saves_and_resumes_batches() {
         let f = Fake {
