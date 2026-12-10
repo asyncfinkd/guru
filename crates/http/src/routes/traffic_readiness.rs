@@ -963,7 +963,7 @@ async fn run_webmaster(
         }
         let previous = current.webmaster.pages.as_ref();
         use guru_integrations::webmaster_pages::{CrawlError, crawl};
-        match crawl(&crawl_target, &known, previous, async |o| {
+        match crawl(&crawl_target, &known, previous, |o| async move {
             let at = o.checked_at;
             let json = serde_json::to_value(o).map_err(|e| ApiError::Internal(e.to_string()))?;
             guru_db::webmaster_checks::upsert(&state.pool, pid, "pages", at, &json).await?;

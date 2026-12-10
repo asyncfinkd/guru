@@ -5,6 +5,7 @@
 //! Every decision is in `guru_domain::webmaster_audit`. Rules: docs/domain/01-gates-0-2.md
 //! «Яндекс Вебмастер · автоматические проверки».
 
+use std::future::Future;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -26,11 +27,11 @@ pub enum CrawlError<E> {
     Checkpoint(E),
 }
 
-pub async fn crawl<E>(
+pub async fn crawl<E, Fut: Future<Output = Result<(), E>> + Send>(
     home: &str,
     known: &[KnownPage],
     previous: Option<&PageObservation>,
-    save: impl AsyncFnMut(PageObservation) -> Result<(), E>,
+    save: impl FnMut(PageObservation) -> Fut + Send,
 ) -> Result<(), CrawlError<E>> {
     crawl_with(
         &Net::new(),
@@ -44,14 +45,14 @@ pub async fn crawl<E>(
     .await
 }
 
-async fn crawl_with<F: PageFetch, E>(
+async fn crawl_with<F: PageFetch, E, Fut: Future<Output = Result<(), E>> + Send>(
     fetch: &F,
     home: &str,
     known: &[KnownPage],
     previous: Option<&PageObservation>,
     total: Duration,
     hop: Duration,
-    mut save: impl AsyncFnMut(PageObservation) -> Result<(), E>,
+    mut save: impl FnMut(PageObservation) -> Fut + Send,
 ) -> Result<(), CrawlError<E>> {
     let target = site::target(home).map_err(CrawlError::Target)?;
     let run = Run {
@@ -241,9 +242,9 @@ mod tests {
                 None,
                 Duration::from_secs(30),
                 Duration::from_secs(5),
-                async |o| {
+                |o| {
                     observation = Some(o);
-                    Ok::<_, ()>(())
+                    std::future::ready(Ok::<_, ()>(()))
                 },
             ))
             .unwrap();
@@ -340,9 +341,9 @@ mod tests {
             None,
             Duration::from_secs(30),
             Duration::from_secs(5),
-            async |o| {
+            |o| {
                 lengths.push(o.pages.len());
-                Ok::<_, ()>(())
+                std::future::ready(Ok::<_, ()>(()))
             },
         )
         .await
@@ -357,9 +358,9 @@ mod tests {
             None,
             Duration::from_secs(30),
             Duration::from_secs(5),
-            async |o| {
+            |o| {
                 interrupted = Some(o);
-                Err(())
+                std::future::ready(Err(()))
             },
         )
         .await;
@@ -376,9 +377,9 @@ mod tests {
             Some(&interrupted),
             Duration::from_secs(30),
             Duration::from_secs(5),
-            async |o| {
+            |o| {
                 snapshots.push(o);
-                Ok::<_, ()>(())
+                std::future::ready(Ok::<_, ()>(()))
             },
         )
         .await
