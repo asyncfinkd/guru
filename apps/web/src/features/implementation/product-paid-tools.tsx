@@ -164,7 +164,7 @@ function SearchCard({ scope, data, subtitle }: { scope: ToolsScope; data: Produc
         <Step number={3} title={t(`${kt}.search.steps.plan`)}
           meta={t(`${kt}.search.${s.plan.approved ? "planApproved" : "planNotApproved"}`)}>
           <SearchPlanStep key={`${scope.productId}:${s.plan.period.start ?? ""}:${s.plan.period.end ?? ""}`}
-            data={data} mutations={mutations} />
+            data={data} mutations={mutations} projectId={scope.projectId} />
         </Step>
       </div>
     </details>

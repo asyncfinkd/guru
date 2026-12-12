@@ -55,7 +55,7 @@ export function RsyaCard({ scope, data, subtitle }: { scope: ToolsScope; data: P
           title={t(`${rk}.steps.launch`)}
           meta={t(`${rk}.launchMeta`, { ready: r.launch.count.ready, total: r.launch.count.total })}
         >
-          <RsyaLaunchStep data={data} mutations={mutations} />
+          <RsyaLaunchStep data={data} mutations={mutations} projectId={scope.projectId} />
         </Step>
       </div>
     </details>

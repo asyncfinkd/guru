@@ -56,6 +56,8 @@ pub struct EvalPlanLinkInput {
     pub campaign_id: Uuid,
     pub tool: Tool,
     pub plan_key: Option<String>,
+    pub approved_version_id: Option<Uuid>,
+    pub remove_approved: Option<bool>,
 }
 
 /// Sets or clears the plan of a campaign for a tool. The plan must be a plan line of the campaign's product.
@@ -69,6 +71,19 @@ pub async fn set_evaluation_plan_link(
     Json(input): Json<EvalPlanLinkInput>,
 ) -> ApiResult<StatusCode> {
     require_project(&state, &user, id).await?;
+    if let Some(version) = input.approved_version_id {
+        crate::routes::evaluation_approved::change_link(
+            &state,
+            &user,
+            id,
+            input.campaign_id,
+            input.tool,
+            version,
+            input.remove_approved.unwrap_or(false),
+        )
+        .await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
     let campaign = data
         .campaigns

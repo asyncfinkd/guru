@@ -55,6 +55,33 @@ pub async fn version(
     .await
 }
 
+#[derive(Debug, FromRow)]
+pub struct ProductVersion {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub approved_at: DateTime<Utc>,
+    pub snapshot: Json<Value>,
+}
+
+/// The approved versions of the placement in a project whose membership the route checked.
+pub async fn comparison_versions(
+    pool: &PgPool,
+    project: Uuid,
+    placement: Placement,
+    product: Option<Uuid>,
+) -> Result<Vec<ProductVersion>, sqlx::Error> {
+    sqlx::query_as(
+        "select id, product_id, approved_at, snapshot from product_paid_plan_versions
+        where project_id = $1 and placement = $2 and ($3::uuid is null or product_id = $3)
+        order by approved_at desc, id desc",
+    )
+    .bind(project)
+    .bind(placement.key())
+    .bind(product)
+    .fetch_all(pool)
+    .await
+}
+
 /// Serialize approvals on the product row and append only when the latest version matches.
 /// Reuse the latest version for an identical retry.
 pub async fn approve(

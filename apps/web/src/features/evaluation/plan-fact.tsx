@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { errorMessage } from "../../lib/api";
 import { evaluationKey, fmt, fmtDate } from "./import-api";
 import { percent, setPlanLink } from "./plan-api";
+import { ApprovedComparisons } from "./approved-comparison";
 
 const a = "evaluation.active";
 const p = `${a}.plan`;
@@ -51,8 +52,10 @@ export function PlanSection({
   projectId,
   tool,
   view,
+  productId,
 }: {
   projectId: string;
+  productId: string | null;
   tool: EvaluationTool;
   view: EvaluationDataView | undefined;
 }) {
@@ -61,7 +64,11 @@ export function PlanSection({
   const lines = (view?.plans ?? []).filter((l) => l.tool === tool);
   return (
     <>
-      {obs.map((o, n) => (
+      {tool === "yandex_rsya" && (
+        <ApprovedComparisons projectId={projectId} productId={productId} placement={tool} mode="link" />
+      )}
+      {obs.filter((o) => tool !== "yandex_rsya" || o.plan_key ||
+        lines.some((line) => line.product_id === o.product_id)).map((o, n) => (
         <PlanDetails key={n} projectId={projectId} tool={tool} o={o} plans={view?.plans ?? []} />
       ))}
       {lines.map((l) => (

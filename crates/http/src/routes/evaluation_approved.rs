@@ -1,0 +1,580 @@
+//! Gate 4 comparison against immutable Gate 3 versions for a confirmed Direct landing.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use axum::extract::{Path, Query, State};
+use axum::routing::get;
+use axum::{Json, Router};
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use guru_db::evaluation::{CampaignRow, EvaluationData};
+use guru_db::evaluation_landings::{self, Confirmation};
+use guru_db::evaluation_plans::{self as db, ApprovedLink, ApprovedLinkInput};
+use guru_db::product_paid_plan::{self, Placement, ProductVersion};
+use guru_domain::evaluation_import::{Meta, Metric, Metrics};
+use guru_domain::evaluation_plan::{ApprovedPlan, deviation};
+use guru_domain::evaluation_tools::Tool;
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::extract::CurrentUser;
+use crate::routes::evaluation_landings::{
+    self as landings, EvalLandingResult, ReportRows, Sources,
+};
+use crate::routes::product_rsya_plan::RsyaPlanSnapshot;
+use crate::routes::product_search_plan::SearchPlanSnapshot;
+use crate::routes::starting_point::require_project;
+
+pub fn router() -> Router<AppState> {
+    Router::new().route(
+        "/projects/{id}/evaluation/approved-comparisons",
+        get(get_approved_comparisons),
+    )
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct EvalApprovedQuery {
+    pub placement: Tool,
+    pub product_id: Option<Uuid>,
+    pub version_id: Option<Uuid>,
+    pub report_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct EvalApprovedChoice {
+    pub id: Uuid,
+    pub approved_at: DateTime<Utc>,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EvalApprovedReason {
+    NoLink,
+    NoFact,
+    Coverage,
+    TimeZone,
+    Currency,
+    Vat,
+    Attribution,
+    ConversionDefinition,
+    Goal,
+    MissingMetric,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalApprovedMetric {
+    pub metric: Metric,
+    pub plan: Option<Decimal>,
+    pub fact: Option<Decimal>,
+    pub absolute: Option<Decimal>,
+    pub relative: Option<Decimal>,
+    pub reason: Option<EvalApprovedReason>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalApprovedComparison {
+    pub campaign_id: Uuid,
+    pub campaign_name: String,
+    pub account_id: String,
+    pub external_id: String,
+    pub product_id: Uuid,
+    pub landing_url: String,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub currency: String,
+    pub source: Option<String>,
+    pub linked_version_id: Option<Uuid>,
+    pub versions: Vec<EvalApprovedChoice>,
+    pub metrics: Vec<EvalApprovedMetric>,
+}
+
+struct Version {
+    id: Uuid,
+    product_id: Uuid,
+    approved_at: DateTime<Utc>,
+    landing: String,
+    plan: ApprovedPlan,
+    coverage: String,
+    vat: String,
+    attribution: String,
+}
+
+fn placement(tool: Tool) -> ApiResult<(&'static str, Placement)> {
+    match tool {
+        Tool::YandexSearch => Ok(("yandex_search", Placement::Search)),
+        Tool::YandexRsya => Ok(("yandex_rsya", Placement::Rsya)),
+        _ => Err(ApiError::NotFound),
+    }
+}
+
+fn forecast(values: [(Metric, Option<f64>); 4]) -> Metrics {
+    values
+        .into_iter()
+        .filter_map(|(metric, value)| {
+            value
+                .and_then(|number| number.to_string().parse::<Decimal>().ok())
+                .map(|number| (metric, number))
+        })
+        .collect()
+}
+
+fn decode(row: ProductVersion, tool: Tool) -> Option<Version> {
+    let (landing, plan, coverage, vat, attribution) = match tool {
+        Tool::YandexSearch => {
+            let snapshot: SearchPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
+            let f = snapshot.forecast;
+            let c = snapshot.context;
+            let metrics = forecast([
+                (Metric::Impressions, f.impressions),
+                (Metric::Clicks, f.clicks),
+                (Metric::Spend, f.spend),
+                (Metric::Conversions, f.conversions),
+            ]);
+            (
+                snapshot.landing_url,
+                ApprovedPlan {
+                    tool: Some(snapshot.placement),
+                    period_start: f.period_start,
+                    period_end: f.period_end,
+                    currency: c.currency,
+                    time_zone: c.time_zone,
+                    conversion_definition: c.conversion_definition,
+                    metrics,
+                },
+                c.coverage,
+                c.vat_mode,
+                c.attribution_model,
+            )
+        }
+        Tool::YandexRsya => {
+            let snapshot: RsyaPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
+            let mut metrics = forecast([
+                (Metric::Impressions, None),
+                (Metric::Clicks, snapshot.clicks),
+                (Metric::Spend, None),
+                (Metric::Conversions, snapshot.conversions),
+            ]);
+            metrics.insert(Metric::Spend, snapshot.budget.parse().ok()?);
+            (
+                snapshot.source.landing_url,
+                ApprovedPlan {
+                    tool: Some(snapshot.source.placement),
+                    period_start: snapshot.period.start,
+                    period_end: snapshot.period.end,
+                    currency: snapshot.currency,
+                    time_zone: String::new(),
+                    conversion_definition: String::new(),
+                    metrics,
+                },
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        }
+        _ => return None,
+    };
+    Some(Version {
+        id: row.id,
+        product_id: row.product_id,
+        approved_at: row.approved_at,
+        landing: landings::destination(&landing)?,
+        plan,
+        coverage,
+        vat,
+        attribution,
+    })
+}
+
+impl Version {
+    fn choice(&self) -> EvalApprovedChoice {
+        EvalApprovedChoice {
+            id: self.id,
+            approved_at: self.approved_at,
+            period_start: self.plan.period_start,
+            period_end: self.plan.period_end,
+        }
+    }
+
+    fn eligible_at_start(&self) -> bool {
+        let zone = if self.plan.time_zone.is_empty() {
+            chrono_tz::Europe::Moscow
+        } else if let Ok(zone) = self.plan.time_zone.parse::<chrono_tz::Tz>() {
+            zone
+        } else {
+            return false;
+        };
+        self.plan
+            .period_start
+            .and_hms_opt(0, 0, 0)
+            .and_then(|date| zone.from_local_datetime(&date).earliest())
+            .is_some_and(|start| self.approved_at <= start)
+    }
+}
+
+async fn versions(
+    state: &AppState,
+    project: Uuid,
+    product: Option<Uuid>,
+    tool: Tool,
+) -> ApiResult<Vec<Version>> {
+    let (_, placement) = placement(tool)?;
+    Ok(
+        product_paid_plan::comparison_versions(&state.pool, project, placement, product)
+            .await?
+            .into_iter()
+            .filter_map(|row| decode(row, tool))
+            .collect(),
+    )
+}
+
+fn slot(product: Uuid, start: NaiveDate, end: NaiveDate) -> String {
+    format!("{product}/{start}/{end}")
+}
+
+fn active_landings(links: &[Confirmation], start: NaiveDate, end: NaiveDate) -> Vec<&Confirmation> {
+    let mut keys = BTreeSet::new();
+    links
+        .iter()
+        .filter(|link| link.effective_from.is_none_or(|date| date <= end))
+        .filter(|link| keys.insert((link.entity_kind.as_str(), link.entity_id.as_str())))
+        .filter(|link| link.effective_from.is_none_or(|date| date <= start))
+        .collect()
+}
+
+pub(super) async fn change_link(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    campaign: Uuid,
+    tool: Tool,
+    version_id: Uuid,
+    remove: bool,
+) -> ApiResult<()> {
+    let (key, _) = placement(tool)?;
+    let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
+    Sources::for_report(&data, campaign, key, None)?;
+    if remove {
+        db::remove_approved_link(&state.pool, project, campaign, key, version_id).await?;
+        return Ok(());
+    }
+    let version = versions(state, project, None, tool).await?.into_iter()
+        .find(|version| version.id == version_id && version.eligible_at_start())
+        .ok_or_else(|| ApiError::validation("approved_version_id", "Версия плана должна быть утверждена до начала периода и соответствовать месту показа."))?;
+    let links = evaluation_landings::history(&state.pool, project, campaign, key).await?;
+    let landing = active_landings(&links, version.plan.period_start, version.plan.period_end)
+        .into_iter()
+        .find(|link| {
+            link.product_id == Some(version.product_id) && link.page_url == version.landing
+        })
+        .ok_or_else(|| {
+            ApiError::validation(
+                "approved_version_id",
+                "Версия плана не соответствует подтверждённой странице кампании на этот период.",
+            )
+        })?;
+    let period_slot = slot(
+        version.product_id,
+        version.plan.period_start,
+        version.plan.period_end,
+    );
+    match db::set_approved_link(
+        &state.pool,
+        ApprovedLinkInput {
+            project_id: project,
+            campaign_id: campaign,
+            placement: key,
+            period_slot: &period_slot,
+            version_id: version.id,
+            landing_id: landing.id,
+        },
+    )
+    .await
+    {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ApiError::NotFound),
+        Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
+            Err(ApiError::Conflict(serde_json::Value::Null))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn same(a: &str, b: &str) -> bool {
+    !a.trim().is_empty() && a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+fn metric_reason(
+    metric: Metric,
+    version: &Version,
+    report: &ReportRows<'_>,
+    landing: &EvalLandingResult,
+) -> Option<EvalApprovedReason> {
+    use EvalApprovedReason::*;
+    let Meta {
+        currency,
+        time_zone,
+        coverage,
+        vat,
+        attribution,
+        ..
+    } = &report.meta;
+    let partial = report
+        .import
+        .meta
+        .0
+        .get("evidence")
+        .and_then(|e| e.get("direct_requested_end"))
+        .is_some_and(|v| !v.is_null());
+    if !landing.complete_scope || !same(&version.coverage, coverage) || partial {
+        return Some(Coverage);
+    }
+    if !same(&version.plan.time_zone, time_zone) {
+        return Some(TimeZone);
+    }
+    if metric == Metric::Spend {
+        if !same(&version.plan.currency, currency) {
+            return Some(Currency);
+        }
+        if !same(&version.vat, vat) {
+            return Some(Vat);
+        }
+    }
+    if metric == Metric::Conversions {
+        if !same(
+            &version.plan.conversion_definition,
+            &report.meta.conversion_definition,
+        ) {
+            return Some(ConversionDefinition);
+        }
+        if !same(&version.attribution, attribution) {
+            return Some(Attribution);
+        }
+        // Current imports may contain all goals. They do not prove the configured Metrika
+        // counter and goal ID, so a conversion definition alone cannot authorize comparison.
+        return Some(Goal);
+    }
+    landing
+        .incomplete
+        .contains(&metric)
+        .then_some(MissingMetric)
+}
+
+fn metrics(
+    version: Option<&Version>,
+    fact: Option<(&ReportRows<'_>, &EvalLandingResult)>,
+) -> Vec<EvalApprovedMetric> {
+    [
+        (Metric::Impressions, fact.and_then(|(_, r)| r.impressions)),
+        (Metric::Clicks, fact.and_then(|(_, r)| r.clicks)),
+        (Metric::Spend, fact.and_then(|(_, r)| r.spend)),
+        (Metric::Conversions, fact.and_then(|(_, r)| r.conversions)),
+    ]
+    .into_iter()
+    .map(|(metric, fact_value)| {
+        let planned = version.and_then(|v| v.plan.metrics.get(&metric).copied());
+        let reason = match (version, fact) {
+            (None, _) => Some(EvalApprovedReason::NoLink),
+            (_, None) => Some(EvalApprovedReason::NoFact),
+            (Some(version), Some((report, landing)))
+                if planned.is_some() && fact_value.is_some() =>
+            {
+                metric_reason(metric, version, report, landing)
+            }
+            _ => Some(EvalApprovedReason::MissingMetric),
+        };
+        let delta = if reason.is_none() {
+            deviation(planned, fact_value)
+        } else {
+            Default::default()
+        };
+        EvalApprovedMetric {
+            metric,
+            plan: planned,
+            fact: fact_value,
+            absolute: delta.absolute,
+            relative: delta.relative,
+            reason,
+        }
+    })
+    .collect()
+}
+
+struct ComparisonInput<'a> {
+    campaign: &'a CampaignRow,
+    versions: &'a [Version],
+    saved: &'a [ApprovedLink],
+    query: &'a EvalApprovedQuery,
+}
+
+impl ComparisonInput<'_> {
+    fn rows(&self, sources: Sources<'_>, landings: &[Confirmation]) -> Vec<EvalApprovedComparison> {
+        let factual = landings::results_by_report(&sources.reports, landings);
+        // Keep explicit report windows, including windows with only campaign totals.
+        let mut windows = BTreeMap::new();
+        for report in &sources.reports {
+            if let Some(window) = report.meta.period_start.zip(report.meta.period_end) {
+                windows.entry(window).or_insert(Some(report));
+            }
+        }
+        if let Some(id) = self.query.version_id {
+            windows.retain(|(start, end), _| {
+                self.versions.iter().any(|v| {
+                    v.id == id && v.plan.period_start == *start && v.plan.period_end == *end
+                })
+            });
+            if let Some(v) = self.versions.iter().find(|v| v.id == id) {
+                windows
+                    .entry((v.plan.period_start, v.plan.period_end))
+                    .or_insert(None);
+            }
+        }
+        let mut rows = Vec::new();
+        for ((start, end), report) in windows {
+            let mut pages = BTreeSet::new();
+            for landing in active_landings(landings, start, end) {
+                let Some(product_id) = landing.product_id else {
+                    continue;
+                };
+                if !pages.insert((product_id, landing.page_url.as_str()))
+                    || self.query.product_id.is_some_and(|id| id != product_id)
+                {
+                    continue;
+                }
+                let period_slot = slot(product_id, start, end);
+                let linked = self.saved.iter().find(|link| {
+                    link.campaign_id == self.campaign.id && link.period_slot == period_slot
+                });
+                let choices: Vec<_> = self
+                    .versions
+                    .iter()
+                    .filter(|v| {
+                        v.product_id == product_id
+                            && v.landing == landing.page_url
+                            && v.plan.period_start == start
+                            && v.plan.period_end == end
+                            && v.eligible_at_start()
+                            && !self.saved.iter().any(|link| {
+                                link.approved_version_id == v.id
+                                    && link.campaign_id != self.campaign.id
+                            })
+                    })
+                    .collect();
+                if self
+                    .query
+                    .version_id
+                    .is_some_and(|id| !choices.iter().any(|v| v.id == id))
+                {
+                    continue;
+                }
+                let version = linked.and_then(|l| {
+                    choices
+                        .iter()
+                        .copied()
+                        .find(|v| v.id == l.approved_version_id)
+                });
+                let fact = factual
+                    .iter()
+                    .filter(|row| {
+                        row.period_start == start
+                            && row.period_end == end
+                            && row.product_id == Some(product_id)
+                            && row.page_url == landing.page_url
+                    })
+                    .filter_map(|row| {
+                        sources
+                            .reports
+                            .iter()
+                            .find(|r| r.import.id == row.report_id)
+                            .map(|r| (r, row))
+                    })
+                    .max_by_key(|(report, row)| {
+                        let comparable = version.map_or(0, |v| {
+                            v.plan
+                                .metrics
+                                .keys()
+                                .filter(|&&m| metric_reason(m, v, report, row).is_none())
+                                .count()
+                        });
+                        (comparable, report.import.created_at, report.import.id)
+                    });
+                rows.push(EvalApprovedComparison {
+                    campaign_id: self.campaign.id,
+                    campaign_name: self.campaign.name.clone(),
+                    account_id: self.campaign.account_id.clone(),
+                    external_id: self.campaign.external_id.clone(),
+                    product_id,
+                    landing_url: landing.page_url.clone(),
+                    period_start: start,
+                    period_end: end,
+                    currency: fact
+                        .map(|(r, _)| r)
+                        .or(report)
+                        .map(|r| r.meta.currency.clone())
+                        .unwrap_or_default(),
+                    source: fact.map(|(r, _)| r.import.file_name.clone()),
+                    linked_version_id: version.map(|v| v.id),
+                    versions: choices.into_iter().map(Version::choice).collect(),
+                    metrics: metrics(version, fact),
+                });
+            }
+        }
+        rows
+    }
+}
+
+/// Read the same confirmed plan and comparison from Gate 3 (version) and Gate 4 (report or scope).
+#[utoipa::path(get, path = "/api/projects/{id}/evaluation/approved-comparisons", tag = "evaluation",
+    params(("id" = Uuid, Path), EvalApprovedQuery),
+    responses((status = 200, body = [EvalApprovedComparison]), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_approved_comparisons(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project): Path<Uuid>,
+    Query(query): Query<EvalApprovedQuery>,
+) -> ApiResult<Json<Vec<EvalApprovedComparison>>> {
+    require_project(&state, &user, project).await?;
+    let (placement, _) = placement(query.placement)?;
+    let mut data: EvaluationData = guru_db::evaluation::load(&state.pool, user.id, project).await?;
+    if let Some(id) = query.report_id {
+        let report = data
+            .imports
+            .iter()
+            .find(|r| r.id == id && r.tool.as_deref() == Some(placement))
+            .ok_or(ApiError::NotFound)?;
+        if report.status == "superseded" {
+            data.records
+                .extend(db::import_records(&state.pool, user.id, project, &[id]).await?);
+        }
+    }
+    let versions = versions(&state, project, query.product_id, query.placement).await?;
+    let saved = db::approved_links(&state.pool, project, placement).await?;
+    let mut out = Vec::new();
+    for campaign in data
+        .campaigns
+        .iter()
+        .filter(|c| c.family == "yandex_direct")
+    {
+        let Ok(sources) = Sources::for_report(&data, campaign.id, placement, query.report_id)
+        else {
+            continue;
+        };
+        if query.report_id.is_some() && sources.reports.is_empty() {
+            continue;
+        }
+        let links =
+            evaluation_landings::history(&state.pool, project, campaign.id, placement).await?;
+        let input = ComparisonInput {
+            campaign,
+            versions: &versions,
+            saved: &saved,
+            query: &query,
+        };
+        out.extend(input.rows(sources, &links));
+    }
+    Ok(Json(out))
+}

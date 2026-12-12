@@ -79,6 +79,11 @@ pub struct EvalLandingTarget {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalLandingResult {
+    #[serde(skip)]
+    pub(super) incomplete: BTreeSet<Metric>,
+    #[serde(skip)]
+    pub(super) complete_scope: bool,
+    pub report_id: Uuid,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
     pub source: String,
@@ -127,7 +132,7 @@ fn placement_key(placement: Tool) -> ApiResult<&'static str> {
 }
 
 /// Compare complete HTTP URLs. Keep functional query parameters and discard only known tracking parameters.
-fn destination(value: &str) -> Option<String> {
+pub(super) fn destination(value: &str) -> Option<String> {
     let mut url = Url::parse(value.trim()).ok()?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host_str().is_none()
@@ -180,20 +185,29 @@ struct Evidence {
     urls: BTreeSet<String>,
 }
 
-struct ReportRows<'a> {
-    import: &'a ImportRow,
-    meta: Meta,
-    records: Vec<Record>,
+pub(super) struct ReportRows<'a> {
+    pub(super) import: &'a ImportRow,
+    pub(super) meta: Meta,
+    pub(super) records: Vec<Record>,
 }
 
-struct Sources<'a> {
+pub(super) struct Sources<'a> {
     campaign: &'a CampaignRow,
-    reports: Vec<ReportRows<'a>>,
+    pub(super) reports: Vec<ReportRows<'a>>,
     evidence: BTreeMap<(EvalLandingLevel, String), Evidence>,
 }
 
 impl<'a> Sources<'a> {
     fn build(data: &'a EvaluationData, id: Uuid, placement: &str) -> ApiResult<Self> {
+        Self::for_report(data, id, placement, None)
+    }
+
+    pub(super) fn for_report(
+        data: &'a EvaluationData,
+        id: Uuid,
+        placement: &str,
+        report_id: Option<Uuid>,
+    ) -> ApiResult<Self> {
         let campaign = data
             .campaigns
             .iter()
@@ -202,9 +216,12 @@ impl<'a> Sources<'a> {
         let mut reports: BTreeMap<Uuid, ReportRows<'_>> = data
             .imports
             .iter()
-            .filter(|i| i.tool.as_deref() == Some(placement) && i.status != "superseded")
             .filter(|i| {
-                i.report_type.as_deref() == Some("perf")
+                i.tool.as_deref() == Some(placement)
+                    && report_id.map_or(i.status != "superseded", |id| i.id == id)
+            })
+            .filter(|i| {
+                matches!(i.report_type.as_deref(), Some("perf" | "search_placement"))
                     && i.direct
                         .as_ref()
                         .and_then(|d| d.0.get("kind"))
@@ -417,7 +434,35 @@ async fn pages(
     Ok(pages)
 }
 
+const LANDING_METRICS: [Metric; 4] = [
+    Metric::Impressions,
+    Metric::Clicks,
+    Metric::Spend,
+    Metric::Conversions,
+];
+
+#[derive(Default)]
+struct LandingTotals {
+    metrics: Metrics,
+    incomplete: BTreeSet<Metric>,
+}
+
 fn results(reports: &[ReportRows<'_>], links: &[Confirmation]) -> Vec<EvalLandingResult> {
+    collect_results(reports, links, true)
+}
+
+pub(super) fn results_by_report(
+    reports: &[ReportRows<'_>],
+    links: &[Confirmation],
+) -> Vec<EvalLandingResult> {
+    collect_results(reports, links, false)
+}
+
+fn collect_results(
+    reports: &[ReportRows<'_>],
+    links: &[Confirmation],
+    latest_only: bool,
+) -> Vec<EvalLandingResult> {
     let mut out = Vec::new();
     let mut periods = BTreeSet::new();
     for report in reports {
@@ -428,7 +473,7 @@ fn results(reports: &[ReportRows<'_>], links: &[Confirmation]) -> Vec<EvalLandin
             .records
             .iter()
             .any(|r| !r.group_id.is_empty() || !r.ad_id.is_empty());
-        if !has_detail || !periods.insert((start, end)) {
+        if !has_detail || (latest_only && !periods.insert((start, end))) {
             continue;
         }
         let ad_groups: BTreeSet<_> = report
@@ -460,7 +505,8 @@ fn results(reports: &[ReportRows<'_>], links: &[Confirmation]) -> Vec<EvalLandin
                 })
                 .filter(|l| same_interval(l, from, to))
         };
-        let mut by_page: BTreeMap<(String, Option<Uuid>), Metrics> = BTreeMap::new();
+        let mut by_page: BTreeMap<(String, Option<Uuid>), LandingTotals> = BTreeMap::new();
+        let mut unassigned = Vec::new();
         for record in &report.records {
             // Campaign totals are never page rows. When both ad detail and group totals exist,
             // prefer the ad detail so each group contributes once.
@@ -484,40 +530,42 @@ fn results(reports: &[ReportRows<'_>], links: &[Confirmation]) -> Vec<EvalLandin
             } else {
                 link_for("group", &record.group_id, from, to)
             };
-            let Some(link) = link else { continue };
-            if row_urls(record).any(|url| url != link.page_url) {
+            let urls: BTreeSet<_> = row_urls(record).collect();
+            let Some(link) = link.filter(|link| urls.iter().all(|url| url == &link.page_url))
+            else {
+                unassigned.push(urls);
                 continue;
-            }
+            };
             let totals = by_page
                 .entry((link.page_url.clone(), link.product_id))
                 .or_default();
-            for metric in [
-                Metric::Impressions,
-                Metric::Clicks,
-                Metric::Spend,
-                Metric::Conversions,
-            ] {
+            for metric in LANDING_METRICS {
                 if let Some(value) = record.metric(metric) {
-                    *totals.entry(metric).or_default() += value;
+                    *totals.metrics.entry(metric).or_default() += value;
+                } else {
+                    totals.incomplete.insert(metric);
                 }
             }
         }
-        out.extend(
-            by_page
-                .into_iter()
-                .map(|((page_url, product_id), totals)| EvalLandingResult {
-                    period_start: start,
-                    period_end: end,
-                    source: report.import.file_name.clone(),
-                    page_url,
-                    product_id,
-                    currency: report.meta.currency.clone(),
-                    impressions: totals.get(&Metric::Impressions).copied(),
-                    clicks: totals.get(&Metric::Clicks).copied(),
-                    spend: totals.get(&Metric::Spend).copied(),
-                    conversions: totals.get(&Metric::Conversions).copied(),
-                }),
-        );
+        out.extend(by_page.into_iter().map(|((page_url, product_id), totals)| {
+            EvalLandingResult {
+                complete_scope: unassigned
+                    .iter()
+                    .all(|urls| !urls.is_empty() && !urls.contains(&page_url)),
+                incomplete: totals.incomplete,
+                report_id: report.import.id,
+                period_start: start,
+                period_end: end,
+                source: report.import.file_name.clone(),
+                page_url,
+                product_id,
+                currency: report.meta.currency.clone(),
+                impressions: totals.metrics.get(&Metric::Impressions).copied(),
+                clicks: totals.metrics.get(&Metric::Clicks).copied(),
+                spend: totals.metrics.get(&Metric::Spend).copied(),
+                conversions: totals.metrics.get(&Metric::Conversions).copied(),
+            }
+        }));
     }
     out
 }
