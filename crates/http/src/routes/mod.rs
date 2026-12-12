@@ -11,6 +11,7 @@ pub mod direct_import;
 pub mod evaluation;
 pub mod evaluation_data;
 pub mod evaluation_import;
+pub mod evaluation_landings;
 pub mod evaluation_plans;
 pub mod export;
 pub mod forecast_aladdin;

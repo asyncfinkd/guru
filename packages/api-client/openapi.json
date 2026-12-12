@@ -2540,6 +2540,177 @@
         }
       }
     },
+    "/api/projects/{id}/evaluation/registry/{campaign_id}/landings": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Landing evidence and confirmed page detail for a single registry campaign and placement.",
+        "operationId": "get_campaign_landings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EvaluationTool"
+            }
+          },
+          {
+            "name": "from_direct",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCampaignLandings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Confirm the exact project page for the campaign, group, or ad.",
+        "operationId": "confirm_campaign_landing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EvaluationTool"
+            }
+          },
+          {
+            "name": "from_direct",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalLandingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCampaignLandings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/evaluation/search/{import_id}": {
       "get": {
         "tags": [
@@ -30314,6 +30485,7 @@
         "required": [
           "external_id",
           "name",
+          "direct_placements",
           "account_id",
           "campaign_type",
           "conversion_definition",
@@ -30338,6 +30510,12 @@
           },
           "conversion_definition": {
             "type": "string"
+          },
+          "direct_placements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationTool"
+            }
           },
           "external_id": {
             "type": "string"
@@ -54879,6 +55057,255 @@
           "target": {
             "type": "string",
             "description": "The project target `https://<host>/`; empty without a site («Укажите адрес сайта проекта.»)."
+          }
+        }
+      },
+      "EvalCampaignLandings": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "external_id",
+          "placement",
+          "pages",
+          "targets",
+          "results"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalLandingPage"
+            }
+          },
+          "placement": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalLandingResult"
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalLandingTarget"
+            }
+          }
+        }
+      },
+      "EvalLandingConfirmation": {
+        "type": "object",
+        "required": [
+          "id",
+          "page_key",
+          "page_url",
+          "confirmed_at"
+        ],
+        "properties": {
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "page_url": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "EvalLandingInput": {
+        "type": "object",
+        "required": [
+          "level",
+          "entity_id",
+          "page_key"
+        ],
+        "properties": {
+          "checked_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The actual destination the user verified in Direct if the report supplied no URL."
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/EvalLandingLevel"
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "same_destination": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The reviewer verified that the whole campaign or group leads to this page."
+          }
+        }
+      },
+      "EvalLandingLevel": {
+        "type": "string",
+        "enum": [
+          "campaign",
+          "group",
+          "ad"
+        ]
+      },
+      "EvalLandingPage": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "url"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalLandingResult": {
+        "type": "object",
+        "required": [
+          "period_start",
+          "period_end",
+          "source",
+          "page_url",
+          "currency"
+        ],
+        "properties": {
+          "clicks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "impressions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_url": {
+            "type": "string"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
+          },
+          "spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalLandingTarget": {
+        "type": "object",
+        "required": [
+          "level",
+          "id",
+          "group_id",
+          "source_urls"
+        ],
+        "properties": {
+          "confirmed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalLandingConfirmation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/EvalLandingLevel"
+          },
+          "source_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggested_page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A unique project page with the same destination."
           }
         }
       }
