@@ -161,10 +161,11 @@ async fn crawl_with<F: PageFetch, E, Fut: Future<Output = Result<(), E>> + Send>
         for (page, response) in batch.iter().zip(responses) {
             let response = response.expect("each batch slot is assigned once");
             domain::capture_metrika(&mut metrika_ids, &target.url, page, &response);
-            checked.push((
-                page.indexable,
-                domain::page_result(page, &response, robots.as_ref()),
-            ));
+            let mut result = domain::page_result(page, &response, robots.as_ref());
+            if response.deferred {
+                result.not_started = response.error;
+            }
+            checked.push((page.indexable, result));
         }
         let observation = domain::summarize(
             domain::Crawl {
@@ -175,6 +176,7 @@ async fn crawl_with<F: PageFetch, E, Fut: Future<Output = Result<(), E>> + Send>
                 skipped,
                 locations: &locations,
                 pages: vec![],
+                remaining: &pages[checked.len()..],
                 total: known_total,
                 at: Utc::now(),
             },
@@ -252,6 +254,9 @@ mod tests {
         }
 
         async fn get(&self, url: &Url, _ip: IpAddr) -> Result<Page, FailureCode> {
+            if url.path() == "/network-error" {
+                return Err(FailureCode::Network);
+            }
             Ok(self.pages.get(url.as_str()).cloned().unwrap_or(Page {
                 code: 404,
                 ..Default::default()
@@ -402,22 +407,32 @@ mod tests {
 
     #[tokio::test]
     async fn webmaster_crawl_saves_and_resumes_batches() {
-        let f = Fake {
-            pages: [("https://site.ru/", html(""))].into_iter().collect(),
-        };
-        let known: Vec<_> = (1..92)
-            .map(|i| KnownPage {
-                url: format!("https://site.ru/page-{i}"),
-                name: String::new(),
-                indexable: true,
-                service_404: false,
-            })
+        let urls: Vec<_> = (1..92)
+            .map(|i| format!("https://site.ru/page-{i}"))
             .collect();
+        let locations: String = std::iter::once("https://site.ru/")
+            .chain(urls.iter().map(String::as_str))
+            .map(|url| format!("<url><loc>{url}</loc></url>"))
+            .collect();
+        let sitemap = format!(
+            r#"<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{locations}</urlset>"#
+        );
+        let f = Fake {
+            pages: [
+                ("https://site.ru/", html("")),
+                (
+                    "https://site.ru/sitemap.xml",
+                    ok("application/xml", &sitemap),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        };
         let mut lengths = Vec::new();
         crawl_with(
             &f,
             "site.ru",
-            &known,
+            &[],
             None,
             Duration::from_secs(30),
             Duration::from_secs(5),
@@ -434,7 +449,7 @@ mod tests {
         let result = crawl_with(
             &f,
             "site.ru",
-            &known,
+            &[],
             None,
             Duration::from_secs(30),
             Duration::from_secs(5),
@@ -449,11 +464,14 @@ mod tests {
         assert_eq!(interrupted.pages.len(), 40);
         assert_eq!(interrupted.coverage.total, 92);
         assert!(!interrupted.coverage.complete);
+        let pending = interrupted.pending.as_ref().unwrap();
+        assert!(pending.known_not_started);
+        assert_eq!(pending.urls, urls[39..]);
         let mut snapshots = Vec::new();
         crawl_with(
             &f,
             "site.ru",
-            &known,
+            &[],
             Some(&interrupted),
             Duration::from_secs(30),
             Duration::from_secs(5),
@@ -469,5 +487,46 @@ mod tests {
             [80, 92]
         );
         assert_eq!(snapshots[1].pages[..40], interrupted.pages);
+        assert_eq!(snapshots[0].pending.as_ref().unwrap().urls, urls[79..]);
+        assert!(snapshots[1].pending.as_ref().unwrap().urls.is_empty());
+    }
+
+    #[tokio::test]
+    async fn webmaster_crawl_distinguishes_budget_exhaustion_from_network_failure() {
+        let f = Fake {
+            pages: HashMap::new(),
+        };
+        let known = [KnownPage {
+            url: "https://site.ru/network-error".into(),
+            name: String::new(),
+            indexable: true,
+            service_404: false,
+        }];
+        let mut snapshots = Vec::new();
+        for budget in [Duration::from_secs(30), Duration::ZERO] {
+            crawl_with(
+                &f,
+                "site.ru",
+                &known,
+                None,
+                budget,
+                Duration::from_secs(5),
+                |o| {
+                    snapshots.push(o);
+                    std::future::ready(Ok::<_, ()>(()))
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let completed = &snapshots[0];
+        assert_eq!(completed.pages[0].code, Some(404));
+        assert_eq!(completed.pages[0].result, Verdict::Failed);
+        assert_eq!(completed.pages[1].issues, ["network"]);
+        assert_eq!(completed.pages[1].result, Verdict::Unknown);
+        assert_eq!(completed.pages[1].not_started, None);
+        let exhausted = &snapshots[1];
+        assert_eq!(exhausted.pages[1].not_started, Some(FailureCode::Timeout));
+        assert_eq!(domain::step_verdict("s21", exhausted), Verdict::Unknown);
     }
 }

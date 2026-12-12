@@ -703,6 +703,7 @@ mod webmaster_url_tests {
             rule: String::new(),
             canonical: String::new(),
             result: Verdict::Passed,
+            not_started: None,
         };
         assert_eq!(webmaster_page(page.clone()).result, Verdict::Passed);
         let redirected = webmaster_page(PageResult {
