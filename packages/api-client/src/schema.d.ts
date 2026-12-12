@@ -9472,6 +9472,10 @@ export interface components {
         };
         /** @description An active goal of the counter. */
         MetrikaGoalOption: {
+            /** @description The conditions, thresholds, or ordered steps returned by Metrika. */
+            criteria: {
+                [key: string]: unknown;
+            };
             id: string;
             /** @description The Metrika goal type (`url`, `action`, `form`, …). */
             kind: string;

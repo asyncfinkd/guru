@@ -1,6 +1,8 @@
-import type { ProductTrafficReadiness } from "@guru/api-client";
+import { ApiError, type MetrikaGoalList, type ProductTrafficReadiness } from "@guru/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Sources } from "./product-yandex";
 
@@ -50,4 +52,95 @@ describe("Яндекс Вебмастер · Продукт/Услуга: the se
     expect(screen.queryByRole("button", { name: "Проверить URL продукта" })).not.toBeInTheDocument();
   });
 
+});
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/passport">{children}</a>,
+}));
+
+const { fetchGoals } = vi.hoisted(() => ({
+  fetchGoals: vi.fn<() => Promise<{ data: MetrikaGoalList; response: Response }>>(),
+}));
+
+vi.mock("../../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/api")>();
+  return { ...actual, api: { ...actual.api, GET: fetchGoals } };
+});
+
+afterEach(() => {
+  fetchGoals.mockReset();
+});
+
+const savedGoal = { id: "101", name: "Форма", counter: "10" };
+const returnedGoal = { id: "101", name: "Форма", kind: "action", criteria: {} };
+
+function goalStep(counterId = "10") {
+  const queryClient = new QueryClient();
+  const readiness = {
+    ...data("https://example.com/product", null),
+    yandex: { goal: savedGoal, counter_id: counterId },
+  } as unknown as ProductTrafficReadiness;
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <Sources
+        projectId="p"
+        productId="product"
+        service="product-yandex-metrika"
+        step="goal"
+        data={readiness}
+        webmasterPending={false}
+        onWebmasterCheck={() => {}}
+        disabled={false}
+        onValues={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+describe("product Metrika goal list outcomes", () => {
+  function expectNoDetails() {
+    expect(screen.queryByText("Тип цели")).not.toBeInTheDocument();
+    expect(screen.queryByText("Нет данных от Метрики")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Открыть цели в Метрике/ })).not.toBeInTheDocument();
+  }
+
+  it.each([
+    [409, /Метрика не подключена в паспорте/],
+    [503, /Не удалось загрузить цели счётчика/],
+  ] as const)("shows the existing error for HTTP %s without goal details", async (status, error) => {
+    fetchGoals.mockRejectedValueOnce(new ApiError(status, undefined));
+    goalStep();
+
+    expect(await screen.findByText(error)).toBeInTheDocument();
+    expectNoDetails();
+  });
+
+  it.each([
+    { counter: "20", goals: [returnedGoal] },
+    { counter: "10", goals: [{ ...returnedGoal, id: "102" }] },
+  ])("omits details for an unlisted goal on counter $counter", async (list) => {
+    fetchGoals.mockResolvedValueOnce({ data: list, response: new Response() });
+    goalStep(list.counter);
+
+    expect(await screen.findByText(/не найдена среди активных целей/)).toBeInTheDocument();
+    expectNoDetails();
+  });
+
+  it("omits details when the configured counter changes before the goals cache", async () => {
+    fetchGoals.mockResolvedValueOnce({ data: { counter: "10", goals: [returnedGoal] }, response: new Response() });
+    goalStep("20");
+
+    expect(await screen.findByRole("option", { name: /Форма · ID 101/ })).toBeInTheDocument();
+    expectNoDetails();
+  });
+
+  it("links to the loaded counter and reports missing criteria for a listed goal", async () => {
+    fetchGoals.mockResolvedValueOnce({ data: { counter: "10", goals: [returnedGoal] }, response: new Response() });
+    goalStep();
+
+    expect(await screen.findByText("JavaScript-событие")).toBeInTheDocument();
+    expect(screen.getByText("Нет данных от Метрики")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Открыть цели в Метрике/ }))
+      .toHaveAttribute("href", "https://metrika.yandex.ru/goals?id=10");
+  });
 });

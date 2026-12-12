@@ -36776,9 +36776,18 @@
         "required": [
           "id",
           "name",
-          "kind"
+          "kind",
+          "criteria"
         ],
         "properties": {
+          "criteria": {
+            "type": "object",
+            "description": "The conditions, thresholds, or ordered steps returned by Metrika.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
