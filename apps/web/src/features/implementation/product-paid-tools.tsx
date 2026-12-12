@@ -12,6 +12,7 @@ import { type SearchMutations, type ToolsScope, kt, paidToolsQuery, useSearchMut
 import { MasterCard } from "./master-card";
 import { Step } from "./paid-tools-step";
 import { RsyaCard } from "./rsya-card";
+import { rk } from "./rsya-query";
 import { SearchGroupsStep } from "./search-groups";
 import { SearchLaunchStep, SearchPlanStep } from "./search-launch";
 import { VkRow } from "./vk-row";
@@ -56,18 +57,23 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
       status: c?.status ? t(`startingPoint.marketing.statuses.${c.status}`) : t(`${kt}.gate0None`),
     });
   const vkHidden = hidden(ch, "vk-target");
+  const showRsya = !hidden(ch, "direct-rsya");
+  const showMaster = !hidden(ch, "direct-master");
   return (
     <>
-      {!(hidden(ch, "direct-rsya") && hidden(ch, "direct-master")) && (
-        <NavRow parts={["rsya.platform", "rsya.tool", "rsya.formats"]}>
-          {!hidden(ch, "direct-rsya") && (
+      {(showRsya || showMaster) && (
+        <NavRow
+          parts={["rsya.platform", "rsya.tool", "rsya.formats"]}
+          rsyaStatus={showRsya && !showMaster ? data.rsya.status : undefined}
+        >
+          {showRsya && (
             <RsyaCard
               scope={scope}
               data={data}
               subtitle={[t(`${kt}.cards.rsya.kind`), gate0(rsya), rsya?.materials].filter(Boolean).join(" · ")}
             />
           )}
-          {!hidden(ch, "direct-master") && <MasterCard scope={scope} data={data} />}
+          {showMaster && <MasterCard scope={scope} data={data} />}
         </NavRow>
       )}
       {!vkHidden && <VkRow scope={scope} />}
@@ -93,8 +99,16 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
   );
 }
 
-/** A platform row of the paid-reach slot: «Яндекс Директ | РСЯ | Баннер, видео | Не начато | ›». */
-function NavRow({ parts, children }: { parts: string[]; children: ReactNode }) {
+/** A platform row of the paid-reach slot: «Яндекс Директ | РСЯ | Баннер, видео | ›». */
+function NavRow({
+  parts,
+  rsyaStatus,
+  children,
+}: {
+  parts: string[];
+  rsyaStatus?: ProductPaidTools["rsya"]["status"];
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     <details className="rounded-lg border border-line">
@@ -104,10 +118,10 @@ function NavRow({ parts, children }: { parts: string[]; children: ReactNode }) {
             {t(`${kt}.nav.${p}`)}
           </span>
         ))}
-        <span className="ml-auto">
-          <StatusPill status="not_started" label={t(`${kt}.notStarted`)} />
+        <span className="ml-auto flex items-center gap-3">
+          {rsyaStatus && <StatusPill status={rsyaStatus} label={t(`${rk}.status.${rsyaStatus}`)} />}
+          <span aria-hidden>›</span>
         </span>
-        <span aria-hidden>›</span>
       </summary>
       <div className="flex flex-col gap-2 border-t border-line px-3 py-2">{children}</div>
     </details>
