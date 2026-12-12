@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { ProductMetrikaGoalDetails } from "./product-metrika-goal-details";
+import { ProductUtmControl } from "./product-utm";
 import { productTrafficQuery } from "./product-services";
 import { Pill } from "./traffic-ui";
 
@@ -70,13 +71,22 @@ export function ProductYandexGroup({
     ),
     onSuccess: save,
   });
+  const directUtm = useMutation({
+    mutationFn: () => unwrap(
+      api.POST("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check", {
+        params: { path },
+      }),
+    ),
+    onSuccess: save,
+  });
   const y = data.yandex;
   const current = {
     main_action: y.main_action || null,
     indexed: y.indexed ?? null,
     checked_note: y.checked_note || null,
   };
-  const error = review.error ?? values.error ?? webmaster.error;
+  const busy = review.isPending || values.isPending || webmaster.isPending || directUtm.isPending;
+  const error = review.error ?? values.error ?? webmaster.error ?? directUtm.error;
 
   return (
     <details open className="rounded-xl border border-line bg-surface">
@@ -97,7 +107,7 @@ export function ProductYandexGroup({
             key={s.id}
             projectId={projectId}
             service={s}
-            busy={review.isPending || values.isPending || webmaster.isPending}
+            busy={busy}
             onReview={(step, result) => review.mutate({ service: s.id, step, result })}
             sources={(step) => (
               <Sources
@@ -108,7 +118,16 @@ export function ProductYandexGroup({
                 data={data}
                 webmasterPending={webmaster.isPending}
                 onWebmasterCheck={() => webmaster.mutate()}
-                disabled={values.isPending || s.status === "not_needed"}
+                disabled={values.isPending || directUtm.isPending || s.status === "not_needed"}
+                directUrlCheck={s.status !== "not_needed" && (
+                  <ProductUtmControl
+                    url={data.url}
+                    check={y.direct_utm_check}
+                    pending={directUtm.isPending}
+                    disabled={busy}
+                    onCheck={() => directUtm.mutate()}
+                  />
+                )}
                 onValues={(patch) => values.mutate({ ...current, ...patch })}
               />
             )}
@@ -309,6 +328,7 @@ export function Sources({
   data,
   webmasterPending,
   onWebmasterCheck,
+  directUrlCheck,
   disabled,
   onValues,
 }: {
@@ -319,6 +339,7 @@ export function Sources({
   data: ProductTrafficReadiness;
   webmasterPending: boolean;
   onWebmasterCheck: () => void;
+  directUrlCheck?: ReactNode;
   disabled: boolean;
   onValues: (patch: {
     main_action?: string | null;
@@ -414,6 +435,7 @@ export function Sources({
     return (
       <div className="flex flex-col gap-1">
         {url}
+        {directUrlCheck}
         <Source label={t(`${k}.directAccount`)} value={status(y.direct_account)} href="#g2-company-yandex-direct" />
         {counter}
         <Source

@@ -8229,6 +8229,92 @@ async fn traffic_readiness_product_services(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_product_direct_utm_uses_the_current_url(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "utm-owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Маргарита"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let product = r.body["id"].as_str().unwrap();
+    let base = format!("{p}/products/{product}/traffic-readiness");
+    let check = format!("{base}/yandex/direct-utm-check");
+    let platform = |url: &str, version: &str| {
+        let body = json!({"platform": {"products": {product: url}}, "infra": [], "channels": []});
+        let (app, path, version) = (&app, format!("{p}/marketing-system"), version.to_owned());
+        async move { call(app, "PUT", &path, c, Some(body), Some(&version)).await }
+    };
+    assert_eq!(
+        call(&app, "POST", &check, c, None, None).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // The .local name is rejected before the checker can resolve or request it.
+    let url = "https://shop.local/margarita";
+    assert_eq!(platform(url, "0").await.status, StatusCode::OK);
+    let r = call(&app, "POST", &check, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let result = &r.body["yandex"]["direct_utm_check"];
+    assert_eq!(result["product_url"], url);
+    assert_eq!(result["result"], "unknown");
+    assert_eq!(result["error"], "invalid_domain");
+    assert_eq!(result["http_status"], Value::Null);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(&r.body["yandex"]["direct_utm_check"], result);
+
+    // A passing technical result remains separate from the product's Direct review.
+    let mut passed = result.clone();
+    passed["result"] = json!("passed");
+    passed["error"] = Value::Null;
+    passed["http_status"] = json!(200);
+    passed["utm_preserved"] = json!(true);
+    passed["final_url"] = json!(format!("{url}?utm_source=guru_test"));
+    guru_db::product_yandex::save_direct_utm_check(
+        &pool,
+        project.parse().unwrap(),
+        product.parse().unwrap(),
+        &passed,
+    )
+    .await
+    .unwrap();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["yandex"]["direct_utm_check"]["result"], "passed");
+    let direct = r.body["yandex"]["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|service| service["id"] == "product-yandex-direct")
+        .unwrap();
+    assert_eq!(direct["steps"][0]["status"], "not_started");
+    assert!(direct["steps"][0]["review"].is_null());
+
+    assert_eq!(
+        platform("https://shop.local/other", "1").await.status,
+        StatusCode::OK
+    );
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["yandex"]["direct_utm_check"], Value::Null);
+    assert_eq!(r.body["yandex"]["ready"], 0);
+
+    let other = register(&app, "utm-other@example.com").await;
+    assert_eq!(
+        call(&app, "POST", &check, Some(&other), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn traffic_readiness_product_yandex(pool: PgPool) {
     let app = app(pool.clone(), true);
     let cookie = register(&app, "owner@example.com").await;
@@ -8388,21 +8474,55 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
     );
     assert_eq!(m["steps"][0]["review"]["current"], false);
 
-    // Webmaster: «Нет» is a problem; «Да» can be confirmed and makes the block ready.
+    // The manual search-index note does not determine the technical Webmaster result.
     let r = values(json!({"indexed": "no", "checked_note": " 06.12 "})).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
         svc(&r.body, "product-yandex-webmaster")["status"],
-        "problem"
+        "not_started"
     );
     assert_eq!(r.body["yandex"]["checked_note"], "06.12");
     let r =
         values(json!({"indexed": "yes", "checked_note": "06.12", "main_action": "Заказ"})).await;
     assert_eq!(
         svc(&r.body, "product-yandex-webmaster")["status"],
-        "in_progress"
+        "not_started"
     );
+    assert_eq!(
+        review("product-yandex-webmaster", "indexing", "passed")
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let profile = call(
+        &app,
+        "PUT",
+        &format!("{p}/profile"),
+        c,
+        Some(json!({"website": "https://shop.example"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(profile.status, StatusCode::OK, "{:?}", profile.body);
+    guru_db::product_yandex::save_webmaster_check(
+        &pool,
+        project.parse().unwrap(),
+        product.parse().unwrap(),
+        &json!({
+            "target": "https://shop.example/",
+            "checked_at": chrono::Utc::now(),
+            "page": {
+                "input": "https://shop.example/margarita",
+                "url": "https://shop.example/margarita",
+                "name": "", "code": 200, "available": true, "issues": [],
+                "rule": "", "canonical": "", "result": "passed"
+            }
+        }),
+    )
+    .await
+    .unwrap();
     let r = review("product-yandex-webmaster", "indexing", "passed").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(svc(&r.body, "product-yandex-webmaster")["status"], "ready");
     assert_eq!(
         (r.body["yandex"]["ready"].as_u64(), r.body["ready"].as_u64()),

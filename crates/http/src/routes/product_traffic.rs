@@ -11,6 +11,7 @@ use guru_domain::platform::Platform;
 use guru_domain::product_traffic::{
     self as domain, Evaluation, Extra, Inputs, Outcome, OutcomeError, Route, Saved,
 };
+use guru_domain::product_utm::ProductUtmCheck;
 use guru_domain::product_yandex::{
     self as yandex, Indexed, Review as YandexReview, Status as YandexStatus,
 };
@@ -27,7 +28,7 @@ use crate::extract::CurrentUser;
 use crate::routes::marketing::entries;
 use crate::routes::metrika_goal;
 use crate::routes::product_strategy::require_product;
-use crate::routes::traffic_readiness::{build, company_site, metrika_fields};
+use crate::routes::traffic_readiness::{Slot, build, company_site, metrika_fields};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -58,6 +59,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check",
             post(run_product_webmaster_check),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check",
+            post(run_product_direct_utm_check),
         )
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/values",
@@ -221,6 +226,8 @@ pub struct ProductYandexGroup {
     pub lead_passed: bool,
     /// «Кабинет Директа · компания»: the company 1.1 status key.
     pub direct_account: String,
+    /// The last technical URL check for this product's current landing URL.
+    pub direct_utm_check: Option<ProductUtmCheck>,
     /// The product goal picked in Метрика step 2 (issue #4); none = «Не выбрана».
     pub goal: Option<ProductYandexGoal>,
     pub services: Vec<ProductYandexService>,
@@ -701,6 +708,12 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
         checked_note: c.yandex.checked_note.clone().unwrap_or_default(),
         lead_passed,
         direct_account: c.direct_account.to_owned(),
+        direct_utm_check: c
+            .yandex
+            .direct_utm_check
+            .as_ref()
+            .and_then(|row| ProductUtmCheck::deserialize(&row.0).ok())
+            .filter(|check| check.product_url == c.url),
         goal: match (
             &c.yandex.goal_id,
             &c.yandex.goal_name,
@@ -1062,6 +1075,32 @@ pub async fn run_product_webmaster_check(
     };
     let json = serde_json::to_value(check).map_err(|e| ApiError::Internal(e.to_string()))?;
     guru_db::product_yandex::save_webmaster_check(&state.pool, project_id, product_id, &json)
+        .await?;
+    respond(&state, &user, project_id, product_id).await
+}
+
+/// Check the saved Gate 0 landing with test UTM tags.
+#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check", tag = "traffic-readiness",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = ProductTrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
+pub async fn run_product_direct_utm_check(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<ProductTrafficReadiness>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    let c = load(&state, &user, project_id, product_id).await?;
+    if !yandex::applicable(yandex::DIRECT_ID, &c.source("", false)) || c.url.is_empty() {
+        return Err(ApiError::validation(
+            "url",
+            "Укажите адрес продукта для проверки Директа.",
+        ));
+    }
+    let _slot = Slot::take(project_id)?;
+    let check = guru_integrations::product_utm::check(&c.url).await;
+    let json = serde_json::to_value(check).map_err(|e| ApiError::Internal(e.to_string()))?;
+    guru_db::product_yandex::save_direct_utm_check(&state.pool, project_id, product_id, &json)
         .await?;
     respond(&state, &user, project_id, product_id).await
 }

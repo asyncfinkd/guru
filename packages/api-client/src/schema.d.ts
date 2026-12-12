@@ -3207,6 +3207,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the saved Gate 0 landing with test UTM tags. */
+        post: operations["run_product_direct_utm_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal": {
         parameters: {
             query?: never;
@@ -11312,6 +11329,22 @@ export interface components {
             saved: boolean;
             status: components["schemas"]["UnitStatus"];
         };
+        ProductUtmCheck: {
+            /** Format: date-time */
+            checked_at: string;
+            error?: components["schemas"]["SiteCheckFailure"] | null;
+            final_url?: string | null;
+            /** Format: int32 */
+            http_status?: number | null;
+            issues: components["schemas"]["ProductUtmIssue"][];
+            /** @description The saved Gate 0 URL that supplied the test input. */
+            product_url: string;
+            result: components["schemas"]["SiteCheckVerdict"];
+            /** @description Unknown when there is no final HTTP response. */
+            utm_preserved?: boolean | null;
+        };
+        /** @enum {string} */
+        ProductUtmIssue: "http_status" | "landing_changed" | "utm_changed";
         /** @description A product goal: the Metrika goal ID, its name and the counter it belongs to. */
         ProductYandexGoal: {
             counter: string;
@@ -11331,6 +11364,7 @@ export interface components {
             counter_id: string;
             /** @description «Кабинет Директа · компания»: the company 1.1 status key. */
             direct_account: string;
+            direct_utm_check?: components["schemas"]["ProductUtmCheck"] | null;
             goal?: components["schemas"]["ProductYandexGoal"] | null;
             indexed?: components["schemas"]["ProductIndexed"] | null;
             /** @description «Тест заявки · сквозная проверка»: «Успешно подтверждён». */
@@ -23870,6 +23904,60 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_product_direct_utm_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
