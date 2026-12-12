@@ -478,16 +478,21 @@ function Details({
       <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${d}.title`)}</summary>
       {step.id === "s21" ? (
         <div className="mt-2 flex flex-col gap-2">
-          <p>{o ? "" : t(`${d}.pagesEmpty`)}</p>
-          {o && (
-            <p>
-              {t(`${k}.pages.checked`, {
-                checked: o.coverage.checked,
-                total: o.coverage.total,
-                at: new Date(o.checked_at).toLocaleString(i18n.language),
-              })}{" "}
-              {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
-            </p>
+          {o ? (
+            <>
+              {!service.pages_current && <p>{t(`${d}.previousCheck`)}</p>}
+              <p>
+                {t(`${k}.pages.checked`, {
+                  checked: o.coverage.checked,
+                  total: o.coverage.total,
+                  at: new Date(o.checked_at).toLocaleString(i18n.language),
+                })}{" "}
+                {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
+              </p>
+              <UncheckedPages observation={o} />
+            </>
+          ) : (
+            <p>{t(`${d}.pagesEmpty`)}</p>
           )}
           <ApiDiagnostics service={service} />
           {pre}
@@ -624,6 +629,7 @@ function ApiSitemaps({ service }: { service: WebmasterService }) {
 function PageReport({ service, checkButton }: { service: WebmasterService; checkButton: React.ReactNode }) {
   const { t } = useTranslation();
   const o = service.pages_current ? service.pages : null;
+  const confirmed = o?.pages.filter((page) => page.result === "failed") ?? [];
   return (
     <>
       {o ? (
@@ -638,15 +644,20 @@ function PageReport({ service, checkButton }: { service: WebmasterService; check
         <p className="text-sm">{service.pages ? t(`${k}.fact.stale`) : t(`${k}.pagesLead`)}</p>
       )}
       <div>{checkButton}</div>
-      {o && <WebmasterPageCoverage observation={o} />}
+      {confirmed.length > 0 && (
+        <section className="text-sm">
+          <p>{t(`${k}.pages.fix`)}</p>
+          <h5 className="font-medium">{t(`${k}.pages.coverage.confirmed`)}</h5>
+          {confirmed.map((page) => <PageProblem key={page.input} page={page} />)}
+        </section>
+      )}
     </>
   );
 }
 
-function WebmasterPageCoverage({ observation }: { observation: WebmasterPageObservation }) {
+function UncheckedPages({ observation }: { observation: WebmasterPageObservation }) {
   const { t } = useTranslation();
   const { pages, pending, coverage } = observation;
-  const confirmed = pages.filter((page) => page.result === "failed");
   const inconclusive = pages.filter((page) => page.result === "unknown" && !page.not_started);
   const deferred = pages.filter((page) => page.not_started);
   const queued = pending?.known_not_started ? pending.urls : [];
@@ -655,13 +666,6 @@ function WebmasterPageCoverage({ observation }: { observation: WebmasterPageObse
   const label = `${k}.pages.coverage`;
   return (
     <>
-      {confirmed.length > 0 && (
-        <section className="text-sm">
-          <p>{t(`${k}.pages.fix`)}</p>
-          <h5 className="font-medium">{t(`${label}.confirmed`)}</h5>
-          {confirmed.map((page) => <PageProblem key={page.input} page={page} />)}
-        </section>
-      )}
       {inconclusive.length > 0 && (
         <section>
           <h5 className="font-medium">{t(`${label}.inconclusive`)}</h5>
