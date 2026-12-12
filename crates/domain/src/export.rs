@@ -161,10 +161,15 @@ pub const TABLES: &[Table] = &[
     t("content_plan_activities", G3),
     t("content_plan_article_dates", G3),
     t("content_plan_tool_docks", G3),
+    t("company_search_groups", G3),
+    t("company_search_group_phrases", G3),
+    t("company_rsya_groups", G3),
+    t("company_group_launch", G3),
     t("product_search_builds", G3),
     t("product_search_groups", G3),
     t("product_rsya_builds", G3),
     t("product_rsya_groups", G3),
+    t("product_paid_plan_versions", G3),
     t("product_master_campaigns", G3),
     t("product_vk_workspaces", G3),
     t("product_vk_creatives", G3),
@@ -176,6 +181,12 @@ pub const TABLES: &[Table] = &[
     t("calendar_template_plans", G3),
     // 4. Оценка и оптимизация (report imports, migration 20270136).
     t("evaluation_campaigns", G4),
+    via(
+        "evaluation_campaign_landings",
+        G4,
+        "campaign_id",
+        "evaluation_campaigns",
+    ),
     t("evaluation_imports", G4),
     t("evaluation_rows", G4),
     t("evaluation_snapshots", G4),
@@ -222,6 +233,9 @@ pub const NOT_EXPORTED: &[&str] = &[
     "jobs",
     // Passport fetch (docs/integrations/yandex.md): provider statistics of the bound resources, fetched again.
     "passport_metric_facts",
+    // Import receipts and recrawl handles are operational provider state.
+    "direct_import_receipts",
+    "company_webmaster_recrawls",
 ];
 
 /// The gates with a header export, in navigation order (the calendar has no page of its own).
@@ -390,7 +404,10 @@ mod tests {
             ]
         );
         assert!(own_table_names(GateSlug::Evaluation).contains(&"evaluation_imports"));
+        assert!(own_table_names(GateSlug::Evaluation).contains(&"evaluation_campaign_landings"));
         assert!(own_table_names(GateSlug::Calendar).is_empty());
+        assert!(own_table_names(GateSlug::Implementation).contains(&"company_group_launch"));
+        assert!(own_table_names(GateSlug::Implementation).contains(&"product_paid_plan_versions"));
         assert!(own_table_names(GateSlug::Implementation).contains(&"calendar_events"));
     }
 
