@@ -39,6 +39,9 @@ pub struct MetrikaGoalOption {
     pub name: String,
     /// The Metrika goal type (`url`, `action`, `form`, …).
     pub kind: String,
+    /// The conditions, thresholds, or ordered steps returned by Metrika.
+    #[schema(value_type = std::collections::BTreeMap<String, serde_json::Value>)]
+    pub criteria: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -99,6 +102,7 @@ pub(crate) async fn goals(
             id: g.id,
             name: g.name,
             kind: g.kind,
+            criteria: g.criteria,
         })
         .collect())
 }

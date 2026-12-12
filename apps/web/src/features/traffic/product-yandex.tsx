@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 
 import { Alert } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
+import { ProductMetrikaGoalDetails } from "./product-metrika-goal-details";
 import { productTrafficQuery } from "./product-services";
 import { Pill } from "./traffic-ui";
 
@@ -530,6 +531,9 @@ function ProductGoal({
           ))}
         </select>
       </label>
+      {goal && !list.isPending && (
+        <ProductMetrikaGoalDetails goal={goal} list={list.isSuccess ? list.data : undefined} configuredCounter={data.yandex.counter_id} />
+      )}
       {list.isPending && <p className="text-ink-muted">{t(`${k}.goal.loading`)}</p>}
       {notConnected && (
         <p className="flex flex-wrap gap-x-2 text-status-work">
