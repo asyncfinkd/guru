@@ -272,8 +272,7 @@ function InputsPart({ scope, data }: { scope: ForecastScope; data: CompanyForeca
         <span>{t(`${k}.inputs.noFacts`)}</span>
         <span>
           {t(`${k}.inputs.campaigns`, { n: inputs.campaigns })}
-          {/* Gate 3 Директ Поиск groups are not counted yet (no product campaign is ported). */}
-          {scope.product && t(`${k}.inputs.searchGroups`, { fixed: 0, draft: 0 })}
+          {inputs.search_groups && t(`${k}.inputs.searchGroups`, inputs.search_groups)}
         </span>
         {inputs.calendar && <span>{t(`${k}.inputs.calendar`, inputs.calendar)}</span>}
         <span>

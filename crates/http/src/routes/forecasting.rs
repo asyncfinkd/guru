@@ -159,9 +159,17 @@ pub struct ForecastInputs {
     /// «Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string.
     pub desired_cpl: Option<Decimal>,
     /// «Кампании в реестре оценки: N».
-    pub campaigns: i64,
+    pub campaigns: usize,
+    /// Saved Search groups for the selected product.
+    pub search_groups: Option<ForecastSearchGroups>,
     /// Only while the period is set.
     pub calendar: Option<ForecastCalendar>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ForecastSearchGroups {
+    pub fixed: usize,
+    pub draft: usize,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -234,12 +242,28 @@ async fn view(
         },
         None => None,
     };
+    let evaluation = guru_db::evaluation::load(pool, user.id, pid).await?;
+    let campaigns = crate::routes::evaluation_data::Scoped::new(&evaluation, product)
+        .registry()
+        .len();
+    let search_groups = match product {
+        Some(product) => {
+            let groups = guru_db::product_search::groups(pool, user.id, pid, product).await?;
+            let fixed = groups.iter().filter(|group| group.fixed).count();
+            Some(ForecastSearchGroups {
+                fixed,
+                draft: groups.len() - fixed,
+            })
+        }
+        None => None,
+    };
     Ok(CompanyForecast {
         today: today.format("%Y-%m-%d").to_string(),
         inputs: ForecastInputs {
             budget: budget.map(|d| d.normalize()),
             desired_cpl: goal.desired_cpl.map(|d| d.normalize()),
-            campaigns: 0,
+            campaigns,
+            search_groups,
             calendar,
         },
         goal: ForecastGoal {

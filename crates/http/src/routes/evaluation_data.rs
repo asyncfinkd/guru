@@ -818,7 +818,7 @@ impl<'a> Scoped<'a> {
             .collect()
     }
 
-    fn registry(&self) -> Vec<EvalRegistryRow> {
+    pub(super) fn registry(&self) -> Vec<EvalRegistryRow> {
         let mut rows = Vec::new();
         let per = self.campaign_snapshots();
         let by_import: BTreeMap<Uuid, &ImportRow> =
@@ -1642,4 +1642,57 @@ pub async fn get_evaluation_data(
     require_project(&state, &user, id).await?;
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
     Ok(Json(data_view(&data, q.product_id)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guru_db::evaluation::{CampaignRow, RecordRow};
+    use sqlx::types::Json as DbJson;
+
+    #[test]
+    fn forecast_registry_counts_campaigns_once_for_the_selected_scope() {
+        let product = Uuid::new_v4();
+        let other_product = Uuid::new_v4();
+        let campaign = CampaignRow {
+            id: Uuid::new_v4(),
+            tool: "yandex_rsya".into(),
+            family: "yandex_direct".into(),
+            account_id: "direct".into(),
+            external_id: "321".into(),
+            name: "Campaign".into(),
+            campaign_type: "EPK".into(),
+            product_id: Some(product),
+            created_at: Utc::now(),
+        };
+        let report_row = || RecordRow {
+            import_id: Uuid::new_v4(),
+            campaign_id: campaign.id,
+            record: DbJson(serde_json::json!({
+                "source_row": 1,
+                "campaign_id": "321",
+                "campaign_name": "Campaign",
+                "group_id": "",
+                "ad_id": "",
+                "query": "",
+                "condition_name": "",
+                "product_id": "",
+                "metrics": {},
+                "cells": [],
+                "dimensions": {}
+            })),
+        };
+        let data = EvaluationData {
+            records: vec![report_row(), report_row()],
+            campaigns: vec![campaign],
+            ..Default::default()
+        };
+        assert_eq!(Scoped::new(&data, None).registry().len(), 1);
+        assert_eq!(Scoped::new(&data, Some(product)).registry().len(), 1);
+        assert!(
+            Scoped::new(&data, Some(other_product))
+                .registry()
+                .is_empty()
+        );
+    }
 }
