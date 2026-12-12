@@ -52,8 +52,8 @@ it("shows partial API facts in Search analysis without asking for an XLSX or sho
       <SearchWorkspace projectId="project" productId={null} />
     </QueryClientProvider>,
   );
-  for (const [kind, clicks] of [["queries", "50"], ["search", "80"]]) {
-    const tool = container.querySelector(`[data-search-panel="${kind}"]`)!;
+  for (const [kind, clicks] of [["queries", "50"], ["search", "80"]] as const) {
+    const tool = container.querySelector<HTMLElement>(`[data-search-panel="${kind}"]`)!;
     const analysis = within(tool).getByText("Результаты анализа").closest("details")!;
     fireEvent.click(within(analysis).getByText("Результаты анализа"));
     expect(within(analysis).getByText(clicks)).toBeInTheDocument();
