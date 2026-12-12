@@ -5,6 +5,21 @@ import { useTranslation } from "react-i18next";
 const k = "traffic.directPassport";
 const link = "text-xs font-medium underline underline-offset-2";
 
+export function DirectPersonalAccessGuide({ status }: { status: TrafficReadiness["direct_passport"]["personal"] }) {
+  const { t } = useTranslation();
+  const guide = `${k}.personalGuide`;
+  return (
+    <>
+      <h5 className="font-semibold">{t(`${guide}.what`)}</h5>
+      <p>{t(`${guide}.purpose`)}</p>
+      <h5 className="font-semibold">{t(`${guide}.where`)}</h5>
+      <p>{t(`${guide}.action.${status}`)}</p>
+      <h5 className="font-semibold">{t(`${guide}.reconciliation`)}</h5>
+      <p>{t(`${guide}.check.${status}`)}</p>
+    </>
+  );
+}
+
 export function DirectPassportEvidence({
   projectId,
   evidence,
