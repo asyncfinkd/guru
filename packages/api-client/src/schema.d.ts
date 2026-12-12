@@ -2674,6 +2674,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/plan-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Freeze the entered amount and dates with the current РСЯ campaign and product goal. */
+        post: operations["approve_rsya_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/rsya/plan-versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a version from this product's РСЯ placement. */
+        get: operations["get_rsya_plan_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/implementation/search/checks": {
         parameters: {
             query?: never;
@@ -11903,6 +11937,7 @@ export interface components {
             groups: components["schemas"]["RsyaGroupView"][];
             launch: components["schemas"]["RsyaLaunch"];
             offer: string;
+            plan: components["schemas"]["RsyaPlanView"];
             /** @description «Фундамент группы»: the product's Gate 1 segment and offer. */
             segment: string;
             status: components["schemas"]["BlockStatus"];
@@ -12286,6 +12321,69 @@ export interface components {
         RsyaPlacementView: {
             duplicate?: components["schemas"]["RsyaPlacementDuplicate"] | null;
             placement: components["schemas"]["RsyaPlacement"];
+        };
+        RsyaPlanApprovalInput: {
+            /** @description User-confirmed period budget, in rubles. */
+            budget: string;
+            /** Format: uuid */
+            expected_latest?: string | null;
+            period: components["schemas"]["RsyaPlanDates"];
+            revision: string;
+        };
+        RsyaPlanCampaign: {
+            excluded_placements: string;
+            expected_cpa: string;
+            geography: string;
+            name: string;
+            strategy: components["schemas"]["RsyaStrategy"];
+            utm_template: string;
+        };
+        RsyaPlanDates: {
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            start: string;
+        };
+        RsyaPlanGroup: {
+            fixed: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @enum {string} */
+        RsyaPlanMissing: "landing" | "groups" | "counter" | "goal";
+        RsyaPlanSnapshot: components["schemas"]["RsyaPlanSource"] & {
+            /** @description The confirmed total budget for the period, in rubles, as a decimal string. */
+            budget: string;
+            /** Format: double */
+            clicks?: number | null;
+            /** Format: double */
+            conversions?: number | null;
+            currency: string;
+            period: components["schemas"]["RsyaPlanDates"];
+        };
+        RsyaPlanSource: {
+            campaign: components["schemas"]["RsyaPlanCampaign"];
+            counter_id: string;
+            goal?: components["schemas"]["SearchPlanGoal"] | null;
+            groups: components["schemas"]["RsyaPlanGroup"][];
+            landing_url: string;
+            placement: components["schemas"]["EvaluationTool"];
+            /** Format: uuid */
+            product_id: string;
+        };
+        RsyaPlanVersion: {
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: uuid */
+            id: string;
+            snapshot: components["schemas"]["RsyaPlanSnapshot"];
+        };
+        RsyaPlanView: {
+            approved?: components["schemas"]["RsyaPlanVersion"] | null;
+            missing: components["schemas"]["RsyaPlanMissing"][];
+            revision: string;
+            source: components["schemas"]["RsyaPlanSource"];
         };
         RsyaPromotion: {
             code: string;
@@ -22251,6 +22349,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_rsya_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsyaPlanApprovalInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_rsya_plan_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RsyaPlanVersion"];
                 };
             };
             401: {

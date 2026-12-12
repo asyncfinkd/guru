@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use guru_db::product_paid_plan::{self as plans, Placement};
 use guru_db::product_search::{self as db, BuildRow, GroupRow};
 use guru_domain::evaluation_tools::Tool;
 use guru_domain::implementation_message::Scope;
@@ -99,6 +100,11 @@ pub struct SearchPlanApprovalInput {
     pub expected_latest: Option<Uuid>,
 }
 
+pub(super) fn revision(value: &impl Serialize) -> String {
+    let payload = serde_json::to_vec(value).expect("plan fields are serializable");
+    format!("{:x}", Sha256::digest(payload))
+}
+
 pub(super) fn period_of(b: &BuildRow, today: NaiveDate) -> domain::Period {
     match (b.period_start, b.period_end) {
         (Some(start), Some(end)) => domain::period(Some(start), Some(end), today),
@@ -143,7 +149,7 @@ pub(super) async fn version(
     product: Uuid,
     id: Option<Uuid>,
 ) -> ApiResult<Option<SearchPlanVersion>> {
-    db::plan_version(pool, user, project, product, id)
+    plans::version(pool, user, project, product, Placement::Search, id)
         .await?
         .map(|r| {
             let snapshot = serde_json::from_value(r.snapshot.0)
@@ -225,10 +231,7 @@ pub(super) fn view(
             context: context.clone(),
             goal,
         });
-    let revision = draft.as_ref().map(|plan| {
-        let payload = serde_json::to_vec(plan).expect("plan fields are serializable");
-        format!("{:x}", Sha256::digest(payload))
-    });
+    let revision = draft.as_ref().map(revision);
     let up_to_date = l
         .approved_search_plan
         .as_ref()
@@ -306,10 +309,11 @@ pub async fn approve_search_plan(
         return Err(ApiError::Conflict(serde_json::Value::Null));
     }
     let snapshot = serde_json::to_value(draft).map_err(|e| ApiError::Internal(e.to_string()))?;
-    if !db::approve_plan(
+    if !plans::approve(
         &state.pool,
         project,
         product,
+        Placement::Search,
         input.expected_latest,
         &snapshot,
     )

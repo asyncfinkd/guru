@@ -7,6 +7,7 @@ import {
   type RsyaImage,
   type RsyaPlacementField,
   type RsyaTextIssue,
+  type Schemas,
   unwrap,
 } from "@guru/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -86,7 +87,13 @@ export function useRsyaMutations(scope: ToolsScope) {
     mutationFn: (group: string) => unwrap(api.DELETE(`${base}/groups/{group}`, { params: groupPath(scope, group) })),
     onSuccess: done,
   });
-  return { field, check, addPlacement, editPlacement, removePlacement, addGroup, edit, fixed, duplicate, remove };
+  const approvePlan = useMutation({
+    mutationFn: (body: Schemas["RsyaPlanApprovalInput"]) =>
+      unwrap(api.POST(`${base}/plan-versions`, { params: path(scope), body })),
+    onSuccess: done,
+    onError: () => client.invalidateQueries({ queryKey: key(scope) }),
+  });
+  return { field, check, addPlacement, editPlacement, removePlacement, addGroup, edit, fixed, duplicate, remove, approvePlan };
 }
 
 export type RsyaMutations = ReturnType<typeof useRsyaMutations>;
