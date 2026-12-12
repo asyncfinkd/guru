@@ -140,8 +140,10 @@ guru/
 
 ## CI (GitHub Actions)
 
-1. `rust`: fmt, clippy, test with Postgres service (`cargo deny` later).
-2. `web`: lint, typecheck, unit tests, build, bundle-size budget (initial JS < 300 KB gz).
+CI runs on pull requests into `main`, pushes to `main`, and manual dispatch.
+
+1. `rust` runs fmt, Clippy, and workspace tests against PostgreSQL 16, matching production.
+2. `web` runs lint, typecheck, unit tests, and build. The Vite manifest identifies the initial JavaScript entry and its static imports for the 300 KiB gzip budget.
 3. `contract`: regenerate TS client and fail on diff.
 4. `e2e` (on main and nightly): Playwright against compose stack.
 5. `docker`: build `apps/api` image (distroless), push on tag.

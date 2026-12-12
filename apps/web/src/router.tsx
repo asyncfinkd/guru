@@ -5,13 +5,12 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   redirect,
 } from "@tanstack/react-router";
 
-import { PassportPage } from "./features/passport/passport-page";
 import { isUnauthenticated, meQuery } from "./lib/api";
 import { LoginPage, RegisterPage } from "./routes/auth-pages";
-import { GatePage } from "./routes/gate-page";
 import { ProjectLayout } from "./routes/project-layout";
 import { ProjectsPage } from "./routes/projects-page";
 import i18n from "./i18n";
@@ -85,13 +84,13 @@ const projectIndexRoute = createRoute({
 const gateRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/gates/$gateSlug",
-  component: GatePage,
+  component: lazyRouteComponent(() => import("./routes/gate-page"), "GatePage"),
 });
 
 const passportRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/passport",
-  component: PassportPage,
+  component: lazyRouteComponent(() => import("./features/passport/passport-page"), "PassportPage"),
 });
 
 const routeTree = rootRoute.addChildren([
