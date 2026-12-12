@@ -88,7 +88,7 @@ pub struct CompanyDemand {
 }
 
 /// Current confirmed company phrases → lines, plus every company phrase (id, key) for removal and confirmation.
-async fn company_lines(
+pub(super) async fn company_lines(
     state: &AppState,
     user: &CurrentUser,
     project_id: Uuid,

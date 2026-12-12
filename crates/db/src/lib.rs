@@ -4,6 +4,7 @@ pub mod audience;
 pub mod brand;
 pub mod calendar;
 pub mod catalog;
+pub mod company_search;
 pub mod comparison;
 pub mod content_plan;
 pub mod demand;
