@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { smallBtn } from "./blog-parts";
+import { CompanyLaunchPanel } from "./company-launch";
 import { CompanyRsyaCard } from "./company-rsya";
 
 const k = "implementation.companySearch";
@@ -39,6 +40,15 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
             </p>
           )}
           {search.data?.intents.map((intent) => <SearchIntentCard key={intent.intent} projectId={projectId} intent={intent} />)}
+          {search.data && (
+            <CompanyLaunchPanel projectId={projectId} placement="search" groups={search.data.intents.flatMap((intent) =>
+              intent.groups.map((group, index) => ({
+                id: group.id,
+                name: `${t(`startingPoint.intent.names.${intent.intent}`)} · ${t(`${groupLabels}.group`, { number: index + 1 })}`,
+                phrases: group.phrases.map((phrase) => phrase.text),
+              })),
+            )} />
+          )}
         </div>
       </details>
       <CompanyRsyaCard projectId={projectId} />

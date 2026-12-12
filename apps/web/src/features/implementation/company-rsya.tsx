@@ -8,6 +8,7 @@ import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { AUDIENCE_ANCHOR } from "../analytics/target-audience";
 import { smallBtn } from "./blog-parts";
+import { CompanyLaunchPanel } from "./company-launch";
 import { RsyaCompetitorSites } from "./rsya-competitor-sites";
 import { rk } from "./rsya-query";
 
@@ -46,7 +47,7 @@ export function CompanyRsyaCard({ projectId }: { projectId: string }) {
               const segment = data.segments.find((item) => item.id === group.segment_id);
               const page = data.pages.find((item) => item.key === group.page_key);
               return (
-                <article key={group.id} className="rounded-lg border border-line p-3">
+                <article key={group.id} id={`company-rsya-group-${group.id}`} className="rounded-lg border border-line p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <h6 className="font-medium">{group.name || t(`${fields}.title`, { number: index + 1 })}</h6>
                     <span className="text-xs text-ink-muted">{t(`${k}.draft`)}</span>
@@ -73,6 +74,17 @@ export function CompanyRsyaCard({ projectId }: { projectId: string }) {
                 {t(`${fields}.add`)}
               </button>
             )}
+            <CompanyLaunchPanel projectId={projectId} placement="rsya" groups={data.groups.map((group, index) => ({
+              id: group.id,
+              name: group.name || t(`${fields}.title`, { number: index + 1 }),
+              segment: data.segments.find((item) => item.id === group.segment_id)?.name,
+              interests: group.interests,
+            }))} onEditGroup={editing === null ? (id) => {
+              const group = data.groups.find((item) => item.id === id);
+              if (!group) return;
+              openEditor(group);
+              document.getElementById(`company-rsya-group-${id}`)?.scrollIntoView({ block: "start" });
+            } : undefined} />
           </>
         )}
       </div>
