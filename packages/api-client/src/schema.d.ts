@@ -3279,6 +3279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-recrawl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the selected product's Gate 0 URL or refresh its saved task on the bound host. */
+        post: operations["act_on_product_webmaster_recrawl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}": {
         parameters: {
             query?: never;
@@ -11345,6 +11362,21 @@ export interface components {
         };
         /** @enum {string} */
         ProductUtmIssue: "http_status" | "landing_changed" | "utm_changed";
+        ProductWebmasterRecrawl: {
+            status: components["schemas"]["ProductWebmasterRecrawlStatus"];
+            /** Format: uuid */
+            task_id: string;
+            url: string;
+        };
+        /** @enum {string} */
+        ProductWebmasterRecrawlAction: "send" | "refresh";
+        ProductWebmasterRecrawlInput: {
+            action: components["schemas"]["ProductWebmasterRecrawlAction"];
+            /** @description The displayed Gate 0 URL, used to detect changes before taking action. */
+            url: string;
+        };
+        /** @enum {string} */
+        ProductWebmasterRecrawlStatus: "queued" | "done" | "failed" | "expired";
         /** @description A product goal: the Metrika goal ID, its name and the counter it belongs to. */
         ProductYandexGoal: {
             counter: string;
@@ -11375,6 +11407,7 @@ export interface components {
             /** @description «N из M разделов готово · K не требуется». */
             ready: number;
             services: components["schemas"]["ProductYandexService"][];
+            webmaster_recrawl?: components["schemas"]["ProductWebmasterRecrawl"] | null;
             webmaster_technical?: components["schemas"]["WebmasterPageResult"] | null;
         };
         /**
@@ -24112,6 +24145,88 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    act_on_product_webmaster_recrawl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductWebmasterRecrawlInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTrafficReadiness"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

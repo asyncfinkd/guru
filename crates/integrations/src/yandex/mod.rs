@@ -166,6 +166,12 @@ pub enum YandexError {
     HostNotFound,
     #[error("host_not_verified")]
     HostNotVerified,
+    #[error("recrawl_quota_exceeded")]
+    RecrawlQuotaExceeded,
+    #[error("recrawl_already_queued")]
+    RecrawlAlreadyQueued,
+    #[error("recrawl_invalid_url")]
+    RecrawlInvalidUrl,
     #[error("main_mirror_mismatch")]
     MainMirrorMismatch,
     #[error("resource_mismatch")]
@@ -207,6 +213,9 @@ impl YandexError {
             YandexError::AccountMismatch => "account_mismatch",
             YandexError::HostNotFound => "host_not_found",
             YandexError::HostNotVerified => "host_not_verified",
+            YandexError::RecrawlQuotaExceeded => "recrawl_quota_exceeded",
+            YandexError::RecrawlAlreadyQueued => "recrawl_already_queued",
+            YandexError::RecrawlInvalidUrl => "recrawl_invalid_url",
             YandexError::MainMirrorMismatch => "main_mirror_mismatch",
             YandexError::ResourceMismatch => "resource_mismatch",
             YandexError::NoStatistics => "no_statistics",

@@ -14176,6 +14176,119 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-recrawl": {
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Send the selected product's Gate 0 URL or refresh its saved task on the bound host.",
+        "operationId": "act_on_product_webmaster_recrawl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductWebmasterRecrawlInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}": {
       "put": {
         "tags": [
@@ -42605,6 +42718,58 @@
           "utm_changed"
         ]
       },
+      "ProductWebmasterRecrawl": {
+        "type": "object",
+        "required": [
+          "url",
+          "task_id",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ProductWebmasterRecrawlStatus"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductWebmasterRecrawlAction": {
+        "type": "string",
+        "enum": [
+          "send",
+          "refresh"
+        ]
+      },
+      "ProductWebmasterRecrawlInput": {
+        "type": "object",
+        "required": [
+          "action",
+          "url"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ProductWebmasterRecrawlAction"
+          },
+          "url": {
+            "type": "string",
+            "description": "The displayed Gate 0 URL, used to detect changes before taking action."
+          }
+        }
+      },
+      "ProductWebmasterRecrawlStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "done",
+          "failed",
+          "expired"
+        ]
+      },
       "ProductYandexGoal": {
         "type": "object",
         "description": "A product goal: the Metrika goal ID, its name and the counter it belongs to.",
@@ -42723,6 +42888,16 @@
             "items": {
               "$ref": "#/components/schemas/ProductYandexService"
             }
+          },
+          "webmaster_recrawl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductWebmasterRecrawl"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "webmaster_technical": {
             "oneOf": [

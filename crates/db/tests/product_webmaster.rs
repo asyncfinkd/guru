@@ -33,6 +33,10 @@ async fn product_webmaster_evidence_is_separate_from_manual_fields(pool: PgPool)
     product_yandex::save_webmaster_check(&pool, project.id, product.id, &check)
         .await
         .unwrap();
+    let task = json!({"task": {"status": "queued"}});
+    product_yandex::save_webmaster_recrawl(&pool, project.id, product.id, &task)
+        .await
+        .unwrap();
     product_yandex::save_values(
         &pool,
         project.id,
@@ -53,4 +57,5 @@ async fn product_webmaster_evidence_is_separate_from_manual_fields(pool: PgPool)
         .unwrap();
     assert_eq!(values.indexed.as_deref(), Some("no"));
     assert_eq!(values.webmaster_check.unwrap().0, check);
+    assert_eq!(values.webmaster_recrawl.unwrap().0, task);
 }
