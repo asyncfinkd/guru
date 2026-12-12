@@ -2,6 +2,7 @@
 //! project's site, one counter, its goals and the visits / users totals of a period.
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use super::{Provider, Raw, Yandex, YandexError, YandexResult, bounded, id_string};
 
@@ -20,6 +21,7 @@ pub struct MetrikaGoal {
     pub id: String,
     pub name: String,
     pub kind: String,
+    pub criteria: Map<String, Value>,
 }
 
 /// `ym:s:visits`, `ym:s:users` totals of a period.
@@ -55,6 +57,50 @@ struct GoalRow {
     #[serde(rename = "type")]
     kind: Option<String>,
     status: Option<String>,
+    #[serde(flatten)]
+    fields: Map<String, Value>,
+}
+
+fn has_criterion(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(value) => !value.trim().is_empty(),
+        Value::Array(values) => values.iter().any(has_criterion),
+        Value::Object(fields) => fields.values().any(has_criterion),
+        _ => true,
+    }
+}
+
+/// Keep only settings that describe when the goal is reached. Composite steps keep their order and labels.
+fn goal_criteria(fields: &Map<String, Value>) -> Map<String, Value> {
+    let mut criteria = Map::new();
+    for key in ["conditions", "depth", "duration"] {
+        if let Some(value) = fields.get(key).filter(|v| has_criterion(v)) {
+            criteria.insert(key.to_owned(), value.clone());
+        }
+    }
+    if let Some(steps) = fields.get("steps").and_then(Value::as_array) {
+        let steps: Vec<Value> = steps
+            .iter()
+            .map(|step| {
+                let Some(fields) = step.as_object() else {
+                    return Value::Null;
+                };
+                let mut step = goal_criteria(fields);
+                for key in ["name", "type"] {
+                    if let Some(value) = fields.get(key).filter(|v| has_criterion(v)) {
+                        step.insert(key.to_owned(), value.clone());
+                    }
+                }
+                Value::Object(step)
+            })
+            .collect();
+        let value = Value::Array(steps);
+        if has_criterion(&value) {
+            criteria.insert("steps".into(), value);
+        }
+    }
+    criteria
 }
 
 fn resource(row: CounterRow, target: &str) -> Option<MetrikaCounter> {
@@ -191,6 +237,7 @@ impl Yandex {
                 id: g.id,
                 name: bounded(g.name, 240),
                 kind: bounded(g.kind, 40),
+                criteria: goal_criteria(&g.fields),
             })
             .collect())
     }
@@ -396,8 +443,15 @@ mod tests {
         Mock::given(method("GET"))
             .and(path("/management/v1/counter/12345678/goals"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"goals": [
-                {"id": 101, "name": "Заявка", "type": "action", "status": "Active"},
-                {"id": 102, "name": "Старая", "type": "url", "status": "Archived"}
+                {"id": 101, "name": "Заявка", "type": "action", "status": "Active",
+                    "conditions": [{"type": "exact", "url": "form_sent"}]},
+                {"id": 102, "name": "Старая", "type": "url", "status": "Archived"},
+                {"id": 103, "name": "Покупка", "type": "ecommerce", "conditions": [null, {}]},
+                {"id": 104, "name": "Воронка", "type": "step", "steps": [
+                    {"name": "Страница", "type": "url", "status": "Active", "conditions": [{"type": "contain", "url": "/cart"}]},
+                    {"name": "Заказ", "type": "action", "conditions": [{"type": "exact", "url": "ordered"}]}
+                ]},
+                {"id": 105, "name": "Долгий визит", "type": "visit_duration", "duration": 30}
             ]})))
             .mount(&server)
             .await;
@@ -431,8 +485,23 @@ mod tests {
             Err(YandexError::ResourceMismatch)
         );
         let goals = y.metrika_goals("tok", "12345678").await.unwrap();
-        assert_eq!(goals.len(), 1);
-        assert_eq!(goals[0].id, "101");
+        assert_eq!(
+            goals.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(),
+            ["101", "103", "104", "105"]
+        );
+        assert_eq!(
+            goals[0].criteria["conditions"],
+            json!([{"type": "exact", "url": "form_sent"}])
+        );
+        assert!(goals[1].criteria.is_empty());
+        assert_eq!(
+            goals[2].criteria["steps"],
+            json!([
+                {"name": "Страница", "type": "url", "conditions": [{"type": "contain", "url": "/cart"}]},
+                {"name": "Заказ", "type": "action", "conditions": [{"type": "exact", "url": "ordered"}]}
+            ])
+        );
+        assert_eq!(goals[3].criteria["duration"], json!(30));
         let t = y
             .metrika_totals("tok", "12345678", "2026-11-01", "2026-11-30")
             .await
