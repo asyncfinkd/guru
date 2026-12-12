@@ -30,6 +30,10 @@ pub struct Snapshot {
     pub time_zone: String,
     pub conversion_definition: String,
     pub conversion_kind: Option<ConversionKind>,
+    pub vat: String,
+    pub coverage: String,
+    pub attribution: String,
+    pub direct_summary: bool,
     /// A Search workspace analysis: shown in its panel only.
     pub company_analysis: bool,
     pub source: String,
@@ -59,6 +63,18 @@ pub struct Link {
     pub source: String,
 }
 
+impl Link {
+    /// A business record can use spend from the same registered campaign, placement and exact period.
+    pub fn matches_snapshot(&self, snapshot: &Snapshot) -> bool {
+        self.campaign_id == snapshot.campaign_id
+            && self.period_start == snapshot.period_start
+            && self.period_end == snapshot.period_end
+            && self.tool == snapshot.tool
+            && self.currency == snapshot.currency
+            && self.time_zone == snapshot.time_zone
+    }
+}
+
 /// `a / b` when both are known and `b > 0`.
 pub fn ratio(a: Option<Decimal>, b: Option<Decimal>) -> Option<Decimal> {
     match (a, b) {
@@ -67,29 +83,54 @@ pub fn ratio(a: Option<Decimal>, b: Option<Decimal>) -> Option<Decimal> {
     }
 }
 
-/// One snapshot per (campaign, start, end): the highest report priority, ties → the newest (02 «Canonical
-/// snapshots»); the Search workspace analyses are left out. Ordered by period.
-pub fn canonical(snapshots: &[&Snapshot]) -> Vec<Snapshot> {
-    let mut best: BTreeMap<(String, NaiveDate, NaiveDate), &Snapshot> = BTreeMap::new();
-    for s in snapshots.iter().filter(|s| !s.company_analysis) {
-        if s.period_start > s.period_end {
+fn preferred<'a, K: Ord>(
+    snapshots: &[&'a Snapshot],
+    key: impl Fn(&'a Snapshot) -> K,
+) -> Vec<&'a Snapshot> {
+    let mut best = BTreeMap::<K, &Snapshot>::new();
+    for &snapshot in snapshots {
+        if snapshot.company_analysis || snapshot.period_start > snapshot.period_end {
             continue;
         }
-        let key = (s.campaign_id.clone(), s.period_start, s.period_end);
-        let replace = match best.get(&key) {
-            None => true,
-            Some(p) => {
-                let (a, b) = (s.report_type.priority(), p.report_type.priority());
-                a > b || (a == b && s.created_at >= p.created_at)
-            }
-        };
-        if replace {
-            best.insert(key, s);
+        let rank = |s: &'a Snapshot| (s.report_type.priority(), s.created_at, s.id.as_str());
+        let entry = best.entry(key(snapshot)).or_insert(snapshot);
+        if rank(snapshot) > rank(entry) {
+            *entry = snapshot;
         }
     }
-    let mut out: Vec<Snapshot> = best.into_values().cloned().collect();
+    let mut out: Vec<_> = best.into_values().collect();
     out.sort_by_key(|s| (s.period_start, s.period_end));
     out
+}
+
+/// One snapshot per campaign and period for consumers that expect a single report.
+/// Placement reconciliation uses [`canonical_by_placement`] to retain independent sources.
+pub fn canonical(snapshots: &[&Snapshot]) -> Vec<Snapshot> {
+    preferred(snapshots, |s| {
+        (&s.campaign_id, s.period_start, s.period_end)
+    })
+    .into_iter()
+    .cloned()
+    .collect()
+}
+
+/// Choose a report only within one placement and comparable export settings.
+/// Campaign IDs here identify registry rows scoped by project and ad account.
+pub fn canonical_by_placement<'a>(snapshots: &[&'a Snapshot]) -> Vec<&'a Snapshot> {
+    preferred(snapshots, |s| {
+        let direct = (family(s.tool) == "yandex_direct").then_some((
+            s.direct_summary,
+            s.tool,
+            &s.currency,
+            &s.time_zone,
+            &s.vat,
+            &s.coverage,
+            &s.attribution,
+            &s.conversion_definition,
+            s.conversion_kind,
+        ));
+        (&s.campaign_id, s.period_start, s.period_end, direct)
+    })
 }
 
 /// The length class of a period (02 «Granularity»): 1 day = day; ≤ 7 = week; ≤ 31 = month; else period.

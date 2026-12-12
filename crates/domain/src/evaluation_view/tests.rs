@@ -39,6 +39,10 @@ fn snap(
         time_zone: "Europe/Moscow".into(),
         conversion_definition: "Заявка".into(),
         conversion_kind: None,
+        vat: "без НДС".into(),
+        coverage: "все кампании".into(),
+        attribution: "last_click".into(),
+        direct_summary: false,
         company_analysis: false,
         source: "f.xlsx".into(),
     }
@@ -74,6 +78,78 @@ fn canonical_snapshots_priority_then_newest() {
     let all = [&q, &p, &p2, &search];
     let c = canonical(&all);
     assert_eq!(c.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["p2"]);
+}
+
+/// Reports for distinct placements or filters must survive duplicate selection independently.
+#[test]
+fn canonical_snapshots_preserve_independent_placements() {
+    let mut search = snap("search", 1, 7, ReportType::Perf, "700", "10", 2);
+    search.tool = Tool::YandexSearch;
+    let rsya = snap("rsya", 1, 7, ReportType::Perf, "300", "4", 2);
+    let older_rsya = snap("older", 1, 7, ReportType::Perf, "250", "4", 1);
+    let mut query = search.clone();
+    query.id = "query".into();
+    query.report_type = ReportType::Query;
+    let mut filtered = search.clone();
+    filtered.id = "filtered".into();
+    filtered.coverage = "Только Москва".into();
+
+    let mut total = rsya.clone();
+    total.id = "campaign_total".into();
+    total.direct_summary = true;
+    total.metrics.insert(Metric::Spend, dec("1100"));
+
+    for reports in [
+        [&search, &rsya, &older_rsya, &query, &filtered, &total],
+        [&total, &filtered, &query, &older_rsya, &rsya, &search],
+    ] {
+        let ids = canonical_by_placement(&reports)
+            .into_iter()
+            .map(|report| report.id.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            ids,
+            ["campaign_total", "filtered", "rsya", "search"]
+                .into_iter()
+                .collect()
+        );
+    }
+}
+
+/// A matching end date does not establish that the business and ad reports are comparable.
+#[test]
+fn business_links_require_exact_snapshot_scope() {
+    let record = link(7, "1", "5000", Some("34"));
+    let report = snap("report", 1, 7, ReportType::Perf, "1000", "10", 2);
+    assert!(record.matches_snapshot(&report));
+    for different in [
+        Snapshot {
+            campaign_id: "c2".into(),
+            ..report.clone()
+        },
+        Snapshot {
+            period_start: d(2),
+            ..report.clone()
+        },
+        Snapshot {
+            period_end: d(8),
+            ..report.clone()
+        },
+        Snapshot {
+            tool: Tool::YandexSearch,
+            ..report.clone()
+        },
+        Snapshot {
+            currency: "USD".into(),
+            ..report.clone()
+        },
+        Snapshot {
+            time_zone: "UTC".into(),
+            ..report.clone()
+        },
+    ] {
+        assert!(!record.matches_snapshot(&different));
+    }
 }
 
 /// «Granularity»: 1 day = day; ≤ 7 = week; ≤ 31 = month; else period.

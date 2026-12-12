@@ -770,7 +770,9 @@ pub enum SalesDefinition {
 }
 
 /// «Смысл конверсии для рублёвой модели»: a confirmed lead or another goal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = EvalImportConversionKind)]
 pub enum ConversionKind {

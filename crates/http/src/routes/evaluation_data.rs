@@ -572,6 +572,15 @@ impl<'a> Scoped<'a> {
                     time_zone: meta.time_zone,
                     conversion_definition: meta.conversion_definition,
                     conversion_kind: meta.conversion_kind,
+                    vat: meta.vat,
+                    coverage: meta.coverage,
+                    attribution: meta.attribution,
+                    direct_summary: i
+                        .direct
+                        .as_ref()
+                        .and_then(|direct| direct.0.get("kind"))
+                        .and_then(|kind| kind.as_str())
+                        == Some("summary"),
                     company_analysis: evidence.company_analysis,
                     source: i.file_name.clone(),
                 })
@@ -1274,7 +1283,10 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
             .collect(),
     };
 
-    let canonical_ids: BTreeSet<String> = view::canonical(&all).into_iter().map(|c| c.id).collect();
+    let canonical_ids: BTreeSet<&str> = view::canonical_by_placement(&all)
+        .into_iter()
+        .map(|report| report.id.as_str())
+        .collect();
     let mut snapshots: Vec<&Snapshot> =
         s.snapshots.iter().filter(|x| !x.company_analysis).collect();
     snapshots.sort_by_key(|x| std::cmp::Reverse((x.period_end, x.created_at)));
@@ -1295,7 +1307,7 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
                 period_end: x.period_end,
                 campaign: s.name(&x.campaign_id),
                 report_type: x.report_type,
-                canonical: canonical_ids.contains(&x.id),
+                canonical: canonical_ids.contains(x.id.as_str()),
                 spend: x.metric(Metric::Spend),
                 impressions: x.metric(Metric::Impressions),
                 clicks: x.metric(Metric::Clicks),
@@ -1397,21 +1409,22 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
         .take(200)
         .collect();
 
-    let canonical = view::canonical(&all);
+    let candidates = view::canonical_by_placement(&all);
     let bridge = s
         .links
         .iter()
         .map(|(l, at)| {
-            let spend = canonical
-                .iter()
-                .filter(|c| c.campaign_id == l.campaign_id && c.period_end == l.period_end)
-                .filter_map(|c| c.metric(Metric::Spend))
-                .reduce(|a, b| a + b);
-            let f = view::finance(
-                spend.unwrap_or_default(),
-                l.leads.unwrap_or_default(),
-                Some(l),
-            );
+            let mut matching = candidates.iter().filter(|c| {
+                l.matches_snapshot(c) && !c.direct_summary && c.report_type != ReportType::Query
+            });
+            let spend = match (matching.next(), matching.next()) {
+                (Some(report), None) => report.metric(Metric::Spend),
+                _ => None,
+            };
+            let cac = (l.sales_definition
+                == guru_domain::evaluation_import::SalesDefinition::PaidSales)
+                .then(|| view::ratio(spend, l.orders))
+                .flatten();
             EvalBridgeRow {
                 created_at: *at,
                 campaign: s.name(&l.campaign_id),
@@ -1419,7 +1432,7 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
                 orders: l.orders,
                 lead_to_order: view::ratio(l.orders, l.leads),
                 spend,
-                cac: spend.and(f.cac),
+                cac,
                 revenue: l.revenue,
                 source: l.source.clone(),
             }
