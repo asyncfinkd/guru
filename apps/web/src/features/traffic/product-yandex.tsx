@@ -517,6 +517,7 @@ function ProductGoal({
         <span className="text-ink-muted">{t(`${k}.existingGoal`)}</span>
         <select
           id="g2-product-yandex-goal"
+          data-rsya-goal-ready={!list.isPending}
           className={className}
           value={listed ? goal.id : ""}
           disabled={!usable || save.isPending}

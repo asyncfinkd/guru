@@ -12,6 +12,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
+import { RSYA_GOAL_STEP_HASH } from "../traffic/rsya-goal-step";
 import { StatusPill } from "../starting-point/status-pill";
 import { smallBtn } from "./blog-parts";
 import { num, rub } from "./paid-tools-query";
@@ -106,7 +107,8 @@ export function RsyaStrategy({ data, mutations }: { data: ProductPaidTools; muta
               <Link
                 to="/projects/$projectId/gates/$gateSlug"
                 params={{ projectId, gateSlug: "traffic-readiness" }}
-                hash="g2-product-yandex-metrika-goal"
+                hash={RSYA_GOAL_STEP_HASH}
+                hashScrollIntoView={false}
                 className="underline"
               >
                 {t(`${k}.goalStep`)}
