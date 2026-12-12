@@ -1,0 +1,18 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "guru-credential-assignment"
+description = "Literal Yandex credential or GURU token encryption key"
+regex = '''(?i)\b(?:YANDEX_(?:DIRECT_)?CLIENT_SECRET|YANDEX_CLOUD_API_KEY|YANDEX_(?:(?:DIRECT|METRIKA|WEBMASTER)_)?(?:OAUTH_)?(?:ACCESS_|REFRESH_)?TOKEN|GURU_TOKEN_KEY)["']?\s*[:=]\s*["']?([A-Za-z0-9_+./:=~-]{20,})'''
+secretGroup = 1
+entropy = 3.2
+keywords = ["yandex_", "guru_token_key"]
+
+[[rules]]
+id = "yandex-oauth-token"
+description = "Yandex OAuth access token"
+regex = '''\b(y0__[A-Za-z0-9_-]{20,})(?:$|[^A-Za-z0-9_-])'''
+secretGroup = 1
+entropy = 3.2
+keywords = ["y0__"]
