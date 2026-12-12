@@ -16,23 +16,21 @@ const page = (path: string, over: Partial<WebmasterPageResult> = {}): WebmasterP
   ...over,
 });
 
-it("lists all pending URLs separately from confirmed problems and inconclusive checks", () => {
+it("keeps all 52 pending URLs in the details of a 40-of-92 check, including after it expires", () => {
   const queue = Array.from({ length: 52 }, (_, i) => `https://site.ru/pending-${i}`);
+  const completed = Array.from({ length: 39 }, (_, i) =>
+    page(`checked-${i}`, { code: 200, available: true, result: "passed" }),
+  );
   const observation: WebmasterPageObservation = {
     policy: "test",
     target: "https://site.ru/",
     settings: "",
     checked_at: "2026-01-01T12:00:00Z",
     robots_readable: true,
-    pages: [
-      page("404", { code: 404, result: "failed", issues: ["http_error"] }),
-      page("network", { issues: ["network"] }),
-      page("unknown"),
-      page("budget", { issues: ["timeout"], not_started: "timeout" }),
-    ],
+    pages: [...completed, page("404", { code: 404, result: "failed", issues: ["http_error"] })],
     pending: { urls: queue, known_not_started: true },
     sitemap: { result: "passed", files: [], issues: [], partial: false, total_locations: 0 },
-    coverage: { total: 56, checked: 1, available: 0, problems: 1, unknown: 55, complete: false },
+    coverage: { total: 92, checked: 40, available: 39, problems: 1, unknown: 52, complete: false },
   };
   const section = (name: string) => within(screen.getByRole("heading", { name }).closest("section")!);
   const service: WebmasterService = {
@@ -74,24 +72,43 @@ it("lists all pending URLs separately from confirmed problems and inconclusive c
   expect(screen.getByText(/Исправьте все перечисленные проблемы/)).toBeVisible();
   expect(confirmed.getByText("Страница вернула HTTP 404. Проверьте публикацию и ограничения на хостинге."))
     .toBeInTheDocument();
+  details.open = true;
+  expect(within(details).getByText(/Проверено: 40 из 92/)).toBeVisible();
+  expect(within(details).getByText("До этих адресов проверка ещё не дошла.")).toBeVisible();
+  for (const url of queue) {
+    expect(within(details).getByText(url)).toBeVisible();
+    expect(screen.getAllByText(url)).toHaveLength(1);
+  }
+
+  rerender(step({ pages_current: false }));
+  expect(screen.getByText(/Результат устарел/)).toBeVisible();
+  expect(within(details).getByText(/Данные предыдущей проверки/)).toBeVisible();
+  expect(within(details).getByText(/готовность не подтверждена/)).toBeVisible();
+  expect(within(details).getByText("До этих адресов проверка ещё не дошла.")).toBeVisible();
+  for (const url of queue) expect(within(details).getByText(url)).toBeVisible();
+  expect(screen.queryByText("https://site.ru/404")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Исправьте все перечисленные проблемы/)).not.toBeInTheDocument();
+
+  rerender(step({
+    pages_current: false,
+    pages: {
+      ...observation,
+      pages: [
+        ...observation.pages,
+        page("network", { issues: ["network"] }),
+        page("unknown"),
+        page("budget", { issues: ["timeout"], not_started: "timeout" }),
+      ],
+      pending: { urls: ["https://site.ru/recovered"], known_not_started: false },
+    },
+  }));
   const inconclusive = section("Проверка не дала результата");
   expect(inconclusive.getByText(/Сеть или DNS недоступны/)).toBeInTheDocument();
   expect(inconclusive.getByText("Причина неизвестна.")).toBeInTheDocument();
   const pending = section("Проверка не началась");
-  for (const url of queue) expect(pending.getByText(url)).toBeInTheDocument();
   expect(pending.getByText("Время обхода истекло до начала проверки страницы.")).toBeInTheDocument();
-
-  rerender(step({
-    pages: { ...observation, pending: { urls: ["https://site.ru/recovered"], known_not_started: false } },
-  }));
   const historic = section("Причина отсутствия результата неизвестна");
   expect(historic.getByText("https://site.ru/recovered")).toBeInTheDocument();
-  expect(historic.getByText("В сохранённой проверке отсутствуют ещё 51 URL.")).toBeInTheDocument();
+  expect(historic.getByText("В сохранённой проверке отсутствуют ещё 48 URL.")).toBeInTheDocument();
   expect(historic.getByText(/Повторить проверку/)).toBeInTheDocument();
-
-  rerender(step({ pages_current: false }));
-  details.open = true;
-  expect(screen.getByText(/Результат устарел/)).toBeVisible();
-  expect(screen.queryByText("https://site.ru/404")).not.toBeInTheDocument();
-  expect(screen.queryByText(/Исправьте все перечисленные проблемы/)).not.toBeInTheDocument();
 });
