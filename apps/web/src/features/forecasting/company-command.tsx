@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { Alert, Card, Skeleton } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
+import { CompanyGoalMetricLink } from "../starting-point/company-goal-metric-link";
 import { CompanyAladdinParts } from "./company-aladdin";
 import { aladdinQuery, type ForecastScope, forecastQuery, learningQuery, setPeriod } from "./scope";
 import { TargetLink } from "./target-link";
@@ -65,6 +66,7 @@ function Readout({ label, value, hint, id }: { label: string; value: string; hin
 function GoalPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast }) {
   const { t } = useTranslation();
   const { goal, timing } = data;
+  const companyMetricMissing = !scope.product && !goal.metric;
   const range = (r: PassportRange | null | undefined) =>
     r
       ? `${day(r.start, t(`${k}.period.undefined`))} – ${day(r.end, t(`${k}.period.undefined`))}`
@@ -79,7 +81,11 @@ function GoalPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast
         <label className="flex flex-1 flex-col gap-1 text-sm">
           <span className="text-ink-muted">{t(`${k}.goal.goal`)}</span>
           <select disabled aria-label={t(`${k}.goal.goal`)} className={fieldCls}>
-            <option>{goal.metric ? t(`${k}.goal.metric.${goal.metric}`) : t(`${k}.goal.noMetric`)}</option>
+            <option>
+              {goal.metric
+                ? t(`${k}.goal.metric.${goal.metric}`)
+                : t(companyMetricMissing ? "startingPoint.goal.metricNotSelected" : `${k}.goal.noMetric`)}
+            </option>
           </select>
         </label>
         <Readout
@@ -130,7 +136,12 @@ function GoalPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast
       </div>
       <p className="text-sm text-ink-muted">
         <GoalNote goal={goal} lastDay={timing.planned ? timing.after?.end : undefined} />
-        <TargetLink projectId={scope.projectId} target={goalTarget(!!scope.product)} label={t(`${k}.goal.open`)} />
+        {" "}
+        {companyMetricMissing ? (
+          <CompanyGoalMetricLink projectId={scope.projectId} />
+        ) : (
+          <TargetLink projectId={scope.projectId} target={goalTarget(!!scope.product)} label={t(`${k}.goal.open`)} />
+        )}
       </p>
     </div>
   );
