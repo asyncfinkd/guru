@@ -8,6 +8,7 @@ import { Alert, Skeleton } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { smallBtn } from "./blog-parts";
 import { CompanyBlogBlock } from "./company-blog";
+import { CompanyPaidTools } from "./company-search";
 import { CompanyToolsGuide, ToolGroup, companyToolsQuery } from "./company-tools";
 import { PlanDirection, pressed } from "./content-plan-direction";
 import { type PlanScope, contentPlanQuery, kp, periodParts, planAnchor, usePlanMutations } from "./content-plan-query";
@@ -108,6 +109,7 @@ export function ContentPlanBlock({
           </>
         )}
         {company && <CompanyToolsGuide projectId={projectId} />}
+        {company && <CompanyPaidTools projectId={projectId} />}
         {productId && <ProductPaidTools projectId={projectId} productId={productId} />}
       </div>
     </details>
