@@ -14379,6 +14379,7 @@ export interface components {
             /** @description Metrika counters started in the home page HTML; none when the home page was not read. */
             metrika_ids?: string[] | null;
             pages: components["schemas"]["WebmasterPageResult"][];
+            pending?: components["schemas"]["WebmasterPendingPages"] | null;
             policy: string;
             robots_readable: boolean;
             /** @description What the run was made for ([`settings`]); other inputs make it stale. */
@@ -14401,6 +14402,7 @@ export interface components {
              */
             issues: string[];
             name: string;
+            not_started?: components["schemas"]["SiteCheckFailure"] | null;
             result: components["schemas"]["SiteCheckVerdict"];
             /** @description The deciding `robots.txt` rule of `robots_blocked`. */
             rule: string;
@@ -14409,6 +14411,11 @@ export interface components {
         };
         /** @enum {string} */
         WebmasterPartStatus: "data" | "unavailable";
+        WebmasterPendingPages: {
+            /** @description True for a saved crawl queue; false for addresses recovered from older settings. */
+            known_not_started: boolean;
+            urls: string[];
+        };
         WebmasterReports: {
             diagnostics: components["schemas"]["WebmasterDiagnostics"];
             sitemaps: components["schemas"]["WebmasterSitemaps"];

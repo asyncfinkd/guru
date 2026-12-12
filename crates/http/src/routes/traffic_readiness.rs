@@ -777,6 +777,9 @@ async fn webmaster_service(
             _ => pages = serde_json::from_value::<PageObservation>(c.result.0).ok(),
         }
     }
+    if let Some(observation) = &mut pages {
+        observation.restore_pending_from_settings();
+    }
     let now = Utc::now();
     let api = audit::api_current(api.as_ref(), &api_target, now).cloned();
     let pages_current = pages

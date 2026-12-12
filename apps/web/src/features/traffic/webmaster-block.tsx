@@ -2,6 +2,7 @@ import {
   type TrafficReadiness,
   type TrafficStepResult,
   type WebmasterPage,
+  type WebmasterPageObservation,
   type WebmasterPageResult,
   type WebmasterService,
   type WebmasterStep,
@@ -479,14 +480,17 @@ function Details({
         <div className="mt-2 flex flex-col gap-2">
           <p>{o ? "" : t(`${d}.pagesEmpty`)}</p>
           {o && (
-            <p>
-              {t(`${k}.pages.checked`, {
-                checked: o.coverage.checked,
-                total: o.coverage.total,
-                at: new Date(o.checked_at).toLocaleString(i18n.language),
-              })}{" "}
-              {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
-            </p>
+            <>
+              <p>
+                {t(`${k}.pages.checked`, {
+                  checked: o.coverage.checked,
+                  total: o.coverage.total,
+                  at: new Date(o.checked_at).toLocaleString(i18n.language),
+                })}{" "}
+                {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
+              </p>
+              <WebmasterPageCoverage observation={o} />
+            </>
           )}
           <ApiDiagnostics service={service} />
           {pre}
@@ -619,12 +623,10 @@ function ApiSitemaps({ service }: { service: WebmasterService }) {
   );
 }
 
-/** 2.1 «Проверка доступности страниц» (legacy `g2wmPageReportHtml`): «Доступно N из M», the problems with their
- * cause, «Повторить проверку». */
+/** 2.1 «Проверка доступности страниц»: «Доступно N из M», «Повторить проверку». */
 function PageReport({ service, checkButton }: { service: WebmasterService; checkButton: React.ReactNode }) {
   const { t } = useTranslation();
   const o = service.pages_current ? service.pages : null;
-  const problems = (o?.pages ?? []).filter((p) => p.result !== "passed");
   return (
     <>
       {o ? (
@@ -639,10 +641,77 @@ function PageReport({ service, checkButton }: { service: WebmasterService; check
         <p className="text-sm">{service.pages ? t(`${k}.fact.stale`) : t(`${k}.pagesLead`)}</p>
       )}
       <div>{checkButton}</div>
-      {problems.length > 0 && <p className="text-sm">{t(`${k}.pages.fix`)}</p>}
-      {problems.map((p) => (
-        <PageProblem key={p.input} page={p} />
-      ))}
+    </>
+  );
+}
+
+export function WebmasterPageCoverage({ observation }: { observation: WebmasterPageObservation }) {
+  const { t } = useTranslation();
+  const { pages, pending, coverage } = observation;
+  const confirmed = pages.filter((page) => page.result === "failed");
+  const inconclusive = pages.filter((page) => page.result === "unknown" && !page.not_started);
+  const deferred = pages.filter((page) => page.not_started);
+  const queued = pending?.known_not_started ? pending.urls : [];
+  const historic = pending?.known_not_started === false ? pending.urls : [];
+  const missing = Math.max(0, coverage.total - pages.length - (pending?.urls.length ?? 0));
+  const label = `${k}.pages.coverage`;
+  return (
+    <>
+      {confirmed.length > 0 && (
+        <section>
+          <h5 className="font-medium">{t(`${label}.confirmed`)}</h5>
+          {confirmed.map((page) => <PageProblem key={page.input} page={page} />)}
+        </section>
+      )}
+      {inconclusive.length > 0 && (
+        <section>
+          <h5 className="font-medium">{t(`${label}.inconclusive`)}</h5>
+          <ul className="list-disc wrap-anywhere pl-5">
+            {inconclusive.map((page) => {
+              const reasons = page.issues
+                .map((code) => {
+                  const fact = issueFact(page, code);
+                  return t(fact.key, { ...fact.params, defaultValue: t(`${label}.unknownReason`) });
+                })
+                .join(" ");
+              return (
+                <li key={page.input}>
+                  <strong>{page.input}</strong> {reasons || t(`${label}.unknownReason`)}
+                </li>
+              );
+            })}
+          </ul>
+          <p>{t(`${label}.retry`)}</p>
+        </section>
+      )}
+      {(queued.length > 0 || deferred.length > 0) && (
+        <section>
+          <h5 className="font-medium">{t(`${label}.notStarted`)}</h5>
+          {queued.length > 0 && <p>{t(`${label}.queued`)}</p>}
+          <ul className="list-disc wrap-anywhere pl-5">
+            {queued.map((url) => <li key={url}>{url}</li>)}
+            {deferred.map((page) => (
+              <li key={page.input}>
+                <strong>{page.input}</strong>{" "}
+                {t(`${label}.budget.${page.not_started}`, { defaultValue: t(`${label}.unknownReason`) })}
+              </li>
+            ))}
+          </ul>
+          <p>{t(`${label}.retry`)}</p>
+        </section>
+      )}
+      {(historic.length > 0 || missing > 0) && (
+        <section>
+          <h5 className="font-medium">{t(`${label}.historic`)}</h5>
+          {historic.length > 0 && (
+            <ul className="list-disc wrap-anywhere pl-5">
+              {historic.map((url) => <li key={url}>{url}</li>)}
+            </ul>
+          )}
+          {missing > 0 && <p>{t(`${label}.missing`, { count: missing })}</p>}
+          <p>{t(`${label}.retry`)}</p>
+        </section>
+      )}
     </>
   );
 }

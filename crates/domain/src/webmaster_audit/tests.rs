@@ -391,6 +391,7 @@ fn webmaster_automatic_checks_verdicts() {
                 html("https://a.ru/about", ""),
             ),
         ],
+        remaining: &[],
         total: 2,
         at: at(10),
     });
@@ -440,6 +441,10 @@ fn webmaster_automatic_checks_verdicts() {
         skipped: 1,
         locations: &locations,
         pages: vec![(page("https://a.ru/", true), html("https://a.ru/", ""))],
+        remaining: &[
+            page("https://a.ru/about", true),
+            page("https://a.ru/from-sitemap", true),
+        ],
         total: 3,
         at: at(10),
     });
@@ -453,6 +458,17 @@ fn webmaster_automatic_checks_verdicts() {
         crawl_state("s22", Some(&partial), &t.url, &s, at(11)),
         Some(StepState::NeedsCheck)
     );
+
+    // Older observations recover published URLs, but do not claim that they were never attempted.
+    let mut legacy = serde_json::to_value(&partial).unwrap();
+    legacy.as_object_mut().unwrap().remove("pending");
+    let mut legacy: PageObservation = serde_json::from_value(legacy).unwrap();
+    legacy.restore_pending_from_settings();
+    let pending = legacy.pending.as_ref().unwrap();
+    assert!(!pending.known_not_started);
+    assert_eq!(pending.urls, ["https://a.ru/about"]);
+    assert_eq!(legacy.coverage, partial.coverage);
+    assert_eq!(step_verdict("s21", &legacy), Verdict::Unknown);
 }
 
 #[test]

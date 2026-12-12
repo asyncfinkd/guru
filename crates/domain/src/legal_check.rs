@@ -43,6 +43,8 @@ pub struct Response {
     pub url: String,
     pub code: Option<u16>,
     pub error: Option<FailureCode>,
+    /// The run exhausted its budget before attempting this URL.
+    pub deferred: bool,
     pub content_type: String,
     /// Decoded text; `None` when cut at [`MAX_BYTES`], compressed or not decodable.
     pub body: Option<String>,

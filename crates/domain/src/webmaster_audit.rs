@@ -797,6 +797,9 @@ pub struct PageResult {
     pub rule: String,
     pub canonical: String,
     pub result: Verdict,
+    /// The run could not start this URL within its budget (company crawl).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_started: Option<FailureCode>,
 }
 
 /// Issues that leave a page «unknown» instead of failed.
@@ -883,6 +886,7 @@ pub fn page_result(page: &KnownPage, r: &Response, robots: Option<&Robots>) -> P
         rule,
         canonical,
         result,
+        not_started: None,
     }
 }
 
@@ -984,10 +988,61 @@ pub struct PageObservation {
     pub checked_at: DateTime<Utc>,
     pub robots_readable: bool,
     pub pages: Vec<PageResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<PendingPages>,
     pub sitemap: SitemapCheck,
     pub coverage: Coverage,
     /// Metrika counters started in the home page HTML; none when the home page was not read.
     pub metrika_ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = WebmasterPendingPages)]
+pub struct PendingPages {
+    pub urls: Vec<String>,
+    /// True for a saved crawl queue; false for addresses recovered from older settings.
+    pub known_not_started: bool,
+}
+
+impl PageObservation {
+    /// Older checkpoints only saved the published page settings and their completed rows.
+    pub fn restore_pending_from_settings(&mut self) {
+        let missing = self.coverage.total.saturating_sub(self.pages.len());
+        if self.pending.is_some() || missing == 0 {
+            return;
+        }
+        type SavedSettings = (String, String, Vec<(String, bool, bool)>);
+        let Ok((policy, address, urls)) = serde_json::from_str::<SavedSettings>(&self.settings)
+        else {
+            return;
+        };
+        if policy != self.policy || address != self.target {
+            return;
+        }
+        let Ok(target) = crate::site_check::target(&address) else {
+            return;
+        };
+        let known: Vec<_> = urls
+            .into_iter()
+            .map(|(url, indexable, service_404)| KnownPage {
+                url,
+                name: String::new(),
+                indexable,
+                service_404,
+            })
+            .collect();
+        let recorded: BTreeSet<_> = self.pages.iter().map(|p| p.input.as_str()).collect();
+        let (pages, _) = page_set(&target, &known, &[], usize::MAX);
+        self.pending = Some(PendingPages {
+            urls: pages
+                .into_iter()
+                .filter(|page| !recorded.contains(page.url.as_str()))
+                .take(missing)
+                .map(|page| page.url)
+                .collect(),
+            known_not_started: false,
+        });
+    }
 }
 
 /// What a crawl depends on: the site and the known pages (legacy `g2wmDiagnosticSettings`).
@@ -1010,6 +1065,7 @@ pub struct Crawl<'a> {
     pub skipped: usize,
     pub locations: &'a [String],
     pub pages: Vec<(KnownPage, Response)>,
+    pub remaining: &'a [KnownPage],
     pub total: usize,
     pub at: DateTime<Utc>,
 }
@@ -1133,6 +1189,10 @@ pub fn summarize(
         checked_at: c.at,
         robots_readable: robots.is_some(),
         pages,
+        pending: Some(PendingPages {
+            urls: c.remaining.iter().map(|p| p.url.clone()).collect(),
+            known_not_started: true,
+        }),
         sitemap: SitemapCheck {
             files: c.files,
             total_locations: c.locations.len(),
