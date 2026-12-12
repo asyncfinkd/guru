@@ -124,14 +124,20 @@ impl<F: PageFetch> Run<'_, F> {
             if let Err(e) = site::may_request(self.target, &current, &seen) {
                 return failed(current.as_str(), e);
             }
-            seen.push(current.as_str().to_owned());
             if self.requests.load(Ordering::SeqCst) >= domain::MAX_REQUESTS {
-                return failed(current.as_str(), FailureCode::RequestLimit);
+                return Response {
+                    deferred: seen.is_empty(),
+                    ..failed(current.as_str(), FailureCode::RequestLimit)
+                };
             }
             let elapsed = self.started.elapsed();
             if elapsed >= self.total {
-                return failed(current.as_str(), FailureCode::Timeout);
+                return Response {
+                    deferred: seen.is_empty(),
+                    ..failed(current.as_str(), FailureCode::Timeout)
+                };
             }
+            seen.push(current.as_str().to_owned());
             self.requests.fetch_add(1, Ordering::SeqCst);
             let budget = self.hop.min(self.total - elapsed);
             let host = current.host_str().unwrap_or_default().to_owned();
@@ -169,6 +175,7 @@ impl<F: PageFetch> Run<'_, F> {
                 url: current.as_str().to_owned(),
                 code: Some(page.code),
                 error: None,
+                deferred: false,
                 content_type: page.content_type,
                 body: page.body,
                 robots: page.robots,

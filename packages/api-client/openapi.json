@@ -52666,6 +52666,16 @@
               "$ref": "#/components/schemas/WebmasterPageResult"
             }
           },
+          "pending": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebmasterPendingPages"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "policy": {
             "type": "string"
           },
@@ -52727,6 +52737,17 @@
           "name": {
             "type": "string"
           },
+          "not_started": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteCheckFailure",
+                "description": "The run could not start this URL within its budget (company crawl)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "result": {
             "$ref": "#/components/schemas/SiteCheckVerdict"
           },
@@ -52746,6 +52767,25 @@
           "data",
           "unavailable"
         ]
+      },
+      "WebmasterPendingPages": {
+        "type": "object",
+        "required": [
+          "urls",
+          "known_not_started"
+        ],
+        "properties": {
+          "known_not_started": {
+            "type": "boolean",
+            "description": "True for a saved crawl queue; false for addresses recovered from older settings."
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "WebmasterReports": {
         "type": "object",
