@@ -46473,6 +46473,10 @@
             "type": "string",
             "description": "User-confirmed period budget, in rubles."
           },
+          "comparison_confirmed": {
+            "type": "boolean",
+            "description": "Confirms the budget uses the report settings in this draft, including the VAT basis."
+          },
           "expected_latest": {
             "type": [
               "string",
@@ -46619,6 +46623,17 @@
         "properties": {
           "campaign": {
             "$ref": "#/components/schemas/RsyaPlanCampaign"
+          },
+          "comparison": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RsyaPlanComparison",
+                "description": "Direct report settings offered by Gate 3 and frozen when approved with them."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "counter_id": {
             "type": "string"
@@ -55604,6 +55619,7 @@
         "enum": [
           "no_link",
           "no_fact",
+          "plan_comparison_missing",
           "coverage",
           "time_zone",
           "currency",
@@ -55613,6 +55629,25 @@
           "goal",
           "missing_metric"
         ]
+      },
+      "RsyaPlanComparison": {
+        "type": "object",
+        "required": [
+          "coverage",
+          "time_zone",
+          "vat_mode"
+        ],
+        "properties": {
+          "coverage": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "vat_mode": {
+            "type": "string"
+          }
+        }
       }
     }
   },

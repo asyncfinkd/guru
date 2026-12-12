@@ -4,6 +4,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use guru_db::product_paid_plan::{self as plans, Placement};
+use guru_domain::evaluation_api::{DIRECT_REPORT_VAT, DIRECT_TIME_ZONE, DirectApiSlice};
 use guru_domain::evaluation_tools::Tool;
 use guru_domain::implementation_message::Scope;
 use guru_domain::metrika_company::goal_id_valid;
@@ -47,6 +48,13 @@ pub struct RsyaPlanCampaign {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RsyaPlanComparison {
+    pub coverage: String,
+    pub time_zone: String,
+    pub vat_mode: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct RsyaPlanSource {
     pub product_id: Uuid,
     pub placement: Tool,
@@ -55,6 +63,9 @@ pub struct RsyaPlanSource {
     pub campaign: RsyaPlanCampaign,
     pub counter_id: String,
     pub goal: Option<SearchPlanGoal>,
+    /// Direct report settings offered by Gate 3 and frozen when approved with them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comparison: Option<RsyaPlanComparison>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -100,6 +111,9 @@ pub struct RsyaPlanApprovalInput {
     pub budget: String,
     pub revision: String,
     pub expected_latest: Option<Uuid>,
+    /// Confirms the budget uses the report settings in this draft, including the VAT basis.
+    #[serde(default)]
+    pub comparison_confirmed: bool,
 }
 
 pub(super) async fn bound_counter(
@@ -179,6 +193,11 @@ pub(super) fn view(
         campaign,
         counter_id: counter.to_owned(),
         goal,
+        comparison: Some(RsyaPlanComparison {
+            coverage: DirectApiSlice::RsyaPerf.coverage().to_owned(),
+            time_zone: DIRECT_TIME_ZONE.to_owned(),
+            vat_mode: DIRECT_REPORT_VAT.to_owned(),
+        }),
     };
     let mut missing = Vec::new();
     if !guru_domain::search_build::valid_plan_landing(&source.landing_url) {
@@ -251,8 +270,12 @@ pub async fn approve_rsya_plan(
     if plan.revision != input.revision {
         return Err(ApiError::Conflict(serde_json::Value::Null));
     }
+    let mut source = plan.source;
+    if !input.comparison_confirmed {
+        source.comparison = None;
+    }
     let snapshot = RsyaPlanSnapshot {
-        source: plan.source,
+        source,
         period: input.period,
         budget: budget.normalize().to_string(),
         currency: "RUB".to_owned(),

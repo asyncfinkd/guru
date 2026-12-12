@@ -12399,6 +12399,8 @@ export interface components {
         RsyaPlanApprovalInput: {
             /** @description User-confirmed period budget, in rubles. */
             budget: string;
+            /** @description Confirms the budget uses the report settings in this draft, including the VAT basis. */
+            comparison_confirmed?: boolean;
             /** Format: uuid */
             expected_latest?: string | null;
             period: components["schemas"]["RsyaPlanDates"];
@@ -12438,6 +12440,7 @@ export interface components {
         };
         RsyaPlanSource: {
             campaign: components["schemas"]["RsyaPlanCampaign"];
+            comparison?: components["schemas"]["RsyaPlanComparison"] | null;
             counter_id: string;
             goal?: components["schemas"]["SearchPlanGoal"] | null;
             groups: components["schemas"]["RsyaPlanGroup"][];
@@ -15125,7 +15128,12 @@ export interface components {
             relative?: string | null;
         };
         /** @enum {string} */
-        EvalApprovedReason: "no_link" | "no_fact" | "coverage" | "time_zone" | "currency" | "vat" | "attribution" | "conversion_definition" | "goal" | "missing_metric";
+        EvalApprovedReason: "no_link" | "no_fact" | "plan_comparison_missing" | "coverage" | "time_zone" | "currency" | "vat" | "attribution" | "conversion_definition" | "goal" | "missing_metric";
+        RsyaPlanComparison: {
+            coverage: string;
+            time_zone: string;
+            vat_mode: string;
+        };
     };
     responses: never;
     parameters: never;

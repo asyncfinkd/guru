@@ -56,6 +56,7 @@ pub struct EvalApprovedChoice {
 pub enum EvalApprovedReason {
     NoLink,
     NoFact,
+    PlanComparisonMissing,
     Coverage,
     TimeZone,
     Currency,
@@ -160,6 +161,11 @@ fn decode(row: ProductVersion, tool: Tool) -> Option<Version> {
                 (Metric::Conversions, snapshot.conversions),
             ]);
             metrics.insert(Metric::Spend, snapshot.budget.parse().ok()?);
+            let (time_zone, coverage, vat_mode) = snapshot
+                .source
+                .comparison
+                .map(|context| (context.time_zone, context.coverage, context.vat_mode))
+                .unwrap_or_default();
             (
                 snapshot.source.landing_url,
                 ApprovedPlan {
@@ -167,12 +173,12 @@ fn decode(row: ProductVersion, tool: Tool) -> Option<Version> {
                     period_start: snapshot.period.start,
                     period_end: snapshot.period.end,
                     currency: snapshot.currency,
-                    time_zone: String::new(),
+                    time_zone,
                     conversion_definition: String::new(),
                     metrics,
                 },
-                String::new(),
-                String::new(),
+                coverage,
+                vat_mode,
                 String::new(),
             )
         }
@@ -315,6 +321,9 @@ fn metric_reason(
     landing: &EvalLandingResult,
 ) -> Option<EvalApprovedReason> {
     use EvalApprovedReason::*;
+    if version.plan.tool == Some(Tool::YandexRsya) && version.coverage.is_empty() {
+        return Some(PlanComparisonMissing);
+    }
     let Meta {
         currency,
         time_zone,
