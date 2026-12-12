@@ -857,6 +857,7 @@ pub fn previous<'a>(
         .iter()
         .filter(|p| {
             p.campaign_id == item.campaign_id
+                && p.comparable
                 && !p.superseded
                 && p.period_end < item.period_start
                 && group.is_none_or(|g| p.groups.iter().any(|x| x == g))

@@ -4,6 +4,7 @@ import type {
   EvalImportSearchKind,
   EvalImportSheetInput,
   EvalSearchCurrent,
+  EvalSearchImport,
   EvalSearchMetric,
   EvalSearchPanel,
 } from "@guru/api-client";
@@ -63,16 +64,46 @@ const link = "text-xs font-medium underline underline-offset-2";
  * «Динамика». «Результаты анализа» shows live's texts with the AI call disabled (no AI features, docs/TECH.md).
  */
 export function SearchWorkspace({ projectId, productId }: { projectId: string; productId: string | null }) {
+  const { t } = useTranslation();
   const view = useQuery(evaluationDataQuery(projectId, productId));
+  const [selected, setSelected] = useState("");
+  const panels = view.data?.search ?? [];
+  const campaigns = new Map<string, EvalSearchImport>();
+  for (const panel of panels) {
+    for (const item of panel.imports) {
+      if (item.from_api && !item.superseded && item.registry_campaign_id && !campaigns.has(item.registry_campaign_id)) {
+        campaigns.set(item.registry_campaign_id, item);
+      }
+    }
+  }
+  const both = [...campaigns.keys()].find((id) =>
+    PANELS.every((kind) => panels.some((p) => p.kind === kind &&
+      p.imports.some((item) => item.registry_campaign_id === id && !item.superseded))),
+  );
+  const defaultCampaign = panels.every((panel) => !panel.current || panel.current.import.from_api) ? (both ?? "") : "";
+  const campaignId = campaigns.has(selected) || selected === "latest" ? selected : defaultCampaign;
   return (
     <div className="flex flex-col gap-3" data-evaluation-search-workspace>
+      {campaigns.size > 1 && (
+        <label className="flex flex-col gap-1 text-xs font-medium">
+          {t(`${s}.apiCampaign`)}
+          <select className="rounded border border-line bg-surface px-2 py-1" value={campaignId || "latest"}
+            onChange={(e) => setSelected(e.target.value)}>
+            <option value="latest">{t(`${s}.latestReports`)}</option>
+            {[...campaigns].map(([id, item]) => (
+              <option key={id} value={id}>{item.campaign_name || item.campaign_id} · {item.account_id} · № {item.campaign_id}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {PANELS.map((panel) => (
         <Panel
-          key={panel}
+          key={`${panel}:${campaignId}`}
           projectId={projectId}
           productId={productId}
           kind={panel}
-          data={view.data?.search.find((p) => p.kind === panel)}
+          campaignId={campaignId && campaignId !== "latest" ? campaignId : null}
+          data={panels.find((p) => p.kind === panel)}
         />
       ))}
     </div>
@@ -86,11 +117,13 @@ function Panel({
   productId,
   kind,
   data,
+  campaignId,
 }: {
   projectId: string;
   productId: string | null;
   kind: EvalImportSearchKind;
   data: EvalSearchPanel | undefined;
+  campaignId: string | null;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -101,10 +134,20 @@ function Panel({
   const [placement, setPlacement] = useState(false);
   const [revision, setRevision] = useState(false);
   const newest = data?.current ?? null;
-  const [opened, setOpened] = useState<string | null>(null);
-  const older = opened !== null && newest !== null && opened !== newest.import.id ? opened : null;
-  const report = useQuery({ ...searchReportQuery(projectId, productId, older ?? ""), enabled: older !== null });
-  const current = older && report.data ? report.data : newest;
+  const [opened, setOpened] = useState<EvalSearchImport | null>(null);
+  const preferred = campaignId
+    ? data?.imports.find((i) => i.registry_campaign_id === campaignId && !i.superseded)
+    : newest?.import;
+  const target = opened ?? preferred;
+  const matchesNewest = target && newest && target.id === newest.import.id
+    && target.registry_campaign_id === newest.import.registry_campaign_id;
+  const report = useQuery({
+    ...searchReportQuery(projectId, productId, target?.id ?? "", target?.registry_campaign_id ?? null),
+    enabled: !!target && !matchesNewest,
+  });
+  const opening = !!target && !matchesNewest && report.isFetching;
+  const historyFallback = opened && (!campaignId || newest?.import.registry_campaign_id === campaignId) ? newest : null;
+  const current = matchesNewest ? newest : (target ? report.data ?? historyFallback : null);
 
   const fail = (file: string, messages: string[]) =>
     setLines({ tone: "error", text: [...messages.map((m) => `${file} — ${m}`), t(`${s}.checkParams`)] });
@@ -164,7 +207,7 @@ function Panel({
           <p className={note}>{t(`${s}.panels.${kind}.lead`)}</p>
         </div>
         <span role="status" className={note}>
-          {current ? t(`${s}.loaded`) : t(`${s}.notLoaded`)}
+          {t(`${s}.${opening ? "opening" : current ? "loaded" : "notLoaded"}`)}
         </span>
       </header>
       <input
@@ -226,21 +269,24 @@ function Panel({
           </span>
         </section>
       )}
+      {target && !matchesNewest && report.isError && (
+        <p role="alert" className="text-xs text-danger">{errorMessage(report.error, t("errors.generic"))}</p>
+      )}
       {current ? (
         <Loaded
-          key={current.import.id}
+          key={`${current.import.id}:${current.import.registry_campaign_id ?? ""}`}
           panel={data as EvalSearchPanel}
           projectId={projectId}
           productId={productId}
           current={current}
-          opening={older !== null && report.isFetching}
+          opening={opening}
           onOpen={setOpened}
         />
-      ) : (
+      ) : !report.isError && (
         (["history", "metrics", "trend", "analysis"] as const).map((section) => (
           <details key={section} className={disclosure}>
             <summary className={disclosureSummary}>{t(`${s}.sections.${section}`)}</summary>
-            <p className={`border-t border-line px-3 py-2 ${note}`}>{t(`${s}.empty`)}</p>
+            <p className={`border-t border-line px-3 py-2 ${note}`}>{t(`${s}.${target ? "opening" : "empty"}`)}</p>
           </details>
         ))
       )}
@@ -263,13 +309,16 @@ function Loaded({
   productId: string | null;
   current: EvalSearchCurrent;
   opening: boolean;
-  onOpen: (importId: string) => void;
+  onOpen: (item: EvalSearchImport) => void;
 }) {
   const { t } = useTranslation();
   const [level, setLevel] = useState(0);
   const [page, setPage] = useState(0);
   const lv = current.levels[level] ?? current.levels[0];
   const imp = current.import;
+  const partial = imp.requested_period_end && imp.period_end;
+  const sameEntry = (item: EvalSearchImport) => item.id === imp.id && item.registry_campaign_id === imp.registry_campaign_id;
+
   const section = (key: string, children: ReactNode) => (
     <details className={disclosure}>
       <summary className={disclosureSummary}>{t(`${s}.sections.${key}`)}</summary>
@@ -288,6 +337,9 @@ function Loaded({
             account: imp.account_id,
           })}
         </span>
+        {partial && <span className="text-status-work">{t(`${s}.partialApiPeriod`, {
+          from: fmtDate(imp.period_start), through: fmtDate(imp.period_end), end: fmtDate(imp.requested_period_end),
+        })}</span>}
         <span className="text-ink-muted">
           {t(`${s}.sourceFile`, { file: imp.file_name, at: fmtDateTime(imp.created_at) })}
           {imp.superseded && t(`${s}.historical`)}
@@ -327,7 +379,7 @@ function Loaded({
           )}
           <ul className="flex flex-col gap-2">
             {panel.imports.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-start justify-between gap-2" data-search-history={i.id}>
+              <li key={`${i.id}:${i.registry_campaign_id ?? ""}`} className="flex flex-wrap items-start justify-between gap-2" data-search-history={i.id}>
                 <span className="flex flex-col gap-0.5">
                   <strong className="font-medium">{i.file_name}</strong>
                   <span className="text-ink-muted">
@@ -341,8 +393,8 @@ function Loaded({
                     {i.superseded && t(`${s}.archive`)}
                   </span>
                 </span>
-                <button type="button" className={btn} disabled={i.id === imp.id} onClick={() => onOpen(i.id)}>
-                  {i.id === imp.id ? t(`${s}.opened`) : t(`${s}.open`)}
+                <button type="button" className={btn} disabled={sameEntry(i)} onClick={() => onOpen(i)}>
+                  {sameEntry(i) ? t(`${s}.opened`) : t(`${s}.open`)}
                 </button>
               </li>
             ))}
@@ -442,7 +494,20 @@ function Loaded({
       {section(
         "analysis",
         <>
-          {panel.kind === "search" && <ApprovedComparisons
+          {imp.from_api && lv && (
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(["impressions", "clicks", "spend", "conversions"] as const).map((metric) => (
+                <div key={metric}>
+                  <dt className={note}>{t(`${s}.metricNames.${metric}`)}</dt>
+                  <dd>{fmt(lv.metrics[metric])}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {partial && <p className="text-status-work">{t(`${s}.partialApiPeriod`, {
+            from: fmtDate(imp.period_start), through: fmtDate(imp.period_end), end: fmtDate(imp.requested_period_end),
+          })}</p>}
+          {panel.kind === "search" && !imp.from_api && !partial && <ApprovedComparisons
             projectId={projectId} productId={productId} placement="yandex_search" reportId={imp.id}
           />}
           <button type="button" className={btn} disabled title={t(`${s}.analysisUnavailable`)}>

@@ -500,10 +500,12 @@ async fn direct_import_uses_passport_coverage_and_reuses_the_complete_report(poo
             .unwrap()
         }
     };
+    let other_perf = format!("{PERF}7201\tДругой оффер\t554\t9003\tSEARCH\t100\t7\t70\t1\n");
+    let other_queries = format!("{QUERIES}7201\tДругой оффер\t554\tдругой запрос\t100\t5\t50\t1\n");
     for from in [partial, complete] {
         for (kind, body) in [
-            ("AD_PERFORMANCE_REPORT", PERF),
-            ("SEARCH_QUERY_PERFORMANCE_REPORT", QUERIES),
+            ("AD_PERFORMANCE_REPORT", other_perf.as_str()),
+            ("SEARCH_QUERY_PERFORMANCE_REPORT", other_queries.as_str()),
         ] {
             report(kind)
                 .and(body_partial_json(json!({"params": {"SelectionCriteria": {
@@ -532,6 +534,58 @@ async fn direct_import_uses_passport_coverage_and_reuses_the_complete_report(poo
         ends,
         vec![(last.to_string(), (last + Days::new(2)).to_string()); 3]
     );
+
+    let evaluation = format!("/api/projects/{project}/evaluation");
+    let view = call(&app, "GET", &format!("{evaluation}/data"), c, None).await;
+    assert_eq!(view.status, StatusCode::OK, "{:?}", view.body);
+    for (kind, first_clicks, other_clicks) in [("search", "80", "7"), ("queries", "50", "5")] {
+        let panel = view.body["search"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|panel| panel["kind"] == kind)
+            .unwrap();
+        assert_eq!(panel["imports"].as_array().unwrap().len(), 2);
+        let current = &panel["current"];
+        let current_campaign = current["import"]["campaign_id"].as_str().unwrap();
+        let expected = match current_campaign {
+            "72057594037927937" => first_clicks,
+            "7201" => other_clicks,
+            other => panic!("unexpected Search campaign {other}"),
+        };
+        assert_eq!(current["import"]["from_api"], true);
+        assert_eq!(current["import"]["period_start"], partial.to_string());
+        assert_eq!(current["import"]["period_end"], last.to_string());
+        assert_eq!(
+            current["import"]["requested_period_end"],
+            (last + Days::new(2)).to_string()
+        );
+        assert_eq!(current["levels"][0]["metrics"]["clicks"], expected);
+        assert_eq!(current["levels"][0]["trend"], json!([]));
+        assert_eq!(current["levels"][0]["trend_reason"], "not_confirmed");
+        let other = panel["imports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["campaign_id"] != current_campaign)
+            .unwrap();
+        let other_url = format!(
+            "{evaluation}/search/{}?campaign_id={}",
+            other["id"].as_str().unwrap(),
+            other["registry_campaign_id"].as_str().unwrap()
+        );
+        let selected = call(&app, "GET", &other_url, c, None).await;
+        assert_eq!(selected.status, StatusCode::OK, "{:?}", selected.body);
+        assert_eq!(selected.body["import"]["campaign_id"], other["campaign_id"]);
+        assert_eq!(
+            selected.body["levels"][0]["metrics"]["clicks"],
+            if expected == first_clicks {
+                other_clicks
+            } else {
+                first_clicks
+            }
+        );
+    }
 
     save_period(complete).await;
     call(&app, "POST", &uri, c, None).await;

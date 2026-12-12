@@ -42,13 +42,18 @@ export const deleteIteration = async (projectId: string, iterationId: string): P
 };
 
 /** A Search report opened from «История загрузок» (an older revision included). */
-export const searchReportQuery = (projectId: string, productId: string | null, importId: string) =>
+export const searchReportQuery = (
+  projectId: string, productId: string | null, importId: string, campaignId: string | null = null,
+) =>
   queryOptions({
-    queryKey: [...evaluationKey(projectId), "search", productId ?? "", importId],
+    queryKey: [...evaluationKey(projectId), "search", productId ?? "", importId, campaignId ?? ""],
     queryFn: (): Promise<EvalSearchCurrent> =>
       unwrap(
         api.GET("/api/projects/{id}/evaluation/search/{import_id}", {
-          params: { path: { id: projectId, import_id: importId }, query: { product_id: productId ?? undefined } },
+          params: {
+            path: { id: projectId, import_id: importId },
+            query: { product_id: productId ?? undefined, campaign_id: campaignId ?? undefined },
+          },
         }),
       ),
   });
