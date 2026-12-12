@@ -11832,7 +11832,7 @@ async fn marketing_calendar_lifecycle(pool: PgPool) {
 /// docs/domain/02-gates-3-5.md «Яндекс Директ / Поиск · Продукт/Услуга»: groups per JTBD, fixation, launch, plan.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn product_search_build(pool: PgPool) {
-    let app = app(pool, true);
+    let app = app(pool.clone(), true);
     let cookie = register(&app, "owner@example.com").await;
     let project = new_project(&app, &cookie).await;
     let c = Some(cookie.as_str());
@@ -12191,6 +12191,192 @@ async fn product_search_build(pool: PgPool) {
             .len(),
         1
     );
+
+    let versions = format!("{search}/plan-versions");
+    let r = call(
+        &app,
+        "POST",
+        &versions,
+        c,
+        Some(json!({"revision": "", "expected_latest": null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{search}/plan-period"),
+        c,
+        Some(json!({"start": "2026-12-13", "end": "2026-12-07"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{search}/plan-period"),
+        c,
+        Some(json!({"start": "2026-12-07", "end": "2026-12-13"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["search"]["metrics"]["period"]["days"], 7);
+
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/marketing-system"),
+        c,
+        Some(
+            json!({"platform": {"products": {(p.clone()): "https://shop.example/simvol-2027-koza"}},
+            "infra": [], "channels": []}),
+        ),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let (project_id, product_id) = (project.parse().unwrap(), p.parse().unwrap());
+    guru_db::metrika_company::save(
+        &pool,
+        project_id,
+        &guru_db::metrika_company::Values {
+            counter_id: Some("123".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    guru_db::product_yandex::save_goal(
+        &pool,
+        project_id,
+        product_id,
+        Some(&guru_db::product_yandex::Goal {
+            counter: "123".to_owned(),
+            id: "456".to_owned(),
+            name: "Заказ".to_owned(),
+        }),
+    )
+    .await
+    .unwrap();
+    for (field, value) in [
+        ("attribution_model", "Последний переход"),
+        ("vat_mode", "С НДС"),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{search}/field"),
+            c,
+            Some(json!({"field": field, "value": value})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let checks: Vec<_> = (1..=guru_domain::search_build::CAMPAIGN_LAUNCH_ITEMS)
+        .map(|n| format!("campaign:{n}"))
+        .chain(guru_domain::search_build::group_check_keys(&group))
+        .collect();
+    guru_db::product_search::save_checks(&pool, project_id, product_id, &checks)
+        .await
+        .unwrap();
+
+    let mut approve = None;
+    for (step, clicks, budget) in [("first", "300", "3000"), ("refresh", "385.72", "3857.2")] {
+        for (phrase, clicks, budget) in [
+            ("пицца на ужин", clicks, budget),
+            ("пицца маргарита", "128.57", "1285.7"),
+        ] {
+            for (metric, value) in [("forecast_clicks", clicks), ("forecast_budget", budget)] {
+                let r = call(
+                    &app,
+                    "PUT",
+                    &format!("{base}/products/{p}/demand/metric"),
+                    c,
+                    Some(json!({"key": phrase, "metric": metric, "value": value})),
+                    None,
+                )
+                .await;
+                assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            }
+        }
+
+        let r = call(&app, "GET", &tools, c, None, None).await;
+        let plan = &r.body["search"]["plan"];
+        assert_eq!(plan["approval_missing"], json!([]), "{plan}");
+        assert_eq!(plan["goal"]["id"], "456");
+        assert_eq!(plan["goal"]["conversion_confirmed"], false);
+        assert!(plan.get("draft").is_none());
+        let revision = plan["revision"].as_str().unwrap();
+        if step == "first" {
+            assert_eq!(plan["proposal"]["clicks"], 100.0);
+            let input = json!({"revision": revision, "expected_latest": null});
+            let r = call(&app, "POST", &versions, c, Some(input.clone()), None).await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            let plan = &r.body["search"]["plan"];
+            assert_eq!(plan["up_to_date"], true);
+            let version = plan["approved"].clone();
+            assert_eq!(version["snapshot"]["product_id"], p);
+            assert_eq!(version["snapshot"]["placement"], "yandex_search");
+            assert_eq!(
+                version["snapshot"]["landing_url"],
+                "https://shop.example/simvol-2027-koza"
+            );
+            assert_eq!(version["snapshot"]["groups"][0]["id"], group);
+            assert_eq!(version["snapshot"]["forecast"]["clicks"], 100.0);
+            assert_eq!(version["snapshot"]["goal"]["counter_id"], "123");
+            assert_eq!(version["snapshot"]["context"]["currency"], "RUB");
+            assert!(version["approved_at"].is_string());
+            let retry = call(&app, "POST", &versions, c, Some(input.clone()), None).await;
+            assert_eq!(retry.status, StatusCode::OK, "{:?}", retry.body);
+            assert_eq!(retry.body["search"]["plan"]["approved"], version);
+            approve = Some((input, version));
+        } else {
+            let (old_input, old_version) = approve.take().unwrap();
+            assert_eq!(plan["proposal"]["clicks"], 120.0);
+            assert_eq!(plan["approved"], old_version);
+            assert_eq!(plan["up_to_date"], false);
+            let r = call(&app, "POST", &versions, c, Some(old_input), None).await;
+            assert_eq!(r.status, StatusCode::CONFLICT);
+            let r = call(
+                &app,
+                "POST",
+                &versions,
+                c,
+                Some(json!({"revision": revision, "expected_latest": old_version["id"]})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            assert_ne!(
+                r.body["search"]["plan"]["approved"]["id"],
+                old_version["id"]
+            );
+            assert_eq!(
+                r.body["search"]["plan"]["approved"]["snapshot"]["forecast"]["clicks"],
+                120.0
+            );
+            let old_id = old_version["id"].as_str().unwrap();
+            let version_url = format!("{versions}/{old_id}");
+            let r = call(&app, "GET", &version_url, c, None, None).await;
+            assert_eq!(r.status, StatusCode::OK);
+            assert_eq!(r.body, old_version);
+            let wrong_product = version_url.replace(&p, &uuid::Uuid::new_v4().to_string());
+            let r = call(&app, "GET", &wrong_product, c, None, None).await;
+            assert_eq!(r.status, StatusCode::NOT_FOUND);
+            let count: i64 = sqlx::query_scalar(
+                "select count(*) from product_search_plan_versions where product_id = $1",
+            )
+            .bind(product_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(count, 2);
+        }
+    }
 
     // «Вернуть в редактирование»: back to editing; the campaign has no fixed group.
     let r = call(

@@ -1,4 +1,4 @@
-import type { ProductPaidTools, SearchField, SearchGroupView, SearchLaunchGroup } from "@guru/api-client";
+import type { ProductPaidTools, Schemas, SearchField, SearchGroupView, SearchLaunchGroup } from "@guru/api-client";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -330,27 +330,54 @@ const CONTEXT: [SearchField, string][] = [
   ["coverage", "coverage"],
 ];
 
+const planRows = (p: Schemas["SearchPlanProposal"], currency: string) => ({
+  period: `${ddmmyyyy(p.period_start)} — ${ddmmyyyy(p.period_end)}`,
+  impressions: num(p.impressions),
+  clicks: num(p.clicks, 1),
+  spend: p.spend == null ? "—" : [num(p.spend, 2), currency].filter(Boolean).join(" "),
+  conversions: num(p.conversions, 2),
+});
+
 /** «3 Утверждённый план → Gate 4»: the proposal, what approval lacks and the plan context. */
 export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mutations: SearchMutations }) {
   const { t } = useTranslation();
   const plan = data.search.plan;
   const p = plan.proposal;
   const ctx = plan.context;
-  const rows: [string, string][] = [
-    ["period", `${ddmmyyyy(p.period_start)} — ${ddmmyyyy(p.period_end)}`],
-    ["impressions", num(p.impressions)],
-    ["clicks", num(p.clicks, 1)],
-    ["spend", rub(p.spend, 2)],
-    ["conversions", num(p.conversions, 2)],
+  const [start, setStart] = useState(plan.period.start ?? "");
+  const [end, setEnd] = useState(plan.period.end ?? "");
+  const dirty = start !== (plan.period.start ?? "") || end !== (plan.period.end ?? "");
+  const invalidPeriod = !!start && !!end && start > end;
+  const pending = Object.values(mutations).some((mutation) => mutation.isPending);
+  const approved = plan.approved;
+  const nowRows = planRows(p, ctx.currency);
+  const approvedRows = approved && planRows(approved.snapshot.forecast, approved.snapshot.context.currency);
+  const reasons = [
+    ...p.missing.map((reason) => t(`${kp}.missing.${reason}`)),
+    ...plan.approval_missing.map((reason) => t(`${kp}.approvalMissing.${reason}`)),
   ];
   const save = (field: SearchField, value: string, current: string) => {
     if (value !== current) mutations.field.mutate({ field, value });
   };
   return (
     <div className="flex flex-col gap-3 text-xs">
-      <p>
-        {t(`${kp}.lead`)} {t(`${kt}.search.planNotApproved`)}.
-      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-0.5">
+          <span className="text-ink-muted">{t(`${kp}.periodStart`)}</span>
+          <input type="date" className={input} value={start} min="0001-01-01" max="9999-12-31"
+            disabled={pending} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="text-ink-muted">{t(`${kp}.periodEnd`)}</span>
+          <input type="date" className={input} value={end} min="0001-01-01" max="9999-12-31"
+            disabled={pending} onChange={(e) => setEnd(e.target.value)} />
+        </label>
+        <button type="button" className={smallBtn} disabled={!dirty || invalidPeriod || pending}
+          onClick={() => mutations.planPeriod.mutate({ start: start || null, end: end || null })}>
+          {t(`${kp}.savePeriod`)}
+        </button>
+      </div>
+      {invalidPeriod && <p role="alert" className="text-status-problem">{t(`${kp}.periodInvalid`)}</p>}
       <table className="w-full">
         <thead className="text-left uppercase text-ink-muted">
           <tr>
@@ -362,19 +389,19 @@ export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mu
           </tr>
         </thead>
         <tbody>
-          {rows.map(([k, v]) => (
+          {(Object.keys(nowRows) as Array<keyof typeof nowRows>).map((k) => (
             <tr key={k} className="border-t border-line">
               <td>{t(`${kp}.${k}`)}</td>
-              <td>{v}</td>
-              <td>—</td>
+              <td>{nowRows[k]}</td>
+              <td>{approvedRows?.[k] ?? "—"}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {p.missing.length > 0 && (
+      {reasons.length > 0 && (
         <p className="text-status-work">
           {t(`${kp}.missingPrefix`)}
-          {p.missing.map((m) => t(`${kp}.missing.${m}`)).join(", ")}
+          {reasons.join(", ")}
         </p>
       )}
       <div className="grid gap-2 sm:grid-cols-2">
@@ -389,6 +416,7 @@ export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mu
                 maxLength={field === "currency" ? 3 : undefined}
                 placeholder={field === "currency" ? "RUB" : undefined}
                 className={input}
+                disabled={pending}
                 onBlur={(e) => save(field, e.target.value, current)}
               />
             </label>
@@ -399,6 +427,7 @@ export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mu
           <select
             className={input}
             value={ctx.time_zone}
+            disabled={pending}
             onChange={(e) => save("time_zone", e.target.value, ctx.time_zone)}
           >
             {plan.time_zones.map((z) => (
@@ -409,9 +438,40 @@ export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mu
           </select>
         </label>
       </div>
-      <p className="text-ink-muted">{t(`${kp}.goal`)}</p>
-      <button type="button" className={`${smallBtn} self-start`} disabled>
-        {t(`${kp}.approve`)}
+      <PlanGoal goal={plan.goal} />
+      {approved && (
+        <details className="rounded border border-line p-2">
+          <summary className="cursor-pointer">
+            {t(`${kp}.versionDate`, { date: new Date(approved.approved_at).toLocaleString("ru-RU") })}
+          </summary>
+          <div className="mt-2 flex flex-col gap-2">
+            <p className="break-all">{approved.snapshot.landing_url}</p>
+            <PlanGoal goal={approved.snapshot.goal} />
+            <dl className="grid gap-1 sm:grid-cols-2">
+              {CONTEXT.map(([field, label]) => (
+                <div key={field}>
+                  <dt className="text-ink-muted">{t(`${kp}.${label}`)}</dt>
+                  <dd>{approved.snapshot.context[field as keyof typeof ctx] || "—"}</dd>
+                </div>
+              ))}
+              <div>
+                <dt className="text-ink-muted">{t(`${kp}.timeZone`)}</dt>
+                <dd>{approved.snapshot.context.time_zone}</dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">{t(`${kp}.fixedGroups`)}</dt>
+                <dd>{approved.snapshot.groups.map(({ label }) => label).join(", ")}</dd>
+              </div>
+            </dl>
+          </div>
+        </details>
+      )}
+      <button type="button" className={`${smallBtn} self-start`}
+        disabled={pending || dirty || !plan.revision || plan.up_to_date}
+        onClick={() => plan.revision && mutations.approvePlan.mutate({
+          revision: plan.revision, expected_latest: approved?.id ?? null,
+        })}>
+        {t(`${kp}.${plan.up_to_date ? "currentApproved" : "approve"}`)}
       </button>
       <label className="flex flex-col gap-0.5">
         <span className="text-ink-muted">{t(`${kp}.gate4`)}</span>
@@ -419,6 +479,17 @@ export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mu
           <option>{t(`${kp}.gate4None`)}</option>
         </select>
       </label>
+    </div>
+  );
+}
+
+function PlanGoal({ goal }: { goal?: Schemas["SearchPlanGoal"] | null }) {
+  const { t } = useTranslation();
+  if (!goal) return <p className="text-ink-muted">{t(`${kp}.goalMissing`)}</p>;
+  return (
+    <div className="text-ink-muted">
+      <p>{t(`${kp}.goalSelected`, { name: goal.name, id: goal.id, counter: goal.counter_id })}</p>
+      <p>{t(`${kp}.${!goal.current_counter ? "goalCounterMismatch" : goal.conversion_confirmed ? "goalConfirmed" : "goalPending"}`)}</p>
     </div>
   );
 }
