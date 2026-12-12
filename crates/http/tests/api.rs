@@ -3127,6 +3127,156 @@ async fn company_demand_metrics(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_search_groups(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "company-search-groups@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}");
+    let workspace = format!("{root}/implementation/company-search");
+    let groups = format!("{workspace}/groups");
+    let demand = format!("{root}/company-demand");
+    let comparison = format!("{root}/company-comparison");
+    let get = |url| call(&app, "GET", url, c, None, None);
+    let read = || get(&workspace);
+    let first = "авторские подарки на заказ";
+    let second = "подарки ручной работы на заказ";
+    let third = "изделия ручной работы на заказ";
+    let low = "купить шкатулку";
+    let other = "подарки цены";
+    let unmarked = "коричное яблоко";
+    for phrase in [first, second, third, low, other, unmarked] {
+        let response = call(
+            &app,
+            "POST",
+            &format!("{demand}/keywords"),
+            c,
+            Some(json!({"value":phrase})),
+            None,
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::OK, "{:?}", response.body);
+    }
+    let intent = |data: Value| {
+        data["intents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["intent"] == "transactional")
+            .unwrap()
+            .clone()
+    };
+    let create = |intent: &str, phrase_keys: &[&str]| {
+        let body = json!({"intent":intent,"phrase_keys":phrase_keys});
+        call(&app, "POST", &groups, c, Some(body), None)
+    };
+    let keys = |data: &Value| {
+        data.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["key"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let initial = intent(read().await.body);
+    assert_eq!(initial["unavailable"], "needs_relevance");
+    assert_eq!(initial["groups"], json!([]));
+    assert_eq!(
+        create("transactional", &[first]).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        create("transactional", &[]).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    for (phrase, relevance) in [
+        (first, "high"),
+        (second, "high"),
+        (third, "medium"),
+        (low, "low"),
+        (other, "high"),
+        (unmarked, "high"),
+    ] {
+        let mark = call(
+            &app,
+            "PUT",
+            &format!("{comparison}/phrase"),
+            c,
+            Some(json!({"key":phrase,"relevance":relevance})),
+            None,
+        )
+        .await;
+        assert_eq!(mark.status, StatusCode::OK, "{:?}", mark.body);
+    }
+    let before_comparison = get(&comparison).await.body;
+    let before_demand = get(&demand).await.body;
+    assert_eq!(
+        keys(&intent(read().await.body)["candidates"]),
+        [first, second, third]
+    );
+    for phrase in [low, other, unmarked] {
+        assert_eq!(
+            create("transactional", &[phrase]).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    // Saving a prefilled draft keeps only the phrases checked in the editor.
+    let saved = create("transactional", &[first, second]).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let row = &intent(saved.body)["groups"][0];
+    let id = row["id"].as_str().unwrap();
+    let update_url = format!("{groups}/{id}");
+    let reopened = intent(read().await.body);
+    assert_eq!(keys(&reopened["groups"][0]["phrases"]), [first, second]);
+    assert_eq!(keys(&reopened["candidates"]), [third]);
+    assert_eq!(
+        create("transactional", &[first]).await.status,
+        StatusCode::CONFLICT
+    );
+
+    let update = |version: &Value, phrase_keys: &[&str]| {
+        let body = json!({"version":version,"phrase_keys":phrase_keys});
+        call(&app, "PUT", &update_url, c, Some(body), None)
+    };
+    let updated = update(&row["version"], &[first]).await;
+    assert_eq!(updated.status, StatusCode::OK, "{:?}", updated.body);
+    assert_eq!(keys(&intent(updated.body)["groups"][0]["phrases"]), [first]);
+    assert_eq!(
+        update(&row["version"], &[first, second]).await.status,
+        StatusCode::CONFLICT
+    );
+    let (a, b) = tokio::join!(
+        create("transactional", &[third]),
+        create("transactional", &[third])
+    );
+    assert_eq!(a.status.as_u16().min(b.status.as_u16()), 200);
+    assert_eq!(a.status.as_u16().max(b.status.as_u16()), 409);
+    assert_eq!(
+        intent(read().await.body)["groups"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(get(&comparison).await.body, before_comparison);
+    assert_eq!(get(&demand).await.body, before_demand);
+
+    let other_project = new_project(&app, &cookie).await;
+    let other_workspace = format!("/api/projects/{other_project}/implementation/company-search");
+    assert_eq!(get(&other_workspace).await.body["intents"], json!([]));
+    let denied = call(
+        &app,
+        "PUT",
+        &format!("{other_workspace}/groups/{id}"),
+        c,
+        Some(json!({"version":2,"phrase_keys":[first]})),
+        None,
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::NOT_FOUND);
+}
+
 /// docs/domain/01-gates-0-2.md «Сравнение проектов · Компания».
 #[sqlx::test(migrations = "../../db/migrations")]
 async fn company_comparison_search(pool: PgPool) {

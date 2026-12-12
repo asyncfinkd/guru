@@ -2,6 +2,7 @@ pub mod audience;
 pub mod auth;
 pub mod brand;
 pub mod calendar;
+pub mod company_search;
 pub mod company_webmaster_recrawl;
 pub mod comparison;
 pub mod content_plan;
