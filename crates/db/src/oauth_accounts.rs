@@ -13,6 +13,7 @@ pub struct Account {
     pub id: Uuid,
     pub project_id: Uuid,
     pub source: String,
+    pub connected_by: Option<Uuid>,
     pub client_id: String,
     pub account_id: String,
     pub login: String,
@@ -39,7 +40,7 @@ pub struct Account {
     pub resource_campaigns: Vec<String>,
 }
 
-const COLUMNS: &str = "a.id, a.project_id, a.source, a.client_id, a.account_id, a.login, a.role, a.representative,
+const COLUMNS: &str = "a.id, a.project_id, a.source, a.connected_by, a.client_id, a.account_id, a.login, a.role, a.representative,
     a.scopes, a.access_token, a.refresh_token, a.expires_at, a.status, a.resource_id, a.resource_name,
     a.resource_owner, a.resource_target, a.access, a.checked_at, a.last_error, a.updated_at, a.direct_advertiser,
     a.resource_client_login, a.resource_campaigns";

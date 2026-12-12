@@ -7363,9 +7363,8 @@ async fn traffic_readiness_domain_check(pool: PgPool) {
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn traffic_readiness_direct_review(pool: PgPool) {
-    let app = app(pool, true);
-    let cookie = register(&app, "owner@example.com").await;
-    let project = new_project(&app, &cookie).await;
+    let app = yandex_app(pool.clone(), "http://127.0.0.1:1");
+    let (cookie, project) = yandex_project(&app, "owner@example.com", "https://shop.ru").await;
     let c = Some(cookie.as_str());
     let base = format!("/api/projects/{project}/traffic-readiness");
     let step = |s: &str| format!("{base}/services/company-yandex-direct/steps/{s}");
@@ -7419,7 +7418,7 @@ async fn traffic_readiness_direct_review(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 
-    // «Требует проверки» keeps it in progress; «Проблема» wins; both «Готово» → ready.
+    // The existing 1.1 manual fallback remains available. A project mark cannot confirm personal access.
     let mark = |s: &str, result: Value| {
         let (app, url) = (&app, step(s));
         async move { call(app, "PUT", &url, c, Some(json!({ "result": result })), None).await }
@@ -7429,14 +7428,44 @@ async fn traffic_readiness_direct_review(pool: PgPool) {
     let d = direct(&r.body);
     assert_eq!(d["sections"][0]["steps"][0]["state"], "review");
     assert_eq!(d["status"], "in_progress");
-    let d = direct(&mark("s12", json!("failed")).await.body);
-    assert_eq!(d["status"], "problem");
-    mark("s11", json!("done")).await;
-    let d = direct(&mark("s12", json!("done")).await.body);
+    let d = direct(&mark("s11", json!("done")).await.body);
     assert_eq!(
         (d["status"].as_str(), d["done"].as_u64()),
-        (Some("ready"), Some(2))
+        (Some("in_progress"), Some(1))
     );
+    let d = direct(&mark("s12", json!("done")).await.body);
+    assert_eq!(d["sections"][0]["steps"][1]["state"], "needs_check");
+
+    // Both results come from saved Passport evidence without calling the provider.
+    let pid: uuid::Uuid = project.parse().unwrap();
+    sqlx::query(
+        "insert into oauth_accounts
+         (id, project_id, source, connected_by, client_id, account_id, representative, scopes,
+          access_token, refresh_token, expires_at, resource_id, resource_target, access, checked_at)
+         select $1, $2, 'direct', id, 'test-client', '7', 'READONLY', 'direct:api',
+                ''::bytea, ''::bytea, now(), '77', 'https://shop.ru/', 'available', now()
+         from users where email = 'owner@example.com'",
+    )
+    .bind(uuid::Uuid::new_v4())
+    .bind(pid)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    let d = direct(&r.body);
+    assert_eq!(d["status"], "ready");
+    assert_eq!(d["done"], 2);
+    assert_eq!(r.body["direct_passport"]["cabinet_id"], "77");
+    assert_eq!(r.body["direct_passport"]["personal_role"], "READONLY");
+    sqlx::query("update oauth_accounts set connected_by = null where project_id = $1")
+        .bind(pid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(direct(&r.body)["done"], 1);
+    assert_eq!(r.body["direct_passport"]["personal"], "other_user");
+    assert!(r.body["direct_passport"]["personal_role"].is_null());
 
     // «Требует проверки» exists only on review steps.
     let r = call(
