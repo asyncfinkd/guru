@@ -262,6 +262,8 @@ pub struct TrafficReadiness {
     pub vk: vk::Fields,
     /// «Яндекс Вебмастер · Компания».
     pub webmaster: WebmasterService,
+    /// Proof from the project's Passport for Direct steps 1.1 and 1.2.
+    pub direct_passport: crate::routes::yandex::DirectPassport,
     /// «Связанные настройки» by block id (`company-telegram-ads`, `company-domain`, `company-safety`, …).
     pub related: BTreeMap<String, Vec<RelatedRow>>,
 }
@@ -511,6 +513,7 @@ pub(crate) async fn build(
         .and_then(|p| p.website)
         .map(|w| w.trim().to_owned())
         .unwrap_or_default();
+    use crate::routes::yandex::DirectPassportStatus;
 
     let metrika_fields = metrika_fields(pool, user, pid).await?;
     let metrika_site = metrika::site(
@@ -518,6 +521,8 @@ pub(crate) async fn build(
         &website,
     )
     .to_owned();
+    let direct_passport =
+        crate::routes::yandex::direct_passport(state, user, pid, &metrika_site).await?;
     let vk_inputs = vk_inputs(pool, user, pid, &metrika_site).await?;
     let vk_ctx = vk_inputs.ctx();
     let vk_states = vk::states(&vk_ctx, |id| {
@@ -539,6 +544,7 @@ pub(crate) async fn build(
             let result = |step: &str| row(step).and_then(|m| StepResult::from_key(&m.result));
             let is_metrika = s.id == metrika::SERVICE_ID;
             let is_vk = s.id == vk::COMMUNITY_ID || s.id == vk::ADS_ID;
+            let is_direct = s.id == domain::YANDEX_DIRECT.id;
             let needed = domain::needed(s, &infra, &channels);
             let editable = layout::editable(s.id);
             let saved_layout = layouts.get(s.id).filter(|_| editable);
@@ -546,7 +552,19 @@ pub(crate) async fn build(
             let groups = layout::resolve(s, saved_layout.map(|(l, _)| l));
             // A service that is not needed shows its steps as not started.
             let state = |id: &str, st: &domain::Step| {
-                if is_metrika {
+                if is_direct
+                    && needed
+                    && id == "s11"
+                    && direct_passport.cabinet == DirectPassportStatus::Confirmed
+                {
+                    StepState::Ready
+                } else if is_direct && needed && id == "s12" {
+                    match direct_passport.personal {
+                        DirectPassportStatus::Confirmed => StepState::Ready,
+                        DirectPassportStatus::Denied => StepState::Problem,
+                        _ => StepState::NeedsCheck,
+                    }
+                } else if is_metrika {
                     metrika::step_state(
                         st.id,
                         st.optional,
@@ -736,6 +754,7 @@ pub(crate) async fn build(
         metrika: metrika_fields,
         vk: vk_inputs.fields.clone(),
         webmaster,
+        direct_passport,
         related: layout::EDITABLE
             .iter()
             .chain(&["company-domain", "company-safety"])

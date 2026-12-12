@@ -26137,6 +26137,51 @@
           }
         }
       },
+      "DirectPassport": {
+        "type": "object",
+        "required": [
+          "cabinet",
+          "personal"
+        ],
+        "properties": {
+          "cabinet": {
+            "$ref": "#/components/schemas/DirectPassportStatus"
+          },
+          "cabinet_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "personal": {
+            "$ref": "#/components/schemas/DirectPassportStatus"
+          },
+          "personal_role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DirectPassportStatus": {
+        "type": "string",
+        "enum": [
+          "missing",
+          "reauthorize",
+          "unconfirmed",
+          "denied",
+          "confirmed",
+          "other_user"
+        ]
+      },
       "DomainService": {
         "type": "object",
         "description": "«Домен и HTTPS · Компания»: the automatic check of the passport website.",
@@ -49826,12 +49871,17 @@
           "metrika",
           "vk",
           "webmaster",
+          "direct_passport",
           "related"
         ],
         "properties": {
           "crm": {
             "type": "string",
             "description": "«CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»)."
+          },
+          "direct_passport": {
+            "$ref": "#/components/schemas/DirectPassport",
+            "description": "Proof from the project's Passport for Direct steps 1.1 and 1.2."
           },
           "domain": {
             "$ref": "#/components/schemas/DomainService",

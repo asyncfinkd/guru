@@ -285,6 +285,7 @@ struct Context {
     webmaster_technical: Option<audit::PageResult>,
     webmaster_site: String,
     direct_account: &'static str,
+    direct_cabinet_id: Option<String>,
     pixel_id: String,
     vk_account: String,
     site: String,
@@ -463,6 +464,7 @@ async fn load(
         direct_applicable: company::needed(&company::YANDEX_DIRECT, &infra, &channels),
         webmaster_applicable: !off("Яндекс Вебмастер") && !seo_off,
         direct_account,
+        direct_cabinet_id: company_state.direct_passport.cabinet_id,
         pixel_id: company_state.vk.pixel_id.clone().unwrap_or_default(),
         vk_account: company_state.vk.vk_account.clone().unwrap_or_default(),
         site,
@@ -618,6 +620,7 @@ impl Context {
             direct_applicable: self.direct_applicable,
             webmaster_applicable: self.webmaster_applicable,
             direct_account: self.direct_account,
+            direct_cabinet_id: self.direct_cabinet_id.as_deref(),
         }
     }
 

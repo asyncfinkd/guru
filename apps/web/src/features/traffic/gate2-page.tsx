@@ -17,6 +17,7 @@ import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { DomainBlock } from "./domain-block";
+import { DirectPassportEvidence } from "./direct-passport-evidence";
 import { LegalBlock } from "./legal-block";
 import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
@@ -415,6 +416,7 @@ function ServiceBlock({
                         )}
                         website={data.website}
                         crm={data.crm}
+                        directPassport={data.direct_passport}
                         metrika={data.metrika}
                         webmaster={data.webmaster}
                         vk={data.vk}
@@ -448,6 +450,7 @@ function StepItem({
   number,
   website,
   crm,
+  directPassport,
   metrika,
   webmaster,
   vk,
@@ -461,6 +464,7 @@ function StepItem({
   number: string;
   website: string;
   crm: string;
+  directPassport: TrafficReadiness["direct_passport"];
   metrika: MetrikaFields;
   webmaster: TrafficReadiness["webmaster"];
   vk: VkFields;
@@ -473,6 +477,9 @@ function StepItem({
   // The Markdown guide loads once «Как сделать» has been opened.
   const [shown, setShown] = useState(false);
   const notNeeded = service.status === "not_needed";
+  const directStep = service.id === "company-yandex-direct" && (step.id === "s11" || step.id === "s12");
+  const personalDirect = directStep && step.id === "s12";
+  const passportDecides = directStep && (personalDirect || directPassport.cabinet === "confirmed");
   // A saved mark counts as pressed even while the step waits for Gate 0 («Требует проверки»).
   const done = !notNeeded && step.result === "done";
   const state = notNeeded ? "not_needed" : step.state;
@@ -510,6 +517,9 @@ function StepItem({
             {!plain && <StepPill state={state} />}
           </div>
           {description && <p className="text-sm text-ink-muted">{description}</p>}
+          {directStep && !notNeeded && (
+            <DirectPassportEvidence projectId={projectId} evidence={directPassport} personal={personalDirect} />
+          )}
           <details open={open} className="text-sm" onToggle={(e) => e.currentTarget.open && setShown(true)}>
             <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${k}.how`)}</summary>
             <div className="mt-2 flex flex-col gap-2">
@@ -619,7 +629,7 @@ function StepItem({
               ))}
             </div>
           )}
-          {!plain && step.review !== "none" && (
+          {!plain && step.review !== "none" && !passportDecides && (
             <div className="flex flex-wrap gap-2">
               {reviewButtons(step).map((r) => {
                 const pressed = !notNeeded && step.result === r;

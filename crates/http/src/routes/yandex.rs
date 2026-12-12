@@ -125,6 +125,138 @@ pub struct SourceView {
     pub advertiser: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DirectPassportStatus {
+    Missing,
+    Reauthorize,
+    Unconfirmed,
+    Denied,
+    Confirmed,
+    OtherUser,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DirectPassport {
+    pub cabinet: DirectPassportStatus,
+    pub personal: DirectPassportStatus,
+    pub cabinet_id: Option<String>,
+    pub checked_at: Option<DateTime<Utc>>,
+    pub personal_role: Option<String>,
+}
+
+impl DirectPassport {
+    fn from_source(source: SourceView, own_grant: bool) -> Self {
+        use DirectPassportStatus::*;
+        let cabinet_id = source.resource.map(|r| r.id).filter(|id| !id.is_empty());
+        let checked = cabinet_id.is_some() && source.checked_at.is_some();
+        let denied = checked
+            && source.access.as_deref() == Some("forbidden")
+            && source.error.as_deref().is_some_and(|code| {
+                matches!(
+                    code,
+                    "permission_missing" | "direct_access_required" | "advertiser_not_delegated"
+                )
+            });
+        let cabinet = match source.state {
+            ConnectionState::NotConfigured | ConnectionState::NotConnected => Missing,
+            ConnectionState::Reauthorize => Reauthorize,
+            ConnectionState::Connected if checked && source.error.is_none() => Confirmed,
+            _ if denied => Denied,
+            _ => Unconfirmed,
+        };
+        let personal = if own_grant || matches!(cabinet, Missing | Reauthorize) {
+            cabinet
+        } else {
+            OtherUser
+        };
+        let personal_role = if personal == Confirmed {
+            source.account.and_then(|account| {
+                [account.representative, account.role]
+                    .into_iter()
+                    .find(|role| !role.is_empty())
+            })
+        } else {
+            None
+        };
+        Self {
+            cabinet,
+            personal,
+            cabinet_id,
+            checked_at: (cabinet == Confirmed)
+                .then_some(source.checked_at)
+                .flatten(),
+            personal_role,
+        }
+    }
+}
+
+#[cfg(test)]
+mod direct_passport_tests {
+    use super::*;
+    use DirectPassportStatus::*;
+
+    fn cabinet() -> SourceView {
+        SourceView {
+            source: Source::Direct,
+            state: ConnectionState::Connected,
+            account: Some(AccountView {
+                login: "representative".into(),
+                id: "10".into(),
+                role: "AGENCY".into(),
+                representative: "READONLY".into(),
+            }),
+            resource: Some(ResourceView::plain(
+                "12".into(),
+                String::new(),
+                String::new(),
+                "https://shop.ru".into(),
+            )),
+            access: Some("available".into()),
+            checked_at: Some(Utc::now()),
+            error: None,
+            note: GuideNote::Confirmed,
+            advertiser: String::new(),
+        }
+    }
+
+    #[test]
+    fn direct_passport_confirms_only_the_owner_of_the_grant() {
+        let own = DirectPassport::from_source(cabinet(), true);
+        assert_eq!((own.cabinet, own.personal), (Confirmed, Confirmed));
+        assert_eq!(own.personal_role.as_deref(), Some("READONLY"));
+        assert!(own.checked_at.is_some());
+        let other = DirectPassport::from_source(cabinet(), false);
+        assert_eq!((other.cabinet, other.personal), (Confirmed, OtherUser));
+        assert!(other.personal_role.is_none());
+    }
+
+    #[test]
+    fn direct_passport_distinguishes_denial_from_an_unconfirmed_cabinet() {
+        let mut source = cabinet();
+        source.state = ConnectionState::Authorized;
+        source.access = Some("forbidden".into());
+        source.error = Some("binding_mismatch".into());
+        assert_eq!(
+            DirectPassport::from_source(source, true).personal,
+            Unconfirmed
+        );
+
+        let mut source = cabinet();
+        source.state = ConnectionState::Authorized;
+        source.access = Some("forbidden".into());
+        source.error = Some("permission_missing".into());
+        assert_eq!(DirectPassport::from_source(source, true).personal, Denied);
+
+        let mut source = cabinet();
+        source.state = ConnectionState::Reauthorize;
+        assert_eq!(
+            DirectPassport::from_source(source, true).personal,
+            Reauthorize
+        );
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = YandexSources)]
 pub struct Sources {
@@ -310,6 +442,19 @@ pub(crate) async fn reload_view(
     let target = target_of(state, user, pid).await?;
     let acc = db::get(&state.pool, user.id, pid, source.key()).await?;
     Ok(view(state, source, acc.as_ref(), target.as_deref()))
+}
+
+pub(crate) async fn direct_passport(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    website: &str,
+) -> ApiResult<DirectPassport> {
+    let target = domain::target(website);
+    let acc = db::get(&state.pool, user.id, pid, Source::Direct.key()).await?;
+    let own_grant = acc.as_ref().and_then(|a| a.connected_by) == Some(user.id);
+    let source = view(state, Source::Direct, acc.as_ref(), target.as_deref());
+    Ok(DirectPassport::from_source(source, own_grant))
 }
 
 /// A usable access token of the grant: refreshed when it expires within a minute (or when `force`), the new
