@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Alert, Card } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
-import { directImportLine, directImportQuery, importBusy } from "./passport-direct-import";
+import { directImportCoverage, directImportLine, directImportQuery, importBusy } from "./passport-direct-import";
 import { passportMetricsQuery } from "./passport-metrics";
 import { Details, Guide, k, type Panel, type Pending } from "./passport-source-panels";
 import { WebmasterSummary } from "./passport-webmaster-summary";
@@ -207,6 +207,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
           const line = cardLine(v, feedback[s], pending[s]);
           const importLine =
             s === "direct" && connected && !feedback[s] ? directImportLine(directImport.data, requested) : null;
+          const coverage = s === "direct" && connected ? directImportCoverage(directImport.data) : null;
           return (
             <article key={s} data-source={s} className="rounded-lg border border-line px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -273,6 +274,11 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                       ? actionText(t, importLine.code, s)
                       : t(`${k}.directImport.${importLine.key.endsWith("exhausted") ? "pressUpdate" : "notReceived"}`),
                   })}
+                </p>
+              )}
+              {coverage && (
+                <p className="mt-2 text-sm text-ink-muted">
+                  {t(`${k}.directImport.${coverage.partial ? "partialPeriod" : "fullPeriod"}`, coverage)}
                 </p>
               )}
               {!importLine && line && (

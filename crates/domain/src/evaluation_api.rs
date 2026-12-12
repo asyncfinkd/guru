@@ -88,6 +88,44 @@ pub fn direct_window(now: DateTime<Utc>) -> (NaiveDate, NaiveDate) {
     (end - Days::new(29), end)
 }
 
+/// Requested passport dates and the part that has ended in Moscow.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DirectImportWindow {
+    pub from: NaiveDate,
+    /// End of the available range. It precedes `from` when the period has no completed days.
+    pub to: NaiveDate,
+    #[serde(default)]
+    pub requested_to: Option<NaiveDate>,
+}
+
+impl DirectImportWindow {
+    pub fn new(now: DateTime<Utc>, timing: &crate::passport_metrics::Timing) -> Self {
+        let (from, to) = direct_window(now);
+        if timing.planned
+            && let Some(range) = &timing.after
+            && let (Some(start), Some(end)) = (
+                crate::passport_metrics::date(&range.start),
+                crate::passport_metrics::date(&range.end),
+            )
+        {
+            return Self {
+                from: start,
+                to: end.min(to),
+                requested_to: Some(end),
+            };
+        }
+        Self {
+            from,
+            to,
+            requested_to: None,
+        }
+    }
+
+    pub fn partial_end(self) -> Option<NaiveDate> {
+        self.requested_to.filter(|end| *end > self.to)
+    }
+}
+
 /// A report Direct returned that does not have the requested shape (legacy `api_schema`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DirectApiError {
@@ -407,6 +445,28 @@ mod tests {
         assert_eq!(to, NaiveDate::from_ymd_opt(2026, 12, 4).unwrap());
         assert_eq!(from, NaiveDate::from_ymd_opt(2026, 11, 5).unwrap());
         assert_eq!((to - from).num_days(), 29);
+    }
+
+    #[test]
+    fn passport_import_cuts_off_today_in_moscow() {
+        use crate::passport_metrics::{PeriodLength, Settings, control_day, plan};
+        let now = Utc.with_ymd_and_hms(2026, 12, 11, 22, 30, 0).unwrap();
+        let settings = Settings {
+            change: "2026-12-06".into(),
+            from: "2026-11-29".into(),
+            after: "2026-12-07".into(),
+            duration: PeriodLength::D7,
+            ..Default::default()
+        };
+        let current = DirectImportWindow::new(now, &plan(&settings, control_day(now)));
+        assert_eq!(current.from.to_string(), "2026-12-07");
+        assert_eq!(current.to.to_string(), "2026-12-11");
+        assert_eq!(current.partial_end().unwrap().to_string(), "2026-12-13");
+
+        let later = Utc.with_ymd_and_hms(2026, 12, 15, 8, 0, 0).unwrap();
+        let complete = DirectImportWindow::new(later, &plan(&settings, control_day(later)));
+        assert_eq!(complete.to.to_string(), "2026-12-13");
+        assert_eq!(complete.partial_end(), None);
     }
 
     #[test]

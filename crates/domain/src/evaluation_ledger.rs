@@ -384,6 +384,9 @@ pub fn axis(report: &Report, search: bool) -> String {
     if report.evidence.company_analysis {
         axis.push(json!("direct-company"));
     }
+    if let Some(end) = report.evidence.direct_requested_end {
+        axis.push(json!(["direct-partial-period", end]));
+    }
     if search && m.coverage.is_empty() {
         axis.push(json!("search-template-without-export-filters"));
     }

@@ -814,6 +814,9 @@ pub struct Evidence {
     /// The Search workspace analysis of one campaign (legacy `directCompanyAnalysis`): company level, not in the
     /// nine blocks' snapshots.
     pub company_analysis: bool,
+    /// The end of the requested passport period when a Direct API report covers only its completed days.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_requested_end: Option<NaiveDate>,
 }
 
 /// A problem of the file that blocks the import until fixed.

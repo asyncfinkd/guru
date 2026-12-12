@@ -125,7 +125,7 @@ fn stored(scope: &str) -> String {
     }
 }
 
-fn settings(row: &guru_db::passport_periods::Row) -> Settings {
+pub(crate) fn settings(row: &guru_db::passport_periods::Row) -> Settings {
     Settings {
         change: row.change.clone(),
         duration: PeriodLength::parse(&row.duration).unwrap_or(PeriodLength::D28),

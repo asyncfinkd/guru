@@ -31,6 +31,7 @@ fn snap(
         campaign_id: "c1".into(),
         period_start: d(start),
         period_end: d(end),
+        requested_period_end: None,
         report_type: rt,
         metrics,
         created_at: at(minute),
@@ -42,6 +43,19 @@ fn snap(
         company_analysis: false,
         source: "f.xlsx".into(),
     }
+}
+
+#[test]
+fn direct_totals_and_final_comparisons_exclude_overlapping_or_partial_facts() {
+    let month = snap("month", 1, 30, ReportType::Perf, "1000", "50", 1);
+    let mut preliminary = snap("partial", 8, 12, ReportType::Perf, "220", "12", 2);
+    preliminary.requested_period_end = Some(d(14));
+    let earlier = snap("earlier", 1, 5, ReportType::Perf, "120", "10", 1);
+    assert!(compare(&[&earlier, &preliminary]).is_none());
+    let complete = snap("full", 8, 14, ReportType::Perf, "300", "20", 3);
+    let totals = canonical_totals(&[&month, &preliminary, &complete]);
+    assert_eq!(totals.len(), 1);
+    assert_eq!(totals[0].metric(Metric::Spend), Some(dec("300")));
 }
 
 fn link(end: u32, orders: &str, revenue: &str, margin: Option<&str>) -> Link {

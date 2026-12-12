@@ -39,7 +39,24 @@ export function directImportLine(s: DirectImportStatus | undefined, requestedHer
   if (j.status === "failed")
     return { key: j.exhausted ? "directImport.exhausted" : "directImport.failed", code: j.error ?? "", error: true };
   if (j.note === "no_statistics") return { key: "actions.no_statistics", error: false };
+  if (j.note === "awaiting_period") return { key: "directImport.awaitingPeriod", error: false };
+  if (j.note === "reused") return { key: "directImport.reused", error: false };
   if (j.imports.length && j.imports.every((i) => i.failed))
     return { key: "directImport.failed", code: "", error: true };
   return requestedHere ? { key: "directImport.updated", error: false } : null;
+}
+
+export function directImportCoverage(status: DirectImportStatus | undefined) {
+  const job = status?.job;
+  const window = job?.window;
+  if (
+    job?.status !== "done" || !window?.requested_to || window.to < window.from ||
+    (job.imports.length > 0 && job.imports.every((item) => item.failed))
+  ) return null;
+  return {
+    from: window.from,
+    through: window.to,
+    end: window.requested_to,
+    partial: window.to < window.requested_to,
+  };
 }

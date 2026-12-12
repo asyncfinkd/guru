@@ -1,5 +1,5 @@
 //! Passport «Яндекс Директ» · «Обновить» (docs/integrations/yandex.md «Direct report import»): enqueues the job
-//! that reads the Direct statistics of the bound advertiser for the 30 completed Moscow days and commits them into
+//! that reads Direct statistics for the confirmed passport period or the last 30 completed Moscow days and commits them into
 //! Gate 4 like a file upload (`source = 'api'`), and reports its progress and «Последнее обновление». The request
 //! never waits for Direct: the report polling is the job ([`crate::jobs::direct_import`]).
 
@@ -8,7 +8,8 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
-use guru_domain::evaluation_api::direct_window;
+use guru_domain::evaluation_api::DirectImportWindow;
+use guru_domain::passport_metrics;
 use guru_domain::yandex::{self as domain, Source};
 use guru_integrations::yandex::YandexError;
 use serde::Serialize;
@@ -61,6 +62,7 @@ pub struct DirectImportJob {
     pub exhausted: bool,
     pub requested_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
+    pub window: Option<DirectImportWindow>,
     /// Done: the reports imported; empty with `no_statistics` when Direct had no rows.
     pub imports: Vec<DirectImportItem>,
 }
@@ -112,6 +114,7 @@ async fn status(
                 run_at: j.run_at,
                 requested_at: j.created_at,
                 finished_at: j.finished_at,
+                window: serde_json::from_value(j.payload.0).ok(),
             }
         });
     let last = guru_db::evaluation::last_api_import(&state.pool, user.id, project).await?;
@@ -145,7 +148,7 @@ pub async fn get_direct_import(
     Ok(Json(status(&state, &user, id).await?))
 }
 
-/// «Обновить» of a connected Direct card: enqueues the import of the last 30 completed Moscow days (one unfinished
+/// «Обновить» of a connected Direct card: enqueues an import for the passport period or the last 30 completed Moscow days (one unfinished
 /// import per project: a second click returns the running one). Needs the grant and the advertiser bound to the
 /// project site.
 #[utoipa::path(post, path = "/api/projects/{id}/yandex/direct/import", tag = "starting-point",
@@ -177,10 +180,24 @@ pub async fn start_direct_import(
     if target.is_none() || acc.resource_id.is_none() || acc.resource_target != target {
         return Err(refused("binding_required"));
     }
-    let (from, to) = direct_window(Utc::now());
+    // This passport action imports the advertiser for the company scope. Product and category dates
+    // are not used to select an advertiser-wide report.
+    let settings = guru_db::passport_periods::list(&state.pool, user.id, id)
+        .await?
+        .iter()
+        .find(|r| r.scope == crate::jobs::passport_fetch::SCOPE)
+        .map(crate::routes::passport_metrics::settings)
+        .unwrap_or_default();
+    let now = Utc::now();
+    let period = passport_metrics::plan(&settings, passport_metrics::control_day(now));
+    let window = DirectImportWindow::new(now, &period);
     let mut job = guru_jobs::NewJob::new(
         KIND,
-        serde_json::to_value(DirectImportPayload { from, to }).unwrap_or_default(),
+        serde_json::to_value(DirectImportPayload {
+            window,
+            account_id: acc.resource_id,
+        })
+        .map_err(|e| ApiError::Internal(e.to_string()))?,
     );
     job.project_id = Some(id);
     job.requested_by = Some(user.id);
