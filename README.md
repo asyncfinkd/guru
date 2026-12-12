@@ -1,63 +1,107 @@
-# GURU
+<p align="center">
+  <img src="docs/mockups/00-hero.png" alt="ГУРУ — marketing operating system" width="100%">
+</p>
 
-Marketing operating system: a gated methodology that takes a small business from «starting point» through analytics, traffic readiness, implementation, evaluation and forecasting, with Yandex (Директ / Метрика / Вебмастер) integrations.
+<p align="center">
+  <b>A marketing operating system for small businesses.</b><br>
+  It walks a project from «where are we now?» to «what will next month bring?» in seven gates,
+  and lets no step count as done without evidence.
+</p>
 
-This repository is the **rewrite** to React + Rust + PostgreSQL. Start at [docs/README.md](docs/README.md).
+<p align="center">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-axum%20·%20sqlx-173b2f?logo=rust&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React%2019-TanStack-173b2f?logo=react&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-86%20migrations-173b2f?logo=postgresql&logoColor=white">
+  <img alt="API" src="https://img.shields.io/badge/OpenAPI-324%20operations-173b2f?logo=openapiinitiative&logoColor=white">
+  <img alt="Yandex" src="https://img.shields.io/badge/Яндекс-Директ%20·%20Метрика%20·%20Вебмастер-173b2f">
+</p>
+
+---
+
+## Why GURU
+
+Most small-business marketing fails quietly: ads start before the analytics goal works, leads go missing between the form and the CRM, and «it got better» is a feeling, not a number. GURU fixes the **order of questions** and checks each answer against **real data** from Yandex and the CRM.
+
+- **Evidence-first.** Choosing a tool isn't evidence that it works. A Direct-attributed sale isn't a payment. An unknown number stays unknown and never becomes 0.
+- **Gated.** Each gate's readiness is computed from its blocks, and the Navigator always points to the next missing step.
+- **Measured.** Every change gets a hypothesis, a check date and a before/after comparison over matching periods.
+- **Learning.** Forecasts are built from your own facts, not market averages, and corrected by how far off the last one was.
+
+## The seven gates
+
+| # | Gate | Answers | Produces |
+|:-:|---|---|---|
+| **0** | Точка отсчёта · Starting point | Who are we, what do we sell, what's the goal? | Catalog, strategy records, baseline, confirmed keywords |
+| **1** | Аналитика · Analytics | Is there demand, and what can a lead cost? | Phrases + frequency, competitors, unit economics, **allowed CPL** |
+| **2** | Готовность к трафику · Traffic readiness | Will a click turn into a counted lead? | Metrika counter/goal, Webmaster, legal pages, CRM reconciliation |
+| **3** | Реализация · Implementation | What do we say, and where? | Messages, 5A content system, Search / РСЯ / VK campaigns |
+| **4** | Оценка и оптимизация · Evaluation | Did it work in money, not clicks? | Period snapshots, business links, ДРР, decisions, change journal |
+| **5** | Стратегия и прогноз · Forecasting | What happens next month? | 5A funnel from facts, scenarios, probability, learning loop |
+| **6** | Отчёты и журнал · Reports | What did we do, and what changed? | Baseline checkpoints, plan / forecast / fact, task journal |
+
+## A look inside
+
+> Concept mockups built with the app's real design tokens. The business and its numbers are made up.
+
+| Navigator: the next step, always | Traffic readiness: proved, not assumed |
+|:-:|:-:|
+| <img src="docs/mockups/01-navigator.png" alt="Navigator"> | <img src="docs/mockups/02-traffic.png" alt="Gate 2 · Traffic readiness"> |
+| **Before / after, in the dark theme** | **5A forecast from facts** |
+| <img src="docs/mockups/03-evaluation.png" alt="Gate 4 · Evaluation"> | <img src="docs/mockups/04-forecasting.png" alt="Gate 5 · Forecasting"> |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  web["apps/web<br/>React 19 SPA"] -- "generated TS client" --> http
+  subgraph api["apps/api · one Rust binary"]
+    http["crates/http<br/>axum + OpenAPI"] --> domain["crates/domain<br/>pure business logic"]
+    http --> db["crates/db<br/>sqlx repositories"]
+    http --> integ["crates/integrations<br/>Yandex · site checks"]
+    jobs["crates/jobs<br/>Postgres queue"] --> integ
+  end
+  db --> pg[("PostgreSQL")]
+  integ --> yandex["Яндекс Директ · Метрика<br/>Вебмастер · Wordstat"]
+```
+
+**~139k lines of Rust · ~51k lines of TypeScript · 660+ Rust tests · OpenAPI-generated client**
 
 ```
 apps/api            Rust binary (serve | migrate | openapi | create-user)
 apps/web            React SPA (Vite)
-crates/domain       pure business logic (gates, invariants)
+crates/domain       pure business logic: gates, readiness, evaluation, forecasting
 crates/db           Postgres pool, migrations, repositories
-crates/auth         passwords, session tokens
 crates/http         axum routes, errors, OpenAPI
+crates/integrations Yandex OAuth + APIs, site and legal-page checks
+crates/jobs         background job runner
+crates/auth         passwords, session tokens
 packages/api-client generated TS client (do not edit schema.d.ts)
 packages/content    Russian UI strings and methodology content
-db/migrations       SQL migrations
 ```
 
 ## Run locally
 
-Requirements: Rust stable, Node 22, pnpm 12, Docker.
+Requirements: Rust stable, Node 22, pnpm, Docker.
 
 ```bash
 cp .env.example .env
-```
-
-```bash
 docker compose up -d --wait postgres
-```
-
-```bash
 pnpm install
+cargo run -p guru-api -- serve        # API
+pnpm --filter @guru/web dev           # http://localhost:5173
 ```
 
-```bash
-cargo run -p guru-api -- serve
-```
+Registration is enabled by `.env`. With [`just`](https://github.com/casey/just): `just dev`, `just test`, `just lint`, `just gen`.
 
-```bash
-pnpm --filter @guru/web dev
-```
+**Tests:** `cargo test --workspace` (needs `DATABASE_URL`; each test gets a throwaway database) and `pnpm --filter @guru/web test`.
+**After changing an endpoint**, run `pnpm gen`. CI fails if `openapi.json` / `schema.d.ts` are stale.
 
-Open http://localhost:5173 and register (signup is enabled by `.env`). With [`just`](https://github.com/casey/just): `just dev`, `just test`, `just lint`, `just gen`.
+## Documentation
 
-## Tests
-
-```bash
-cargo test --workspace
-```
-
-```bash
-pnpm --filter @guru/web test
-```
-
-Rust integration tests need `DATABASE_URL` (from `.env`) and create a throwaway database per test.
-
-## After changing an endpoint
-
-```bash
-pnpm gen
-```
-
-Regenerates `packages/api-client/openapi.json` and `schema.d.ts`; CI fails if they are stale.
+| Start here | |
+|---|---|
+| [docs/README.md](docs/README.md) | Reading order and glossary (RU ↔ EN) |
+| [docs/domain/](docs/domain/00-gates-overview.md) | The methodology, gate by gate, with formulas |
+| [docs/TECH.md](docs/TECH.md) | Stack and engineering rules (**binding**) |
+| [docs/integrations/yandex.md](docs/integrations/yandex.md) | OAuth, data sources, error codes |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Server, nginx, backups, Grafana / Prometheus / Loki |

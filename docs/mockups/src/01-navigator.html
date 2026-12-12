@@ -1,0 +1,49 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="mockup.css">
+<style>
+.wrap{display:grid;grid-template-columns:1fr 300px;gap:16px;margin-top:18px}
+.route li{list-style:none;display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:6px 6px;border-bottom:1px solid var(--line)}
+.route li:last-child{border:0}
+.route .no{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;border:1.5px solid var(--line);color:var(--muted)}
+.route .ok .no{background:var(--ready);border-color:var(--ready);color:#fff}
+.route .cur{background:var(--brand-soft);border-radius:9px;border-color:transparent}
+.route .cur .no{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.route .g{font-size:11.5px;color:var(--faint)}
+.next{background:var(--brand);color:var(--on-brand);border:0}
+.next .hint{color:var(--on-brand);opacity:.75}
+.qr div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
+.qr div:last-child{border:0}
+.meter{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin:10px 0 6px}
+.meter b{display:block;height:100%;width:70%;background:var(--brand)}
+</style></head>
+<body data-gate="3" data-crumb="Навигатор">
+<div class="eyebrow">Навигатор · Сейчас</div>
+<h1>Яндекс Директ · Поиск — запуск для продукта</h1>
+<div class="sub">Маршрут собирается из готовности блоков всех ворот. Пропустить шаг нельзя — только подтвердить доказательством.</div>
+<div class="wrap">
+ <div class="card"><ol class="route">
+  <li class="ok"><span class="no">✓</span><div>Цель продукта и период<div class="g">Ворота 0 · Точка отсчёта</div></div><span class="st r">Готово</span></li>
+  <li class="ok"><span class="no">✓</span><div>Себестоимость и маржа<div class="g">Ворота 1 · Юнит-экономика</div></div><span class="st r">Готово</span></li>
+  <li class="ok"><span class="no">✓</span><div>Допустимая стоимость заявки <span class="chip mono">CPL ≤ 1 240 ₽</span><div class="g">Ворота 1 · Юнит-экономика</div></div><span class="st r">Готово</span></li>
+  <li class="ok"><span class="no">✓</span><div>Бюджет на тест <span class="chip mono">42 000 ₽ / 28 дн.</span><div class="g">Ворота 3 · Реализация</div></div><span class="st r">Готово</span></li>
+  <li class="ok"><span class="no">✓</span><div>Подтверждённые фразы <span class="chip">38 фраз · 4 группы</span><div class="g">Ворота 1 · Спрос</div></div><span class="st r">Готово</span></li>
+  <li class="ok"><span class="no">✓</span><div>Посадочная страница отвечает 200<div class="g">Ворота 2 · Вебмастер</div></div><span class="st r">Готово</span></li>
+  <li class="ok"><span class="no">✓</span><div>Цель Метрики «Заявка» достигается<div class="g">Ворота 2 · Метрика</div></div><span class="st r">Готово</span></li>
+  <li class="cur"><span class="no">8</span><div><b>Тестовая заявка и сверка с CRM</b><div class="g">Ворота 2 · CRM и учёт заявок</div></div><span class="st p">Проблема</span></li>
+  <li><span class="no">9</span><div>Группы объявлений и черновик кампании<div class="g">Ворота 3 · Реализация</div></div><span class="st n">Не начато</span></li>
+  <li><span class="no">10</span><div>Вердикт: допуск к запуску<div class="g">Ворота 3 · Реализация</div></div><span class="st n">Не начато</span></li>
+ </ol></div>
+ <div class="grid" style="align-content:start">
+  <div class="card next"><div class="eyebrow" style="color:inherit;opacity:.7">Следующий шаг</div>
+   <h3 style="margin-top:6px;font-size:16px">Отправьте тестовую заявку</h3>
+   <div class="hint" style="margin:6px 0 14px">Цель Метрики сработала 12.12 в 14:05, но в CRM заявки нет. Без сверки трафик не допускается.</div>
+   <span class="btn" style="background:var(--on-brand);color:var(--brand)">Открыть блок →</span></div>
+  <div class="card"><h3>Готовность маршрута</h3><div class="meter"><b></b></div>
+   <div class="sub num">7 из 10 шагов · 70%</div></div>
+  <div class="card qr"><h3 style="margin-bottom:4px">Быстрые маршруты</h3>
+   <div><span>Компания целиком</span><span class="sub num">68%</span></div>
+   <div><span>Продукт или услуга целиком</span><span class="sub num">47%</span></div>
+   <div><span>Яндекс Директ · РСЯ</span><span class="sub num">31%</span></div>
+   <div><span>Таргет · VK Реклама</span><span class="sub num">12%</span></div></div>
+ </div>
+</div>
+<script src="chrome.js"></script></body></html>

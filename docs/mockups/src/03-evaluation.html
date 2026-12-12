@@ -1,0 +1,49 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="mockup.css">
+<style>
+.k4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0 12px}
+.kpi .d{font-size:12px;margin-top:2px}
+.row{display:grid;grid-template-columns:1.35fr 1fr;gap:12px}
+.per{display:flex;gap:8px;margin-top:10px}
+.per .p{flex:1;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+.per .p small{color:var(--muted);display:block;font-size:11px}
+.dec{border:1.5px solid var(--ready)}
+.it{display:grid;grid-template-columns:64px 1fr auto;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.it:last-child{border:0}
+</style></head>
+<body class="dark" data-gate="4">
+<div class="eyebrow">Ворота 4 · Оценка и оптимизация</div>
+<h1>Поиск · «Полярная» — до и после изменения</h1>
+<div class="per">
+ <div class="p"><small>Базовый период</small><b class="num">11.10 – 07.11 · 28 дн.</b></div>
+ <div class="p" style="border-color:var(--brand)"><small>Изменение · 08.11</small><b>Новые группы и минус-фразы</b></div>
+ <div class="p"><small>Период оценки</small><b class="num">09.11 – 06.12 · 28 дн.</b></div>
+ <div class="p"><small>Источник</small><b>Отчёт Директа + CRM</b></div>
+</div>
+<div class="k4">
+ <div class="card kpi"><div class="l">Заявки (CRM)</div><div class="v num">61</div><div class="d up num">▲ +45% · было 42</div></div>
+ <div class="card kpi"><div class="l">Стоимость заявки</div><div class="v num">812 ₽</div><div class="d up num">▼ −31% · допустимо 1 240 ₽</div></div>
+ <div class="card kpi"><div class="l">ДРР</div><div class="v num">9,8%</div><div class="d up num">▼ −4,1 п.п.</div></div>
+ <div class="card kpi"><div class="l">Выручка с оплатой</div><div class="v num">505 тыс ₽</div><div class="d up num">▲ +38%</div></div>
+</div>
+<div class="row">
+ <div class="card"><h3>Заявки по неделям <span class="chip">до / после</span></h3>
+  <svg width="100%" height="240" viewBox="0 0 560 210" style="margin-top:8px">
+   <g stroke="var(--line)"><line x1="30" y1="20" x2="560" y2="20"/><line x1="30" y1="75" x2="560" y2="75"/><line x1="30" y1="130" x2="560" y2="130"/><line x1="30" y1="185" x2="560" y2="185"/></g>
+   <g fill="var(--faint)" font-size="10" font-family="Inter Variable"><text x="0" y="24">20</text><text x="0" y="79">13</text><text x="0" y="134">7</text><text x="6" y="189">0</text></g>
+   <line x1="296" y1="10" x2="296" y2="190" stroke="var(--brand)" stroke-dasharray="4 4"/>
+   <text x="302" y="16" fill="var(--brand)" font-size="10.5" font-weight="600" font-family="Inter Variable">08.11 изменение</text>
+   <g fill="var(--faint)" opacity=".55"><rect x="50" y="102" width="40" height="83" rx="4"/><rect x="110" y="94" width="40" height="91" rx="4"/><rect x="170" y="110" width="40" height="75" rx="4"/><rect x="230" y="99" width="40" height="86" rx="4"/></g>
+   <g fill="var(--brand)"><rect x="320" y="72" width="40" height="113" rx="4"/><rect x="380" y="58" width="40" height="127" rx="4"/><rect x="440" y="47" width="40" height="138" rx="4"/><rect x="500" y="36" width="40" height="149" rx="4"/></g>
+   <g fill="var(--muted)" font-size="10" font-family="Inter Variable" text-anchor="middle"><text x="70" y="202">Н1</text><text x="130" y="202">Н2</text><text x="190" y="202">Н3</text><text x="250" y="202">Н4</text><text x="340" y="202">Н5</text><text x="400" y="202">Н6</text><text x="460" y="202">Н7</text><text x="520" y="202">Н8</text></g>
+  </svg></div>
+ <div class="grid">
+  <div class="card dec"><div style="display:flex;justify-content:space-between"><h3>Финальное решение</h3><span class="st r">Масштабировать</span></div>
+   <div class="hint" style="margin-top:6px">CPL ниже допустимого 4 недели подряд, выручка подтверждена оплатами в CRM, а не атрибуцией Директа.</div>
+   <div style="margin-top:12px;display:flex;gap:8px"><span class="btn">Поднять бюджет +30%</span><span class="btn ghost">В прогноз →</span></div></div>
+  <div class="card"><h3 style="margin-bottom:4px">Журнал изменений</h3>
+   <div class="it"><span class="sub num">08.11</span><span>Разбили на 4 группы, +112 минус-фраз</span><span class="st r">Подтв.</span></div>
+   <div class="it"><span class="sub num">22.11</span><span>Ставка на «купить оптом» −15%</span><span class="st w">Проверка 20.12</span></div>
+   <div class="it"><span class="sub num">01.12</span><span>Новый оффер в объявлениях</span><span class="st n">Ожидает</span></div></div>
+ </div>
+</div>
+<script src="chrome.js"></script></body></html>
