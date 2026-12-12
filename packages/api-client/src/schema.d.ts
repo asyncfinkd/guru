@@ -651,6 +651,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/evaluation/registry/{campaign_id}/landings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Landing evidence and confirmed page detail for a single registry campaign and placement. */
+        get: operations["get_campaign_landings"];
+        /** Confirm the exact project page for the campaign, group, or ad. */
+        put: operations["confirm_campaign_landing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/evaluation/search/{import_id}": {
         parameters: {
             query?: never;
@@ -6743,6 +6761,14 @@ export interface components {
             source: string;
             spend?: string | null;
         };
+        EvalCampaignLandings: {
+            account_id: string;
+            external_id: string;
+            pages: components["schemas"]["EvalLandingPage"][];
+            placement: components["schemas"]["EvaluationTool"];
+            results: components["schemas"]["EvalLandingResult"][];
+            targets: components["schemas"]["EvalLandingTarget"][];
+        };
         /**
          * @description «Лучше / Хуже / Без изменений / Недостаточно данных».
          * @enum {string}
@@ -7399,6 +7425,60 @@ export interface components {
             level?: components["schemas"]["EvalJournalLevel"] | null;
             source: string;
         };
+        EvalLandingConfirmation: {
+            /** Format: date-time */
+            confirmed_at: string;
+            /** Format: date */
+            effective_from?: string | null;
+            /** Format: uuid */
+            id: string;
+            page_key: string;
+            page_url: string;
+            /** Format: uuid */
+            product_id?: string | null;
+        };
+        EvalLandingInput: {
+            /** @description The actual destination the user verified in Direct if the report supplied no URL. */
+            checked_url?: string | null;
+            entity_id: string;
+            level: components["schemas"]["EvalLandingLevel"];
+            page_key: string;
+            /** @description The reviewer verified that the whole campaign or group leads to this page. */
+            same_destination?: boolean | null;
+        };
+        /** @enum {string} */
+        EvalLandingLevel: "campaign" | "group" | "ad";
+        EvalLandingPage: {
+            key: string;
+            name: string;
+            /** Format: uuid */
+            product_id?: string | null;
+            url: string;
+        };
+        EvalLandingResult: {
+            clicks?: string | null;
+            conversions?: string | null;
+            currency: string;
+            impressions?: string | null;
+            page_url: string;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            /** Format: uuid */
+            product_id?: string | null;
+            source: string;
+            spend?: string | null;
+        };
+        EvalLandingTarget: {
+            confirmed?: components["schemas"]["EvalLandingConfirmation"] | null;
+            group_id: string;
+            id: string;
+            level: components["schemas"]["EvalLandingLevel"];
+            source_urls: string[];
+            /** @description A unique project page with the same destination. */
+            suggested_page?: string | null;
+        };
         /** @description A metric change against the comparable earlier period. */
         EvalMetricDelta: {
             absolute?: string | null;
@@ -7527,6 +7607,7 @@ export interface components {
             ads: number;
             campaign_type: string;
             conversion_definition: string;
+            direct_placements: components["schemas"]["EvaluationTool"][];
             external_id: string;
             /** Format: int64 */
             groups: number;
@@ -16728,6 +16809,100 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_campaign_landings: {
+        parameters: {
+            query: {
+                placement: components["schemas"]["EvaluationTool"];
+                from_direct?: boolean | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalCampaignLandings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirm_campaign_landing: {
+        parameters: {
+            query: {
+                placement: components["schemas"]["EvaluationTool"];
+                from_direct?: boolean | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalLandingInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalCampaignLandings"];
+                };
             };
             401: {
                 headers: {

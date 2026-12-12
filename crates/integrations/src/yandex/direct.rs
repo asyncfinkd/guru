@@ -208,6 +208,7 @@ const CLIENT_FIELDS: [&str; 5] = ["ClientId", "Login", "Currency", "Type", "Repr
 pub struct AdLink {
     pub id: String,
     pub campaign: String,
+    pub group: String,
     pub href: String,
 }
 
@@ -371,7 +372,7 @@ impl Yandex {
                 for row in rows {
                     let id = id_of(&row["Id"]).ok_or(YandexError::ApiSchema)?;
                     let campaign = id_of(&row["CampaignId"]).ok_or(YandexError::ApiSchema)?;
-                    id_of(&row["AdGroupId"]).ok_or(YandexError::ApiSchema)?;
+                    let group = id_of(&row["AdGroupId"]).ok_or(YandexError::ApiSchema)?;
                     if !members.contains(&campaign) || out.iter().any(|a| a.id == id) {
                         return Err(YandexError::ApiSchema);
                     }
@@ -386,7 +387,12 @@ impl Yandex {
                         [one] => (*one).to_owned(),
                         _ => String::new(),
                     };
-                    out.push(AdLink { id, campaign, href });
+                    out.push(AdLink {
+                        id,
+                        campaign,
+                        group,
+                        href,
+                    });
                 }
                 if r["LimitedBy"].is_null() {
                     break;

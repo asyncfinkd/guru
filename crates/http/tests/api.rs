@@ -14967,6 +14967,205 @@ async fn eval_post(app: &Router, cookie: &str, uri: &str, body: Value) -> Res {
     call(app, "POST", uri, Some(cookie), Some(body), None).await
 }
 
+/// #52: publisher-confirmed landing links only attribute detail and are isolated by Direct account and network.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_registry_landing_attribution(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "registry-landings@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let root = format!("/api/projects/{project}");
+    let base = format!("{root}/evaluation");
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Подарки"})),
+        None,
+    )
+    .await;
+    let product = call(
+        &app, "POST", &format!("{root}/products"), c,
+        Some(json!({"name":"Коза","continuum":"pure_product","primary_category_id":category.body["id"]})), None,
+    ).await;
+    let product = product.body["id"].as_str().unwrap();
+    let product_key = format!("product:{product}");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{root}/marketing-system"),
+        c,
+        Some(json!({"platform":{
+            "fixed":{"catalog":"https://shop.example/kollekcii"},
+            "products":{product:"https://shop.example/simvol-2027-koza"}},
+            "infra":[],"channels":[]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let import = |account: &str, placement: &str, with_urls: bool| {
+        let mut sheets = eval_direct_search("3000");
+        let rows = sheets[0]["rows"].as_array_mut().unwrap();
+        rows[0][0] = json!(if placement == "РСЯ" {
+            "Отчёт: API Директа · РСЯ · Эффективность"
+        } else {
+            "Отчёт: Статистика по кампании · Размещение в поиске"
+        });
+        rows[1][0] = json!(format!("Клиент: Магазин ({account})"));
+        rows[7][0] = json!(format!("Фильтры отчёта: Тип площадки = {placement}"));
+        for row in &mut rows[9..11] {
+            row[4] = json!(placement);
+        }
+        if with_urls {
+            for (index, link) in [
+                (8, "Landing URL"),
+                (9, "https://shop.example/simvol-2027-koza?utm_source=yandex"),
+                (10, "https://shop.example/kollekcii"),
+                (11, ""),
+            ] {
+                rows[index].as_array_mut().unwrap().push(json!(link));
+            }
+        }
+        sheets
+    };
+    let submit = |sheets: Value, tool: &'static str| {
+        let app = &app;
+        let cookie = &cookie;
+        let preview = format!("{base}/imports/preview");
+        let imports = format!("{base}/imports");
+        async move {
+            let entry = json!({"tool":tool,"product_id":null});
+            let p = eval_post(
+                app,
+                cookie,
+                &preview,
+                json!({"file_name":"report.xlsx","sheets":sheets,"entry":entry}),
+            )
+            .await;
+            let mut meta = p.body["report"]["meta"].clone();
+            assert!(meta.is_object(), "{:?}", p.body);
+            meta["confirmed"] = json!(true);
+            eval_post(app, cookie, &imports,
+                json!({"file_name":"report.xlsx","sheets":sheets,"entry":entry,"meta":meta,"mode":"skip"})).await
+        }
+    };
+    for (account, placement, tool, urls) in [
+        ("coffee-shop", "РСЯ", "yandex_rsya", true),
+        ("coffee-shop", "Поиск", "yandex_search", false),
+        ("other-cabinet", "РСЯ", "yandex_rsya", true),
+    ] {
+        let r = submit(import(account, placement, urls), tool).await;
+        assert_eq!(r.body["outcome"]["kind"], "imported", "{:?}", r.body);
+    }
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    let campaign = |account: &str| {
+        data.body["registry"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["account_id"] == account)
+            .unwrap()
+    };
+    let main = campaign("coffee-shop");
+    let other = campaign("other-cabinet");
+    assert_eq!(main["external_id"], other["external_id"]);
+    assert_eq!(
+        main["direct_placements"],
+        json!(["yandex_search", "yandex_rsya"])
+    );
+    let path = |row: &Value, placement: &str| {
+        format!(
+            "{base}/registry/{}/landings?placement={placement}",
+            row["id"].as_str().unwrap()
+        )
+    };
+    let rsya = path(main, "yandex_rsya");
+    let search = path(main, "yandex_search");
+    let foreign = path(other, "yandex_rsya");
+    let read = |url: String| {
+        let app = &app;
+        async move { call(app, "GET", &url, c, None, None).await }
+    };
+    let confirm = |url: String,
+                   kind: &'static str,
+                   entity: &'static str,
+                   page: String,
+                   checked: Option<&'static str>| {
+        let app = &app;
+        async move {
+            call(
+                app,
+                "PUT",
+                &url,
+                c,
+                Some(json!({"level":kind,"entity_id":entity,
+            "page_key":page,"checked_url":checked})),
+                None,
+            )
+            .await
+        }
+    };
+    let view = read(rsya.clone()).await;
+    assert_eq!(view.status, StatusCode::OK, "{:?}", view.body);
+    assert_eq!(view.body["results"], json!([]));
+    let ad = |body: &Value| {
+        body["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|target| target["id"] == "9001" && target["level"] == "ad")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(ad(&view.body)["suggested_page"], product_key);
+    assert_eq!(ad(&view.body)["confirmed"], Value::Null);
+    let ambiguous = confirm(rsya.clone(), "campaign", "", product_key.clone(), None).await;
+    assert_eq!(ambiguous.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let wrong = confirm(rsya.clone(), "ad", "9001", "fixed:catalog".to_owned(), None).await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let accepted = confirm(rsya.clone(), "ad", "9001", product_key.clone(), None).await;
+    assert_eq!(accepted.status, StatusCode::OK, "{:?}", accepted.body);
+    assert_eq!(accepted.body["results"].as_array().unwrap().len(), 1);
+    assert_eq!(accepted.body["results"][0]["spend"], "3000");
+    assert_eq!(accepted.body["results"][0]["product_id"], product);
+    assert_eq!(read(search.clone()).await.body["results"], json!([]));
+    assert_eq!(read(foreign.clone()).await.body["results"], json!([]));
+    assert_eq!(ad(&read(foreign).await.body)["confirmed"], Value::Null);
+    let duplicate = submit(import("coffee-shop", "РСЯ", true), "yandex_rsya").await;
+    assert_eq!(duplicate.body["outcome"]["kind"], "unchanged");
+    assert_eq!(read(rsya).await.body["results"], accepted.body["results"]);
+
+    // Without a report URL, explicit verification is required. Reassigning preserves earlier results.
+    let rejected = confirm(search.clone(), "ad", "9001", product_key.clone(), None).await;
+    assert_eq!(rejected.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let first = confirm(
+        search.clone(),
+        "ad",
+        "9001",
+        product_key.clone(),
+        Some("https://shop.example/simvol-2027-koza"),
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+    let reassigned = confirm(
+        search.clone(),
+        "ad",
+        "9001",
+        "fixed:catalog".to_owned(),
+        Some("https://shop.example/kollekcii"),
+    )
+    .await;
+    assert_eq!(reassigned.status, StatusCode::OK, "{:?}", reassigned.body);
+    assert!(ad(&reassigned.body)["confirmed"]["effective_from"].is_string());
+    assert_eq!(reassigned.body["results"], first.body["results"]);
+
+    let outsider = register(&app, "registry-outsider@example.com").await;
+    let forbidden = call(&app, "GET", &search, Some(&outsider), None, None).await;
+    assert_eq!(forbidden.status, StatusCode::NOT_FOUND);
+}
+
 /// «Import pipeline» · preview → confirmed import → unchanged re-import → update with history → «Ошибка импорта».
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_import_pipeline_report(pool: PgPool) {
