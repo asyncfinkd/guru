@@ -118,3 +118,14 @@ stale.
 | [docs/TECH.md](docs/TECH.md)                               | Stack and engineering rules (**binding**)           |
 | [docs/integrations/yandex.md](docs/integrations/yandex.md) | OAuth, data sources, error codes                    |
 | [docs/DEPLOY.md](docs/DEPLOY.md)                           | Server, nginx, backups, Grafana / Prometheus / Loki |
+
+## Project maintenance
+
+GURU is available under the [MIT License](LICENSE). Send vulnerability reports
+through the private channel described in [SECURITY.md](SECURITY.md).
+
+Run [Release Please](.github/workflows/release-please.yml) manually in GitHub
+Actions. Select `prepare` to open a release pull request and update the
+[changelog](CHANGELOG.md). After you merge that pull request, select `publish`
+to create the next tag and GitHub release. GitHub may ask a maintainer to
+approve CI runs on the bot-created pull request.

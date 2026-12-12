@@ -1,0 +1,35 @@
+name: Release Please
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare a release PR or publish a merged release PR
+        required: true
+        default: prepare
+        type: choice
+        options:
+          - prepare
+          - publish
+
+permissions: {}
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: ${{ inputs.operation != 'publish' }}
+          skip-github-pull-request: ${{ inputs.operation != 'prepare' }}
