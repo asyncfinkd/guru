@@ -1,0 +1,59 @@
+name: Migrations
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrations-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  squawk:
+    name: Squawk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Lint changed PostgreSQL migrations
+        shell: bash
+        env:
+          DIFF_BASE:
+            ${{ github.event.pull_request.base.sha || github.event.before }}
+          SQUAWK_SHA256: 52aca7f94616f2fee276d6815ed96d34f307e74227166a20ff3f7318d56369ca
+        run: |
+          if [[ -z "$DIFF_BASE" || "$DIFF_BASE" =~ ^0+$ ]]; then
+            DIFF_BASE=$(git rev-parse --verify HEAD^ 2>/dev/null || git hash-object -w -t tree --stdin </dev/null)
+          fi
+          git diff --name-only --diff-filter=ACMR -z "$DIFF_BASE" HEAD -- 'db/migrations/*.sql' \
+            > "$RUNNER_TEMP/changed-migrations"
+          mapfile -d '' -t migrations < "$RUNNER_TEMP/changed-migrations"
+          if (( ${#migrations[@]} == 0 )); then
+            echo "No PostgreSQL migrations changed."
+            exit 0
+          fi
+
+          binary="$RUNNER_TEMP/squawk"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/sbdchd/squawk/releases/download/v2.75.0/squawk-linux-musl-x64 \
+            --output "$binary"
+          printf '%s  %s\n' "$SQUAWK_SHA256" "$binary" | sha256sum --check
+          chmod +x "$binary"
+
+          failed=0
+          for migration in "${migrations[@]}"; do
+            args=()
+            if [[ "$(head -n 1 "$migration")" == '-- no-transaction'* ]]; then
+              args+=(--no-assume-in-transaction)
+            fi
+            "$binary" "${args[@]}" "$migration" || failed=1
+          done
+          exit "$failed"
