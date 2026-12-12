@@ -7,7 +7,7 @@ import { FinanceBody } from "./analysis-blocks";
 type Period = EvaluationDataView["finance"]["periods"][number];
 
 const missingAds = "Нет рекламных данных за этот период.";
-const partialAds = "За выбранный период есть рекламные данные только по части кампаний. Общие CAC, ROAS и ROI не рассчитаны";
+const partialAds = "За выбранный период есть рекламные данные только по части кампаний. Общие CAC, ROAS и ROI не рассчитаны.";
 const campaigns: Period["campaigns"] = [
   { campaign: "QA61 A", value: { spend: "1200", cac: "1200" } },
   { campaign: "QA61 B", value: { spend: "2400", cac: "1200" } },
@@ -44,6 +44,26 @@ describe("financial summary advertising coverage", () => {
     renderFinance([{ ...period, total: { gap: "missing_advertising" }, campaigns: [absent] }]);
 
     expect(screen.getByText(missingAds, { selector: "strong" })).toBeInTheDocument();
+    expect(screen.queryByText(partialAds)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["incompatible_money", "Расходы различаются по валюте, часовому поясу или режиму НДС."],
+    ["unconfirmed_spend", "Общий расход не подтверждён."],
+    ["missing_business", "Нет сопоставимых оплаченных заказов или выручки."],
+  ] as const)("preserves the summary reason %s with mixed campaign coverage", (gap, message) => {
+    renderFinance([{ ...period, total: { gap }, campaigns: [...campaigns, absent] }]);
+
+    expect(screen.getByText(message, { selector: "strong" })).toBeInTheDocument();
+    expect(screen.queryByText(partialAds)).not.toBeInTheDocument();
+  });
+
+  it("keeps the calculated summary when a campaign row reports missing ads", () => {
+    renderFinance([{ ...period, total: { spend: "3600", cac: "1200" }, campaigns: [...campaigns, absent] }]);
+
+    expect(screen.getByText("Расход, заказы и выручка загружены.", { selector: "strong" })).toBeInTheDocument();
+    const cac = screen.getAllByText("CAC").find((element) => element.tagName === "SPAN");
+    expect(cac?.parentElement).toHaveTextContent(/1\s200/);
     expect(screen.queryByText(partialAds)).not.toBeInTheDocument();
   });
 

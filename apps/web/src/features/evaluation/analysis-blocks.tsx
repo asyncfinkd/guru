@@ -431,7 +431,8 @@ export function FinanceBody({
   const campaigns = current?.campaigns ?? [];
   const hasMissingAds = campaigns.some(({ value }) => value.gap === "missing_advertising");
   const hasAdData = campaigns.some(({ value }) => value.gap !== "missing_advertising");
-  const summaryGap = hasMissingAds && hasAdData ? "partial_advertising" : f?.gap;
+  const summaryGap =
+    f?.gap === "missing_advertising" && hasMissingAds && hasAdData ? "partial_advertising" : f?.gap;
   const renderCampaigns = (p: (typeof periods)[number]) => (
     <DataTable
       columns={`${k}.campaignColumns`}
