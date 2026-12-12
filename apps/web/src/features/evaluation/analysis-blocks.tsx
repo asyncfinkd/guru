@@ -412,7 +412,13 @@ function RegistryBody({ view }: { view: EvaluationDataView | undefined }) {
 const KPI = ["cpa", "cac", "roas", "drr"] as const;
 
 /** «5. Финансовая оценка» of the automatic or manually selected exact period. */
-function FinanceBody({ checks, view }: { checks: EvaluationFinanceCheckView[]; view: EvaluationDataView | undefined }) {
+export function FinanceBody({
+  checks,
+  view,
+}: {
+  checks: EvaluationFinanceCheckView[];
+  view: Pick<EvaluationDataView, "finance"> | undefined;
+}) {
   const { t } = useTranslation();
   const k = `${b}.finance`;
   const [selected, setSelected] = useState("");
@@ -422,6 +428,11 @@ function FinanceBody({ checks, view }: { checks: EvaluationFinanceCheckView[]; v
   const current = selected ? periods.find((p) => key(p) === selected) : periods[automatic ?? 0];
   const latest = periods[0];
   const f = current?.total;
+  const campaigns = current?.campaigns ?? [];
+  const hasMissingAds = campaigns.some(({ value }) => value.gap === "missing_advertising");
+  const hasAdData = campaigns.some(({ value }) => value.gap !== "missing_advertising");
+  const summaryGap =
+    f?.gap === "missing_advertising" && hasMissingAds && hasAdData ? "partial_advertising" : f?.gap;
   const renderCampaigns = (p: (typeof periods)[number]) => (
     <DataTable
       columns={`${k}.campaignColumns`}
@@ -461,7 +472,11 @@ function FinanceBody({ checks, view }: { checks: EvaluationFinanceCheckView[]; v
       <div className={card}>
         {f?.spend != null && <span>{t(`${k}.availableSpend`, { value: fmt(f.spend) })}</span>}
         <strong className="text-sm font-medium">
-          {selected && !current ? t(`${k}.periodMissing`) : f?.gap ? t(`${k}.gaps.${f.gap}`) : f ? t(`${k}.ready`) : t(`${k}.decision`)}
+          {selected && !current
+            ? t(`${k}.periodMissing`)
+            : summaryGap
+              ? t(`${k}.gaps.${summaryGap}`)
+              : f ? t(`${k}.ready`) : t(`${k}.decision`)}
         </strong>
         <p className={note}>{f?.roi != null ? t(`${k}.roiValue`, { value: fmt(f.roi) }) : t(`${k}.roi`)}</p>
       </div>
