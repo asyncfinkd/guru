@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { StatusPill } from "../starting-point/status-pill";
 import { rub } from "./paid-tools-query";
+import { RsyaPlanForm } from "./rsya-plan";
 import { type RsyaMutations, rk } from "./rsya-query";
 import { FieldInput, RsyaExclusions, RsyaStrategy } from "./rsya-strategy";
 
@@ -33,6 +34,7 @@ export function RsyaLaunchStep({ data, mutations }: { data: ProductPaidTools; mu
   const l = data.rsya.launch;
   const skip = <span className="font-medium text-ink-muted">{t(`${k}.skip`)}</span>;
   const promotion = l.promotion;
+  const plan = data.rsya.plan;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-4 text-xs">
@@ -85,6 +87,13 @@ export function RsyaLaunchStep({ data, mutations }: { data: ProductPaidTools; mu
             />
             <span className="text-ink-muted">{t(`${k}.startHint`)}</span>
           </label>
+          <RsyaPlanForm
+            key={`${plan.source.product_id}:${plan.approved?.id ?? ""}:${l.launch_date}`}
+            plan={plan}
+            startDate={l.launch_date}
+            pending={Object.values(mutations).some((mutation) => mutation.isPending)}
+            approve={mutations.approvePlan.mutate}
+          />
         </Row>
         <Row n="8" title={t(`${k}.schedule`)}>
           {skip}

@@ -5,7 +5,7 @@
 //! Директ / Мастер кампаний · Продукт/Услуга».
 
 use axum::extract::{Path, State};
-use axum::routing::{post, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use guru_db::product_rsya::{MasterRow, RsyaBuildRow, RsyaGroupRow};
@@ -24,6 +24,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::product_rsya_plan::{self as plan, RsyaPlanView};
 use crate::routes::product_search::{Loaded, ProductPaidTools, SearchSegmentOption, load, respond};
 use crate::routes::starting_point::BlockStatus;
 
@@ -32,6 +33,14 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route(&format!("{base}/rsya/field"), put(set_rsya_field))
         .route(&format!("{base}/rsya/checks"), put(set_rsya_check))
+        .route(
+            &format!("{base}/rsya/plan-versions"),
+            post(plan::approve_rsya_plan),
+        )
+        .route(
+            &format!("{base}/rsya/plan-versions/{{version_id}}"),
+            get(plan::get_rsya_plan_version),
+        )
         .route(&format!("{base}/rsya/placements"), post(add_rsya_placement))
         .route(
             &format!("{base}/rsya/placements/{{placement}}"),
@@ -321,6 +330,7 @@ pub struct RsyaBuild {
     pub segment: String,
     pub offer: String,
     pub launch: RsyaLaunch,
+    pub plan: RsyaPlanView,
 }
 
 /// «Аудитория и настройки канала» summary of the chosen segment.
@@ -631,6 +641,20 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
         b.launch_date.clone()
     };
     let cta_category = domain::cta_category(&e.cta);
+    let suggested_name = domain::campaign_name(&e.rsya_channel.0, &l.name, &e.rsya_channel.1);
+    let exclusions_copy = domain::exclusions_copy(&placements);
+    let plan_campaign = plan::RsyaPlanCampaign {
+        name: if b.campaign_name.trim().is_empty() {
+            suggested_name.clone()
+        } else {
+            b.campaign_name.clone()
+        },
+        geography: b.geography.clone(),
+        strategy: panel.strategy,
+        utm_template: template.to_owned(),
+        excluded_placements: exclusions_copy.clone(),
+        expected_cpa: b.expected_cpa.clone(),
+    };
     RsyaBuild {
         status: domain::card_status(touched, campaign_ready, groups_ready).into(),
         ad_count: groups.iter().map(|g| g.ads.len() as u32).sum(),
@@ -648,12 +672,13 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
         target_action: e.cta.clone(),
         segment: e.segment.clone(),
         offer: e.offer.clone(),
+        plan: plan::view(l, plan_campaign, &launch_groups, &e.counter),
         launch: RsyaLaunch {
             count,
             campaign_issues,
             landing_url: l.landing.clone(),
             campaign_name: b.campaign_name.clone(),
-            suggested_name: domain::campaign_name(&e.rsya_channel.0, &l.name, &e.rsya_channel.1),
+            suggested_name,
             geography: b.geography.clone(),
             launch_date: b.launch_date.clone(),
             suggested_start,
@@ -691,7 +716,7 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
                     placement: placements[i].clone(),
                 })
                 .collect(),
-            exclusions_copy: domain::exclusions_copy(&placements),
+            exclusions_copy,
             competitor_domains: domain::competitor_domains(
                 e.competitor_sites.iter().map(String::as_str),
             ),

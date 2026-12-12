@@ -27,6 +27,7 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::implementation::require_scope;
+use crate::routes::product_rsya_plan::{self as rsya_plan, RsyaPlanVersion};
 use crate::routes::product_search_plan::{
     self as plan, SearchPlanGoal, SearchPlanVersion, SearchPlanView,
 };
@@ -311,6 +312,8 @@ pub(crate) struct Loaded {
     pub(crate) groups: Vec<GroupRow>,
     pub(crate) search_goal: Option<SearchPlanGoal>,
     pub(crate) approved_search_plan: Option<SearchPlanVersion>,
+    pub(crate) rsya_plan_counter: Option<String>,
+    pub(crate) approved_rsya_plan: Option<RsyaPlanVersion>,
     /// The РСЯ and Мастер кампаний sources.
     pub(crate) paid: crate::routes::product_rsya::Extra,
 }
@@ -389,6 +392,8 @@ impl Loaded {
         let audience = crate::routes::audience::build(state, user, pid).await?;
         let paid =
             crate::routes::product_rsya::Extra::load(state, user, pid, product, &rows).await?;
+        let search_goal = plan::goal(state, user, pid, product).await?;
+        let rsya_plan_counter = rsya_plan::bound_counter(state, user, pid).await?;
         Ok(Loaded {
             product_id: product,
             portraits: audience
@@ -417,7 +422,9 @@ impl Loaded {
                 .await?
                 .unwrap_or_default(),
             groups: guru_db::product_search::groups(pool, user.id, pid, product).await?,
-            search_goal: plan::goal(state, user, pid, product).await?,
+            search_goal,
+            rsya_plan_counter,
+            approved_rsya_plan: rsya_plan::version(pool, user.id, pid, product, None).await?,
             approved_search_plan: plan::version(pool, user.id, pid, product, None).await?,
         })
     }

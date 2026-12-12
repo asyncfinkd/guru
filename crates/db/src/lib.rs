@@ -34,6 +34,7 @@ pub mod product_demand;
 pub mod product_description;
 pub mod product_goal;
 pub mod product_offers;
+pub mod product_paid_plan;
 pub mod product_rsya;
 pub mod product_search;
 pub mod product_selection;

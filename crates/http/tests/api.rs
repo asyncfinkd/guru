@@ -12368,7 +12368,7 @@ async fn product_search_build(pool: PgPool) {
             let r = call(&app, "GET", &wrong_product, c, None, None).await;
             assert_eq!(r.status, StatusCode::NOT_FOUND);
             let count: i64 = sqlx::query_scalar(
-                "select count(*) from product_search_plan_versions where product_id = $1",
+                "select count(*) from product_paid_plan_versions where product_id = $1 and placement = 'yandex_search'",
             )
             .bind(product_id)
             .fetch_one(&pool)
@@ -13573,6 +13573,223 @@ async fn navigator_routes_and_quick_paths(pool: PgPool) {
         call(&app, "GET", &uri, None, None, None).await.status,
         StatusCode::UNAUTHORIZED
     );
+}
+
+/// #55: a confirmed РСЯ period budget is separate from the Search history and from weekly guidance.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_rsya_plan_versions(pool: PgPool) {
+    let app = yandex_app(pool.clone(), "http://127.0.0.1:1");
+    let (cookie, project) =
+        yandex_project(&app, "rsya-plan@example.com", "https://shop.example/").await;
+    let c = Some(cookie.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/categories"),
+        c,
+        Some(json!({"name": "Подарки"})),
+        None,
+    )
+    .await;
+    let category = &r.body["id"];
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Коза", "continuum": "pure_product", "primary_category_id": category})),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap();
+    let (project_id, product_id) = (project.parse().unwrap(), product.parse().unwrap());
+    let implementation = format!("{base}/products/{product}/implementation");
+    let rsya = format!("{implementation}/rsya");
+    let versions = format!("{rsya}/plan-versions");
+    let tools = format!("{implementation}/paid-tools");
+    let period = json!({"start": "2026-12-07", "end": "2026-12-16"});
+    let input = |revision: &Value, budget: &str, expected_latest: &Value| json!({"revision": revision, "period": period, "budget": budget, "expected_latest": expected_latest});
+
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    assert_eq!(
+        r.body["rsya"]["plan"]["missing"],
+        json!(["landing", "groups", "counter", "goal"])
+    );
+    let r = call(
+        &app,
+        "POST",
+        &versions,
+        c,
+        Some(input(
+            &r.body["rsya"]["plan"]["revision"],
+            "4800",
+            &Value::Null,
+        )),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/marketing-system"),
+        c,
+        Some(
+            json!({"platform": {"products": {product: "https://shop.example/simvol-2027-koza"}},
+            "infra": [], "channels": []}),
+        ),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "POST",
+        &format!("{rsya}/groups"),
+        c,
+        Some(json!({"jtbd": ""})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let group = r.body["rsya"]["groups"][0]["id"].clone();
+    sqlx::query(
+        "insert into oauth_accounts
+         (id, project_id, source, client_id, account_id, scopes, access_token, refresh_token, expires_at,
+          resource_id, resource_target, access)
+         values ($1, $2, 'metrika', 'test-client', 'test-account', 'metrika:read', '', '',
+                 now() + interval '1 hour', '105213127', 'https://shop.example/', 'available')",
+    ).bind(uuid::Uuid::new_v4()).bind(project_id).execute(&pool).await.unwrap();
+    guru_db::product_yandex::save_goal(
+        &pool,
+        project_id,
+        product_id,
+        Some(&guru_db::product_yandex::Goal {
+            counter: "105213127".to_owned(),
+            id: "485607064".to_owned(),
+            name: "Покупка".to_owned(),
+        }),
+    )
+    .await
+    .unwrap();
+
+    let update_field = |field: &'static str, value: &'static str| {
+        let app = &app;
+        let url = format!("{rsya}/field");
+        async move {
+            call(
+                app,
+                "PUT",
+                &url,
+                c,
+                Some(json!({"field": field, "value": value})),
+                None,
+            )
+            .await
+        }
+    };
+    let r = update_field("expected_cpa", "175").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["rsya"]["launch"]["panel"]["budget"], 3500.0);
+    let revision = &r.body["rsya"]["plan"]["revision"];
+    let master = r.body["master"].clone();
+    let search = r.body["search"]["plan"].clone();
+    let rejected = call(
+        &app,
+        "POST",
+        &versions,
+        c,
+        Some(input(revision, "4800.009", &Value::Null)),
+        None,
+    )
+    .await;
+    assert_eq!(rejected.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(
+        &app,
+        "POST",
+        &versions,
+        c,
+        Some(input(revision, "4800", &Value::Null)),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let first = &r.body["rsya"]["plan"]["approved"];
+    let snapshot = &first["snapshot"];
+    assert_eq!(snapshot["period"], period);
+    assert_eq!(snapshot["budget"], "4800");
+    assert_eq!(snapshot["currency"], "RUB");
+    assert_eq!(snapshot["placement"], "yandex_rsya");
+    assert_eq!(
+        snapshot["landing_url"],
+        "https://shop.example/simvol-2027-koza"
+    );
+    assert_eq!(snapshot["groups"][0]["id"], group);
+    assert_eq!(snapshot["goal"]["counter_id"], "105213127");
+    assert_eq!(snapshot["goal"]["id"], "485607064");
+    assert_eq!(snapshot.get("clicks"), Some(&Value::Null));
+    assert_eq!(snapshot.get("conversions"), Some(&Value::Null));
+    assert_eq!(r.body["search"]["plan"], search);
+    assert_eq!(r.body["master"], master);
+    let retry = call(
+        &app,
+        "POST",
+        &versions,
+        c,
+        Some(input(revision, "4800,00", &Value::Null)),
+        None,
+    )
+    .await;
+    assert_eq!(retry.body["rsya"]["plan"]["approved"], *first);
+
+    let r = update_field("geography", "Тбилиси").await;
+    assert_eq!(r.body["rsya"]["plan"]["approved"], *first);
+    let stale = call(
+        &app,
+        "POST",
+        &versions,
+        c,
+        Some(input(revision, "4900", &first["id"])),
+        None,
+    )
+    .await;
+    assert_eq!(stale.status, StatusCode::CONFLICT);
+    let r = call(
+        &app,
+        "POST",
+        &versions,
+        c,
+        Some(input(
+            &r.body["rsya"]["plan"]["revision"],
+            "4900",
+            &first["id"],
+        )),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_ne!(r.body["rsya"]["plan"]["approved"]["id"], first["id"]);
+    let id = first["id"].as_str().unwrap();
+    let r = call(&app, "GET", &format!("{versions}/{id}"), c, None, None).await;
+    assert_eq!(r.body, *first);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{implementation}/search/plan-versions/{id}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let count: i64 =
+        sqlx::query_scalar("select count(*) from product_paid_plan_versions where product_id = $1")
+            .bind(product_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 2);
 }
 
 /// docs/domain/02-gates-3-5.md «Яндекс Директ / РСЯ · Продукт/Услуга» and «Яндекс Директ / Мастер кампаний ·
