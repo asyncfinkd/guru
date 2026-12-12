@@ -1,7 +1,7 @@
 import type { DirectImportJob, DirectImportStatus } from "@guru/api-client";
 import { describe, expect, it } from "vitest";
 
-import { directImportLine, importBusy } from "./passport-direct-import";
+import { directImportCoverage, directImportLine, importBusy } from "./passport-direct-import";
 import { updatedText } from "./passport-source-panels";
 
 const job = (over: Partial<DirectImportJob>): DirectImportStatus => ({
@@ -72,5 +72,15 @@ describe("passport Direct «Обновить» (docs/integrations/yandex.md «Di
     const s = { ...job({}), updated_at: "2026-12-06T10:00:00Z", data_through: "2026-12-05" };
     expect(updatedText(s, t, "ru")).toBe("passportSources.directImport.through|2026-12-05");
     expect(updatedText({ ...s, data_through: null }, t, "ru")).toMatch(/2026|06\.12/);
+  });
+
+  it("shows actual coverage only after a passport-period result", () => {
+    const window = { from: "2026-12-07", to: "2026-12-11", requested_to: "2026-12-13" };
+    expect(directImportCoverage(job({ window }))).toBeNull();
+    expect(directImportCoverage(job({ status: "done", window }))).toEqual({
+      from: "2026-12-07", through: "2026-12-11", end: "2026-12-13", partial: true,
+    });
+    expect(directImportCoverage(job({ status: "done", window: { ...window, to: "2026-12-06" } }))).toBeNull();
+    expect(directImportLine(job({ status: "done", note: "reused" }), false)?.key).toBe("directImport.reused");
   });
 });

@@ -22,6 +22,7 @@ pub struct Snapshot {
     pub campaign_id: String,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
+    pub requested_period_end: Option<NaiveDate>,
     pub report_type: ReportType,
     pub metrics: Metrics,
     pub created_at: DateTime<Utc>,
@@ -94,7 +95,14 @@ fn preferred<'a, K: Ord>(
         if snapshot.company_analysis || snapshot.period_start > snapshot.period_end {
             continue;
         }
-        let rank = |s: &'a Snapshot| (s.report_type.priority(), s.created_at, s.id.as_str());
+        let rank = |s: &'a Snapshot| {
+            (
+                s.requested_period_end.is_none(),
+                s.report_type.priority(),
+                s.created_at,
+                s.id.as_str(),
+            )
+        };
         let entry = best.entry(key(snapshot)).or_insert(snapshot);
         if rank(snapshot) > rank(entry) {
             *entry = snapshot;
@@ -133,6 +141,28 @@ pub fn canonical_by_placement<'a>(snapshots: &[&'a Snapshot]) -> Vec<&'a Snapsho
         ));
         (&s.campaign_id, s.period_start, s.period_end, direct)
     })
+}
+
+/// Direct totals only use one aggregate per overlapping range of a campaign and placement.
+/// Every import remains in history, with the tool view's report priority and recency used for totals.
+pub fn canonical_totals(snapshots: &[&Snapshot]) -> Vec<Snapshot> {
+    let mut list = canonical(snapshots);
+    list.sort_by_key(|s| std::cmp::Reverse((s.report_type.priority(), s.created_at)));
+    let mut chosen: Vec<Snapshot> = Vec::new();
+    for s in list {
+        if matches!(s.tool, Tool::YandexSearch | Tool::YandexRsya)
+            && chosen.iter().any(|x| {
+                s.campaign_id == x.campaign_id
+                    && s.tool == x.tool
+                    && s.period_start <= x.period_end
+                    && s.period_end >= x.period_start
+            })
+        {
+            continue;
+        }
+        chosen.push(s);
+    }
+    chosen
 }
 
 /// The length class of a period (02 «Granularity»): 1 day = day; ≤ 7 = week; ≤ 31 = month; else period.
@@ -183,10 +213,9 @@ pub struct Chain {
 /// then the latest end (02 «Before/after»).
 pub fn comparable(snapshots: &[&Snapshot]) -> Option<Chain> {
     let mut latest: BTreeMap<(ReportType, NaiveDate, NaiveDate), &Snapshot> = BTreeMap::new();
-    for s in snapshots
-        .iter()
-        .filter(|s| !s.company_analysis && s.period_start <= s.period_end)
-    {
+    for s in snapshots.iter().filter(|s| {
+        !s.company_analysis && s.requested_period_end.is_none() && s.period_start <= s.period_end
+    }) {
         let key = (s.report_type, s.period_start, s.period_end);
         if latest
             .get(&key)
@@ -352,7 +381,10 @@ pub fn decide(
             && r.metric(Metric::Spend).is_some_and(|s| s > Decimal::ZERO)
             && r.metric(Metric::Conversions) == Some(Decimal::ZERO)
     });
-    let recommendation = if positive(spend).is_none() || positive(leads).is_none() {
+    let recommendation = if latest.requested_period_end.is_some()
+        || positive(spend).is_none()
+        || positive(leads).is_none()
+    {
         Recommendation::Check
     } else if weak {
         Recommendation::NegativeWeakQueries
@@ -510,6 +542,7 @@ pub struct Observation {
     pub tool: Tool,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
+    pub requested_period_end: Option<NaiveDate>,
     pub currency: String,
     pub time_zone: String,
     pub conversion_definition: String,
@@ -566,6 +599,7 @@ pub fn observations(
             tool: s.tool,
             period_start: s.period_start,
             period_end: s.period_end,
+            requested_period_end: s.requested_period_end,
             currency: s.currency.clone(),
             time_zone: s.time_zone.clone(),
             conversion_definition: s.conversion_definition.clone(),
@@ -610,6 +644,7 @@ pub fn observations(
             tool: l.tool,
             period_start: l.period_start,
             period_end: l.period_end,
+            requested_period_end: None,
             currency: l.currency.clone(),
             time_zone: l.time_zone.clone(),
             conversion_definition: String::new(),

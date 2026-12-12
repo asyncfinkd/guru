@@ -29,6 +29,7 @@ fn obs(
         tool: Tool::YandexRsya,
         period_start: d(start),
         period_end: d(end),
+        requested_period_end: None,
         currency: "RUB".into(),
         time_zone: "Europe/Moscow".into(),
         conversion_definition: "Заявка".into(),

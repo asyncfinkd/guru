@@ -20738,7 +20738,7 @@
         "tags": [
           "starting-point"
         ],
-        "summary": "«Обновить» of a connected Direct card: enqueues the import of the last 30 completed Moscow days (one unfinished\nimport per project: a second click returns the running one). Needs the grant and the advertiser bound to the\nproject site.",
+        "summary": "«Обновить» of a connected Direct card: enqueues an import for the passport period or the last 30 completed Moscow days (one unfinished\nimport per project: a second click returns the running one). Needs the grant and the advertiser bound to the\nproject site.",
         "operationId": "start_direct_import",
         "parameters": [
           {
@@ -26291,6 +26291,16 @@
           "status": {
             "type": "string",
             "description": "`queued`, `running`, `done` or `failed`."
+          },
+          "window": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectImportWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -26323,6 +26333,32 @@
             ],
             "format": "date-time",
             "description": "«Последнее обновление»: the newest API import of the project; null = «Не выполнялось»."
+          }
+        }
+      },
+      "DirectImportWindow": {
+        "type": "object",
+        "description": "Requested passport dates and the part that has ended in Moscow.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "requested_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "End of the available range. It precedes `from` when the period has no completed days."
           }
         }
       },
@@ -27367,6 +27403,14 @@
                 "type": "null"
               }
             ]
+          },
+          "direct_requested_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The end of the requested passport period when a Direct API report covers only its completed days."
           }
         }
       },
@@ -29438,6 +29482,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "requested_period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           },
           "rows": {
             "type": "array",

@@ -16,13 +16,14 @@
 
 use std::time::Duration;
 
-use chrono::{NaiveDate, Utc};
+use chrono::Utc;
 use guru_db::oauth_accounts::Account;
 use guru_domain::evaluation_api::{
-    DirectApiReport, DirectApiSource, attribute_registered, direct_reports, direct_tsv,
+    DirectApiReport, DirectApiSource, DirectImportWindow, attribute_registered, direct_reports,
+    direct_tsv,
 };
 use guru_domain::evaluation_import::MetaScope;
-use guru_domain::evaluation_ledger::{Entry, Mode};
+use guru_domain::evaluation_ledger::{self as ledger, Entry, Mode};
 use guru_domain::yandex::{self as domain, Source};
 use guru_integrations::yandex::direct::{ReportOutcome, ReportRequest};
 use guru_jobs::{BoxFuture, Handler, Job, JobError, Outcome};
@@ -59,8 +60,10 @@ pub fn dedupe_key(project: Uuid) -> String {
 /// The window is fixed when the import is requested, so retries read the same days.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectImportPayload {
-    pub from: NaiveDate,
-    pub to: NaiveDate,
+    #[serde(flatten)]
+    pub window: DirectImportWindow,
+    #[serde(default)]
+    pub account_id: Option<String>,
 }
 
 pub struct DirectImport {
@@ -136,6 +139,27 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         .clone()
         .filter(|_| target.is_some() && acc.resource_target == target)
         .ok_or_else(|| JobError::fatal("binding_required"))?;
+    if acc.status == "reauthorize" {
+        return Err(JobError::fatal("authorization_revoked"));
+    }
+    if payload.account_id.as_ref().is_some_and(|id| id != &bound) {
+        return Err(JobError::fatal("binding_mismatch"));
+    }
+    let window = payload.window;
+    let (from, to) = (window.from, window.to);
+    if to < from {
+        return Ok(Outcome::Done(json!({ "note": "awaiting_period" })));
+    }
+    let cache_complete = window.requested_to == Some(to);
+    if cache_complete
+        && let Some(mut receipt) =
+            guru_db::evaluation::direct_import_receipt(&state.pool, project, &bound, from, to)
+                .await
+                .map_err(db)?
+    {
+        receipt.0["note"] = json!("reused");
+        return Ok(Outcome::Done(receipt.0));
+    }
 
     let y = &state.integrations.yandex;
     let me = with_token(state, &acc, |t| {
@@ -154,7 +178,6 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         return Err(JobError::fatal("confirm_direct_binding"));
     }
 
-    let (from, to) = (payload.from, payload.to);
     let mut ready = Vec::new();
     let mut pending = 0u64;
     for kind in DirectApiReport::ALL {
@@ -217,6 +240,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         "direct report import"
     );
     let mut imports = Vec::new();
+    let mut active_ids = Vec::new();
     for (slice, mut report) in reports {
         // Each commit sees the registry the previous one extended.
         let data = guru_db::evaluation::load(&state.pool, user_id, project)
@@ -224,6 +248,10 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             .map_err(db)?;
         let ledger = ledger_of(&data);
         attribute_registered(&mut report, &ledger);
+        report.evidence.direct_requested_end = window.partial_end();
+        if let Some(end) = window.partial_end() {
+            report.file_name = format!("{} · Предварительно до {end}", report.file_name);
+        }
         let Some(tool) = report.meta.tool else {
             return Err(JobError::retry("api_schema"));
         };
@@ -242,9 +270,19 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             revision_confirmed: false,
             placement_confirmed: false,
         };
+        let previous = ledger::duplicates(&report, &ledger, false)
+            .into_iter()
+            .map(|d| d.id.clone())
+            .collect::<Vec<_>>();
         let result = commit_report(state, user_id, project, ledger, &report, None, &options)
             .await
             .map_err(job_error)?;
+        let active = match result.outcome.as_ref() {
+            Some(ledger::Outcome::Unchanged) => previous.first().and_then(|id| id.parse().ok()),
+            Some(ledger::Outcome::Imported | ledger::Outcome::Updated { .. }) => result.import_id,
+            _ => None,
+        };
+        active_ids.extend(active);
         imports.push(json!({
             "slice": slice,
             "import_id": result.import_id,
@@ -255,6 +293,21 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     let mut result = json!({ "from": from, "to": to, "imports": imports });
     if imports_empty(&result) {
         result["note"] = Value::from("no_statistics");
+    } else if cache_complete
+        && result["imports"]
+            .as_array()
+            .is_some_and(|items| items.len() == active_ids.len())
+    {
+        guru_db::evaluation::save_direct_import_receipt(
+            &state.pool,
+            project,
+            &bound,
+            (from, to),
+            &active_ids,
+            &result,
+        )
+        .await
+        .map_err(db)?;
     }
     Ok(Outcome::Done(result))
 }

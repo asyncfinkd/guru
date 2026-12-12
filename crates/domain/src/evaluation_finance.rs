@@ -458,6 +458,7 @@ mod tests {
             campaign_id: campaign.into(),
             period_start: d(period.0),
             period_end: d(period.1),
+            requested_period_end: None,
             report_type: ReportType::Perf,
             metrics: [
                 (Metric::Spend, Decimal::from(cost)),
