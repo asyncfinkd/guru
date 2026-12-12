@@ -315,7 +315,7 @@ pub(crate) struct Loaded {
     owners: HashMap<String, Uuid>,
     last_import: Option<guru_db::product_demand::ImportRow>,
     /// Keys marked «Не релевантна».
-    not_relevant: HashSet<String>,
+    pub(super) not_relevant: HashSet<String>,
     page_target: Result<ProductDemandSource, ProductDemandPageBlocked>,
 }
 

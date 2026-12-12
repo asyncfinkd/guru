@@ -294,6 +294,8 @@ pub(crate) struct Loaded {
     pub(crate) portraits: Vec<(Uuid, String, String, String)>,
     /// JTBD in Gate 1 order: `(key, text, primary, phrase keys)`.
     pub(crate) jtbd: Vec<(String, String, bool, Vec<String>)>,
+    /// Gate 1 flags apply only to automatic suggestions.
+    pub(super) not_relevant: HashSet<String>,
     /// Phrase text and metrics by key.
     pub(crate) phrases: HashMap<String, domain::Phrase>,
     pub(crate) build: BuildRow,
@@ -397,6 +399,7 @@ impl Loaded {
                 })
                 .collect(),
             jtbd,
+            not_relevant: demand.not_relevant,
             phrases,
             build: guru_db::product_search::build(pool, user.id, pid, product)
                 .await?
@@ -930,7 +933,7 @@ pub async fn add_search_group(
         jtbd_key: key.clone(),
         fixed: false,
         fixed_at: None,
-        phrases: domain::initial_phrases(keys, &l.build.excluded_phrases, &taken),
+        phrases: domain::initial_phrases(keys, &l.build.excluded_phrases, &taken, &l.not_relevant),
         minus: String::new(),
         desired_leads: String::new(),
         desired_scenario: Scenario::Base.key().to_owned(),

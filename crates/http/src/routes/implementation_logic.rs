@@ -275,6 +275,17 @@ fn number(v: Option<Decimal>) -> String {
     v.map(|d| d.normalize().to_string()).unwrap_or_default()
 }
 
+/// Goal selection alone says nothing about the current product's conversion test.
+fn conversion_check<'a>(mut steps: impl Iterator<Item = (&'a str, YandexStatus)>) -> Option<Check> {
+    let (_, status) = steps.find(|(id, _)| *id == "conversion")?;
+    match status {
+        YandexStatus::NotNeeded => None,
+        YandexStatus::Ready => Some(Check::Passed),
+        YandexStatus::Problem => Some(Check::Failed),
+        _ => Some(Check::Unconfirmed),
+    }
+}
+
 /// Gate 2 service status → the check the message reads (`None`: «Не требуется»).
 fn service_check(s: ServiceStatus) -> Option<Check> {
     match s {
@@ -486,19 +497,20 @@ async fn product(
             Some(_) => Check::Changed,
             None => Check::Unconfirmed,
         });
-    let goal = traffic
+    let metric = traffic
         .yandex
         .services
         .iter()
         .find(|s| s.id == guru_domain::product_yandex::METRIKA_ID)
-        .and_then(|s| s.steps.iter().find(|step| step.id == "goal"))
-        .and_then(|s| match s.status {
-            YandexStatus::NotNeeded => None,
-            YandexStatus::Ready => Some(Check::Passed),
-            YandexStatus::Problem => Some(Check::Failed),
-            _ => Some(Check::Unconfirmed),
+        .and_then(|service| {
+            conversion_check(
+                service
+                    .steps
+                    .iter()
+                    .map(|step| (step.id.as_str(), step.status)),
+            )
         })
-        .map(|c| (traffic.yandex.main_action.trim().to_owned(), c));
+        .map(|check| (traffic.yandex.main_action.trim().to_owned(), check));
     let gate2 = Gate2Input {
         url: traffic.url.trim().to_owned(),
         route: match landing {
@@ -506,7 +518,7 @@ async fn product(
             None => Some(Check::Unconfirmed),
         },
         lead,
-        metric: goal,
+        metric,
     };
 
     let input = ProductInput {
@@ -577,4 +589,28 @@ pub async fn get_product_message_logic(
     Ok(Json(
         view(&state, &user, id, Scope::Product(product_id)).await?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn product_facts_require_current_conversion() {
+        use YandexStatus::*;
+        assert_eq!(conversion_check([("goal", Ready)].into_iter()), None);
+        for (status, expected) in [
+            (NotStarted, Some(Check::Unconfirmed)),
+            (InProgress, Some(Check::Unconfirmed)),
+            (Ready, Some(Check::Passed)),
+            (Problem, Some(Check::Failed)),
+            (Recheck, Some(Check::Unconfirmed)),
+            (NotNeeded, None),
+        ] {
+            assert_eq!(
+                conversion_check([("goal", Ready), ("conversion", status)].into_iter()),
+                expected
+            );
+        }
+    }
 }
