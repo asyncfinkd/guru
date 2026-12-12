@@ -15190,6 +15190,16 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     let project = new_project(&app, &cookie).await;
     let root = format!("/api/projects/{project}");
     let base = format!("{root}/evaluation");
+    let profile = call(
+        &app,
+        "PUT",
+        &format!("{root}/profile"),
+        c,
+        Some(json!({"website":"https://shop.example/"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(profile.status, StatusCode::OK, "{:?}", profile.body);
     let category = call(
         &app,
         "POST",
@@ -15211,7 +15221,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         &format!("{root}/marketing-system"),
         c,
         Some(json!({"platform":{
-            "fixed":{"catalog":"https://shop.example/kollekcii"},
+            "fixed":{"catalog":"/kollekcii","contacts":"https://shop.example/?utm_source=test"},
             "products":{product:"https://shop.example/simvol-2027-koza"}},
             "infra":[],"channels":[]})),
         Some("0"),
@@ -15324,6 +15334,16 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     let view = read(rsya.clone()).await;
     assert_eq!(view.status, StatusCode::OK, "{:?}", view.body);
     assert_eq!(view.body["results"], json!([]));
+    let homepage: Vec<_> = view.body["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|page| page["url"] == "https://shop.example/")
+        .collect();
+    assert_eq!(homepage.len(), 1);
+    assert_eq!(homepage[0]["key"], "fixed:home");
+    assert_eq!(homepage[0]["product_id"], Value::Null);
+
     let ad = |body: &Value| {
         body["targets"]
             .as_array()
@@ -15374,6 +15394,35 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     assert_eq!(reassigned.status, StatusCode::OK, "{:?}", reassigned.body);
     assert!(ad(&reassigned.body)["confirmed"]["effective_from"].is_string());
     assert_eq!(reassigned.body["results"], first.body["results"]);
+
+    let homepage_confirmation = confirm(
+        search.clone(),
+        "ad",
+        "9002",
+        "fixed:home".to_owned(),
+        Some("https://shop.example/?utm_source=direct"),
+    )
+    .await;
+    assert_eq!(
+        homepage_confirmation.status,
+        StatusCode::OK,
+        "{:?}",
+        homepage_confirmation.body
+    );
+    let homepage_ad = homepage_confirmation.body["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|target| target["id"] == "9002" && target["level"] == "ad")
+        .unwrap();
+    assert_eq!(
+        homepage_ad["confirmed"]["page_url"],
+        "https://shop.example/"
+    );
+    assert_eq!(
+        ad(&homepage_confirmation.body)["confirmed"],
+        ad(&reassigned.body)["confirmed"]
+    );
 
     let outsider = register(&app, "registry-outsider@example.com").await;
     let forbidden = call(&app, "GET", &search, Some(&outsider), None, None).await;

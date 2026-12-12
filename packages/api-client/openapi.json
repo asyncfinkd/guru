@@ -2836,7 +2836,18 @@
           {
             "name": "product_id",
             "in": "query",
-            "description": "The product subsection; absent = the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
             "required": false,
             "schema": {
               "type": [
@@ -31126,6 +31137,7 @@
           "campaign_id",
           "campaign_name",
           "account_id",
+          "from_api",
           "superseded"
         ],
         "properties": {
@@ -31145,6 +31157,9 @@
           "file_name": {
             "type": "string"
           },
+          "from_api": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -31157,6 +31172,21 @@
             "format": "date"
           },
           "period_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "registry_campaign_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The registry entry identifies one campaign inside a multi-campaign API report."
+          },
+          "requested_period_end": {
             "type": [
               "string",
               "null"
