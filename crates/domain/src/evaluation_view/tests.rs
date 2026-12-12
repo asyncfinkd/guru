@@ -298,6 +298,10 @@ fn search_workspace_facts_and_trend() {
         previous(&loose, &docs, None),
         Err(TrendReason::NotConfirmed)
     );
+    assert_eq!(
+        previous(&doc("next", 15, 21), &[loose], None),
+        Err(TrendReason::NoPrevious)
+    );
     let rate = delta(SearchMetric::Ctr, Some(dec("2")), Some(dec("3")));
     assert_eq!((rate.absolute, rate.relative), (Some(dec("1")), None));
     let spend = delta(SearchMetric::Spend, Some(dec("100")), Some(dec("150")));
