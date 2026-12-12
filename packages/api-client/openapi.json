@@ -13870,6 +13870,82 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check": {
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Check the saved Gate 0 landing with test UTM tags.",
+        "operationId": "run_product_direct_utm_check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTrafficReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal": {
       "put": {
         "tags": [
@@ -42346,6 +42422,73 @@
           }
         }
       },
+      "ProductUtmCheck": {
+        "type": "object",
+        "required": [
+          "product_url",
+          "result",
+          "issues",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteCheckFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "final_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "http_status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductUtmIssue"
+            }
+          },
+          "product_url": {
+            "type": "string",
+            "description": "The saved Gate 0 URL that supplied the test input."
+          },
+          "result": {
+            "$ref": "#/components/schemas/SiteCheckVerdict"
+          },
+          "utm_preserved": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Unknown when there is no final HTTP response."
+          }
+        }
+      },
+      "ProductUtmIssue": {
+        "type": "string",
+        "enum": [
+          "http_status",
+          "landing_changed",
+          "utm_changed"
+        ]
+      },
       "ProductYandexGoal": {
         "type": "object",
         "description": "A product goal: the Metrika goal ID, its name and the counter it belongs to.",
@@ -42408,6 +42551,17 @@
           "direct_account": {
             "type": "string",
             "description": "«Кабинет Директа · компания»: the company 1.1 status key."
+          },
+          "direct_utm_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductUtmCheck",
+                "description": "The last technical URL check for this product's current landing URL."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "goal": {
             "oneOf": [
