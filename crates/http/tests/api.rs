@@ -3128,6 +3128,246 @@ async fn company_demand_metrics(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_launch_prepares_each_placement(pool: PgPool) {
+    let app = yandex_app(pool.clone(), "http://127.0.0.1:1");
+    let (cookie, project) =
+        yandex_project(&app, "company-launch@example.com", "https://shop.example/").await;
+    let project_id: uuid::Uuid = project.parse().unwrap();
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}");
+    let launch = format!("{root}/implementation/company-launch");
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Коллекции"})),
+        None,
+    )
+    .await;
+    let category = category.body["id"].as_str().unwrap();
+    let product = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name":"Коза","continuum":"pure_product","primary_category_id":category})),
+        None,
+    )
+    .await;
+    let product = product.body["id"].as_str().unwrap();
+    let product_id = product.parse().unwrap();
+    let saved_pages = call(&app, "PUT", &format!("{root}/marketing-system"), c,
+        Some(json!({"platform":{"categories":{category:"/kollekcii?set=1&utm_source=existing#offer"},
+            "fixed":{"catalog":"/catalog"},"products":{product:"https://shop.example/simvol-2027-koza"}},
+            "infra":[],"channels":[]})), Some("0")).await;
+    assert_eq!(saved_pages.status, StatusCode::OK, "{:?}", saved_pages.body);
+    guru_db::product_yandex::save_goal(
+        &pool,
+        project_id,
+        product_id,
+        Some(&guru_db::product_yandex::Goal {
+            counter: "476".to_owned(),
+            id: "999".to_owned(),
+            name: "Цель Козы".to_owned(),
+        }),
+    )
+    .await
+    .unwrap();
+
+    let offer = call(&app, "POST", &format!("{root}/offers"), c, None, None).await;
+    let offer_id = offer.body["id"].as_str().unwrap();
+    let offer = call(
+        &app,
+        "PATCH",
+        &format!("{root}/offers/{offer_id}"),
+        c,
+        Some(json!({"unified":"Авторские подарки"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(offer.status, StatusCode::OK, "{:?}", offer.body);
+    let phrase = "авторские подарки на заказ";
+    let demand = call(
+        &app,
+        "POST",
+        &format!("{root}/company-demand/keywords"),
+        c,
+        Some(json!({"value":phrase})),
+        None,
+    )
+    .await;
+    assert_eq!(demand.status, StatusCode::OK, "{:?}", demand.body);
+    let mark = call(
+        &app,
+        "PUT",
+        &format!("{root}/company-comparison/phrase"),
+        c,
+        Some(json!({"key":phrase,"relevance":"high"})),
+        None,
+    )
+    .await;
+    assert_eq!(mark.status, StatusCode::OK, "{:?}", mark.body);
+    let search = call(
+        &app,
+        "POST",
+        &format!("{root}/implementation/company-search/groups"),
+        c,
+        Some(json!({"intent":"transactional","phrase_keys":[phrase]})),
+        None,
+    )
+    .await;
+    assert_eq!(search.status, StatusCode::OK, "{:?}", search.body);
+    let search_id = search.body["intents"][0]["groups"][0]["id"]
+        .as_str()
+        .unwrap();
+    let search_url = format!("{launch}/search/{search_id}");
+    let other_placement = format!("{launch}/rsya/{search_id}");
+    let rsya_workspace = format!("{root}/implementation/company-rsya");
+    let search_workspace = format!("{root}/implementation/company-search");
+    let read = |url| call(&app, "GET", url, c, None, None);
+    let before = read(&search_url).await;
+    assert_eq!(before.status, StatusCode::OK, "{:?}", before.body);
+    assert_eq!(before.body["version"], 0);
+    assert_eq!(before.body["goal_issue"], "counter_missing");
+    assert_eq!(before.body["goal"], Value::Null);
+    assert_eq!(before.body["final_url"], Value::Null);
+    assert!(
+        before.body["issues"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("page_missing"))
+    );
+    assert_eq!(read(&search_url).await.body["version"], 0);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("select count(*) from company_group_launch")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+
+    let page = format!("category:{category}");
+    let utm = "utm_source=attempted&utm_medium=cpc&utm_content={ad_id}";
+    let setup = json!({"headline":"Заголовок","ad_text":"  Мой текст\nСтрока 2  ","offer_id":offer_id,
+        "page_key":page,"utm_template":utm,"period_start":"2026-12-10","period_end":"2026-12-19",
+        "strategy":"Ручная","budget":"4800,00"});
+    let save_search = |version, settings: Value| {
+        call(
+            &app,
+            "PUT",
+            &search_url,
+            c,
+            Some(json!({"version":version,"settings":settings})),
+            None,
+        )
+    };
+    let mut wrong = setup.clone();
+    wrong["page_key"] = json!(format!("product:{product}"));
+    assert_eq!(
+        save_search(0, wrong).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let saved = save_search(0, setup.clone()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let expected_url = "https://shop.example/kollekcii?set=1&utm_source=existing&utm_medium=cpc&utm_content={ad_id}#offer";
+    assert_eq!(saved.body["final_url"], expected_url);
+    assert_eq!(saved.body["settings"], setup);
+    assert_eq!(
+        save_search(0, setup.clone()).await.status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(read(&search_url).await.body["settings"], setup);
+    assert_eq!(read(&other_placement).await.status, StatusCode::NOT_FOUND);
+
+    for (source, resource_id) in [("direct", "77"), ("metrika", "476")] {
+        sqlx::query(
+            "insert into oauth_accounts
+             (id, project_id, source, connected_by, client_id, account_id, scopes,
+              access_token, refresh_token, expires_at, resource_id, resource_target, access, checked_at)
+             select $1, $2, $3, id, 'test-client', '7', 'read',
+                    ''::bytea, ''::bytea, now(), $4, 'https://shop.example/', 'available', now()
+             from users where email = 'company-launch@example.com'",
+        ).bind(uuid::Uuid::new_v4()).bind(project_id).bind(source).bind(resource_id).execute(&pool).await.unwrap();
+    }
+    let mut goal = guru_db::metrika_company::Values {
+        primary_goal_id: Some("117".to_owned()),
+        primary_goal_counter: Some("9999".to_owned()),
+        primary_goal_name: Some("Основная заявка".to_owned()),
+        primary_goal_state: Some("works".to_owned()),
+        ..Default::default()
+    };
+    guru_db::metrika_company::save(&pool, project_id, &goal)
+        .await
+        .unwrap();
+    let linked = read(&search_url).await;
+    assert_eq!(linked.body["direct"]["cabinet_id"], "77");
+    assert_eq!(linked.body["direct"]["personal"], "confirmed");
+    assert_eq!(linked.body["counter_id"], "476");
+    assert_eq!(linked.body["goal_issue"], "wrong_counter");
+    assert_eq!(linked.body["goal"], Value::Null);
+    goal.primary_goal_counter = Some("476".to_owned());
+    guru_db::metrika_company::save(&pool, project_id, &goal)
+        .await
+        .unwrap();
+    assert_eq!(read(&search_url).await.body["goal"]["id"], "117");
+
+    let segment = call(
+        &app,
+        "POST",
+        &format!("{root}/segments"),
+        c,
+        Some(json!({"name":"Частные покупатели"})),
+        None,
+    )
+    .await;
+    let segment = &segment.body["id"];
+    let rsya = call(&app, "POST", &format!("{root}/implementation/company-rsya/groups"), c,
+        Some(json!({"name":"Покупатели","segment_id":segment,"page_key":"fixed:catalog","interests":"Ручные интересы"})), None).await;
+    assert_eq!(rsya.status, StatusCode::OK, "{:?}", rsya.body);
+    let rsya_id = rsya.body["groups"][0]["id"].as_str().unwrap();
+    let rsya_url = format!("{launch}/rsya/{rsya_id}");
+    let preview = read(&rsya_url).await;
+    assert_eq!(preview.body["version"], 0);
+    assert_eq!(preview.body["page"]["url"], "https://shop.example/catalog");
+    assert!(
+        preview.body["final_url"]
+            .as_str()
+            .unwrap()
+            .contains("utm_term={source}")
+    );
+    let edit_rsya = |page_key: Value| {
+        call(
+            &app,
+            "PUT",
+            &rsya_url,
+            c,
+            Some(json!({"version":0,"settings":{
+                "headline":"РСЯ","ad_text":"Наши коллекции","offer_id":offer_id,"page_key":page_key,
+                "utm_template":"","strategy":"","budget":"",
+            }})),
+            None,
+        )
+    };
+    assert_eq!(
+        edit_rsya(json!(page)).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let saved_rsya = edit_rsya(Value::Null).await;
+    assert_eq!(saved_rsya.status, StatusCode::OK, "{:?}", saved_rsya.body);
+    assert_eq!(saved_rsya.body["final_url"], "https://shop.example/catalog");
+    assert_eq!(read(&search_url).await.body["final_url"], expected_url);
+    assert_eq!(
+        read(&rsya_workspace).await.body["groups"],
+        rsya.body["groups"]
+    );
+    assert_eq!(
+        read(&search_workspace).await.body["intents"],
+        search.body["intents"]
+    );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn company_rsya_groups(pool: PgPool) {
     let app = app(pool.clone(), true);
     let cookie = register(&app, "company-rsya-groups@example.com").await;

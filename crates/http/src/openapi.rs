@@ -2,8 +2,8 @@ use utoipa::OpenApi;
 
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::routes::{
-    audience, auth, brand, calendar, company_rsya, company_search, comparison, content_plan,
-    content_plan_calendar, demand, evaluation, evaluation_data, evaluation_import,
+    audience, auth, brand, calendar, company_launch, company_rsya, company_search, comparison,
+    content_plan, content_plan_calendar, demand, evaluation, evaluation_data, evaluation_import,
     evaluation_plans, export, forecast_aladdin, forecast_learning, forecasting, foundation, gates,
     goals, health, implementation, implementation_blog, implementation_logic, implementation_tools,
     journal, jtbd, keywords, legal_protection, marketing, metrika_goal, navigator, offers,
@@ -19,6 +19,7 @@ use crate::routes::{direct_import, yandex};
 #[openapi(
     info(title = "GURU API", version = "0.1.0", description = "GURU marketing operating system API. Session cookie auth."),
     paths(
+        company_launch::get_company_launch, company_launch::save_company_launch,
         company_rsya::get_company_rsya, company_rsya::create_company_rsya_group, company_rsya::update_company_rsya_group,
         company_search::get_company_search, company_search::create_company_search_group, company_search::update_company_search_group,
         health::healthz, health::readyz,
@@ -71,6 +72,7 @@ use crate::routes::{direct_import, yandex};
         yandex::get_webmaster_summary, direct_import::get_direct_import, direct_import::start_direct_import,
     ),
     components(schemas(
+        company_launch::CompanyLaunchPlacement,
         ErrorBody, ErrorDetail,
         guru_domain::GateDefinition, guru_domain::GateSlug, gates::SidebarGate, gates::SidebarStep,
         auth::RegisterRequest, auth::LoginRequest, auth::Me,
