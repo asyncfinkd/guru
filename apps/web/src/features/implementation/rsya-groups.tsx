@@ -6,6 +6,7 @@ import { StatusPill } from "../starting-point/status-pill";
 import { smallBtn } from "./blog-parts";
 import type { ToolsScope } from "./paid-tools-query";
 import { RsyaAd } from "./rsya-ads";
+import { RsyaCompetitorSites } from "./rsya-competitor-sites";
 import { type RsyaMutations, rk } from "./rsya-query";
 
 const input = "rounded-lg border border-line bg-surface px-2 py-1";
@@ -217,6 +218,7 @@ function RsyaGroup({
                 onBlur={(e) => e.target.value !== g.interests && edit(e.target.value, "interests")}
               />
             </label>
+            <RsyaCompetitorSites scope={scope} domains={r.launch.competitor_domains} />
             <h6 className="text-sm font-medium">{t(`${k}.ads`)}</h6>
             {g.ads.map((a, i) => (
               <RsyaAd key={a.ad.id} scope={scope} data={data} group={g} view={a} number={i + 1} mutations={mutations} />

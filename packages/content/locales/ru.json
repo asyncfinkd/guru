@@ -7218,6 +7218,9 @@
           "keywordsPlaceholder": "Одна фраза или сигнал на строку",
           "interests": "Интересы и привычки",
           "interestsPlaceholder": "Интересы, привычки, тематики",
+          "competitorSites": "Сайты конкурентов из Gate 1",
+          "competitorSitesEmpty": "Для этого продукта пока нет сайтов конкурентов.",
+          "openCompetitorAnalysis": "Открыть сравнение проектов продукта",
           "ads": "Объявления группы",
           "issues": {
             "name": "Добавьте название группы",
