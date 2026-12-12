@@ -106,6 +106,7 @@ pub struct EvalObservationView {
     pub product_id: Option<Uuid>,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
+    pub requested_period_end: Option<NaiveDate>,
     pub currency: String,
     pub time_zone: String,
     pub conversion_definition: String,
@@ -564,6 +565,7 @@ impl<'a> Scoped<'a> {
                     campaign_id: s.campaign_id.to_string(),
                     period_start: s.period_start,
                     period_end: s.period_end,
+                    requested_period_end: evidence.direct_requested_end,
                     report_type: parse(&s.report_type)?,
                     metrics: serde_json::from_value(s.metrics.0.clone()).ok()?,
                     created_at: s.created_at,
@@ -726,7 +728,8 @@ impl<'a> Scoped<'a> {
     }
 
     fn finance(&self) -> view::Finance {
-        let canonical = self.canonical();
+        let all: Vec<_> = self.snapshots.iter().collect();
+        let canonical = view::canonical_totals(&all);
         let spend = canonical
             .iter()
             .filter_map(|s| s.metric(Metric::Spend))
@@ -860,7 +863,7 @@ impl<'a> Scoped<'a> {
         }) {
             let snaps = per.get(&c.id.to_string()).cloned().unwrap_or_default();
             let latest = snaps.iter().max_by_key(|s| s.created_at);
-            let canonical = view::canonical(&snaps);
+            let canonical = view::canonical_totals(&snaps);
             let spend = canonical
                 .iter()
                 .filter_map(|s| s.metric(Metric::Spend))
@@ -1325,7 +1328,7 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
                     .map(|x| vec![(*x).clone()])
                     .unwrap_or_default()
             } else {
-                view::canonical(&regular)
+                view::canonical_totals(&regular)
             };
             let sum = |m: Metric| chosen.iter().filter_map(|x| x.metric(m)).sum::<Decimal>();
             let (spend, impressions, clicks, leads) = (
@@ -1397,7 +1400,7 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
         .take(200)
         .collect();
 
-    let canonical = view::canonical(&all);
+    let canonical = view::canonical_totals(&all);
     let bridge = s
         .links
         .iter()
@@ -1606,6 +1609,7 @@ fn observation_view(
         product_id: campaign.and_then(|c| c.product_id),
         period_start: o.period_start,
         period_end: o.period_end,
+        requested_period_end: o.requested_period_end,
         currency: o.currency.clone(),
         time_zone: o.time_zone.clone(),
         conversion_definition: o.conversion_definition.clone(),

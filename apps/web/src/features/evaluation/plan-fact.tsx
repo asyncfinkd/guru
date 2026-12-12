@@ -270,8 +270,22 @@ export function FactCard({ o, tool }: { o: EvalObservationView; tool: Evaluation
           definition: o.conversion_definition || t(`${p}.noDefinition`),
         })}
       </p>
+      <PartialPeriod observation={o} />
       <MetricTable o={o} plan={false} />
     </article>
+  );
+}
+
+function PartialPeriod({ observation }: { observation: EvalObservationView }) {
+  const { t } = useTranslation();
+  if (!observation.requested_period_end) return null;
+  return (
+    <p className={note}>
+      {t("evaluation.partialDirectPeriod", {
+        through: fmtDate(observation.period_end),
+        end: fmtDate(observation.requested_period_end),
+      })}
+    </p>
   );
 }
 
@@ -282,6 +296,7 @@ function CompareCard({ o }: { o: EvalObservationView }) {
   const fin = o.finance;
   return (
     <div className={card} data-evaluation-observation={o.campaign_id}>
+      <PartialPeriod observation={o} />
       <MetricTable o={o} plan />
       <details className={disclosure}>
         <summary className={summary}>{t(`${c}.dynamics`)}</summary>

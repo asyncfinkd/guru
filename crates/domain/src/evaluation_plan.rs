@@ -141,7 +141,8 @@ pub fn plan_check(
         };
     };
     let scope_confirmed = approved.and_then(|p| p.tool).is_none_or(|t| t == o.tool);
-    let comparable = scope_confirmed
+    let comparable = o.requested_period_end.is_none()
+        && scope_confirmed
         && approved.is_some_and(|p| {
             p.period_start == o.period_start
                 && p.period_end == o.period_end
@@ -307,11 +308,15 @@ pub struct Dynamics {
 }
 
 pub fn dynamics(current: &Observation, all: &[&Observation]) -> Option<Dynamics> {
+    if current.requested_period_end.is_some() {
+        return None;
+    }
     let length = days(current.period_start, current.period_end);
     let previous = all
         .iter()
         .filter(|o| {
-            o.campaign_id == current.campaign_id
+            o.requested_period_end.is_none()
+                && o.campaign_id == current.campaign_id
                 && o.period_end < current.period_start
                 && days(o.period_start, o.period_end) == length
                 && o.currency == current.currency

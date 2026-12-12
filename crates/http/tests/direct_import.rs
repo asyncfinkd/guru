@@ -462,6 +462,104 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn direct_import_uses_passport_coverage_and_reuses_the_complete_report(pool: PgPool) {
+    use chrono::{Days, NaiveDate, Utc};
+
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (cookie, project) = connected_project(&app, "direct-period@example.com").await;
+    let c = Some(cookie.as_str());
+    let uri = format!("/api/projects/{project}/yandex/direct/import");
+    let project_id = project.parse().unwrap();
+    let (_, last) = guru_domain::evaluation_api::direct_window(Utc::now());
+    let partial = last - Days::new(4);
+    let complete = last - Days::new(6);
+    let save_period = |from: NaiveDate| {
+        let pool = &pool;
+        async move {
+            guru_db::passport_periods::save(
+                pool,
+                project_id,
+                &guru_db::passport_periods::Row {
+                    scope: "company".into(),
+                    change: (from - Days::new(1)).to_string(),
+                    duration: "7".into(),
+                    custom: String::new(),
+                    from_date: (from - Days::new(8)).to_string(),
+                    after_date: from.to_string(),
+                },
+            )
+            .await
+            .unwrap()
+        }
+    };
+    for from in [partial, complete] {
+        for (kind, body) in [
+            ("AD_PERFORMANCE_REPORT", PERF),
+            ("SEARCH_QUERY_PERFORMANCE_REPORT", QUERIES),
+        ] {
+            report(kind)
+                .and(body_partial_json(json!({"params": {"SelectionCriteria": {
+                    "DateFrom": from.to_string(), "DateTo": last.to_string()
+                }}})))
+                .respond_with(ResponseTemplate::new(200).set_body_string(body))
+                .expect(1)
+                .mount(&stub)
+                .await;
+        }
+    }
+
+    save_period(partial).await;
+    let r = call(&app, "POST", &uri, c, None).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{:?}", r.body);
+    assert_eq!(
+        r.body["job"]["window"]["requested_to"],
+        (last + Days::new(2)).to_string()
+    );
+    assert_eq!(r.body["job"]["window"]["to"], last.to_string());
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let ends: Vec<(String, String)> = sqlx::query_as(
+        "select meta->'meta'->>'period_end', meta->'evidence'->>'direct_requested_end' from evaluation_imports",
+    ).fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        ends,
+        vec![(last.to_string(), (last + Days::new(2)).to_string()); 3]
+    );
+
+    save_period(complete).await;
+    call(&app, "POST", &uri, c, None).await;
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.body["job"]["window"]["from"], complete.to_string());
+    assert_eq!(r.body["job"]["window"]["requested_to"], last.to_string());
+    assert_eq!(imports(&pool).await.len(), 6);
+
+    sqlx::query("delete from jobs where status = 'done'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    call(&app, "POST", &uri, c, None).await;
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.body["job"]["note"], "reused");
+    assert_eq!(imports(&pool).await.len(), 6);
+
+    save_period(last + Days::new(2)).await;
+    call(&app, "POST", &uri, c, None).await;
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.body["job"]["note"], "awaiting_period");
+    assert_eq!(imports(&pool).await.len(), 6);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn direct_import_refusals_and_provider_failures(pool: PgPool) {
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;

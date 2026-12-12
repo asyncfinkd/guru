@@ -649,6 +649,58 @@ pub async fn last_api_import(
     .await
 }
 
+pub async fn direct_import_receipt(
+    pool: &PgPool,
+    project: Uuid,
+    account: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<Option<Json<Value>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "select r.result from direct_import_receipts r
+          where r.project_id = $1 and r.account_id = $2 and r.date_from = $3 and r.date_to = $4
+            and not exists (
+                select 1 from unnest(r.import_ids) as u(id)
+                where not exists (
+                    select 1 from evaluation_imports i
+                    where i.id = u.id and i.project_id = r.project_id and i.source = 'api'
+                      and i.kind = 'report' and i.status in ('imported', 'updated')
+                )
+            )",
+    )
+    .bind(project)
+    .bind(account)
+    .bind(from)
+    .bind(to)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn save_direct_import_receipt(
+    pool: &PgPool,
+    project: Uuid,
+    account: &str,
+    window: (NaiveDate, NaiveDate),
+    ids: &[Uuid],
+    result: &Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into direct_import_receipts (project_id, account_id, date_from, date_to, import_ids, result)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (project_id, account_id, date_from, date_to) do update
+         set import_ids = excluded.import_ids, result = excluded.result",
+    )
+    .bind(project)
+    .bind(account)
+    .bind(window.0)
+    .bind(window.1)
+    .bind(ids)
+    .bind(Json(result))
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// «Удалить»: the import and the rows, snapshots and links created from it. Imports it replaced become active
 /// again; campaigns left without data leave the registry. False when there is no such import.
 pub async fn delete_import(

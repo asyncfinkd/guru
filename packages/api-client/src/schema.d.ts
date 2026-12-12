@@ -4824,7 +4824,7 @@ export interface paths {
         get: operations["get_direct_import"];
         put?: never;
         /**
-         * «Обновить» of a connected Direct card: enqueues the import of the last 30 completed Moscow days (one unfinished
+         * «Обновить» of a connected Direct card: enqueues an import for the passport period or the last 30 completed Moscow days (one unfinished
          *     import per project: a second click returns the running one). Needs the grant and the advertiser bound to the
          *     project site.
          */
@@ -6515,6 +6515,7 @@ export interface components {
             run_at: string;
             /** @description `queued`, `running`, `done` or `failed`. */
             status: string;
+            window?: components["schemas"]["DirectImportWindow"] | null;
         };
         DirectImportStatus: {
             /**
@@ -6528,6 +6529,18 @@ export interface components {
              * @description «Последнее обновление»: the newest API import of the project; null = «Не выполнялось».
              */
             updated_at?: string | null;
+        };
+        /** @description Requested passport dates and the part that has ended in Moscow. */
+        DirectImportWindow: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            requested_to?: string | null;
+            /**
+             * Format: date
+             * @description End of the available range. It precedes `from` when the period has no completed days.
+             */
+            to: string;
         };
         DirectPassport: {
             cabinet: components["schemas"]["DirectPassportStatus"];
@@ -6775,6 +6788,11 @@ export interface components {
             company_id: string;
             detected_platform?: components["schemas"]["EvaluationPlatform"] | null;
             detected_tool?: components["schemas"]["EvalImportDetectedTool"] | null;
+            /**
+             * Format: date
+             * @description The end of the requested passport period when a Direct API report covers only its completed days.
+             */
+            direct_requested_end?: string | null;
         };
         /** @description Why a file cannot be imported; one field is set. */
         EvalImportFailure: {
@@ -7296,6 +7314,8 @@ export interface components {
             plan_reason?: components["schemas"]["EvalPlanReason"] | null;
             /** Format: uuid */
             product_id?: string | null;
+            /** Format: date */
+            requested_period_end?: string | null;
             /** @description «Показатель / единица · План · Факт · Отклонение». */
             rows: components["schemas"]["EvalPlanFactRow"][];
             source: string;
