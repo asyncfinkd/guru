@@ -7,9 +7,14 @@
 //! ошибка», «Данных пока нет». 2.1, 2.2 and 3.4 are automatic checks of the published pages and Sitemap
 //! (`crate::webmaster_audit`); before the first run they stay «Не начато».
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use url::Url;
 
 use crate::marketing::{ChannelRow, InfraRow, ToolStatus};
+use crate::platform::{PageType, Platform};
+use crate::product_yandex::{normalized_webmaster_url, webmaster_page};
+use crate::site_check::Verdict;
 use crate::traffic_services::{ServiceStatus, StepResult, StepState};
 
 pub const SERVICE_ID: &str = "company-webmaster";
@@ -250,10 +255,124 @@ pub fn known_pages(pages: &[SitePage]) -> Vec<crate::webmaster_audit::KnownPage>
         .collect()
 }
 
+/// Company URLs with current evidence that they are indexable. The count is for
+/// published company URLs whose technical checks are still missing or inconclusive.
+pub fn recrawl_pages(
+    pages: &[SitePage],
+    platform: &Platform,
+    target: &str,
+    checked: &[crate::webmaster_audit::PageResult],
+) -> (Vec<SitePage>, usize) {
+    let excluded_keys: BTreeSet<_> = platform
+        .pages
+        .iter()
+        .filter(|p| p.page_type == PageType::Product)
+        .map(|p| format!("custom:{}", p.id))
+        .collect();
+    let excluded = |p: &SitePage| {
+        p.key.starts_with("product:")
+            || excluded_keys.contains(&p.key)
+            || p.key
+                .strip_prefix("fixed:")
+                .is_some_and(|id| TECHNICAL.contains(&id))
+    };
+    let excluded_urls: BTreeSet<_> = pages
+        .iter()
+        .filter(|p| excluded(p))
+        .filter_map(|p| normalized_webmaster_url(&p.url))
+        .collect();
+    let checked: BTreeMap<_, _> = checked.iter().map(|p| (p.input.as_str(), p)).collect();
+    let mut selected = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut unchecked = 0;
+    for p in pages
+        .iter()
+        .filter(|p| !excluded(p) && published(&p.url) == (true, false))
+    {
+        let Some(url) = normalized_webmaster_url(&p.url).filter(|url| url.starts_with(target))
+        else {
+            continue;
+        };
+        if target.is_empty() || excluded_urls.contains(&url) || !seen.insert(url.clone()) {
+            continue;
+        }
+        match checked.get(url.as_str()) {
+            None => unchecked += 1,
+            Some(p) if p.result == Verdict::Unknown => unchecked += 1,
+            Some(evidence)
+                if evidence.result == Verdict::Passed
+                    && !excluded_urls.contains(&evidence.url)
+                    && webmaster_page((*evidence).clone()).result == Verdict::Passed =>
+            {
+                selected.push(SitePage { url, ..p.clone() });
+            }
+            _ => {}
+        }
+    }
+    (selected, unchecked)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::marketing::{ChannelRow, InfraRow};
+
+    #[test]
+    fn recrawl_lists_only_verified_company_pages() {
+        let target = "https://shop.ru/";
+        let page = |key: &str, path: &str| SitePage {
+            key: key.to_owned(),
+            url: format!("{target}{path}"),
+            name: key.to_owned(),
+        };
+        let pages = [
+            page("fixed:home", ""),
+            page("fixed:catalog", "collections"),
+            page("fixed:about", "collections"),
+            page("category:1", "shirts"),
+            page("category:2", "unchecked"),
+            page("product:1", "product"),
+            page("custom:duplicate-product", "product"),
+            page("fixed:not_found", "missing"),
+            page("custom:technical", "missing"),
+            page("custom:anchor", "collections#anchor"),
+        ];
+        let checked = pages
+            .iter()
+            .filter(|p| p.key != "category:2")
+            .map(|p| crate::webmaster_audit::PageResult {
+                input: p.url.clone(),
+                url: p.url.clone(),
+                name: p.name.clone(),
+                code: Some(200),
+                available: true,
+                rule: String::new(),
+                canonical: String::new(),
+                result: if p.key == "category:1" {
+                    Verdict::Failed
+                } else {
+                    Verdict::Passed
+                },
+                issues: if p.key == "category:1" {
+                    vec!["noindex".into()]
+                } else {
+                    vec![]
+                },
+                not_started: None,
+            })
+            .collect::<Vec<_>>();
+        let (eligible, unchecked) = recrawl_pages(&pages, &Platform::default(), target, &checked);
+        assert_eq!(
+            eligible.iter().map(|p| p.key.as_str()).collect::<Vec<_>>(),
+            ["fixed:home", "fixed:catalog"]
+        );
+        assert_eq!(unchecked, 1);
+        assert!(
+            recrawl_pages(&pages, &Platform::default(), target, &[])
+                .0
+                .is_empty()
+        );
+    }
 
     fn ctx(address: &str) -> Context<'_> {
         Context {

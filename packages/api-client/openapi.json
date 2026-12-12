@@ -20218,6 +20218,83 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/webmaster/recrawl": {
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Submit or refresh specific eligible Gate 0 company URLs. Every URL has its own outcome.",
+        "operationId": "act_on_company_webmaster_recrawl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyRecrawlInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRecrawlBatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}": {
       "put": {
         "tags": [
@@ -24852,6 +24929,143 @@
             "type": "integer",
             "format": "int64",
             "description": "0 when never saved. Send it back in `If-Match`."
+          }
+        }
+      },
+      "CompanyRecrawlAction": {
+        "type": "string",
+        "enum": [
+          "send",
+          "refresh"
+        ]
+      },
+      "CompanyRecrawlBatch": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyRecrawlResult"
+            }
+          }
+        }
+      },
+      "CompanyRecrawlInput": {
+        "type": "object",
+        "required": [
+          "action",
+          "urls"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CompanyRecrawlAction"
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CompanyRecrawlPage": {
+        "type": "object",
+        "required": [
+          "url",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "task": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyRecrawlTask"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "CompanyRecrawlResult": {
+        "type": "object",
+        "required": [
+          "url",
+          "reused"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reused": {
+            "type": "boolean",
+            "description": "A send returned a task already in the queue."
+          },
+          "task": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyRecrawlTask"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "CompanyRecrawlTask": {
+        "type": "object",
+        "required": [
+          "task_id",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ProductWebmasterRecrawlStatus"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CompanyRecrawlView": {
+        "type": "object",
+        "required": [
+          "pages",
+          "unchecked",
+          "batch_size"
+        ],
+        "properties": {
+          "batch_size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyRecrawlPage"
+            }
+          },
+          "unchecked": {
+            "type": "integer",
+            "description": "Published company URLs without a verified technical result.",
+            "minimum": 0
           }
         }
       },
@@ -53153,7 +53367,8 @@
           "sections",
           "unpublished",
           "connection",
-          "pages_current"
+          "pages_current",
+          "recrawl"
         ],
         "properties": {
           "address": {
@@ -53205,6 +53420,9 @@
           "pages_current": {
             "type": "boolean",
             "description": "The crawl still describes the project (same site and pages, under 24 hours)."
+          },
+          "recrawl": {
+            "$ref": "#/components/schemas/CompanyRecrawlView"
           },
           "sections": {
             "type": "array",
