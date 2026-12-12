@@ -8474,21 +8474,55 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
     );
     assert_eq!(m["steps"][0]["review"]["current"], false);
 
-    // Webmaster: «Нет» is a problem; «Да» can be confirmed and makes the block ready.
+    // The manual search-index note does not determine the technical Webmaster result.
     let r = values(json!({"indexed": "no", "checked_note": " 06.12 "})).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
         svc(&r.body, "product-yandex-webmaster")["status"],
-        "problem"
+        "not_started"
     );
     assert_eq!(r.body["yandex"]["checked_note"], "06.12");
     let r =
         values(json!({"indexed": "yes", "checked_note": "06.12", "main_action": "Заказ"})).await;
     assert_eq!(
         svc(&r.body, "product-yandex-webmaster")["status"],
-        "in_progress"
+        "not_started"
     );
+    assert_eq!(
+        review("product-yandex-webmaster", "indexing", "passed")
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let profile = call(
+        &app,
+        "PUT",
+        &format!("{p}/profile"),
+        c,
+        Some(json!({"website": "https://shop.example"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(profile.status, StatusCode::OK, "{:?}", profile.body);
+    guru_db::product_yandex::save_webmaster_check(
+        &pool,
+        project.parse().unwrap(),
+        product.parse().unwrap(),
+        &json!({
+            "target": "https://shop.example/",
+            "checked_at": chrono::Utc::now(),
+            "page": {
+                "input": "https://shop.example/margarita",
+                "url": "https://shop.example/margarita",
+                "name": "", "code": 200, "available": true, "issues": [],
+                "rule": "", "canonical": "", "result": "passed"
+            }
+        }),
+    )
+    .await
+    .unwrap();
     let r = review("product-yandex-webmaster", "indexing", "passed").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(svc(&r.body, "product-yandex-webmaster")["status"], "ready");
     assert_eq!(
         (r.body["yandex"]["ready"].as_u64(), r.body["ready"].as_u64()),
