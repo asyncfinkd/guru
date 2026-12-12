@@ -129,7 +129,7 @@ pub(crate) async fn product_budgets(
 /// «Цель»: the primary company goal of Gate 0 as the forecast reads it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ForecastGoal {
-    /// The goal's metric, or the one its description names; `null` → «Не определена».
+    /// The goal's saved metric, or null until one is selected.
     pub metric: Option<GoalMetric>,
     /// Decimal string.
     pub target: Option<Decimal>,

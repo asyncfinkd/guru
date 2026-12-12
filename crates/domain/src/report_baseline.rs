@@ -11,7 +11,6 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
-use crate::forecasting::metric_from_text;
 use crate::gate0::BlockStatus;
 use crate::goal::{GoalFields, Metric};
 use crate::sidebar::{Owner, Unit};
@@ -64,9 +63,7 @@ pub fn goal(primary: Option<PrimaryGoal<'_>>) -> GoalSnapshot {
     GoalSnapshot {
         id: Some(p.id),
         description: f.description.clone(),
-        metric: f
-            .metric
-            .or_else(|| f.description.as_deref().and_then(metric_from_text)),
+        metric: f.metric,
         target: f.target_value,
         deadline: f.deadline,
         budget: f.budget,
@@ -159,8 +156,7 @@ mod tests {
             updated_at: at(),
         }));
         assert_eq!(g.id, Some(id(1)));
-        // No metric chosen: the one the description names.
-        assert_eq!(g.metric, Some(Metric::Leads));
+        assert_eq!(g.metric, None);
         assert_eq!(g.target, Some(Decimal::from(155)));
         assert_eq!(g.budget, Some(Decimal::from(90000)));
         assert_eq!(g.updated_at, Some(at()));

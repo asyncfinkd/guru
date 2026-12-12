@@ -6,10 +6,8 @@
 //! days right after it. The period maths is the passport's ([`crate::passport_metrics`]).
 
 use chrono::NaiveDate;
-use regex::Regex;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use std::sync::LazyLock;
 use utoipa::ToSchema;
 
 use crate::goal::{GoalFields, Metric};
@@ -76,38 +74,6 @@ pub fn timing(s: &Settings, today: NaiveDate) -> Timing {
     periods::plan(&periods::apply(&base, periods::Key::Auto, ""), today)
 }
 
-static CPL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)cpl(?-u:\b)|цена\s*(заявк|лид)|стоимост.*(заявк|лид)").unwrap()
-});
-static CPA: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?-u:\b)cpa(?-u:\b)|стоимост.*(продаж|клиент|заказ)").unwrap());
-static ROI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"окуп|(?-u:\b)roi(?-u:\b)").unwrap());
-
-/// The goal metric named in a free-text description (legacy `g8MetricFromText`), first match wins.
-pub fn metric_from_text(text: &str) -> Option<Metric> {
-    let t = text.trim().to_lowercase();
-    if CPL.is_match(&t) {
-        Some(Metric::Cpl)
-    } else if CPA.is_match(&t) {
-        Some(Metric::Cpa)
-    } else if ROI.is_match(&t) {
-        Some(Metric::Roi)
-    } else if t.contains("прибыл") {
-        Some(Metric::Profit)
-    } else if t.contains("выруч") {
-        Some(Metric::Revenue)
-    } else if ["продаж", "заказ", "покуп"].iter().any(|w| t.contains(w)) {
-        Some(Metric::Sales)
-    } else if ["заяв", "лид", "обращен", "звон"]
-        .iter()
-        .any(|w| t.contains(w))
-    {
-        Some(Metric::Leads)
-    } else {
-        None
-    }
-}
-
 /// What the goal still needs for the check («Для проверки достижения цели укажите …»).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -124,7 +90,7 @@ pub enum GoalGap {
 /// The company goal as Gate 5 reads it: the primary active goal of Gate 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoalView {
-    /// The goal's metric, or the one its description names.
+    /// The saved goal metric.
     pub metric: Option<Metric>,
     pub target: Option<Decimal>,
     pub deadline: Option<NaiveDate>,
@@ -143,9 +109,7 @@ pub struct GoalView {
 pub fn goal(primary: Option<&GoalFields>, timing: &Timing, today: NaiveDate) -> GoalView {
     let empty = GoalFields::default();
     let g = primary.unwrap_or(&empty);
-    let metric = g
-        .metric
-        .or_else(|| g.description.as_deref().and_then(metric_from_text));
+    let metric = g.metric;
     let valid = metric.is_some() && g.target_value.is_some();
     let last = timing
         .after
@@ -310,23 +274,6 @@ mod tests {
         assert_eq!(apply(&s, Key::Change, "2026-12-10").change, "2026-12-10");
     }
 
-    /// 02 «Цель и период»: the metric a description names (legacy `g8MetricFromText`).
-    #[test]
-    fn goal_and_period_metric_from_text() {
-        assert_eq!(metric_from_text("Снизить CPL до 900"), Some(Metric::Cpl));
-        assert_eq!(metric_from_text("Цена лида не выше 500"), Some(Metric::Cpl));
-        assert_eq!(metric_from_text("Стоимость продажи"), Some(Metric::Cpa));
-        assert_eq!(metric_from_text("окупаемость рекламы"), Some(Metric::Roi));
-        assert_eq!(metric_from_text("Прибыль 1 млн"), Some(Metric::Profit));
-        assert_eq!(metric_from_text("выручка"), Some(Metric::Revenue));
-        assert_eq!(metric_from_text("100 заказов"), Some(Metric::Sales));
-        assert_eq!(metric_from_text("155 заявок"), Some(Metric::Leads));
-        assert_eq!(metric_from_text("Больше звонков"), Some(Metric::Leads));
-        assert_eq!(metric_from_text("Расти"), None);
-        // A Latin word containing «cpl» is not CPL.
-        assert_eq!(metric_from_text("xcplx"), None);
-    }
-
     /// 02 «Цель и период»: which goal is confirmed and current.
     #[test]
     fn goal_and_period_goal() {
@@ -337,12 +284,21 @@ mod tests {
         assert_eq!(g.missing, vec![GoalGap::Metric, GoalGap::Target]);
 
         let mut fields = GoalFields {
-            description: Some("155 заявок".into()),
+            description: Some("155 заявок, включая запросы на заказ".into()),
             target_value: Some(Decimal::from(155)),
             deadline: Some(d("2026-12-17")),
             allowed_cost: Some(Decimal::from(900)),
             ..Default::default()
         };
+        let week = timing(&set("2026-12-10", Some("7"), ""), today);
+        let g = goal(Some(&fields), &week, today);
+        assert_eq!(g.metric, None);
+        assert_eq!(g.target, Some(Decimal::from(155)));
+        assert!(!g.valid && !g.current);
+        assert_eq!((g.target_readout, g.desired_cpl), (None, None));
+        assert_eq!(g.missing, vec![GoalGap::Metric]);
+
+        fields.metric = Some(Metric::Leads);
         let g = goal(Some(&fields), &none, today);
         assert_eq!(
             (g.metric, g.valid, g.current),
@@ -354,7 +310,6 @@ mod tests {
         );
         assert!(g.missing.is_empty());
 
-        let week = timing(&set("2026-12-10", Some("7"), ""), today);
         let g = goal(Some(&fields), &week, today);
         assert!(g.current);
         assert_eq!(g.target_readout, Some(Decimal::from(155)));
