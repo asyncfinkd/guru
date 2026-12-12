@@ -299,7 +299,7 @@ function Connection({
   );
 }
 
-function StepItem({
+export function StepItem({
   projectId,
   service,
   step,
@@ -480,17 +480,14 @@ function Details({
         <div className="mt-2 flex flex-col gap-2">
           <p>{o ? "" : t(`${d}.pagesEmpty`)}</p>
           {o && (
-            <>
-              <p>
-                {t(`${k}.pages.checked`, {
-                  checked: o.coverage.checked,
-                  total: o.coverage.total,
-                  at: new Date(o.checked_at).toLocaleString(i18n.language),
-                })}{" "}
-                {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
-              </p>
-              <WebmasterPageCoverage observation={o} />
-            </>
+            <p>
+              {t(`${k}.pages.checked`, {
+                checked: o.coverage.checked,
+                total: o.coverage.total,
+                at: new Date(o.checked_at).toLocaleString(i18n.language),
+              })}{" "}
+              {t(`${k}.pages.${o.coverage.complete ? "complete" : "partial"}`)}
+            </p>
           )}
           <ApiDiagnostics service={service} />
           {pre}
@@ -641,11 +638,12 @@ function PageReport({ service, checkButton }: { service: WebmasterService; check
         <p className="text-sm">{service.pages ? t(`${k}.fact.stale`) : t(`${k}.pagesLead`)}</p>
       )}
       <div>{checkButton}</div>
+      {o && <WebmasterPageCoverage observation={o} />}
     </>
   );
 }
 
-export function WebmasterPageCoverage({ observation }: { observation: WebmasterPageObservation }) {
+function WebmasterPageCoverage({ observation }: { observation: WebmasterPageObservation }) {
   const { t } = useTranslation();
   const { pages, pending, coverage } = observation;
   const confirmed = pages.filter((page) => page.result === "failed");
@@ -658,7 +656,8 @@ export function WebmasterPageCoverage({ observation }: { observation: WebmasterP
   return (
     <>
       {confirmed.length > 0 && (
-        <section>
+        <section className="text-sm">
+          <p>{t(`${k}.pages.fix`)}</p>
           <h5 className="font-medium">{t(`${label}.confirmed`)}</h5>
           {confirmed.map((page) => <PageProblem key={page.input} page={page} />)}
         </section>
