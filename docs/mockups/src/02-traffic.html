@@ -1,43 +1,223 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="mockup.css">
-<style>
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.svc{display:flex;flex-direction:column;gap:10px}
-.svc .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.ev{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-wrap:wrap;gap:6px}
-.ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
-.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
-.sum .card{padding:10px 14px;display:flex;justify-content:space-between;align-items:center}.sum .kpi .v{margin:0;font-size:22px}
-.tabs{margin:12px 0 12px}
-</style></head>
-<body data-gate="2">
-<div class="eyebrow">Ворота 2</div>
-<h1>Готовность к трафику</h1>
-<div class="sub">Каждый сервис проверяется по факту: API Яндекса, ответ сервера, скриншот или ссылка. «Выбран» ≠ «работает».</div>
-<div class="tabs"><span class="on">Компания</span><span>Продукт / Услуга</span><span>Юридическая база</span></div>
-<div class="sum">
- <div class="card kpi"><div class="l">Работает</div><div class="v num" style="color:var(--ready)">9</div></div>
- <div class="card kpi"><div class="l">Требует улучшения</div><div class="v num" style="color:var(--work)">3</div></div>
- <div class="card kpi"><div class="l">Не работает</div><div class="v num" style="color:var(--problem)">1</div></div>
- <div class="card kpi"><div class="l">Не требуется</div><div class="v num" style="color:var(--muted)">1</div></div>
-</div>
-<div class="cards">
- <div class="card svc"><div class="top"><div style="display:flex;gap:10px"><span class="ico" style="background:#fdecc8;color:#c2410c">М</span><div><h3>Яндекс Метрика · счётчик</h3><div class="hint mono">№ 98 412 377</div></div></div><span class="st r">Работает</span></div>
-  <div class="sub">Код найден на 41 из 41 страниц, данные поступают.</div>
-  <div class="ev"><span class="chip">✓ API Метрики</span><span class="chip">✓ Вебвизор</span><span class="chip">проверено 12.12</span></div></div>
- <div class="card svc"><div class="top"><div style="display:flex;gap:10px"><span class="ico" style="background:#fdecc8;color:#c2410c">◎</span><div><h3>Конверсионная цель</h3><div class="hint">«Заявка: форма в корзине»</div></div></div><span class="st r">Работает</span></div>
-  <div class="sub">Достижения за 7 дней: <b class="num">23</b>. Цель отмечена ключевой.</div>
-  <div class="ev"><span class="chip">✓ JS-событие</span><span class="chip">✓ тестовое срабатывание</span></div></div>
- <div class="card svc"><div class="top"><div style="display:flex;gap:10px"><span class="ico" style="background:#e0ecff;color:#1d4ed8">W</span><div><h3>Яндекс Вебмастер</h3><div class="hint">Страницы и Sitemap</div></div></div><span class="st w">Требует улучшения</span></div>
-  <div class="sub">3 страницы каталога отвечают 404, Sitemap содержит их.</div>
-  <div class="ev"><span class="chip">проверено 312 URL</span><span class="chip" style="color:var(--work)">3 × 404</span></div></div>
- <div class="card svc"><div class="top"><div style="display:flex;gap:10px"><span class="ico" style="background:var(--problem-soft);color:var(--problem)">C</span><div><h3>CRM и учёт заявок</h3><div class="hint">amoCRM · воронка «Опт»</div></div></div><span class="st p">Не работает</span></div>
-  <div class="sub">Тестовая заявка дошла до Метрики, но не появилась в CRM.</div>
-  <div class="ev"><span class="chip" style="color:var(--problem)">сверка: 0 из 1</span><span class="chip">блокирует запуск</span></div></div>
- <div class="card svc"><div class="top"><div style="display:flex;gap:10px"><span class="ico" style="background:var(--brand-soft);color:var(--brand)">§</span><div><h3>Политика ПДн</h3><div class="hint">152-ФЗ</div></div></div><span class="st r">Работает</span></div>
-  <div class="sub">Ссылка в футере и у каждой формы, согласие отдельной галочкой.</div>
-  <div class="ev"><span class="chip">✓ /privacy</span><span class="chip">✓ 4 формы</span></div></div>
- <div class="card svc"><div class="top"><div style="display:flex;gap:10px"><span class="ico" style="background:var(--brand-soft);color:var(--brand)">◍</span><div><h3>Cookie-баннер с согласием</h3><div class="hint">Tilda</div></div></div><span class="st w">Требует улучшения</span></div>
-  <div class="sub">Баннер есть, но Метрика грузится до согласия.</div>
-  <div class="ev"><span class="chip">скриншот 12.12</span><span class="chip" style="color:var(--work)">порядок загрузки</span></div></div>
-</div>
-<script src="chrome.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="mockup.css" />
+    <style>
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      .svc {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .svc .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .ev {
+        border-top: 1px dashed var(--line);
+        padding-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .ico {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 13px;
+        flex: none;
+      }
+      .sum {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .sum .card {
+        padding: 10px 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .sum .kpi .v {
+        margin: 0;
+        font-size: 22px;
+      }
+      .tabs {
+        margin: 12px 0 12px;
+      }
+    </style>
+  </head>
+  <body data-gate="2">
+    <div class="eyebrow">Ворота 2</div>
+    <h1>Готовность к трафику</h1>
+    <div class="sub">
+      Каждый сервис проверяется по факту: API Яндекса, ответ сервера, скриншот
+      или ссылка. «Выбран» ≠ «работает».
+    </div>
+    <div class="tabs">
+      <span class="on">Компания</span><span>Продукт / Услуга</span
+      ><span>Юридическая база</span>
+    </div>
+    <div class="sum">
+      <div class="card kpi">
+        <div class="l">Работает</div>
+        <div class="v num" style="color: var(--ready)">9</div>
+      </div>
+      <div class="card kpi">
+        <div class="l">Требует улучшения</div>
+        <div class="v num" style="color: var(--work)">3</div>
+      </div>
+      <div class="card kpi">
+        <div class="l">Не работает</div>
+        <div class="v num" style="color: var(--problem)">1</div>
+      </div>
+      <div class="card kpi">
+        <div class="l">Не требуется</div>
+        <div class="v num" style="color: var(--muted)">1</div>
+      </div>
+    </div>
+    <div class="cards">
+      <div class="card svc">
+        <div class="top">
+          <div style="display: flex; gap: 10px">
+            <span class="ico" style="background: #fdecc8; color: #c2410c"
+              >М</span
+            >
+            <div>
+              <h3>Яндекс Метрика · счётчик</h3>
+              <div class="hint mono">№ 98 412 377</div>
+            </div>
+          </div>
+          <span class="st r">Работает</span>
+        </div>
+        <div class="sub">Код найден на 41 из 41 страниц, данные поступают.</div>
+        <div class="ev">
+          <span class="chip">✓ API Метрики</span
+          ><span class="chip">✓ Вебвизор</span
+          ><span class="chip">проверено 12.12</span>
+        </div>
+      </div>
+      <div class="card svc">
+        <div class="top">
+          <div style="display: flex; gap: 10px">
+            <span class="ico" style="background: #fdecc8; color: #c2410c"
+              >◎</span
+            >
+            <div>
+              <h3>Конверсионная цель</h3>
+              <div class="hint">«Заявка: форма в корзине»</div>
+            </div>
+          </div>
+          <span class="st r">Работает</span>
+        </div>
+        <div class="sub">
+          Достижения за 7 дней: <b class="num">23</b>. Цель отмечена ключевой.
+        </div>
+        <div class="ev">
+          <span class="chip">✓ JS-событие</span
+          ><span class="chip">✓ тестовое срабатывание</span>
+        </div>
+      </div>
+      <div class="card svc">
+        <div class="top">
+          <div style="display: flex; gap: 10px">
+            <span class="ico" style="background: #e0ecff; color: #1d4ed8"
+              >W</span
+            >
+            <div>
+              <h3>Яндекс Вебмастер</h3>
+              <div class="hint">Страницы и Sitemap</div>
+            </div>
+          </div>
+          <span class="st w">Требует улучшения</span>
+        </div>
+        <div class="sub">
+          3 страницы каталога отвечают 404, Sitemap содержит их.
+        </div>
+        <div class="ev">
+          <span class="chip">проверено 312 URL</span
+          ><span class="chip" style="color: var(--work)">3 × 404</span>
+        </div>
+      </div>
+      <div class="card svc">
+        <div class="top">
+          <div style="display: flex; gap: 10px">
+            <span
+              class="ico"
+              style="background: var(--problem-soft); color: var(--problem)"
+              >C</span
+            >
+            <div>
+              <h3>CRM и учёт заявок</h3>
+              <div class="hint">amoCRM · воронка «Опт»</div>
+            </div>
+          </div>
+          <span class="st p">Не работает</span>
+        </div>
+        <div class="sub">
+          Тестовая заявка дошла до Метрики, но не появилась в CRM.
+        </div>
+        <div class="ev">
+          <span class="chip" style="color: var(--problem)">сверка: 0 из 1</span
+          ><span class="chip">блокирует запуск</span>
+        </div>
+      </div>
+      <div class="card svc">
+        <div class="top">
+          <div style="display: flex; gap: 10px">
+            <span
+              class="ico"
+              style="background: var(--brand-soft); color: var(--brand)"
+              >§</span
+            >
+            <div>
+              <h3>Политика ПДн</h3>
+              <div class="hint">152-ФЗ</div>
+            </div>
+          </div>
+          <span class="st r">Работает</span>
+        </div>
+        <div class="sub">
+          Ссылка в футере и у каждой формы, согласие отдельной галочкой.
+        </div>
+        <div class="ev">
+          <span class="chip">✓ /privacy</span
+          ><span class="chip">✓ 4 формы</span>
+        </div>
+      </div>
+      <div class="card svc">
+        <div class="top">
+          <div style="display: flex; gap: 10px">
+            <span
+              class="ico"
+              style="background: var(--brand-soft); color: var(--brand)"
+              >◍</span
+            >
+            <div>
+              <h3>Cookie-баннер с согласием</h3>
+              <div class="hint">Tilda</div>
+            </div>
+          </div>
+          <span class="st w">Требует улучшения</span>
+        </div>
+        <div class="sub">Баннер есть, но Метрика грузится до согласия.</div>
+        <div class="ev">
+          <span class="chip">скриншот 12.12</span
+          ><span class="chip" style="color: var(--work)">порядок загрузки</span>
+        </div>
+      </div>
+    </div>
+    <script src="chrome.js"></script>
+  </body>
+</html>

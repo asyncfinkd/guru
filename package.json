@@ -2,16 +2,21 @@
   "name": "guru",
   "private": true,
   "packageManager": "pnpm@12.23.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "gen": "cargo run -q -p guru-api -- openapi > packages/api-client/openapi.json && pnpm --filter @guru/api-client gen"
   },
   "devDependencies": {
+    "prettier": "3.10.2",
     "turbo": "^2"
   }
 }

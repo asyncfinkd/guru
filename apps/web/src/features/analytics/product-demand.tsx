@@ -5,20 +5,27 @@ import {
   type ProductDemandPhrase,
   type ProductDemandSource,
   unwrap,
-} from "@guru/api-client";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Card, Popover, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { useInvalidateProject, useSerial } from "../../lib/autosave";
-import { jump } from "../starting-point/company-foundation";
-import { StatusPill } from "../starting-point/status-pill";
-import { CopyButton, DEMAND_GRID, METRICS, MetricInputs, type Rating, RelevanceSelect } from "./demand-cells";
-import { demandCsv } from "./demand-view";
-import { CardCandidates } from "./product-card-candidates";
-import { MetricsImport } from "./product-demand-import";
+import { Alert, Card, Popover, Skeleton } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { useInvalidateProject, useSerial } from '../../lib/autosave';
+import { jump } from '../starting-point/company-foundation';
+import { StatusPill } from '../starting-point/status-pill';
+import {
+  CopyButton,
+  DEMAND_GRID,
+  METRICS,
+  MetricInputs,
+  type Rating,
+  RelevanceSelect,
+} from './demand-cells';
+import { demandCsv } from './demand-view';
+import { CardCandidates } from './product-card-candidates';
+import { MetricsImport } from './product-demand-import';
 import {
   DEFAULT_SORT,
   exportFileName,
@@ -30,24 +37,26 @@ import {
   type SortField,
   sortPhrases,
   visiblePhrases,
-} from "./product-demand-view";
+} from './product-demand-view';
 
-const pk = "analytics.productDemand";
+const pk = 'analytics.productDemand';
 
 export const productDemandQuery = (projectId: string, productId: string) =>
   queryOptions({
-    queryKey: ["project", projectId, "product-demand", productId],
+    queryKey: ['project', projectId, 'product-demand', productId],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/products/{product_id}/demand", {
+        api.GET('/api/projects/{id}/products/{product_id}/demand', {
           params: { path: { id: projectId, product_id: productId } },
         }),
       ),
   });
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob(["﻿", text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
+  const url = URL.createObjectURL(
+    new Blob(['﻿', text], { type: 'text/csv;charset=utf-8' }),
+  );
+  const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
@@ -58,45 +67,52 @@ function download(name: string, text: string) {
 export function openPage(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  const card = el.querySelector("details");
+  const card = el.querySelector('details');
   if (card) card.open = true;
-  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 type Undo = { phrase: string; key: string; previous: string };
 
 /** Where a source link «↗» leads (Gate 0 is a jump to its block). */
-const SOURCE_TARGETS: Record<Exclude<ProductDemandSource, "gate0">, string> = {
-  product_page: "product-card-block",
-  service_page: "service-page-block",
-  card: "product-card-candidates",
+const SOURCE_TARGETS: Record<Exclude<ProductDemandSource, 'gate0'>, string> = {
+  product_page: 'product-card-block',
+  service_page: 'service-page-block',
+  card: 'product-card-candidates',
 };
 
 /**
  * Gate 1 «Спрос, ценность, позиционирование · Продукт/Услуга» (docs/domain/01-gates-0-2.md): «Семантика и спрос».
  */
-export function ProductDemandBlock({ projectId, productId }: { projectId: string; productId: string }) {
+export function ProductDemandBlock({
+  projectId,
+  productId,
+}: {
+  projectId: string;
+  productId: string;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const query = productDemandQuery(projectId, productId);
   const demand = useQuery(query);
   const invalidate = useInvalidateProject(projectId);
   const serial = useSerial();
-  const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [narrow, setNarrow] = useState<Narrow>(NO_NARROW);
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [copy, setCopy] = useState("");
+  const [copy, setCopy] = useState('');
   const [undo, setUndo] = useState<Undo | null>(null);
   const [adding, setAdding] = useState(false);
-  const [newPhrase, setNewPhrase] = useState("");
+  const [newPhrase, setNewPhrase] = useState('');
   const [error, setError] = useState<unknown>(null);
 
-  if (demand.isError) return <Alert>{errorMessage(demand.error, t("errors.generic"))}</Alert>;
-  if (!demand.data) return <Skeleton className="h-24 w-full rounded-xl" />;
+  if (demand.isError)
+    return <Alert>{errorMessage(demand.error, t('errors.generic'))}</Alert>;
+  if (!demand.data) return <Skeleton className='h-24 w-full rounded-xl' />;
   const data = demand.data;
   const path = { params: { path: { id: projectId, product_id: productId } } };
-  const base = "/api/projects/{id}/products/{product_id}/demand";
+  const base = '/api/projects/{id}/products/{product_id}/demand';
 
   /** The answer of every write is the whole block; other blocks (Gate 0 keywords and JTBD, company demand) refetch. */
   const run = (task: () => Promise<ProductDemand>, after?: () => void) =>
@@ -106,8 +122,8 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
         queryClient.setQueryData(query.queryKey, await task());
         after?.();
         void queryClient.invalidateQueries({
-          queryKey: ["project", projectId],
-          predicate: (q) => q.queryKey[2] !== "product-demand",
+          queryKey: ['project', projectId],
+          predicate: (q) => q.queryKey[2] !== 'product-demand',
         });
       } catch (e) {
         setError(e);
@@ -128,45 +144,84 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
     });
 
   const additional = data.jtbd.slice(1);
-  if (filter.startsWith("additional:") && !additional.some((j) => `additional:${j.id}` === filter)) setFilter("all");
+  if (
+    filter.startsWith('additional:') &&
+    !additional.some((j) => `additional:${j.id}` === filter)
+  )
+    setFilter('all');
   const bucketLabel = (bucket: string) => {
-    if (bucket === "primary") return t(`${pk}.primary`);
+    if (bucket === 'primary') return t(`${pk}.primary`);
     const j = additional.find((x) => `additional:${x.id}` === bucket);
     return j ? t(`${pk}.jtbdN`, { n: j.number }) : t(`${pk}.outside`);
   };
   const tabs: [string, string][] = [
-    ["all", t(`${pk}.all`)],
-    ["primary", t(`${pk}.primary`)],
-    ...additional.map((j): [string, string] => [`additional:${j.id}`, t(`${pk}.jtbdN`, { n: j.number })]),
-    ["outside", t(`${pk}.outside`)],
+    ['all', t(`${pk}.all`)],
+    ['primary', t(`${pk}.primary`)],
+    ...additional.map((j): [string, string] => [
+      `additional:${j.id}`,
+      t(`${pk}.jtbdN`, { n: j.number }),
+    ]),
+    ['outside', t(`${pk}.outside`)],
   ];
   const newCount = data.phrases.filter((p) => p.new_from_import).length;
   if (narrow.newOnly && !newCount) setNarrow({ ...narrow, newOnly: false });
-  const visible = sortPhrases(visiblePhrases(data.phrases, filter, search, narrow), sort);
+  const visible = sortPhrases(
+    visiblePhrases(data.phrases, filter, search, narrow),
+    sort,
+  );
   /** «Источник» as one line: the JTBD group and «Семантика страницы» (company moves are not a product source). */
   const sourceLabel = (p: ProductDemandPhrase) =>
-    [p.bucket === "primary" || p.bucket.startsWith("additional:") ? bucketLabel(p.bucket) : t(`${pk}.outside`)]
+    [
+      p.bucket === 'primary' || p.bucket.startsWith('additional:')
+        ? bucketLabel(p.bucket)
+        : t(`${pk}.outside`),
+    ]
       .concat(p.on_page ? [t(`${pk}.source.page`)] : [])
-      .join(" · ");
-  const pageBlocked = data.page_blocked ? t(`${pk}.pageBlocked.${data.page_blocked}`) : null;
-  const selection = data.selections.find((s) => s.filter === filter) ?? data.selections[0];
+      .join(' · ');
+  const pageBlocked = data.page_blocked
+    ? t(`${pk}.pageBlocked.${data.page_blocked}`)
+    : null;
+  const selection =
+    data.selections.find((s) => s.filter === filter) ?? data.selections[0];
   const count = (key: string) => data.counts[key] ?? 0;
-  const headers = [t(`${pk}.keyword`), ...METRICS.map((m) => t(`analytics.demand.metrics.${m}`))];
+  const headers = [
+    t(`${pk}.keyword`),
+    ...METRICS.map((m) => t(`analytics.demand.metrics.${m}`)),
+  ];
 
   const assign = (phrase: ProductDemandPhrase, bucket: string | null) =>
     void run(
-      () => unwrap(api.PUT(`${base}/assignment`, { ...path, body: { key: phrase.key, bucket } })),
-      () => setUndo(bucket === "company" ? null : { phrase: phrase.phrase, key: phrase.key, previous: phrase.bucket }),
+      () =>
+        unwrap(
+          api.PUT(`${base}/assignment`, {
+            ...path,
+            body: { key: phrase.key, bucket },
+          }),
+        ),
+      () =>
+        setUndo(
+          bucket === 'company'
+            ? null
+            : {
+                phrase: phrase.phrase,
+                key: phrase.key,
+                previous: phrase.bucket,
+              },
+        ),
     );
   const copyAll = async () => {
     const phrases = visible.map((p) => p.phrase);
     try {
-      await navigator.clipboard.writeText(phrases.join("\n"));
-      setCopy(t(`${pk}.copied`, { phrases: t(`${pk}.phrases`, { count: phrases.length }) }));
+      await navigator.clipboard.writeText(phrases.join('\n'));
+      setCopy(
+        t(`${pk}.copied`, {
+          phrases: t(`${pk}.phrases`, { count: phrases.length }),
+        }),
+      );
     } catch {
       setCopy(t(`${pk}.copyFailed`));
     }
-    setTimeout(() => setCopy(""), 1600);
+    setTimeout(() => setCopy(''), 1600);
   };
   const addPhrase = (e: FormEvent) => {
     e.preventDefault();
@@ -175,61 +230,71 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
     void run(
       () => unwrap(api.POST(`${base}/phrases`, { ...path, body: { value } })),
       () => {
-        setNewPhrase("");
+        setNewPhrase('');
         setAdding(false);
       },
     );
   };
   const empty = search
     ? t(`${pk}.emptySearch`)
-    : filter === "outside"
+    : filter === 'outside'
       ? t(`${pk}.emptyOutside`)
-      : filter !== "all"
+      : filter !== 'all'
         ? t(`${pk}.emptyJtbd`)
         : t(`${pk}.empty`);
   const grid = DEMAND_GRID;
   const sortHead = (field: SortField, label: string) => {
     const active = sort.field === field;
-    const next = active && sort.direction === "desc" ? t(`${pk}.sortAsc`) : t(`${pk}.sortDesc`);
+    const next =
+      active && sort.direction === 'desc'
+        ? t(`${pk}.sortAsc`)
+        : t(`${pk}.sortDesc`);
     return (
       <button
         key={field}
-        type="button"
-        className="text-left"
+        type='button'
+        className='text-left'
         aria-pressed={active}
         aria-label={t(`${pk}.sortBy`, { label, next })}
         title={t(`${pk}.sortBy`, { label, next })}
         onClick={() => setSort(nextSort(sort, field))}
       >
-        {label} <span aria-hidden="true">{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
+        {label}{' '}
+        <span aria-hidden='true'>
+          {active ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}
+        </span>
       </button>
     );
   };
 
   return (
-    <Card className="p-0" id="product-demand-block">
-      <details open className="group">
-        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
+    <Card className='p-0' id='product-demand-block'>
+      <details open className='group'>
+        <summary className='flex cursor-pointer items-center justify-between gap-4 px-5 py-4'>
           <span>
-            <span className="block font-semibold">{t(`${pk}.title`)}</span>
-            <small className="text-xs text-ink-muted">{data.progress}</small>
+            <span className='block font-semibold'>{t(`${pk}.title`)}</span>
+            <small className='text-xs text-ink-muted'>{data.progress}</small>
           </span>
           <StatusPill status={data.status} />
         </summary>
-        <div className="flex flex-col gap-3 border-t border-line p-4 text-sm">
+        <div className='flex flex-col gap-3 border-t border-line p-4 text-sm'>
           <header>
-            <h3 className="font-medium">{t(`${pk}.heading`)}</h3>
-            <p className="text-xs text-ink-muted">{data.summary}</p>
+            <h3 className='font-medium'>{t(`${pk}.heading`)}</h3>
+            <p className='text-xs text-ink-muted'>{data.summary}</p>
           </header>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label={t(`${pk}.filterGroup`)} className="flex flex-wrap gap-1">
+          <div className='flex flex-wrap items-center gap-2'>
+            <div
+              role='group'
+              aria-label={t(`${pk}.filterGroup`)}
+              className='flex flex-wrap gap-1'
+            >
               {tabs.map(([key, label]) => (
                 <button
                   key={key}
-                  type="button"
+                  type='button'
                   aria-pressed={filter === key}
-                  className={`rounded-lg border px-2 py-1 text-xs ${filter === key ? "border-brand bg-brand/10" : "border-line"}`}
+                  className={`rounded-lg border px-2 py-1 text-xs ${filter === key ? 'border-brand bg-brand/10' : 'border-line'}`}
                   onClick={() => setFilter(key)}
                 >
                   {label} <b>{count(key)}</b>
@@ -238,15 +303,22 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
             </div>
             {additional.length < 3 && (
               <button
-                type="button"
-                className="rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50"
+                type='button'
+                className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
                 disabled={!data.jtbd.length}
-                title={data.jtbd.length ? undefined : t(`${pk}.addJtbdDisabled`)}
+                title={
+                  data.jtbd.length ? undefined : t(`${pk}.addJtbdDisabled`)
+                }
                 onClick={() =>
                   void serial(async () => {
                     setError(null);
                     try {
-                      const created = await unwrap(api.POST("/api/projects/{id}/products/{product_id}/jtbd", path));
+                      const created = await unwrap(
+                        api.POST(
+                          '/api/projects/{id}/products/{product_id}/jtbd',
+                          path,
+                        ),
+                      );
                       setFilter(`additional:${created.id}`);
                     } catch (e) {
                       setError(e);
@@ -260,20 +332,20 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
             )}
           </div>
 
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-xs">
+          <div className='flex flex-wrap items-end gap-2'>
+            <label className='flex flex-col gap-1 text-xs'>
               <span>{t(`${pk}.search`)}</span>
               <input
-                type="search"
-                className="rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+                type='search'
+                className='rounded-lg border border-line bg-surface px-2 py-1 text-sm'
                 placeholder={t(`${pk}.searchPlaceholder`)}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </label>
             <button
-              type="button"
-              className="rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50"
+              type='button'
+              className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
               disabled={!visible.length}
               onClick={() =>
                 download(
@@ -284,7 +356,9 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
                       phrase: p.phrase,
                       values: [
                         ...p.values,
-                        t(`${pk}.relevanceValues.${p.not_relevant ? "not_relevant" : (p.relevance ?? "none")}`),
+                        t(
+                          `${pk}.relevanceValues.${p.not_relevant ? 'not_relevant' : (p.relevance ?? 'none')}`,
+                        ),
                         sourceLabel(p),
                       ],
                     })),
@@ -295,23 +369,28 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
               {t(`${pk}.export`)}
             </button>
             <button
-              type="button"
-              className="rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50"
+              type='button'
+              className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
               disabled={!visible.length}
               onClick={() => void copyAll()}
             >
               {copy || t(`${pk}.copy`)}
             </button>
-            <label className="flex flex-col gap-1 text-xs">
+            <label className='flex flex-col gap-1 text-xs'>
               <span>{t(`${pk}.source.title`)}</span>
               <select
                 aria-label={t(`${pk}.membershipFilter`)}
-                className="rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+                className='rounded-lg border border-line bg-surface px-2 py-1 text-sm'
                 value={narrow.membership}
-                onChange={(e) => setNarrow({ ...narrow, membership: e.target.value as Membership | "all" })}
+                onChange={(e) =>
+                  setNarrow({
+                    ...narrow,
+                    membership: e.target.value as Membership | 'all',
+                  })
+                }
               >
-                <option value="all">{t(`${pk}.membershipAll`)}</option>
-                {(["jtbd", "page", "both", "neither"] as const).map((m) => (
+                <option value='all'>{t(`${pk}.membershipAll`)}</option>
+                {(['jtbd', 'page', 'both', 'neither'] as const).map((m) => (
                   <option key={m} value={m}>
                     {t(`${pk}.membership.${m}`)}
                   </option>
@@ -319,11 +398,13 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
               </select>
             </label>
             {newCount > 0 && (
-              <label className="flex items-center gap-1 self-center text-xs">
+              <label className='flex items-center gap-1 self-center text-xs'>
                 <input
-                  type="checkbox"
+                  type='checkbox'
                   checked={narrow.newOnly}
-                  onChange={(e) => setNarrow({ ...narrow, newOnly: e.target.checked })}
+                  onChange={(e) =>
+                    setNarrow({ ...narrow, newOnly: e.target.checked })
+                  }
                 />
                 {t(`${pk}.newOnly`, { count: newCount })}
               </label>
@@ -338,16 +419,21 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
           </div>
 
           {undo && (
-            <p aria-live="polite" className="text-xs">
-              {t(`${pk}.moved`, { phrase: undo.phrase })}{" "}
+            <p aria-live='polite' className='text-xs'>
+              {t(`${pk}.moved`, { phrase: undo.phrase })}{' '}
               <button
-                type="button"
-                className="underline"
+                type='button'
+                className='underline'
                 onClick={() => {
                   const back = undo;
                   setUndo(null);
                   void run(() =>
-                    unwrap(api.PUT(`${base}/assignment`, { ...path, body: { key: back.key, bucket: back.previous } })),
+                    unwrap(
+                      api.PUT(`${base}/assignment`, {
+                        ...path,
+                        body: { key: back.key, bucket: back.previous },
+                      }),
+                    ),
                   );
                 }}
               >
@@ -355,7 +441,9 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
               </button>
             </p>
           )}
-          {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+          {error != null && (
+            <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+          )}
 
           <JtbdContext
             key={filter}
@@ -364,18 +452,23 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
             jtbd={data.jtbd}
             count={count(filter)}
             runJtbd={runJtbd}
-            onDeleted={() => setFilter("outside")}
+            onDeleted={() => setFilter('outside')}
           />
 
-          <section id="gate1-product-jtbd" className="overflow-x-auto">
-            <div className="flex min-w-[72rem] flex-col gap-2">
+          <section id='gate1-product-jtbd' className='overflow-x-auto'>
+            <div className='flex min-w-[72rem] flex-col gap-2'>
               <div className={`${grid} text-xs text-ink-muted`}>
                 <span>{t(`${pk}.keyword`)}</span>
-                {METRICS.map((m) => sortHead(m as SortField, t(`analytics.demand.metrics.${m}`)))}
-                <span title={t(`${pk}.copyTitle`)} aria-label={t(`${pk}.copyTitle`)}>
+                {METRICS.map((m) =>
+                  sortHead(m as SortField, t(`analytics.demand.metrics.${m}`)),
+                )}
+                <span
+                  title={t(`${pk}.copyTitle`)}
+                  aria-label={t(`${pk}.copyTitle`)}
+                >
                   ⧉
                 </span>
-                {sortHead("relevance", t(`${pk}.relevance`))}
+                {sortHead('relevance', t(`${pk}.relevance`))}
                 <span>{t(`${pk}.source.title`)}</span>
                 <span />
               </div>
@@ -389,24 +482,54 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
                   pageBlocked={pageBlocked}
                   onPage={(on) =>
                     void run(() =>
-                      unwrap(api.POST(`${base}/phrases/${on ? "to-page" : "from-page"}`, { ...path, body: { key: p.key } })),
+                      unwrap(
+                        api.POST(
+                          `${base}/phrases/${on ? 'to-page' : 'from-page'}`,
+                          { ...path, body: { key: p.key } },
+                        ),
+                      ),
                     )
                   }
                   onMetric={(metric, value) =>
-                    void run(() => unwrap(api.PUT(`${base}/metric`, { ...path, body: { key: p.key, metric, value } })))
+                    void run(() =>
+                      unwrap(
+                        api.PUT(`${base}/metric`, {
+                          ...path,
+                          body: { key: p.key, metric, value },
+                        }),
+                      ),
+                    )
                   }
                   onRename={(value) =>
-                    void run(() => unwrap(api.POST(`${base}/phrases/rename`, { ...path, body: { key: p.key, value } })))
+                    void run(() =>
+                      unwrap(
+                        api.POST(`${base}/phrases/rename`, {
+                          ...path,
+                          body: { key: p.key, value },
+                        }),
+                      ),
+                    )
                   }
                   onRemove={() =>
-                    void run(() => unwrap(api.POST(`${base}/phrases/to-candidates`, { ...path, body: { key: p.key } })))
+                    void run(() =>
+                      unwrap(
+                        api.POST(`${base}/phrases/to-candidates`, {
+                          ...path,
+                          body: { key: p.key },
+                        }),
+                      ),
+                    )
                   }
                   onRelevance={(relevance, notRelevant) =>
                     void run(() =>
                       unwrap(
                         api.PUT(`${base}/relevance`, {
                           ...path,
-                          body: { key: p.key, relevance, not_relevant: notRelevant },
+                          body: {
+                            key: p.key,
+                            relevance,
+                            not_relevant: notRelevant,
+                          },
                         }),
                       ),
                     )
@@ -414,36 +537,42 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
                   onAssign={(bucket) => assign(p, bucket)}
                 />
               ))}
-              {!visible.length && <p className="text-ink-muted">{empty}</p>}
-              <div className={`${grid} border-t border-line pt-2 font-medium`} aria-label={t(`${pk}.total`)}>
+              {!visible.length && <p className='text-ink-muted'>{empty}</p>}
+              <div
+                className={`${grid} border-t border-line pt-2 font-medium`}
+                aria-label={t(`${pk}.total`)}
+              >
                 <span>{t(`${pk}.total`)}</span>
                 {selection?.totals.map((x) => (
-                  <span key={x.metric} aria-label={`${t(`analytics.demand.metrics.${x.metric}`)}: итог`}>
+                  <span
+                    key={x.metric}
+                    aria-label={`${t(`analytics.demand.metrics.${x.metric}`)}: итог`}
+                  >
                     {x.label}
                   </span>
                 ))}
               </div>
             </div>
           </section>
-          <ul className="flex flex-col gap-1 text-xs">
+          <ul className='flex flex-col gap-1 text-xs'>
             {selection?.benchmarks.map((b) => (
-              <li key={b.kind} data-level={b.level} className="flex gap-2">
+              <li key={b.kind} data-level={b.level} className='flex gap-2'>
                 <span
-                  aria-hidden="true"
+                  aria-hidden='true'
                   className={`mt-1 size-2 shrink-0 rounded-full ${
-                    b.level === "ready"
-                      ? "bg-status-ready"
-                      : b.level === "problem"
-                        ? "bg-status-problem"
-                        : b.level === "attention"
-                          ? "bg-status-progress"
-                          : "bg-ink-faint"
+                    b.level === 'ready'
+                      ? 'bg-status-ready'
+                      : b.level === 'problem'
+                        ? 'bg-status-problem'
+                        : b.level === 'attention'
+                          ? 'bg-status-progress'
+                          : 'bg-ink-faint'
                   }`}
                 />
                 <div>
-                  <strong className="font-medium">{b.title}</strong>
+                  <strong className='font-medium'>{b.title}</strong>
                   {b.notes.map((n) => (
-                    <span key={n} className="block text-ink-muted">
+                    <span key={n} className='block text-ink-muted'>
                       {n}
                     </span>
                   ))}
@@ -452,26 +581,29 @@ export function ProductDemandBlock({ projectId, productId }: { projectId: string
             ))}
           </ul>
           {adding ? (
-            <form className="flex gap-2" onSubmit={addPhrase}>
+            <form className='flex gap-2' onSubmit={addPhrase}>
               <input
                 autoFocus
                 aria-label={t(`${pk}.newPhrase`)}
                 placeholder={t(`${pk}.newPhrase`)}
-                className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1"
+                className='min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1'
                 value={newPhrase}
                 onChange={(e) => setNewPhrase(e.target.value)}
                 onBlur={() => {
                   if (!newPhrase.trim()) setAdding(false);
                 }}
               />
-              <button type="submit" className="rounded-lg border border-line px-2 py-1 text-xs">
+              <button
+                type='submit'
+                className='rounded-lg border border-line px-2 py-1 text-xs'
+              >
                 {t(`${pk}.addPhrase`)}
               </button>
             </form>
           ) : (
             <button
-              type="button"
-              className="self-start rounded-lg border border-line px-2 py-1 text-xs"
+              type='button'
+              className='self-start rounded-lg border border-line px-2 py-1 text-xs'
               onClick={() => setAdding(true)}
             >
               {t(`${pk}.addPhrase`)}
@@ -519,12 +651,16 @@ function PhraseRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={grid} data-phrase={phrase.key} data-not-relevant={phrase.not_relevant || undefined}>
+    <div
+      className={grid}
+      data-phrase={phrase.key}
+      data-not-relevant={phrase.not_relevant || undefined}
+    >
       {phrase.stored ? (
         <input
           key={phrase.phrase}
           aria-label={t(`${pk}.keyword`)}
-          className={`rounded-lg border border-line bg-surface px-2 py-1 ${phrase.not_relevant ? "text-ink-muted line-through" : ""}`}
+          className={`rounded-lg border border-line bg-surface px-2 py-1 ${phrase.not_relevant ? 'text-ink-muted line-through' : ''}`}
           defaultValue={phrase.phrase}
           onBlur={(e) => {
             const value = e.target.value.trim();
@@ -533,12 +669,16 @@ function PhraseRow({
         />
       ) : (
         <span
-          className={`rounded-lg border border-line bg-canvas px-2 py-1 ${phrase.not_relevant ? "text-ink-muted line-through" : ""}`}
+          className={`rounded-lg border border-line bg-canvas px-2 py-1 ${phrase.not_relevant ? 'text-ink-muted line-through' : ''}`}
         >
           {phrase.phrase}
         </span>
       )}
-      <MetricInputs values={phrase.values} anomaly={phrase.anomaly} onMetric={onMetric} />
+      <MetricInputs
+        values={phrase.values}
+        anomaly={phrase.anomaly}
+        onMetric={onMetric}
+      />
       <CopyButton phrase={phrase.phrase} />
       <RelevanceSelect
         phrase={phrase.phrase}
@@ -555,8 +695,8 @@ function PhraseRow({
         onPage={onPage}
       />
       <button
-        type="button"
-        className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
+        type='button'
+        className='rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink'
         aria-label={t(`${pk}.removeOf`, { phrase: phrase.phrase })}
         title={t(`${pk}.remove`)}
         onClick={onRemove}
@@ -589,68 +729,86 @@ function SourceCell({
   const { t } = useTranslation();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const jtbd = phrase.bucket === "primary" || phrase.bucket.startsWith("additional:") ? phrase.bucket : "pending";
-  const label = [jtbd === "pending" ? t(`${pk}.outside`) : bucketLabel(jtbd)]
+  const jtbd =
+    phrase.bucket === 'primary' || phrase.bucket.startsWith('additional:')
+      ? phrase.bucket
+      : 'pending';
+  const label = [jtbd === 'pending' ? t(`${pk}.outside`) : bucketLabel(jtbd)]
     .concat(phrase.on_page ? [t(`${pk}.source.page`)] : [])
-    .join(" · ");
+    .join(' · ');
   const groups: [string, string][] = [
-    ["pending", t(`${pk}.outside`)],
-    ["primary", bucketLabel("primary")],
-    ...additional.map((j): [string, string] => [`additional:${j.id}`, t(`${pk}.jtbdN`, { n: j.number })]),
+    ['pending', t(`${pk}.outside`)],
+    ['primary', bucketLabel('primary')],
+    ...additional.map((j): [string, string] => [
+      `additional:${j.id}`,
+      t(`${pk}.jtbdN`, { n: j.number }),
+    ]),
   ];
   const origins = phrase.sources;
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className='flex min-w-0 flex-col gap-1'>
       <button
         ref={anchor}
-        type="button"
-        aria-haspopup="dialog"
+        type='button'
+        aria-haspopup='dialog'
         aria-expanded={open}
-        aria-label={t(`${pk}.source.of`, { phrase: phrase.phrase, value: label })}
+        aria-label={t(`${pk}.source.of`, {
+          phrase: phrase.phrase,
+          value: label,
+        })}
         className={`flex items-center justify-between gap-1 rounded-lg border bg-surface px-2 py-1 text-left text-xs ${
-          phrase.membership === "both" ? "border-brand" : "border-line"
+          phrase.membership === 'both' ? 'border-brand' : 'border-line'
         }`}
         onClick={() => setOpen(!open)}
       >
-        <span className="truncate">{label}</span>
-        <span aria-hidden="true">▾</span>
+        <span className='truncate'>{label}</span>
+        <span aria-hidden='true'>▾</span>
       </button>
-      <small className="flex flex-wrap items-center gap-x-1 text-xs text-ink-muted">
+      <small className='flex flex-wrap items-center gap-x-1 text-xs text-ink-muted'>
         {origins.map((s, i) => (
           <span key={s}>
-            {i > 0 && <span aria-hidden="true">· </span>}
+            {i > 0 && <span aria-hidden='true'>· </span>}
             <button
-              type="button"
-              className="underline"
+              type='button'
+              className='underline'
               title={t(`${pk}.sourceTitle`)}
-              onClick={() => (s === "gate0" ? jump("product") : openPage(SOURCE_TARGETS[s]))}
+              onClick={() =>
+                s === 'gate0' ? jump('product') : openPage(SOURCE_TARGETS[s])
+              }
             >
-              {t(`${pk}.sources.${s}`)} <span aria-hidden="true">↗</span>
+              {t(`${pk}.sources.${s}`)} <span aria-hidden='true'>↗</span>
             </button>
           </span>
         ))}
         {phrase.new_from_import && (
-          <span className="rounded-full border border-status-progress px-1.5" title={t(`${pk}.newFromImportHint`)}>
+          <span
+            className='rounded-full border border-status-progress px-1.5'
+            title={t(`${pk}.newFromImportHint`)}
+          >
             {t(`${pk}.source.importedNew`)}
           </span>
         )}
-        {!origins.length && !phrase.new_from_import && phrase.stored && <span>{t(`${pk}.source.analysis`)}</span>}
+        {!origins.length && !phrase.new_from_import && phrase.stored && (
+          <span>{t(`${pk}.source.analysis`)}</span>
+        )}
       </small>
       <Popover
         anchor={anchor}
         open={open}
         onClose={() => setOpen(false)}
-        align="end"
-        role="dialog"
+        align='end'
+        role='dialog'
         aria-label={t(`${pk}.source.title`)}
-        className="flex w-64 flex-col gap-3 text-sm"
+        className='flex w-64 flex-col gap-3 text-sm'
       >
-        <fieldset className="flex flex-col gap-1">
-          <legend className="mb-1 text-xs text-ink-muted">{t(`${pk}.source.jtbd`)}</legend>
+        <fieldset className='flex flex-col gap-1'>
+          <legend className='mb-1 text-xs text-ink-muted'>
+            {t(`${pk}.source.jtbd`)}
+          </legend>
           {groups.map(([value, text]) => (
-            <label key={value} className="flex items-center gap-2">
+            <label key={value} className='flex items-center gap-2'>
               <input
-                type="radio"
+                type='radio'
                 name={`jtbd-${phrase.key}`}
                 checked={jtbd === value}
                 onChange={() => onAssign(value)}
@@ -659,17 +817,22 @@ function SourceCell({
             </label>
           ))}
         </fieldset>
-        <label className="flex items-start gap-2 border-t border-line pt-2" title={pageBlocked ?? undefined}>
+        <label
+          className='flex items-start gap-2 border-t border-line pt-2'
+          title={pageBlocked ?? undefined}
+        >
           <input
-            type="checkbox"
-            className="mt-1"
+            type='checkbox'
+            className='mt-1'
             checked={phrase.on_page}
             disabled={!phrase.on_page && !!pageBlocked}
             onChange={(e) => onPage(e.target.checked)}
           />
-          <span className="flex flex-col">
+          <span className='flex flex-col'>
             {t(`${pk}.source.page`)}
-            {!phrase.on_page && pageBlocked && <small className="text-xs text-ink-muted">{pageBlocked}</small>}
+            {!phrase.on_page && pageBlocked && (
+              <small className='text-xs text-ink-muted'>{pageBlocked}</small>
+            )}
           </span>
         </label>
       </Popover>
@@ -690,32 +853,45 @@ function JtbdContext({
   filter: string;
   jtbd: ProductDemandJtbd[];
   count: number;
-  runJtbd: (task: () => Promise<unknown>, after?: () => void) => Promise<unknown>;
+  runJtbd: (
+    task: () => Promise<unknown>,
+    after?: () => void,
+  ) => Promise<unknown>;
   onDeleted: () => void;
 }) {
   const { t } = useTranslation();
   const finalLink = (
     <button
-      type="button"
-      className="self-start text-xs underline"
+      type='button'
+      className='self-start text-xs underline'
       onClick={() =>
-        document.getElementById("gate1-product-jtbd")?.scrollIntoView({ behavior: "smooth", block: "center" })
+        document
+          .getElementById('gate1-product-jtbd')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       }
     >
       {t(`${pk}.finalLink`, { phrases: t(`${pk}.phrases`, { count }) })}
     </button>
   );
-  if (filter === "all") return <p className="text-xs text-ink-muted">{t(`${pk}.contextAll`)}</p>;
-  if (filter === "outside") return <p className="text-xs text-ink-muted">{t(`${pk}.contextOutside`)}</p>;
-  if (filter === "primary") {
+  if (filter === 'all')
+    return <p className='text-xs text-ink-muted'>{t(`${pk}.contextAll`)}</p>;
+  if (filter === 'outside')
+    return (
+      <p className='text-xs text-ink-muted'>{t(`${pk}.contextOutside`)}</p>
+    );
+  if (filter === 'primary') {
     const main = jtbd[0];
     const value =
-      main && (main.situation || main.desired_action || main.result) ? main.sentence.replace(/…/g, "").trim() : "";
+      main && (main.situation || main.desired_action || main.result)
+        ? main.sentence.replace(/…/g, '').trim()
+        : '';
     return (
-      <div className="flex flex-col gap-1">
+      <div className='flex flex-col gap-1'>
         <strong>{t(`${pk}.primaryTitle`)}</strong>
-        <small className="text-xs text-ink-muted">{t(`${pk}.primaryNote`)}</small>
-        <div className="rounded-lg border border-line bg-canvas px-2 py-1">
+        <small className='text-xs text-ink-muted'>
+          {t(`${pk}.primaryNote`)}
+        </small>
+        <div className='rounded-lg border border-line bg-canvas px-2 py-1'>
           {value ? main?.sentence : t(`${pk}.notFilled`)}
         </div>
         {finalLink}
@@ -725,22 +901,22 @@ function JtbdContext({
   const entry = jtbd.find((j) => `additional:${j.id}` === filter);
   if (!entry) return null;
   const parts = [
-    ["situation", t(`${pk}.situation`)],
-    ["desired_action", t(`${pk}.desired`)],
-    ["result", t(`${pk}.result`)],
+    ['situation', t(`${pk}.situation`)],
+    ['desired_action', t(`${pk}.desired`)],
+    ['result', t(`${pk}.result`)],
   ] as const;
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+    <div className='flex flex-col gap-2'>
+      <div className='flex items-center justify-between gap-2'>
         <strong>{t(`${pk}.jtbdN`, { n: entry.number })}</strong>
         <button
-          type="button"
-          className="rounded-lg border border-line px-2 py-1 text-xs"
+          type='button'
+          className='rounded-lg border border-line px-2 py-1 text-xs'
           onClick={() =>
             void runJtbd(
               () =>
                 unwrap(
-                  api.DELETE("/api/projects/{id}/jtbd/{jtbd_id}", {
+                  api.DELETE('/api/projects/{id}/jtbd/{jtbd_id}', {
                     params: { path: { id: projectId, jtbd_id: entry.id } },
                   }),
                 ),
@@ -751,24 +927,24 @@ function JtbdContext({
           {t(`${pk}.deleteJtbd`)}
         </button>
       </div>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className='grid gap-2 sm:grid-cols-3'>
         {parts.map(([field, label]) => (
-          <label key={field} className="flex flex-col gap-1 text-xs">
+          <label key={field} className='flex flex-col gap-1 text-xs'>
             <span>{label}</span>
             <textarea
               key={`${field}:${entry.version}`}
               rows={1}
-              className="rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+              className='rounded-lg border border-line bg-surface px-2 py-1 text-sm'
               defaultValue={entry[field]}
               onBlur={(e) => {
                 const value = e.target.value.trim();
                 if (value === entry[field].trim()) return;
                 void runJtbd(() =>
                   unwrap(
-                    api.PATCH("/api/projects/{id}/jtbd/{jtbd_id}", {
+                    api.PATCH('/api/projects/{id}/jtbd/{jtbd_id}', {
                       params: {
                         path: { id: projectId, jtbd_id: entry.id },
-                        header: { "If-Match": String(entry.version) },
+                        header: { 'If-Match': String(entry.version) },
                       },
                       body: {
                         situation: entry.situation || null,
@@ -784,8 +960,10 @@ function JtbdContext({
           </label>
         ))}
       </div>
-      <small className="text-xs text-ink-muted">{t(`${pk}.sentence`)}</small>
-      <div className="rounded-lg border border-line bg-canvas px-2 py-1">{entry.sentence}</div>
+      <small className='text-xs text-ink-muted'>{t(`${pk}.sentence`)}</small>
+      <div className='rounded-lg border border-line bg-canvas px-2 py-1'>
+        {entry.sentence}
+      </div>
       {finalLink}
     </div>
   );

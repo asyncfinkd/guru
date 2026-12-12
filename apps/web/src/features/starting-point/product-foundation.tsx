@@ -1,87 +1,109 @@
-import type { ProductFoundation } from "@guru/api-client";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import type { ProductFoundation } from '@guru/api-client';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Skeleton } from "../../components/ui";
-import { errorMessage, productFoundationQuery } from "../../lib/api";
-import { type Extra, jump, Row, Step } from "./company-foundation";
+import { Alert, Skeleton } from '../../components/ui';
+import { errorMessage, productFoundationQuery } from '../../lib/api';
+import { type Extra, jump, Row, Step } from './company-foundation';
 
 const filled = (items: Extra[]) => items.filter((x) => x.value);
 
 /** «Стратегическая основа · Продукт/Услуга»: a read-only summary of the selected product's strategy. */
-export function ProductFoundationPanel({ projectId, productId }: { projectId: string; productId: string }) {
+export function ProductFoundationPanel({
+  projectId,
+  productId,
+}: {
+  projectId: string;
+  productId: string;
+}) {
   const { t } = useTranslation();
   const query = useQuery(productFoundationQuery(projectId, productId));
-  if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
-  if (!query.data) return <Skeleton className="h-24 w-full rounded-xl" />;
+  if (query.isError)
+    return <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>;
+  if (!query.data) return <Skeleton className='h-24 w-full rounded-xl' />;
   return <Panel data={query.data} />;
 }
 
 function Panel({ data }: { data: ProductFoundation }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const k = "startingPoint.productFoundation";
+  const k = 'startingPoint.productFoundation';
   const src = (key: string) => t(`${k}.sources.${key}`);
   const firstSegment = data.segments[0]?.value;
   const preview = [
     [t(`${k}.preview.jtbd`), data.jtbd[0]?.text],
     [t(`${k}.preview.segment`), firstSegment],
-    data.offer.value ? [t(`${k}.preview.offer`), data.offer.value] : [t(`${k}.preview.usp`), data.usp.value],
+    data.offer.value
+      ? [t(`${k}.preview.offer`), data.offer.value]
+      : [t(`${k}.preview.usp`), data.usp.value],
   ].filter((r): r is [string, string] => !!r[1]);
   const step = (key: string) => t(`${k}.steps.${key}`);
 
   return (
     <section
-      id="gate0-product-foundation"
-      className="flex flex-col gap-3 rounded-xl border border-line bg-surface px-5 py-4"
+      id='gate0-product-foundation'
+      className='flex flex-col gap-3 rounded-xl border border-line bg-surface px-5 py-4'
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <strong className="text-sm">{t(`${k}.title`)}</strong>
-        <small className="text-xs text-ink-muted">{data.product_name}</small>
+      <div className='flex flex-wrap items-baseline justify-between gap-2'>
+        <strong className='text-sm'>{t(`${k}.title`)}</strong>
+        <small className='text-xs text-ink-muted'>{data.product_name}</small>
       </div>
       {preview.length > 0 && (
-        <dl className="grid gap-2 sm:grid-cols-3">
+        <dl className='grid gap-2 sm:grid-cols-3'>
           {preview.map(([label, value]) => (
             <div key={label}>
-              <dt className="text-xs text-ink-muted">{label}</dt>
-              <dd className="text-sm">{value}</dd>
+              <dt className='text-xs text-ink-muted'>{label}</dt>
+              <dd className='text-sm'>{value}</dd>
             </div>
           ))}
         </dl>
       )}
       <button
-        type="button"
+        type='button'
         aria-expanded={open}
-        className="self-start text-xs font-medium text-brand hover:underline"
+        className='self-start text-xs font-medium text-brand hover:underline'
         onClick={() => setOpen(!open)}
       >
-        {open ? t("startingPoint.foundation.hide") : t("startingPoint.foundation.show")}
+        {open
+          ? t('startingPoint.foundation.hide')
+          : t('startingPoint.foundation.show')}
       </button>
       {open && (
-        <div className="flex flex-col gap-4">
-          <Step n={1} title={step("jtbd")}>
-            {data.jtbd.length === 0 && <p className="text-xs text-ink-muted">{t(`${k}.choosePrimary`)}</p>}
+        <div className='flex flex-col gap-4'>
+          <Step n={1} title={step('jtbd')}>
+            {data.jtbd.length === 0 && (
+              <p className='text-xs text-ink-muted'>
+                {t(`${k}.choosePrimary`)}
+              </p>
+            )}
             {data.jtbd.map((j, i) => (
-              <details key={j.id} className="rounded-lg border border-line px-3 py-2">
-                <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-xs text-ink-muted">
-                    {t(j.primary ? `${k}.jtbdPrimary` : `${k}.jtbdAdditional`, { n: i + 1 })}
+              <details
+                key={j.id}
+                className='rounded-lg border border-line px-3 py-2'
+              >
+                <summary className='flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1'>
+                  <span className='text-xs text-ink-muted'>
+                    {t(j.primary ? `${k}.jtbdPrimary` : `${k}.jtbdAdditional`, {
+                      n: i + 1,
+                    })}
                   </span>
-                  <strong className="text-sm">{j.text}</strong>
-                  <span className="text-xs text-ink-muted">{t(`${k}.finalCount`, { count: j.final_count })}</span>
+                  <strong className='text-sm'>{j.text}</strong>
+                  <span className='text-xs text-ink-muted'>
+                    {t(`${k}.finalCount`, { count: j.final_count })}
+                  </span>
                 </summary>
                 <button
-                  type="button"
-                  className="mt-2 text-xs font-medium text-brand hover:underline"
-                  onClick={() => jump("product")}
+                  type='button'
+                  className='mt-2 text-xs font-medium text-brand hover:underline'
+                  onClick={() => jump('product')}
                 >
                   → {t(`${k}.openJtbd`)}
                 </button>
               </details>
             ))}
             {data.jtbd.every((j) => j.final_count === 0) && (
-              <p className="text-xs text-ink-muted">{t(`${k}.noFinal`)}</p>
+              <p className='text-xs text-ink-muted'>{t(`${k}.noFinal`)}</p>
             )}
           </Step>
           <Step n={2}>
@@ -90,7 +112,11 @@ function Panel({ data }: { data: ProductFoundation }) {
                 <Row
                   key={sg.id}
                   segmentLabel={sg.label}
-                  label={data.segments.length === 1 ? step("segment") : t(`${k}.segmentN`, { n: i + 1 })}
+                  label={
+                    data.segments.length === 1
+                      ? step('segment')
+                      : t(`${k}.segmentN`, { n: i + 1 })
+                  }
                   value={sg.value}
                   status={sg.status}
                   extras={filled([
@@ -105,17 +131,23 @@ function Panel({ data }: { data: ProductFoundation }) {
                       { label: t(`${k}.behavior`), value: sg.behavior },
                     ]),
                   }}
-                  target="segmentation"
-                  source={src("segment")}
+                  target='segmentation'
+                  source={src('segment')}
                 />
               ))
             ) : (
-              <Row label={step("segment")} value="" status="not_started" target="product" source={src("product")} />
+              <Row
+                label={step('segment')}
+                value=''
+                status='not_started'
+                target='product'
+                source={src('product')}
+              />
             )}
           </Step>
           <Step n={3}>
             <Row
-              label={step("intent")}
+              label={step('intent')}
               value={data.intent.value}
               status={data.intent.status}
               extras={
@@ -123,73 +155,84 @@ function Panel({ data }: { data: ProductFoundation }) {
                   ? [
                       {
                         label: t(`${k}.secondary`),
-                        value: data.intent.secondary.map((i) => t(`startingPoint.intent.names.${i}`)).join(" · "),
+                        value: data.intent.secondary
+                          .map((i) => t(`startingPoint.intent.names.${i}`))
+                          .join(' · '),
                       },
                     ]
                   : undefined
               }
-              target="marketing-system"
-              source={src("platform")}
+              target='marketing-system'
+              source={src('platform')}
             />
           </Step>
           <Step n={4}>
             <Row
-              label={step("usp")}
+              label={step('usp')}
               value={data.usp.value}
               status={data.usp.status}
-              target="product"
-              source={src("product")}
+              target='product'
+              source={src('product')}
             />
           </Step>
           <Step n={5}>
             <Row
-              label={step("offer")}
+              label={step('offer')}
               value={data.offer.value}
-              emptyText={t("startingPoint.foundation.offerEmpty")}
+              emptyText={t('startingPoint.foundation.offerEmpty')}
               status={data.offer.status}
               ctas={filled([
-                { label: t("startingPoint.foundation.cta.primary"), value: data.offer.cta_primary },
-                { label: t("startingPoint.foundation.cta.secondary"), value: data.offer.cta_secondary },
-                { label: t("startingPoint.foundation.cta.alternative"), value: data.offer.cta_alternative },
+                {
+                  label: t('startingPoint.foundation.cta.primary'),
+                  value: data.offer.cta_primary,
+                },
+                {
+                  label: t('startingPoint.foundation.cta.secondary'),
+                  value: data.offer.cta_secondary,
+                },
+                {
+                  label: t('startingPoint.foundation.cta.alternative'),
+                  value: data.offer.cta_alternative,
+                },
               ])}
-              target="product"
-              source={src("product")}
+              target='product'
+              source={src('product')}
             />
           </Step>
           <Step n={6}>
             <Row
-              label={step("name")}
+              label={step('name')}
               value={data.name.value}
               status={data.name.status}
-              target="basic-info"
-              source={src("passport")}
+              target='basic-info'
+              source={src('passport')}
             />
           </Step>
           <Step n={7}>
             <Row
-              label={step("description")}
+              label={step('description')}
               value={data.description.value}
               status={data.description.status}
-              target="product"
-              source={src("description")}
+              target='product'
+              source={src('description')}
             />
           </Step>
           <Step n={8}>
             <Row
-              label={step("landing")}
+              label={step('landing')}
               value={data.landing.value}
               status={data.landing.status}
-              target="marketing-system"
-              source={src("platform")}
+              target='marketing-system'
+              source={src('platform')}
             />
           </Step>
           <Step n={9}>
             <Row
-              label={step("positioning")}
+              label={step('positioning')}
               value={data.positioning.value}
               status={data.positioning.status}
-              target={data.positioning.inherited ? "positioning" : "product"}
-              source={src(data.positioning.inherited ? "company" : "product")}
+              target={data.positioning.inherited ? 'positioning' : 'product'}
+              source={src(data.positioning.inherited ? 'company' : 'product')}
             />
           </Step>
         </div>

@@ -2,15 +2,15 @@
 
 /** «3 фактоида»: three inputs while the text has exactly three lines (or is empty), else one text area. */
 export function facts(raw: string): [string, string, string] | null {
-  if (raw === "") return ["", "", ""];
+  if (raw === '') return ['', '', ''];
   const lines = raw.split(/\r?\n/);
   return lines.length === 3 ? [lines[0]!, lines[1]!, lines[2]!] : null;
 }
 
 /** Joins the three facts back; all empty → "". */
 export function joinFacts(values: readonly string[]): string {
-  const joined = values.join("\n");
-  return joined.trim() === "" ? "" : joined;
+  const joined = values.join('\n');
+  return joined.trim() === '' ? '' : joined;
 }
 
 /** Characters of a category description, as the «N симв.» meter counts them. */
@@ -18,11 +18,14 @@ export const charCount = (value: string) => [...value].length;
 
 /** Index of the first section that is not ready (opened initially), or -1. */
 export function firstOpen(statuses: readonly string[]): number {
-  return statuses.findIndex((s) => s !== "ready");
+  return statuses.findIndex((s) => s !== 'ready');
 }
 
 /** «Товары 1-12 из 30» preview of «Пагинация + перелинковка»: up to 12 per page, the rest split evenly. */
-export function pagination(total: number, current: { page: number; shown: number; more: boolean }) {
+export function pagination(
+  total: number,
+  current: { page: number; shown: number; more: boolean },
+) {
   const pages = Math.max(1, Math.ceil(total / 12));
   const size = Math.ceil(total / pages);
   const page = Math.min(pages, Math.max(1, current.page));
@@ -35,9 +38,9 @@ export function pagination(total: number, current: { page: number; shown: number
 /** docs «Tilda codes · defaults» (`guruTildaParseCodesV528`): the codes of a template label such as
  * «Tilda: BF504 + T183/T188» or «ST340 / ST340A / ST340B»; a bare number takes the previous code's letters. */
 export function tildaCodes(label: string): string[] {
-  const source = label.replace(/^Tilda\s*:\s*/i, "");
+  const source = label.replace(/^Tilda\s*:\s*/i, '');
   const tokens = source.match(/(?:[A-Za-z]{1,5})?\d{2,5}[A-Za-z]?/g) ?? [];
-  let prefix = "";
+  let prefix = '';
   return [
     ...new Set(
       tokens.map((token) => {
@@ -54,9 +57,9 @@ export function tildaCodes(label: string): string[] {
 export function semanticsFileName(name: string): string {
   const slug =
     name
-      .toLocaleLowerCase("ru-RU")
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "") || "page";
+      .toLocaleLowerCase('ru-RU')
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || 'page';
   return `page-semantics-${slug}.csv`;
 }
 
@@ -67,18 +70,22 @@ const UPLOADED = /^\/api\/projects\/[^/]+\/site-images\/[^/#]+/;
 export function imageSrc(value: string, apiUrl: string): string {
   const v = value.trim();
   const uploaded = UPLOADED.exec(v);
-  if (uploaded) return apiUrl.replace(/\/$/, "") + uploaded[0];
-  return /^(?:https?:\/\/|\/(?!\/)|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(v) ? v : "";
+  if (uploaded) return apiUrl.replace(/\/$/, '') + uploaded[0];
+  return /^(?:https?:\/\/|\/(?!\/)|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(
+    v,
+  )
+    ? v
+    : '';
 }
 
 /** The file name of an uploaded image (shown under the preview), else "". */
 export function uploadedName(value: string): string {
   const v = value.trim();
-  if (!UPLOADED.test(v)) return "";
+  if (!UPLOADED.test(v)) return '';
   try {
-    return decodeURIComponent(v.split("#")[1] ?? "");
+    return decodeURIComponent(v.split('#')[1] ?? '');
   } catch {
-    return "";
+    return '';
   }
 }
 
@@ -87,12 +94,14 @@ export const isUploaded = (value: string) => UPLOADED.test(value.trim());
 /** The final CTA form's phone field (legacy `goatProductFinalPhoneMaskV552`): «+7 (XXX) XXX-XX-XX» from the digits
  * typed, a leading 7 or 8 dropped, at most ten local digits. */
 export function phoneMask(raw: string): string {
-  const digits = raw.replace(/\D/g, "");
-  if (!digits) return "";
-  const local = (digits[0] === "7" || digits[0] === "8" ? digits.slice(1) : digits).slice(0, 10);
-  if (!local) return "+7";
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  const local = (
+    digits[0] === '7' || digits[0] === '8' ? digits.slice(1) : digits
+  ).slice(0, 10);
+  if (!local) return '+7';
   let out = `+7 (${local.slice(0, 3)}`;
-  if (local.length >= 3) out += ")";
+  if (local.length >= 3) out += ')';
   if (local.length > 3) out += ` ${local.slice(3, 6)}`;
   if (local.length > 6) out += `-${local.slice(6, 8)}`;
   if (local.length > 8) out += `-${local.slice(8, 10)}`;
@@ -103,10 +112,10 @@ export function phoneMask(raw: string): string {
  * services), each edited in its own card: blocks separated by an empty line, else one card per line. Presentation
  * only, the text stays one stored value. */
 export function siteCards(raw: string): string[] {
-  const text = raw.replace(/\r\n?/g, "\n").trim();
+  const text = raw.replace(/\r\n?/g, '\n').trim();
   if (!text) return [];
   return text
-    .split(/\n[ \t]*\n/.test(text) ? /\n[ \t]*\n\s*/ : "\n")
+    .split(/\n[ \t]*\n/.test(text) ? /\n[ \t]*\n\s*/ : '\n')
     .map((card) => card.trim())
     .filter(Boolean);
 }
@@ -114,6 +123,8 @@ export function siteCards(raw: string): string[] {
 /** The list text of edited cards (inverse of `siteCards`): empty cards dropped; one card per line, or blocks split by
  * an empty line once a card has several lines. */
 export function joinSiteCards(cards: readonly string[]): string {
-  const kept = cards.map((card) => card.replace(/\r\n?/g, "\n").trim()).filter(Boolean);
-  return kept.join(kept.some((card) => card.includes("\n")) ? "\n\n" : "\n");
+  const kept = cards
+    .map((card) => card.replace(/\r\n?/g, '\n').trim())
+    .filter(Boolean);
+  return kept.join(kept.some((card) => card.includes('\n')) ? '\n\n' : '\n');
 }

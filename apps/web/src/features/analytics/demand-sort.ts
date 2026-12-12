@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
-import type { DemandSort } from "./demand-view";
+import { useSyncExternalStore } from 'react';
+import type { DemandSort } from './demand-view';
 
 /**
  * «Сортировка по «Примерное количество запросов»» of «Ключевые слова компании», shared with
@@ -11,9 +11,9 @@ const listeners = new Set<() => void>();
 function read(projectId: string): DemandSort {
   try {
     const saved = localStorage.getItem(key(projectId));
-    return saved === "none" || saved === "asc" ? saved : "desc";
+    return saved === 'none' || saved === 'asc' ? saved : 'desc';
   } catch {
-    return "desc";
+    return 'desc';
   }
 }
 
@@ -22,7 +22,9 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-export function useDemandSort(projectId: string): [DemandSort, (sort: DemandSort) => void] {
+export function useDemandSort(
+  projectId: string,
+): [DemandSort, (sort: DemandSort) => void] {
   const sort = useSyncExternalStore(subscribe, () => read(projectId));
   const setSort = (next: DemandSort) => {
     try {

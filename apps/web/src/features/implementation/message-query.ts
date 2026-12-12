@@ -1,7 +1,11 @@
-import { type ImplementationMessage, type MessageStage, unwrap } from "@guru/api-client";
-import { queryOptions } from "@tanstack/react-query";
+import {
+  type ImplementationMessage,
+  type MessageStage,
+  unwrap,
+} from '@guru/api-client';
+import { queryOptions } from '@tanstack/react-query';
 
-import { api } from "../../lib/api";
+import { api } from '../../lib/api';
 
 /** Whose message: the company's (`productId` absent) or one catalog product's. */
 export type MessageScope = { projectId: string; productId?: string };
@@ -9,15 +13,27 @@ export type MessageScope = { projectId: string; productId?: string };
 export const messageQuery = ({ projectId, productId }: MessageScope) =>
   queryOptions({
     queryKey: productId
-      ? ["project", projectId, "products", productId, "implementation", "message"]
-      : ["project", projectId, "implementation", "message"],
+      ? [
+          'project',
+          projectId,
+          'products',
+          productId,
+          'implementation',
+          'message',
+        ]
+      : ['project', projectId, 'implementation', 'message'],
     queryFn: () =>
       unwrap(
         productId
-          ? api.GET("/api/projects/{id}/products/{product_id}/implementation/message", {
-              params: { path: { id: projectId, product_id: productId } },
-            })
-          : api.GET("/api/projects/{id}/implementation/message", { params: { path: { id: projectId } } }),
+          ? api.GET(
+              '/api/projects/{id}/products/{product_id}/implementation/message',
+              {
+                params: { path: { id: projectId, product_id: productId } },
+              },
+            )
+          : api.GET('/api/projects/{id}/implementation/message', {
+              params: { path: { id: projectId } },
+            }),
       ),
   });
 
@@ -25,15 +41,28 @@ export const messageQuery = ({ projectId, productId }: MessageScope) =>
 export const messageLogicQuery = ({ projectId, productId }: MessageScope) =>
   queryOptions({
     queryKey: productId
-      ? ["project", projectId, "products", productId, "implementation", "message", "logic"]
-      : ["project", projectId, "implementation", "message", "logic"],
+      ? [
+          'project',
+          projectId,
+          'products',
+          productId,
+          'implementation',
+          'message',
+          'logic',
+        ]
+      : ['project', projectId, 'implementation', 'message', 'logic'],
     queryFn: () =>
       unwrap(
         productId
-          ? api.GET("/api/projects/{id}/products/{product_id}/implementation/message/logic", {
-              params: { path: { id: projectId, product_id: productId } },
-            })
-          : api.GET("/api/projects/{id}/implementation/message/logic", { params: { path: { id: projectId } } }),
+          ? api.GET(
+              '/api/projects/{id}/products/{product_id}/implementation/message/logic',
+              {
+                params: { path: { id: projectId, product_id: productId } },
+              },
+            )
+          : api.GET('/api/projects/{id}/implementation/message/logic', {
+              params: { path: { id: projectId } },
+            }),
       ),
   });
 
@@ -44,11 +73,17 @@ export const putMessageVariant = (
 ): Promise<ImplementationMessage> =>
   unwrap(
     productId
-      ? api.PUT("/api/projects/{id}/products/{product_id}/implementation/message/variant", {
-          params: { path: { id: projectId, product_id: productId } },
+      ? api.PUT(
+          '/api/projects/{id}/products/{product_id}/implementation/message/variant',
+          {
+            params: { path: { id: projectId, product_id: productId } },
+            body,
+          },
+        )
+      : api.PUT('/api/projects/{id}/implementation/message/variant', {
+          params: { path: { id: projectId } },
           body,
-        })
-      : api.PUT("/api/projects/{id}/implementation/message/variant", { params: { path: { id: projectId } }, body }),
+        }),
   );
 
 /** «Выбрать» / «Снять выбор» (`variant: null`). */
@@ -58,9 +93,15 @@ export const putMessageChoice = (
 ): Promise<ImplementationMessage> =>
   unwrap(
     productId
-      ? api.PUT("/api/projects/{id}/products/{product_id}/implementation/message/choice", {
-          params: { path: { id: projectId, product_id: productId } },
+      ? api.PUT(
+          '/api/projects/{id}/products/{product_id}/implementation/message/choice',
+          {
+            params: { path: { id: projectId, product_id: productId } },
+            body,
+          },
+        )
+      : api.PUT('/api/projects/{id}/implementation/message/choice', {
+          params: { path: { id: projectId } },
           body,
-        })
-      : api.PUT("/api/projects/{id}/implementation/message/choice", { params: { path: { id: projectId } }, body }),
+        }),
   );

@@ -1,7 +1,7 @@
 name: ბაგი
 description: რაღაც არ მუშაობს ისე, როგორც უკვე შევთანხმდით
-title: "[ბაგი] "
-labels: ["bug"]
+title: '[ბაგი] '
+labels: ['bug']
 body:
   - type: input
     id: where

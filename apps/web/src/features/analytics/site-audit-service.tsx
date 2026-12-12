@@ -1,14 +1,22 @@
-import { type ServicePageAudit, unwrap } from "@guru/api-client";
-import { useTranslation } from "react-i18next";
+import { type ServicePageAudit, unwrap } from '@guru/api-client';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Card, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { StatusPill } from "../starting-point/status-pill";
-import { SiteAuditContext, useSiteAudit } from "./site-audit";
-import { Decisions, k, LocField, PageTop, type Save, SectionFrame, type SetField } from "./site-audit-parts";
-import { PageSemanticsSection } from "./site-audit-semantics";
-import { ServiceSectionPage } from "./site-audit-service-site";
-import { SiteWindow } from "./site-audit-site";
+import { Alert, Card, Skeleton } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { StatusPill } from '../starting-point/status-pill';
+import { SiteAuditContext, useSiteAudit } from './site-audit';
+import {
+  Decisions,
+  k,
+  LocField,
+  PageTop,
+  type Save,
+  SectionFrame,
+  type SetField,
+} from './site-audit-parts';
+import { PageSemanticsSection } from './site-audit-semantics';
+import { ServiceSectionPage } from './site-audit-service-site';
+import { SiteWindow } from './site-audit-site';
 
 const sk = `${k}.service`;
 
@@ -24,39 +32,57 @@ export function ServicePageBlock({
 }) {
   const { t } = useTranslation();
   const { audit, save, error, setError } = useSiteAudit(projectId);
-  if (audit.isError) return <Alert>{errorMessage(audit.error, t("errors.generic"))}</Alert>;
-  if (!audit.data) return <Skeleton className="h-24 w-full rounded-xl" />;
+  if (audit.isError)
+    return <Alert>{errorMessage(audit.error, t('errors.generic'))}</Alert>;
+  if (!audit.data) return <Skeleton className='h-24 w-full rounded-xl' />;
   const data = audit.data;
   if (!data.service_page_products.includes(productId)) return null;
   const page = data.services.find((p) => p.product_id === productId);
   const title = t(`${sk}.title`);
   return (
-    <Card className="p-0" id="service-page-block">
-      <details open className="group">
-        <summary className="flex cursor-pointer items-center justify-between gap-4 px-5 py-4">
-          <span className="font-semibold">{title}</span>
+    <Card className='p-0' id='service-page-block'>
+      <details open className='group'>
+        <summary className='flex cursor-pointer items-center justify-between gap-4 px-5 py-4'>
+          <span className='font-semibold'>{title}</span>
           <StatusPill
-            status={page?.status ?? (data.service_page_decision === "implemented" ? "ready" : "not_started")}
+            status={
+              page?.status ??
+              (data.service_page_decision === 'implemented'
+                ? 'ready'
+                : 'not_started')
+            }
           />
         </summary>
-        <div className="flex flex-col gap-3 border-t border-line p-4 text-sm">
-          {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+        <div className='flex flex-col gap-3 border-t border-line p-4 text-sm'>
+          {error != null && (
+            <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+          )}
           {page ? (
-            <SiteAuditContext projectId={projectId} data={data} save={save} setError={setError}>
+            <SiteAuditContext
+              projectId={projectId}
+              data={data}
+              save={save}
+              setError={setError}
+            >
               <ServicePage projectId={projectId} page={page} save={save} />
             </SiteAuditContext>
           ) : (
             <>
-              <p className="text-ink-muted">{t(`${sk}.empty`, { name })}</p>
+              <p className='text-ink-muted'>{t(`${sk}.empty`, { name })}</p>
               <button
-                type="button"
-                className="self-start rounded border border-line px-2 py-1 text-xs"
+                type='button'
+                className='self-start rounded border border-line px-2 py-1 text-xs'
                 onClick={() =>
                   void save(() =>
                     unwrap(
-                      api.POST("/api/projects/{id}/site-audit/service-pages/{product}", {
-                        params: { path: { id: projectId, product: productId } },
-                      }),
+                      api.POST(
+                        '/api/projects/{id}/site-audit/service-pages/{product}',
+                        {
+                          params: {
+                            path: { id: projectId, product: productId },
+                          },
+                        },
+                      ),
                     ),
                   )
                 }
@@ -71,10 +97,13 @@ export function ServicePageBlock({
             onChange={(decision) =>
               void save(() =>
                 unwrap(
-                  api.PUT("/api/projects/{id}/site-audit/product-cards/{kind}/decision", {
-                    params: { path: { id: projectId, kind: "service-page" } },
-                    body: { decision },
-                  }),
+                  api.PUT(
+                    '/api/projects/{id}/site-audit/product-cards/{kind}/decision',
+                    {
+                      params: { path: { id: projectId, kind: 'service-page' } },
+                      body: { decision },
+                    },
+                  ),
                 ),
               )
             }
@@ -85,13 +114,26 @@ export function ServicePageBlock({
   );
 }
 
-function ServicePage({ projectId, page, save }: { projectId: string; page: ServicePageAudit; save: Save }) {
+function ServicePage({
+  projectId,
+  page,
+  save,
+}: {
+  projectId: string;
+  page: ServicePageAudit;
+  save: Save;
+}) {
   const { t } = useTranslation();
-  const path = { params: { path: { id: projectId, product: page.product_id } } };
+  const path = {
+    params: { path: { id: projectId, product: page.product_id } },
+  };
   const setField: SetField = (key, value) =>
     void save(() =>
       unwrap(
-        api.PATCH("/api/projects/{id}/site-audit/service-pages/{product}/fields", { ...path, body: { key, value } }),
+        api.PATCH(
+          '/api/projects/{id}/site-audit/service-pages/{product}/fields',
+          { ...path, body: { key, value } },
+        ),
       ),
     );
   const section = (key: string) => page.sections.find((s) => s.key === key);
@@ -101,20 +143,22 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
       name={field}
       fields={page.fields}
       setField={setField}
-      multiline={field !== "page_title"}
+      multiline={field !== 'page_title'}
       site
     />
   );
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <section className='flex flex-col gap-4'>
+      <div className='flex flex-wrap items-center gap-2'>
         <input
           aria-label={t(`${k}.generic.landing.name`)}
           readOnly
-          className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 font-medium"
+          className='min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 font-medium'
           value={page.name}
         />
-        <small className="text-xs text-ink-faint">{t(`${k}.fromPlatform`)}</small>
+        <small className='text-xs text-ink-faint'>
+          {t(`${k}.fromPlatform`)}
+        </small>
         <StatusPill status={page.page_status} />
       </div>
       <PageTop
@@ -123,53 +167,65 @@ function ServicePage({ projectId, page, save }: { projectId: string; page: Servi
         onChange={(page_needed) =>
           void save(() =>
             unwrap(
-              api.PUT("/api/projects/{id}/site-audit/service-pages/{product}/page-needed", {
-                ...path,
-                body: { page_needed },
-              }),
+              api.PUT(
+                '/api/projects/{id}/site-audit/service-pages/{product}/page-needed',
+                {
+                  ...path,
+                  body: { page_needed },
+                },
+              ),
             ),
           )
         }
       />
-      {page.page_needed === "needed" && (
+      {page.page_needed === 'needed' && (
         <>
           <SiteWindow url={page.url} label={t(`${sk}.site.window`)}>
             {page.sections
-              .filter((s) => s.key !== "page_heading" && s.key !== "seo")
+              .filter((s) => s.key !== 'page_heading' && s.key !== 'seo')
               .map((s) => (
                 <SectionFrame
                   key={s.key}
                   title={t(`${sk}.sections.${s.key}`)}
-                  tilda=""
+                  tilda=''
                   status={s.status}
                   block={`service:${s.key}`}
                   site
                 >
-                  <ServiceSectionPage section={s.key} name={page.name} fields={page.fields} setField={setField} />
+                  <ServiceSectionPage
+                    section={s.key}
+                    name={page.name}
+                    fields={page.fields}
+                    setField={setField}
+                  />
                 </SectionFrame>
               ))}
           </SiteWindow>
-          <PageSemanticsSection page={`service:${page.product_id}`} name={page.name} linkable />
+          <PageSemanticsSection
+            page={`service:${page.product_id}`}
+            name={page.name}
+            linkable
+          />
           <SectionFrame
             title={t(`${k}.home.sections.page_heading`)}
             tilda={t(`${k}.home.tilda.page_heading`)}
-            status={section("page_heading")?.status ?? "not_started"}
+            status={section('page_heading')?.status ?? 'not_started'}
             site
             caps={false}
           >
-            {setting("page_title")}
-            {setting("page_description")}
+            {setting('page_title')}
+            {setting('page_description')}
           </SectionFrame>
           <SectionFrame
             title={t(`${k}.home.sections.seo`)}
             tilda={t(`${k}.home.tilda.seo`)}
-            status={section("seo")?.status ?? "not_started"}
+            status={section('seo')?.status ?? 'not_started'}
             site
             caps={false}
           >
-            {setting("seo_title")}
-            {setting("seo_description")}
-            {setting("seo_keywords")}
+            {setting('seo_title')}
+            {setting('seo_description')}
+            {setting('seo_keywords')}
           </SectionFrame>
         </>
       )}

@@ -2,39 +2,57 @@
 
 export type KeywordRowOut = { value: string; source: string; status: string };
 export type ParsedKeyword = { value: string; source?: string; status?: string };
-export type ParsedKeywords = { format: "guru" | "external"; entries: ParsedKeyword[] };
+export type ParsedKeywords = {
+  format: 'guru' | 'external';
+  entries: ParsedKeyword[];
+};
 
-const cell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+const cell = (value: string) =>
+  /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
 /** `phrase,source,status`, non-empty phrases only. */
 export function keywordsCsv(rows: KeywordRowOut[]): string {
-  const lines = [["phrase", "source", "status"]];
-  rows.filter((r) => r.value.trim()).forEach((r) => lines.push([r.value.trim(), r.source, r.status]));
-  return lines.map((line) => line.map(cell).join(",")).join("\r\n");
+  const lines = [['phrase', 'source', 'status']];
+  rows
+    .filter((r) => r.value.trim())
+    .forEach((r) => lines.push([r.value.trim(), r.source, r.status]));
+  return lines.map((line) => line.map(cell).join(',')).join('\r\n');
 }
 
 /** `keyword-foundation-<product-slug>.csv` (product list). */
-export function productKeywordsFileName(productName: string, productId: string): string {
+export function productKeywordsFileName(
+  productName: string,
+  productId: string,
+): string {
   const slug =
     productName
-      .toLocaleLowerCase("ru-RU")
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "") || productId;
+      .toLocaleLowerCase('ru-RU')
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || productId;
   return `keyword-foundation-${slug}.csv`;
 }
 
 /** `keyword-foundation-middle-<product-slug>.csv` (Gate 1 «Кандидаты из карточки»). */
-export function productCardKeywordsFileName(productName: string, productId: string): string {
-  return productKeywordsFileName(productName, productId).replace(/^keyword-foundation-/, "keyword-foundation-middle-");
+export function productCardKeywordsFileName(
+  productName: string,
+  productId: string,
+): string {
+  return productKeywordsFileName(productName, productId).replace(
+    /^keyword-foundation-/,
+    'keyword-foundation-middle-',
+  );
 }
 
 /** `keyword-foundation-company-<slug>.csv`. */
-export function keywordsFileName(projectName: string, projectId: string): string {
+export function keywordsFileName(
+  projectName: string,
+  projectId: string,
+): string {
   const slug =
     projectName
-      .toLocaleLowerCase("ru-RU")
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "") || projectId;
+      .toLocaleLowerCase('ru-RU')
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || projectId;
   return `keyword-foundation-company-${slug}.csv`;
 }
 
@@ -43,12 +61,12 @@ export function keywordsFileName(projectName: string, projectId: string): string
  * metadata line above the header (\u00AB\u041F\u0440\u043E\u0433\u043D\u043E\u0437\u00BB of a Wordstat export) does not hide it; ties keep that order.
  */
 export function csvDelimiter(text: string): string {
-  const scores: Record<string, number> = { ",": 0, ";": 0, "\t": 0 };
+  const scores: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
   for (const line of text
-    .replace(/^\uFEFF/, "")
+    .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .slice(0, 100)) {
-    const counts: Record<string, number> = { ",": 0, ";": 0, "\t": 0 };
+    const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
     let quoted = false;
     for (let i = 0; i < line.length; i += 1) {
       const ch = line.charAt(i);
@@ -60,23 +78,27 @@ export function csvDelimiter(text: string): string {
         counts[ch] = (counts[ch] ?? 0) + 1;
       }
     }
-    for (const d of Object.keys(scores)) scores[d] = Math.max(scores[d] ?? 0, counts[d] ?? 0);
+    for (const d of Object.keys(scores))
+      scores[d] = Math.max(scores[d] ?? 0, counts[d] ?? 0);
   }
-  return Object.entries(scores).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ",";
+  return Object.entries(scores).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ',';
 }
 
 /** RFC 4180-ish rows; blank rows dropped. */
-export function csvRows(text: string, delimiter = csvDelimiter(text)): string[][] {
-  const source = text.replace(/^\uFEFF/, "");
+export function csvRows(
+  text: string,
+  delimiter = csvDelimiter(text),
+): string[][] {
+  const source = text.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let row: string[] = [];
-  let value = "";
+  let value = '';
   let quoted = false;
   const push = () => {
     row.push(value);
     if (row.some((v) => v.trim())) rows.push(row);
     row = [];
-    value = "";
+    value = '';
   };
   for (let i = 0; i < source.length; i += 1) {
     const ch = source[i];
@@ -88,9 +110,9 @@ export function csvRows(text: string, delimiter = csvDelimiter(text)): string[][
       quoted = !quoted;
     } else if (ch === delimiter && !quoted) {
       row.push(value);
-      value = "";
-    } else if ((ch === "\n" || ch === "\r") && !quoted) {
-      if (ch === "\r" && next === "\n") i += 1;
+      value = '';
+    } else if ((ch === '\n' || ch === '\r') && !quoted) {
+      if (ch === '\r' && next === '\n') i += 1;
       push();
     } else {
       value += ch;
@@ -101,24 +123,24 @@ export function csvRows(text: string, delimiter = csvDelimiter(text)): string[][
 }
 
 const HEADERS = new Set([
-  "phrase",
-  "keyword",
-  "keywords",
-  "query",
-  "фраза",
-  "запрос",
-  "ключевая фраза",
-  "ключевое слово",
+  'phrase',
+  'keyword',
+  'keywords',
+  'query',
+  'фраза',
+  'запрос',
+  'ключевая фраза',
+  'ключевое слово',
 ]);
 
 /** Same key as the server's duplicate check: lower-case, ё→е, punctuation → space. */
 export function normalizeKeyword(value: string): string {
   return value
-    .toLocaleLowerCase("ru-RU")
-    .replace(/ё/g, "е")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .toLocaleLowerCase('ru-RU')
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, ' ');
 }
 
 /** A table read from a file: a CSV, or one sheet of an XLS / XLSX workbook. */
@@ -134,25 +156,43 @@ export function parseKeywordTables(tables: KeywordTable[]): ParsedKeywords {
   const entries: ParsedKeyword[] = [];
   let anyOwn = false;
   tables.forEach(({ rows }) => {
-    const headerIndex = rows.findIndex((r) => HEADERS.has((r[0] ?? "").trim().toLocaleLowerCase("ru-RU")));
-    const heading = headerIndex >= 0 ? (rows[headerIndex] ?? []).map((v) => v.trim().toLocaleLowerCase("ru-RU")) : [];
-    const own = heading[0] === "phrase" && heading[1] === "source" && heading[2] === "status";
+    const headerIndex = rows.findIndex((r) =>
+      HEADERS.has((r[0] ?? '').trim().toLocaleLowerCase('ru-RU')),
+    );
+    const heading =
+      headerIndex >= 0
+        ? (rows[headerIndex] ?? []).map((v) =>
+            v.trim().toLocaleLowerCase('ru-RU'),
+          )
+        : [];
+    const own =
+      heading[0] === 'phrase' &&
+      heading[1] === 'source' &&
+      heading[2] === 'status';
     if (own) anyOwn = true;
     const start = headerIndex >= 0 ? headerIndex + 1 : 0;
-    const total = rows.findIndex((r, i) => i >= start && /^итого(?:\s|$)/iu.test((r[0] ?? "").trim()));
+    const total = rows.findIndex(
+      (r, i) => i >= start && /^итого(?:\s|$)/iu.test((r[0] ?? '').trim()),
+    );
     rows.slice(start, total >= 0 ? total : rows.length).forEach((r) => {
-      const value = (r[0] ?? "").trim();
+      const value = (r[0] ?? '').trim();
       const key = normalizeKeyword(value);
       if (!key || seen.has(key)) return;
       seen.add(key);
-      const rawSource = (r[1] ?? "").trim();
-      const rawStatus = (r[2] ?? "").trim();
-      const source = own && ["manual", "generated", "imported"].includes(rawSource) ? rawSource : undefined;
-      const status = own && ["draft", "confirmed"].includes(rawStatus) ? rawStatus : undefined;
+      const rawSource = (r[1] ?? '').trim();
+      const rawStatus = (r[2] ?? '').trim();
+      const source =
+        own && ['manual', 'generated', 'imported'].includes(rawSource)
+          ? rawSource
+          : undefined;
+      const status =
+        own && ['draft', 'confirmed'].includes(rawStatus)
+          ? rawStatus
+          : undefined;
       entries.push({ value, source, status });
     });
   });
-  return { format: anyOwn ? "guru" : "external", entries };
+  return { format: anyOwn ? 'guru' : 'external', entries };
 }
 
 /** A CSV file: one table. */

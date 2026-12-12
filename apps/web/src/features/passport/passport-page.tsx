@@ -1,44 +1,77 @@
-import { type Category, type Continuum, type Product, type ProjectProfile, unwrap } from "@guru/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import {
+  type Category,
+  type Continuum,
+  type Product,
+  type ProjectProfile,
+  unwrap,
+} from '@guru/api-client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams } from '@tanstack/react-router';
+import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Button, Card, SelectField, TextAreaField, TextField } from "../../components/ui";
-import { api, catalogQuery, errorMessage, profileQuery, projectQuery } from "../../lib/api";
-import { isConflict, isFieldError, orNull, type SaveState, useInvalidateProject, useSerial } from "../../lib/autosave";
-import { fieldError } from "../starting-point/field-error";
-import { type CatalogGroup, catalogGroups, memberships, toggleMembership } from "./catalog-groups";
-import { PassportMetricsSection } from "./passport-metrics";
-import { PassportSourcesSection } from "./passport-sources";
+import {
+  Alert,
+  Button,
+  Card,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../../components/ui';
+import {
+  api,
+  catalogQuery,
+  errorMessage,
+  profileQuery,
+  projectQuery,
+} from '../../lib/api';
+import {
+  isConflict,
+  isFieldError,
+  orNull,
+  type SaveState,
+  useInvalidateProject,
+  useSerial,
+} from '../../lib/autosave';
+import { fieldError } from '../starting-point/field-error';
+import {
+  type CatalogGroup,
+  catalogGroups,
+  memberships,
+  toggleMembership,
+} from './catalog-groups';
+import { PassportMetricsSection } from './passport-metrics';
+import { PassportSourcesSection } from './passport-sources';
 
 const CONTINUUMS: Continuum[] = [
-  "pure_product",
-  "product_with_service",
-  "hybrid",
-  "service_with_product",
-  "pure_service",
+  'pure_product',
+  'product_with_service',
+  'hybrid',
+  'service_with_product',
+  'pure_service',
 ];
 
 export function PassportPage() {
   const { t } = useTranslation();
   const { projectId } = useParams({
-    from: "/authed/projects/$projectId/passport",
+    from: '/authed/projects/$projectId/passport',
   });
   return (
-    <div className="flex max-w-3xl flex-col gap-8">
-      <h1 className="text-2xl font-semibold">{t("startingPoint.passport.title")}</h1>
+    <div className='flex max-w-3xl flex-col gap-8'>
+      <h1 className='text-2xl font-semibold'>
+        {t('startingPoint.passport.title')}
+      </h1>
       <CompanySection projectId={projectId} />
       <AssortmentSection projectId={projectId} />
       <PassportSourcesSection projectId={projectId} />
       <PassportMetricsSection projectId={projectId} />
       <div>
         <Link
-          to="/projects/$projectId/gates/$gateSlug"
-          params={{ projectId, gateSlug: "starting-point" }}
-          className="inline-flex h-10 items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas"
+          to='/projects/$projectId/gates/$gateSlug'
+          params={{ projectId, gateSlug: 'starting-point' }}
+          className='inline-flex h-10 items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-canvas'
         >
-          {t("startingPoint.passport.openGate0")}
+          {t('startingPoint.passport.openGate0')}
         </Link>
       </div>
     </div>
@@ -54,14 +87,16 @@ function CompanySection({ projectId }: { projectId: string }) {
   const [generation, setGeneration] = useState(0);
   const [conflict, setConflict] = useState(false);
   const error = project.error ?? profile.error;
-  if (error) return <Alert>{errorMessage(error, t("errors.generic"))}</Alert>;
+  if (error) return <Alert>{errorMessage(error, t('errors.generic'))}</Alert>;
   if (!project.data || !profile.data) return null;
   return (
-    <Card className="p-6">
-      <h2 className="mb-4 text-lg font-semibold">{t("startingPoint.passport.company")}</h2>
+    <Card className='p-6'>
+      <h2 className='mb-4 text-lg font-semibold'>
+        {t('startingPoint.passport.company')}
+      </h2>
       {conflict && (
-        <div className="mb-4">
-          <Alert>{t("startingPoint.passport.conflict")}</Alert>
+        <div className='mb-4'>
+          <Alert>{t('startingPoint.passport.conflict')}</Alert>
         </div>
       )}
       <CompanyForm
@@ -106,28 +141,28 @@ function CompanyForm({
   const invalidate = useInvalidateProject(projectId);
   const initial: Facts = {
     name,
-    niche: profile.niche ?? "",
-    website: profile.website ?? "",
-    geography: profile.geography ?? "",
-    description: profile.description ?? "",
+    niche: profile.niche ?? '',
+    website: profile.website ?? '',
+    geography: profile.geography ?? '',
+    description: profile.description ?? '',
   };
   const [draft, setDraft] = useState<Facts>(initial);
   const saved = useRef<Facts>(initial);
-  const [state, setState] = useState<SaveState>({ kind: "idle" });
+  const [state, setState] = useState<SaveState>({ kind: 'idle' });
 
   const save = (key: keyof Facts) => {
     const snapshot = draft;
     if (snapshot[key] === saved.current[key]) return;
-    setState({ kind: "saving" });
+    setState({ kind: 'saving' });
     void serial(async () => {
       try {
-        if (key === "name") {
+        if (key === 'name') {
           const current = await queryClient.fetchQuery(projectQuery(projectId));
           const next = await unwrap(
-            api.PATCH("/api/projects/{id}", {
+            api.PATCH('/api/projects/{id}', {
               params: {
                 path: { id: projectId },
-                header: { "If-Match": String(current.version) },
+                header: { 'If-Match': String(current.version) },
               },
               body: { name: snapshot.name },
             }),
@@ -135,12 +170,14 @@ function CompanyForm({
           queryClient.setQueryData(projectQuery(projectId).queryKey, next);
           saved.current = { ...saved.current, name: next.name };
         } else {
-          const current = queryClient.getQueryData(profileQuery(projectId).queryKey) ?? profile;
+          const current =
+            queryClient.getQueryData(profileQuery(projectId).queryKey) ??
+            profile;
           const next = await unwrap(
-            api.PUT("/api/projects/{id}/profile", {
+            api.PUT('/api/projects/{id}/profile', {
               params: {
                 path: { id: projectId },
-                header: { "If-Match": String(current.version) },
+                header: { 'If-Match': String(current.version) },
               },
               body: {
                 niche: orNull(snapshot.niche),
@@ -154,20 +191,20 @@ function CompanyForm({
           queryClient.setQueryData(profileQuery(projectId).queryKey, next);
           saved.current = { ...snapshot, name: saved.current.name };
         }
-        setState({ kind: "saved" });
+        setState({ kind: 'saved' });
         void invalidate();
       } catch (error) {
         if (isConflict(error)) {
           await invalidate();
           onConflict();
         } else {
-          setState({ kind: "error", error });
+          setState({ kind: 'error', error });
         }
       }
     });
   };
 
-  const error = state.kind === "error" ? state.error : null;
+  const error = state.kind === 'error' ? state.error : null;
   const field = (key: keyof Facts) => ({
     value: draft[key],
     error: fieldError(error, key),
@@ -179,22 +216,37 @@ function CompanyForm({
   });
 
   return (
-    <div className="flex flex-col gap-4">
-      <TextField label={t("startingPoint.passport.name")} {...field("name")} />
-      <TextField label={t("startingPoint.passport.niche")} {...field("niche")} />
-      <TextField label={t("startingPoint.passport.website")} inputMode="url" autoComplete="url" {...field("website")} />
-      <TextField label={t("startingPoint.passport.geography")} {...field("geography")} />
-      <TextAreaField rows={2} label={t("startingPoint.passport.description")} {...field("description")} />
-      <p role="status" className="text-sm text-ink-muted">
-        {state.kind === "saving"
-          ? t("startingPoint.passport.saving")
-          : state.kind === "saved"
-            ? t("startingPoint.passport.saved")
-            : t("startingPoint.passport.autosave")}
+    <div className='flex flex-col gap-4'>
+      <TextField label={t('startingPoint.passport.name')} {...field('name')} />
+      <TextField
+        label={t('startingPoint.passport.niche')}
+        {...field('niche')}
+      />
+      <TextField
+        label={t('startingPoint.passport.website')}
+        inputMode='url'
+        autoComplete='url'
+        {...field('website')}
+      />
+      <TextField
+        label={t('startingPoint.passport.geography')}
+        {...field('geography')}
+      />
+      <TextAreaField
+        rows={2}
+        label={t('startingPoint.passport.description')}
+        {...field('description')}
+      />
+      <p role='status' className='text-sm text-ink-muted'>
+        {state.kind === 'saving'
+          ? t('startingPoint.passport.saving')
+          : state.kind === 'saved'
+            ? t('startingPoint.passport.saved')
+            : t('startingPoint.passport.autosave')}
       </p>
       {!!error && !isFieldError(error) && (
         <div>
-          <Alert>{errorMessage(error, t("errors.generic"))}</Alert>
+          <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
         </div>
       )}
     </div>
@@ -206,33 +258,61 @@ function CompanyForm({
 function AssortmentSection({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const catalog = useQuery(catalogQuery(projectId));
-  const [creating, setCreating] = useState<"category" | "product" | null>(null);
-  if (catalog.isError) return <Alert>{errorMessage(catalog.error, t("errors.generic"))}</Alert>;
+  const [creating, setCreating] = useState<'category' | 'product' | null>(null);
+  if (catalog.isError)
+    return <Alert>{errorMessage(catalog.error, t('errors.generic'))}</Alert>;
   if (!catalog.data) return null;
   const { categories, products } = catalog.data;
   const groups = catalogGroups(categories, products);
-  const toggle = (kind: "category" | "product") => setCreating(creating === kind ? null : kind);
+  const toggle = (kind: 'category' | 'product') =>
+    setCreating(creating === kind ? null : kind);
   return (
-    <Card className="p-6">
-      <h2 className="mb-4 text-lg font-semibold">{t("startingPoint.catalog.title")}</h2>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" aria-expanded={creating === "category"} onClick={() => toggle("category")}>
-          {t("startingPoint.catalog.addCategory")}
+    <Card className='p-6'>
+      <h2 className='mb-4 text-lg font-semibold'>
+        {t('startingPoint.catalog.title')}
+      </h2>
+      <div className='flex flex-wrap gap-2'>
+        <Button
+          variant='secondary'
+          aria-expanded={creating === 'category'}
+          onClick={() => toggle('category')}
+        >
+          {t('startingPoint.catalog.addCategory')}
         </Button>
-        <Button variant="secondary" aria-expanded={creating === "product"} onClick={() => toggle("product")}>
-          {t("startingPoint.catalog.addProduct")}
+        <Button
+          variant='secondary'
+          aria-expanded={creating === 'product'}
+          onClick={() => toggle('product')}
+        >
+          {t('startingPoint.catalog.addProduct')}
         </Button>
       </div>
-      {creating === "category" && <CreateCategoryForm projectId={projectId} onDone={() => setCreating(null)} />}
-      {creating === "product" && (
-        <CreateProductForm projectId={projectId} categories={categories} onDone={() => setCreating(null)} />
+      {creating === 'category' && (
+        <CreateCategoryForm
+          projectId={projectId}
+          onDone={() => setCreating(null)}
+        />
+      )}
+      {creating === 'product' && (
+        <CreateProductForm
+          projectId={projectId}
+          categories={categories}
+          onDone={() => setCreating(null)}
+        />
       )}
       {groups.length === 0 ? (
-        <p className="mt-4 text-sm text-ink-muted">{t("startingPoint.catalog.empty")}</p>
+        <p className='mt-4 text-sm text-ink-muted'>
+          {t('startingPoint.catalog.empty')}
+        </p>
       ) : (
-        <div className="mt-4 flex flex-col gap-2">
+        <div className='mt-4 flex flex-col gap-2'>
           {groups.map((g) => (
-            <CategoryGroup key={g.category?.id ?? ""} projectId={projectId} group={g} categories={categories} />
+            <CategoryGroup
+              key={g.category?.id ?? ''}
+              projectId={projectId}
+              group={g}
+              categories={categories}
+            />
           ))}
         </div>
       )}
@@ -240,18 +320,34 @@ function AssortmentSection({ projectId }: { projectId: string }) {
   );
 }
 
-function FormShell({ onSubmit, children }: { onSubmit: (e: FormEvent) => void; children: ReactNode }) {
+function FormShell({
+  onSubmit,
+  children,
+}: {
+  onSubmit: (e: FormEvent) => void;
+  children: ReactNode;
+}) {
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-3 rounded-lg border border-line p-4">
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className='mt-4 flex flex-col gap-3 rounded-lg border border-line p-4'
+    >
       {children}
     </form>
   );
 }
 
-function CreateCategoryForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+function CreateCategoryForm({
+  projectId,
+  onDone,
+}: {
+  projectId: string;
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
   const invalidate = useInvalidateProject(projectId);
-  const [name, setName] = useState("");
+  const [name, setName] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -259,7 +355,7 @@ function CreateCategoryForm({ projectId, onDone }: { projectId: string; onDone: 
     setPending(true);
     try {
       await unwrap(
-        api.POST("/api/projects/{id}/categories", {
+        api.POST('/api/projects/{id}/categories', {
           params: { path: { id: projectId } },
           body: { name },
         }),
@@ -275,35 +371,43 @@ function CreateCategoryForm({ projectId, onDone }: { projectId: string; onDone: 
   return (
     <FormShell onSubmit={submit}>
       <TextField
-        label={t("startingPoint.catalog.categoryName")}
+        label={t('startingPoint.catalog.categoryName')}
         value={name}
         required
         autoFocus
-        error={fieldError(error, "name")}
+        error={fieldError(error, 'name')}
         onChange={(e) => setName(e.target.value)}
       />
-      {!!error && !isFieldError(error) && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
-          {t("startingPoint.catalog.createCategory")}
+      {!!error && !isFieldError(error) && (
+        <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+      )}
+      <div className='flex gap-2'>
+        <Button type='submit' disabled={pending}>
+          {t('startingPoint.catalog.createCategory')}
         </Button>
-        <Button variant="ghost" onClick={onDone}>
-          {t("startingPoint.catalog.cancel")}
+        <Button variant='ghost' onClick={onDone}>
+          {t('startingPoint.catalog.cancel')}
         </Button>
       </div>
     </FormShell>
   );
 }
 
-function ContinuumSelect({ value, onChange }: { value: Continuum | null; onChange: (v: Continuum | null) => void }) {
+function ContinuumSelect({
+  value,
+  onChange,
+}: {
+  value: Continuum | null;
+  onChange: (v: Continuum | null) => void;
+}) {
   const { t } = useTranslation();
   return (
     <SelectField
-      label={t("startingPoint.catalog.continuum")}
-      value={value ?? ""}
+      label={t('startingPoint.catalog.continuum')}
+      value={value ?? ''}
       onChange={(e) => onChange((e.target.value || null) as Continuum | null)}
     >
-      <option value="">{t("startingPoint.continuum.none")}</option>
+      <option value=''>{t('startingPoint.continuum.none')}</option>
       {CONTINUUMS.map((c) => (
         <option key={c} value={c}>
           {t(`startingPoint.continuum.${c}`)}
@@ -324,9 +428,9 @@ function CreateProductForm({
 }) {
   const { t } = useTranslation();
   const invalidate = useInvalidateProject(projectId);
-  const [name, setName] = useState("");
+  const [name, setName] = useState('');
   const [continuum, setContinuum] = useState<Continuum | null>(null);
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const submit = async (e: FormEvent) => {
@@ -334,7 +438,7 @@ function CreateProductForm({
     setPending(true);
     try {
       await unwrap(
-        api.POST("/api/projects/{id}/products", {
+        api.POST('/api/projects/{id}/products', {
           params: { path: { id: projectId } },
           body: {
             name,
@@ -355,33 +459,35 @@ function CreateProductForm({
   return (
     <FormShell onSubmit={submit}>
       <TextField
-        label={t("startingPoint.catalog.productName")}
+        label={t('startingPoint.catalog.productName')}
         value={name}
         required
         autoFocus
-        error={fieldError(error, "name")}
+        error={fieldError(error, 'name')}
         onChange={(e) => setName(e.target.value)}
       />
       <ContinuumSelect value={continuum} onChange={setContinuum} />
       <SelectField
-        label={t("startingPoint.catalog.category")}
+        label={t('startingPoint.catalog.category')}
         value={category}
         onChange={(e) => setCategory(e.target.value)}
       >
-        <option value="">{t("startingPoint.catalog.noCategory")}</option>
+        <option value=''>{t('startingPoint.catalog.noCategory')}</option>
         {categories.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
           </option>
         ))}
       </SelectField>
-      {!!error && !isFieldError(error) && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
-          {t("startingPoint.catalog.createProduct")}
+      {!!error && !isFieldError(error) && (
+        <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+      )}
+      <div className='flex gap-2'>
+        <Button type='submit' disabled={pending}>
+          {t('startingPoint.catalog.createProduct')}
         </Button>
-        <Button variant="ghost" onClick={onDone}>
-          {t("startingPoint.catalog.cancel")}
+        <Button variant='ghost' onClick={onDone}>
+          {t('startingPoint.catalog.cancel')}
         </Button>
       </div>
     </FormShell>
@@ -394,12 +500,12 @@ function openProduct(id: string) {
   const el = document.getElementById(productAnchor(id));
   if (!(el instanceof HTMLDetailsElement)) return;
   el.open = true;
-  let parent = el.parentElement?.closest("details");
+  let parent = el.parentElement?.closest('details');
   while (parent) {
     parent.open = true;
-    parent = parent.parentElement?.closest("details") ?? null;
+    parent = parent.parentElement?.closest('details') ?? null;
   }
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function CategoryGroup({
@@ -412,23 +518,34 @@ function CategoryGroup({
   categories: Category[];
 }) {
   const { t } = useTranslation();
-  const name = group.category?.name ?? t("startingPoint.catalog.noCategory");
+  const name = group.category?.name ?? t('startingPoint.catalog.noCategory');
   return (
-    <details className="group rounded-lg border border-line">
-      <summary className="flex cursor-pointer items-baseline gap-3 px-4 py-3">
-        <strong className="text-sm">{name}</strong>
-        <span className="text-xs text-ink-muted">
-          {t("startingPoint.catalog.positions", { count: group.rows.length })}
+    <details className='group rounded-lg border border-line'>
+      <summary className='flex cursor-pointer items-baseline gap-3 px-4 py-3'>
+        <strong className='text-sm'>{name}</strong>
+        <span className='text-xs text-ink-muted'>
+          {t('startingPoint.catalog.positions', { count: group.rows.length })}
         </span>
       </summary>
-      <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
-        {group.category && <CategoryActions projectId={projectId} category={group.category} />}
+      <div className='flex flex-col gap-2 border-t border-line px-4 py-3'>
+        {group.category && (
+          <CategoryActions projectId={projectId} category={group.category} />
+        )}
         {group.rows.map(({ product, primary }) =>
           primary ? (
-            <ProductEntry key={product.id} projectId={projectId} product={product} categories={categories} />
+            <ProductEntry
+              key={product.id}
+              projectId={projectId}
+              product={product}
+              categories={categories}
+            />
           ) : (
             <div key={product.id}>
-              <Button variant="ghost" className="!h-8 !px-2" onClick={() => openProduct(product.id)}>
+              <Button
+                variant='ghost'
+                className='!h-8 !px-2'
+                onClick={() => openProduct(product.id)}
+              >
                 {product.name} ↗
               </Button>
             </div>
@@ -439,15 +556,28 @@ function CategoryGroup({
   );
 }
 
-function EntryActions({ editing, onEdit, onDelete }: { editing: boolean; onEdit: () => void; onDelete: () => void }) {
+function EntryActions({
+  editing,
+  onEdit,
+  onDelete,
+}: {
+  editing: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   const { t } = useTranslation();
   return (
-    <div className="flex gap-2">
-      <Button variant="secondary" className="!h-8" aria-expanded={editing} onClick={onEdit}>
-        {t("startingPoint.catalog.edit")}
+    <div className='flex gap-2'>
+      <Button
+        variant='secondary'
+        className='!h-8'
+        aria-expanded={editing}
+        onClick={onEdit}
+      >
+        {t('startingPoint.catalog.edit')}
       </Button>
-      <Button variant="ghost" className="!h-8" onClick={onDelete}>
-        {t("startingPoint.catalog.delete")}
+      <Button variant='ghost' className='!h-8' onClick={onDelete}>
+        {t('startingPoint.catalog.delete')}
       </Button>
     </div>
   );
@@ -457,15 +587,15 @@ function EntryActions({ editing, onEdit, onDelete }: { editing: boolean; onEdit:
 function useEntrySave(projectId: string) {
   const serial = useSerial();
   const invalidate = useInvalidateProject(projectId);
-  const [state, setState] = useState<SaveState>({ kind: "idle" });
+  const [state, setState] = useState<SaveState>({ kind: 'idle' });
   const run = (request: () => Promise<unknown>) => {
-    setState({ kind: "saving" });
+    setState({ kind: 'saving' });
     void serial(async () => {
       try {
         await request();
-        setState({ kind: "saved" });
+        setState({ kind: 'saved' });
       } catch (error) {
-        setState({ kind: "error", error });
+        setState({ kind: 'error', error });
       }
       await invalidate();
     });
@@ -473,29 +603,45 @@ function useEntrySave(projectId: string) {
   return { state, run };
 }
 
-function SaveStatus({ state, onClose }: { state: SaveState; onClose: () => void }) {
+function SaveStatus({
+  state,
+  onClose,
+}: {
+  state: SaveState;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const error = state.kind === "error" ? state.error : null;
+  const error = state.kind === 'error' ? state.error : null;
   return (
     <>
       {!!error && !isFieldError(error) && (
         <Alert>
-          {isConflict(error) ? t("startingPoint.catalog.conflict") : errorMessage(error, t("errors.generic"))}
+          {isConflict(error)
+            ? t('startingPoint.catalog.conflict')
+            : errorMessage(error, t('errors.generic'))}
         </Alert>
       )}
-      <div className="flex items-center gap-3">
-        <small role="status" className="text-ink-muted">
-          {state.kind === "saving" ? t("startingPoint.passport.saving") : t("startingPoint.passport.autosave")}
+      <div className='flex items-center gap-3'>
+        <small role='status' className='text-ink-muted'>
+          {state.kind === 'saving'
+            ? t('startingPoint.passport.saving')
+            : t('startingPoint.passport.autosave')}
         </small>
-        <Button variant="ghost" className="!h-8" onClick={onClose}>
-          {t("startingPoint.catalog.close")}
+        <Button variant='ghost' className='!h-8' onClick={onClose}>
+          {t('startingPoint.catalog.close')}
         </Button>
       </div>
     </>
   );
 }
 
-function CategoryActions({ projectId, category }: { projectId: string; category: Category }) {
+function CategoryActions({
+  projectId,
+  category,
+}: {
+  projectId: string;
+  category: Category;
+}) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(category.name);
@@ -508,10 +654,10 @@ function CategoryActions({ projectId, category }: { projectId: string; category:
     if (name === category.name) return;
     run(async () => {
       const next = await unwrap(
-        api.PATCH("/api/projects/{id}/categories/{category_id}", {
+        api.PATCH('/api/projects/{id}/categories/{category_id}', {
           params: {
             path: { id: projectId, category_id: category.id },
-            header: { "If-Match": String(version.current) },
+            header: { 'If-Match': String(version.current) },
           },
           body: { name },
         }),
@@ -522,26 +668,33 @@ function CategoryActions({ projectId, category }: { projectId: string; category:
   const remove = async () => {
     if (
       !window.confirm(
-        t("startingPoint.catalog.deleteCategoryConfirm", {
+        t('startingPoint.catalog.deleteCategoryConfirm', {
           name: category.name,
         }),
       )
     )
       return;
-    await api.DELETE("/api/projects/{id}/categories/{category_id}", {
+    await api.DELETE('/api/projects/{id}/categories/{category_id}', {
       params: { path: { id: projectId, category_id: category.id } },
     });
     await invalidate();
   };
   return (
     <>
-      <EntryActions editing={editing} onEdit={() => setEditing(!editing)} onDelete={() => void remove()} />
+      <EntryActions
+        editing={editing}
+        onEdit={() => setEditing(!editing)}
+        onDelete={() => void remove()}
+      />
       {editing && (
-        <div className="flex flex-col gap-3 rounded-lg border border-line p-3">
+        <div className='flex flex-col gap-3 rounded-lg border border-line p-3'>
           <TextField
-            label={t("startingPoint.catalog.name")}
+            label={t('startingPoint.catalog.name')}
             value={name}
-            error={fieldError(state.kind === "error" ? state.error : null, "name")}
+            error={fieldError(
+              state.kind === 'error' ? state.error : null,
+              'name',
+            )}
             onChange={(e) => setName(e.target.value)}
             onBlur={rename}
           />
@@ -565,17 +718,31 @@ function ProductEntry({
   const [editing, setEditing] = useState(false);
   const invalidate = useInvalidateProject(projectId);
   const remove = async () => {
-    if (!window.confirm(t("startingPoint.catalog.deleteProductConfirm", { name: product.name }))) return;
-    await api.DELETE("/api/projects/{id}/products/{product_id}", {
+    if (
+      !window.confirm(
+        t('startingPoint.catalog.deleteProductConfirm', { name: product.name }),
+      )
+    )
+      return;
+    await api.DELETE('/api/projects/{id}/products/{product_id}', {
       params: { path: { id: projectId, product_id: product.id } },
     });
     await invalidate();
   };
   return (
-    <details id={productAnchor(product.id)} className="rounded-lg border border-line">
-      <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{product.name}</summary>
-      <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
-        <EntryActions editing={editing} onEdit={() => setEditing(!editing)} onDelete={() => void remove()} />
+    <details
+      id={productAnchor(product.id)}
+      className='rounded-lg border border-line'
+    >
+      <summary className='cursor-pointer px-3 py-2 text-sm font-medium'>
+        {product.name}
+      </summary>
+      <div className='flex flex-col gap-3 border-t border-line px-3 py-3'>
+        <EntryActions
+          editing={editing}
+          onEdit={() => setEditing(!editing)}
+          onDelete={() => void remove()}
+        />
         {editing && (
           <ProductEditor
             projectId={projectId}
@@ -602,7 +769,7 @@ function ProductEditor({
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(product.name);
-  const [description, setDescription] = useState(product.description ?? "");
+  const [description, setDescription] = useState(product.description ?? '');
   const { state, run } = useEntrySave(projectId);
   // The latest saved product; each save starts from it so fields saved one after another don't undo each other.
   const latest = useRef(product);
@@ -616,10 +783,10 @@ function ProductEditor({
     run(async () => {
       const base = { ...latest.current, ...patch };
       latest.current = await unwrap(
-        api.PATCH("/api/projects/{id}/products/{product_id}", {
+        api.PATCH('/api/projects/{id}/products/{product_id}', {
           params: {
             path: { id: projectId, product_id: product.id },
-            header: { "If-Match": String(latest.current.version) },
+            header: { 'If-Match': String(latest.current.version) },
           },
           body: {
             name: base.name,
@@ -633,42 +800,48 @@ function ProductEditor({
     });
   };
 
-  const error = state.kind === "error" ? state.error : null;
+  const error = state.kind === 'error' ? state.error : null;
   const checked = memberships(view);
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-line p-3">
+    <div className='flex flex-col gap-3 rounded-lg border border-line p-3'>
       <TextField
-        label={t("startingPoint.catalog.name")}
+        label={t('startingPoint.catalog.name')}
         value={name}
-        error={fieldError(error, "name")}
+        error={fieldError(error, 'name')}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => name !== latest.current.name && save({ name })}
       />
-      <ContinuumSelect value={view.continuum ?? null} onChange={(continuum) => save({ continuum })} />
+      <ContinuumSelect
+        value={view.continuum ?? null}
+        onChange={(continuum) => save({ continuum })}
+      />
       <TextAreaField
-        label={t("startingPoint.catalog.description")}
+        label={t('startingPoint.catalog.description')}
         rows={2}
         value={description}
-        error={fieldError(error, "description")}
+        error={fieldError(error, 'description')}
         onChange={(e) => setDescription(e.target.value)}
         onBlur={() =>
-          (orNull(description) ?? null) !== (latest.current.description ?? null) &&
+          (orNull(description) ?? null) !==
+            (latest.current.description ?? null) &&
           save({ description: orNull(description) })
         }
       />
       {categories.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-sm font-medium">
-            {t("startingPoint.catalog.categories")}
-            {checked.length ? ` · ${checked.length}` : ""}
+          <summary className='cursor-pointer text-sm font-medium'>
+            {t('startingPoint.catalog.categories')}
+            {checked.length ? ` · ${checked.length}` : ''}
           </summary>
-          <div className="mt-2 flex flex-col gap-1.5">
+          <div className='mt-2 flex flex-col gap-1.5'>
             {categories.map((c) => (
-              <label key={c.id} className="flex items-center gap-2 text-sm">
+              <label key={c.id} className='flex items-center gap-2 text-sm'>
                 <input
-                  type="checkbox"
+                  type='checkbox'
                   checked={checked.includes(c.id)}
-                  onChange={(e) => save(toggleMembership(view, c.id, e.target.checked))}
+                  onChange={(e) =>
+                    save(toggleMembership(view, c.id, e.target.checked))
+                  }
                 />
                 <span>{c.name}</span>
               </label>

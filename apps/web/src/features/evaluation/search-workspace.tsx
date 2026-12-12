@@ -1,4 +1,4 @@
-import { ApprovedComparisons } from "./approved-comparison";
+import { ApprovedComparisons } from './approved-comparison';
 import type {
   EvalImportPreview,
   EvalImportSearchKind,
@@ -7,12 +7,12 @@ import type {
   EvalSearchImport,
   EvalSearchMetric,
   EvalSearchPanel,
-} from "@guru/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { errorMessage } from "../../lib/api";
+import { errorMessage } from '../../lib/api';
 import {
   commitImport,
   evaluationDataQuery,
@@ -23,39 +23,51 @@ import {
   fmtDateTime,
   previewImport,
   readImportFile,
-} from "./import-api";
-import { Notice } from "./import-dialog";
-import { searchReportQuery } from "./plan-api";
+} from './import-api';
+import { Notice } from './import-dialog';
+import { searchReportQuery } from './plan-api';
 
-const s = "evaluation.search";
-const btn = "self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
-const primary = "rounded-lg bg-ink px-3 py-1.5 text-xs text-surface disabled:opacity-50";
-const note = "text-xs text-ink-muted";
-const disclosure = "rounded-lg border border-line";
-const disclosureSummary = "cursor-pointer px-3 py-2 text-sm font-medium";
-const cell = "px-2 py-1";
-const PANELS = ["queries", "search"] as const;
-const KV: EvalSearchMetric[] = ["spend", "impressions", "clicks", "ctr", "cpc", "conversions", "cpa"];
+const s = 'evaluation.search';
+const btn =
+  'self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50';
+const primary =
+  'rounded-lg bg-ink px-3 py-1.5 text-xs text-surface disabled:opacity-50';
+const note = 'text-xs text-ink-muted';
+const disclosure = 'rounded-lg border border-line';
+const disclosureSummary = 'cursor-pointer px-3 py-2 text-sm font-medium';
+const cell = 'px-2 py-1';
+const PANELS = ['queries', 'search'] as const;
+const KV: EvalSearchMetric[] = [
+  'spend',
+  'impressions',
+  'clicks',
+  'ctr',
+  'cpc',
+  'conversions',
+  'cpa',
+];
 const ALL: EvalSearchMetric[] = [
-  "impressions",
-  "clicks",
-  "spend",
-  "ctr",
-  "cpc",
-  "conversions",
-  "cr",
-  "cpa",
-  "bounce_rate",
-  "direct_revenue",
-  "direct_orders",
-  "direct_profit",
-  "direct_roi",
-  "direct_drr",
+  'impressions',
+  'clicks',
+  'spend',
+  'ctr',
+  'cpc',
+  'conversions',
+  'cr',
+  'cpa',
+  'bounce_rate',
+  'direct_revenue',
+  'direct_orders',
+  'direct_profit',
+  'direct_roi',
+  'direct_drr',
 ];
 const PAGE = 50;
-const WIZARD = "https://yandex.ru/support/direct/ru/statistics/new-reports-wizard";
-const SAVE = "https://yandex.ru/support/direct/ru/statistics/new-reports-wizard/settings/save-report";
-const link = "text-xs font-medium underline underline-offset-2";
+const WIZARD =
+  'https://yandex.ru/support/direct/ru/statistics/new-reports-wizard';
+const SAVE =
+  'https://yandex.ru/support/direct/ru/statistics/new-reports-wizard/settings/save-report';
+const link = 'text-xs font-medium underline underline-offset-2';
 
 /**
  * «Яндекс Директ → Поиск» as the active tool (docs/domain/02-gates-3-5.md «Yandex Direct «Search» workspace»): the
@@ -63,35 +75,66 @@ const link = "text-xs font-medium underline underline-offset-2";
  * report with «Уровень анализа», «История загрузок» (any saved revision opens with «Открыть»), «Все показатели» and
  * «Динамика». «Результаты анализа» shows live's texts with the AI call disabled (no AI features, docs/TECH.md).
  */
-export function SearchWorkspace({ projectId, productId }: { projectId: string; productId: string | null }) {
+export function SearchWorkspace({
+  projectId,
+  productId,
+}: {
+  projectId: string;
+  productId: string | null;
+}) {
   const { t } = useTranslation();
   const view = useQuery(evaluationDataQuery(projectId, productId));
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState('');
   const panels = view.data?.search ?? [];
   const campaigns = new Map<string, EvalSearchImport>();
   for (const panel of panels) {
     for (const item of panel.imports) {
-      if (item.from_api && !item.superseded && item.registry_campaign_id && !campaigns.has(item.registry_campaign_id)) {
+      if (
+        item.from_api &&
+        !item.superseded &&
+        item.registry_campaign_id &&
+        !campaigns.has(item.registry_campaign_id)
+      ) {
         campaigns.set(item.registry_campaign_id, item);
       }
     }
   }
   const both = [...campaigns.keys()].find((id) =>
-    PANELS.every((kind) => panels.some((p) => p.kind === kind &&
-      p.imports.some((item) => item.registry_campaign_id === id && !item.superseded))),
+    PANELS.every((kind) =>
+      panels.some(
+        (p) =>
+          p.kind === kind &&
+          p.imports.some(
+            (item) => item.registry_campaign_id === id && !item.superseded,
+          ),
+      ),
+    ),
   );
-  const defaultCampaign = panels.every((panel) => !panel.current || panel.current.import.from_api) ? (both ?? "") : "";
-  const campaignId = campaigns.has(selected) || selected === "latest" ? selected : defaultCampaign;
+  const defaultCampaign = panels.every(
+    (panel) => !panel.current || panel.current.import.from_api,
+  )
+    ? (both ?? '')
+    : '';
+  const campaignId =
+    campaigns.has(selected) || selected === 'latest'
+      ? selected
+      : defaultCampaign;
   return (
-    <div className="flex flex-col gap-3" data-evaluation-search-workspace>
+    <div className='flex flex-col gap-3' data-evaluation-search-workspace>
       {campaigns.size > 1 && (
-        <label className="flex flex-col gap-1 text-xs font-medium">
+        <label className='flex flex-col gap-1 text-xs font-medium'>
           {t(`${s}.apiCampaign`)}
-          <select className="rounded border border-line bg-surface px-2 py-1" value={campaignId || "latest"}
-            onChange={(e) => setSelected(e.target.value)}>
-            <option value="latest">{t(`${s}.latestReports`)}</option>
+          <select
+            className='rounded border border-line bg-surface px-2 py-1'
+            value={campaignId || 'latest'}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            <option value='latest'>{t(`${s}.latestReports`)}</option>
             {[...campaigns].map(([id, item]) => (
-              <option key={id} value={id}>{item.campaign_name || item.campaign_id} · {item.account_id} · № {item.campaign_id}</option>
+              <option key={id} value={id}>
+                {item.campaign_name || item.campaign_id} · {item.account_id} · №{' '}
+                {item.campaign_id}
+              </option>
             ))}
           </select>
         </label>
@@ -102,7 +145,7 @@ export function SearchWorkspace({ projectId, productId }: { projectId: string; p
           projectId={projectId}
           productId={productId}
           kind={panel}
-          campaignId={campaignId && campaignId !== "latest" ? campaignId : null}
+          campaignId={campaignId && campaignId !== 'latest' ? campaignId : null}
           data={panels.find((p) => p.kind === panel)}
         />
       ))}
@@ -110,7 +153,11 @@ export function SearchWorkspace({ projectId, productId }: { projectId: string; p
   );
 }
 
-type Pending = { fileName: string; sheets: EvalImportSheetInput[]; preview: EvalImportPreview };
+type Pending = {
+  fileName: string;
+  sheets: EvalImportSheetInput[];
+  preview: EvalImportPreview;
+};
 
 function Panel({
   projectId,
@@ -129,43 +176,73 @@ function Panel({
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [lines, setLines] = useState<{ tone: "ok" | "error"; text: string[] } | null>(null);
+  const [lines, setLines] = useState<{
+    tone: 'ok' | 'error';
+    text: string[];
+  } | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [placement, setPlacement] = useState(false);
   const [revision, setRevision] = useState(false);
   const newest = data?.current ?? null;
   const [opened, setOpened] = useState<EvalSearchImport | null>(null);
   const preferred = campaignId
-    ? data?.imports.find((i) => i.registry_campaign_id === campaignId && !i.superseded)
+    ? data?.imports.find(
+        (i) => i.registry_campaign_id === campaignId && !i.superseded,
+      )
     : newest?.import;
   const target = opened ?? preferred;
-  const matchesNewest = target && newest && target.id === newest.import.id
-    && target.registry_campaign_id === newest.import.registry_campaign_id;
+  const matchesNewest =
+    target &&
+    newest &&
+    target.id === newest.import.id &&
+    target.registry_campaign_id === newest.import.registry_campaign_id;
   const report = useQuery({
-    ...searchReportQuery(projectId, productId, target?.id ?? "", target?.registry_campaign_id ?? null),
+    ...searchReportQuery(
+      projectId,
+      productId,
+      target?.id ?? '',
+      target?.registry_campaign_id ?? null,
+    ),
     enabled: !!target && !matchesNewest,
   });
   const opening = !!target && !matchesNewest && report.isFetching;
-  const historyFallback = opened && (!campaignId || newest?.import.registry_campaign_id === campaignId) ? newest : null;
-  const current = matchesNewest ? newest : (target ? report.data ?? historyFallback : null);
+  const historyFallback =
+    opened &&
+    (!campaignId || newest?.import.registry_campaign_id === campaignId)
+      ? newest
+      : null;
+  const current = matchesNewest
+    ? newest
+    : target
+      ? (report.data ?? historyFallback)
+      : null;
 
   const fail = (file: string, messages: string[]) =>
-    setLines({ tone: "error", text: [...messages.map((m) => `${file} — ${m}`), t(`${s}.checkParams`)] });
+    setLines({
+      tone: 'error',
+      text: [...messages.map((m) => `${file} — ${m}`), t(`${s}.checkParams`)],
+    });
 
   const onFile = async (file: File) => {
     setLines(null);
     setPending(null);
-    if (!/\.xlsx$/i.test(file.name)) return fail(file.name, [t("evaluation.imports.search.not_xlsx")]);
+    if (!/\.xlsx$/i.test(file.name))
+      return fail(file.name, [t('evaluation.imports.search.not_xlsx')]);
     setBusy(t(`${s}.checking`));
     try {
       const sheets = await readImportFile(file);
-      const preview = await previewImport(projectId, { file_name: file.name, sheets, search_kind: kind });
-      if (preview.failure) return fail(file.name, failureMessages(t, preview.failure));
+      const preview = await previewImport(projectId, {
+        file_name: file.name,
+        sheets,
+        search_kind: kind,
+      });
+      if (preview.failure)
+        return fail(file.name, failureMessages(t, preview.failure));
       setPlacement(false);
       setRevision(false);
       setPending({ fileName: file.name, sheets, preview });
     } catch (e) {
-      fail(file.name, [errorMessage(e, t("errors.generic"))]);
+      fail(file.name, [errorMessage(e, t('errors.generic'))]);
     } finally {
       setBusy(null);
     }
@@ -184,97 +261,128 @@ function Panel({
       if (r.failure) {
         fail(p.fileName, failureMessages(t, r.failure));
       } else {
-        const duplicate = r.outcome?.kind === "unchanged" || r.outcome?.kind === "skipped";
-        setLines({ tone: "ok", text: [t(duplicate ? `${s}.duplicate` : `${s}.saved`)] });
+        const duplicate =
+          r.outcome?.kind === 'unchanged' || r.outcome?.kind === 'skipped';
+        setLines({
+          tone: 'ok',
+          text: [t(duplicate ? `${s}.duplicate` : `${s}.saved`)],
+        });
       }
       setPending(null);
       await qc.invalidateQueries({ queryKey: evaluationKey(projectId) });
     } catch (e) {
-      fail(p.fileName, [errorMessage(e, t("errors.generic"))]);
+      fail(p.fileName, [errorMessage(e, t('errors.generic'))]);
     } finally {
       setBusy(null);
     }
   };
 
   const checked = pending?.preview.report;
-  const needsPlacement = checked?.search_proof === "confirmation";
+  const needsPlacement = checked?.search_proof === 'confirmation';
   const needsRevision = (checked?.duplicates ?? 0) > 0;
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3" data-search-panel={kind}>
-      <header className="flex flex-wrap items-start justify-between gap-2">
+    <section
+      className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'
+      data-search-panel={kind}
+    >
+      <header className='flex flex-wrap items-start justify-between gap-2'>
         <div>
-          <h4 className="text-sm font-semibold">{t(`${s}.panels.${kind}.title`)}</h4>
+          <h4 className='text-sm font-semibold'>
+            {t(`${s}.panels.${kind}.title`)}
+          </h4>
           <p className={note}>{t(`${s}.panels.${kind}.lead`)}</p>
         </div>
-        <span role="status" className={note}>
-          {t(`${s}.${opening ? "opening" : current ? "loaded" : "notLoaded"}`)}
+        <span role='status' className={note}>
+          {t(`${s}.${opening ? 'opening' : current ? 'loaded' : 'notLoaded'}`)}
         </span>
       </header>
       <input
         ref={fileRef}
-        type="file"
+        type='file'
         hidden
-        accept=".xlsx"
+        accept='.xlsx'
         onChange={(e) => {
           const file = e.target.files?.[0];
-          e.target.value = "";
+          e.target.value = '';
           if (file) void onFile(file);
         }}
       />
-      <button type="button" className={btn} disabled={busy !== null} onClick={() => fileRef.current?.click()}>
+      <button
+        type='button'
+        className={btn}
+        disabled={busy !== null}
+        onClick={() => fileRef.current?.click()}
+      >
         {t(`${s}.upload`)}
       </button>
       {busy && (
-        <p role="status" className={note}>
+        <p role='status' className={note}>
           {busy}
         </p>
       )}
       {lines && <Notice tone={lines.tone} lines={lines.text} />}
       {pending && checked && (
-        <section className="flex flex-col gap-2 rounded-md border border-line px-3 py-2" data-search-preview>
-          <h5 className="text-sm font-medium">{t(`${s}.previewTitle`)}</h5>
-          <p className="text-xs">
+        <section
+          className='flex flex-col gap-2 rounded-md border border-line px-3 py-2'
+          data-search-preview
+        >
+          <h5 className='text-sm font-medium'>{t(`${s}.previewTitle`)}</h5>
+          <p className='text-xs'>
             {t(`${s}.previewLine`, {
               file: pending.fileName,
-              id: checked.entity_ids[0] ?? "",
+              id: checked.entity_ids[0] ?? '',
               from: fmtDate(checked.meta.period_start),
               to: fmtDate(checked.meta.period_end),
               count: checked.rows,
             })}
           </p>
           {needsPlacement && (
-            <label className="flex items-start gap-2 text-xs">
-              <input type="checkbox" checked={placement} onChange={(e) => setPlacement(e.target.checked)} />
+            <label className='flex items-start gap-2 text-xs'>
+              <input
+                type='checkbox'
+                checked={placement}
+                onChange={(e) => setPlacement(e.target.checked)}
+              />
               {t(`${s}.placementConfirm`)}
             </label>
           )}
           {needsRevision && (
-            <label className="flex items-start gap-2 text-xs">
-              <input type="checkbox" checked={revision} onChange={(e) => setRevision(e.target.checked)} />
+            <label className='flex items-start gap-2 text-xs'>
+              <input
+                type='checkbox'
+                checked={revision}
+                onChange={(e) => setRevision(e.target.checked)}
+              />
               {t(`${s}.revisionConfirm`)}
             </label>
           )}
-          <span className="flex gap-2">
+          <span className='flex gap-2'>
             <button
-              type="button"
+              type='button'
               className={primary}
               disabled={busy !== null || (needsPlacement && !placement)}
               onClick={() => void save(pending)}
             >
               {t(`${s}.importReport`)}
             </button>
-            <button type="button" className={btn} onClick={() => setPending(null)}>
+            <button
+              type='button'
+              className={btn}
+              onClick={() => setPending(null)}
+            >
               {t(`${s}.cancel`)}
             </button>
           </span>
         </section>
       )}
       {target && !matchesNewest && report.isError && (
-        <p role="alert" className="text-xs text-danger">{errorMessage(report.error, t("errors.generic"))}</p>
+        <p role='alert' className='text-xs text-danger'>
+          {errorMessage(report.error, t('errors.generic'))}
+        </p>
       )}
       {current ? (
         <Loaded
-          key={`${current.import.id}:${current.import.registry_campaign_id ?? ""}`}
+          key={`${current.import.id}:${current.import.registry_campaign_id ?? ''}`}
           panel={data as EvalSearchPanel}
           projectId={projectId}
           productId={productId}
@@ -282,13 +390,20 @@ function Panel({
           opening={opening}
           onOpen={setOpened}
         />
-      ) : !report.isError && (
-        (["history", "metrics", "trend", "analysis"] as const).map((section) => (
-          <details key={section} className={disclosure}>
-            <summary className={disclosureSummary}>{t(`${s}.sections.${section}`)}</summary>
-            <p className={`border-t border-line px-3 py-2 ${note}`}>{t(`${s}.${target ? "opening" : "empty"}`)}</p>
-          </details>
-        ))
+      ) : (
+        !report.isError &&
+        (['history', 'metrics', 'trend', 'analysis'] as const).map(
+          (section) => (
+            <details key={section} className={disclosure}>
+              <summary className={disclosureSummary}>
+                {t(`${s}.sections.${section}`)}
+              </summary>
+              <p className={`border-t border-line px-3 py-2 ${note}`}>
+                {t(`${s}.${target ? 'opening' : 'empty'}`)}
+              </p>
+            </details>
+          ),
+        )
       )}
       <SearchGuide panel={kind} />
     </section>
@@ -317,72 +432,100 @@ function Loaded({
   const lv = current.levels[level] ?? current.levels[0];
   const imp = current.import;
   const partial = imp.requested_period_end && imp.period_end;
-  const sameEntry = (item: EvalSearchImport) => item.id === imp.id && item.registry_campaign_id === imp.registry_campaign_id;
+  const sameEntry = (item: EvalSearchImport) =>
+    item.id === imp.id &&
+    item.registry_campaign_id === imp.registry_campaign_id;
 
   const section = (key: string, children: ReactNode) => (
     <details className={disclosure}>
-      <summary className={disclosureSummary}>{t(`${s}.sections.${key}`)}</summary>
-      <div className="flex flex-col gap-2 border-t border-line px-3 py-2 text-xs">{children}</div>
+      <summary className={disclosureSummary}>
+        {t(`${s}.sections.${key}`)}
+      </summary>
+      <div className='flex flex-col gap-2 border-t border-line px-3 py-2 text-xs'>
+        {children}
+      </div>
     </details>
   );
   const rows = current.rows.slice(page * PAGE, page * PAGE + PAGE);
   return (
-    <div className="flex flex-col gap-2" data-search-loaded>
-      <div className="flex flex-col gap-0.5 text-xs">
-        <span>{t(`${s}.sourceName`, { name: imp.campaign_name, id: imp.campaign_id })}</span>
-        <span className="text-ink-muted">
+    <div className='flex flex-col gap-2' data-search-loaded>
+      <div className='flex flex-col gap-0.5 text-xs'>
+        <span>
+          {t(`${s}.sourceName`, {
+            name: imp.campaign_name,
+            id: imp.campaign_id,
+          })}
+        </span>
+        <span className='text-ink-muted'>
           {t(`${s}.sourcePeriod`, {
             from: fmtDate(imp.period_start),
             to: fmtDate(imp.period_end),
             account: imp.account_id,
           })}
         </span>
-        {partial && <span className="text-status-work">{t(`${s}.partialApiPeriod`, {
-          from: fmtDate(imp.period_start), through: fmtDate(imp.period_end), end: fmtDate(imp.requested_period_end),
-        })}</span>}
-        <span className="text-ink-muted">
-          {t(`${s}.sourceFile`, { file: imp.file_name, at: fmtDateTime(imp.created_at) })}
+        {partial && (
+          <span className='text-status-work'>
+            {t(`${s}.partialApiPeriod`, {
+              from: fmtDate(imp.period_start),
+              through: fmtDate(imp.period_end),
+              end: fmtDate(imp.requested_period_end),
+            })}
+          </span>
+        )}
+        <span className='text-ink-muted'>
+          {t(`${s}.sourceFile`, {
+            file: imp.file_name,
+            at: fmtDateTime(imp.created_at),
+          })}
           {imp.superseded && t(`${s}.historical`)}
         </span>
       </div>
-      <label className="flex flex-col gap-1 text-xs font-medium">
+      <label className='flex flex-col gap-1 text-xs font-medium'>
         {t(`${s}.level`)}
         <select
-          className="rounded-md border border-line bg-surface px-2 py-1.5 text-sm"
+          className='rounded-md border border-line bg-surface px-2 py-1.5 text-sm'
           value={level}
           onChange={(e) => setLevel(Number(e.target.value))}
         >
           {current.levels.map((l, n) => (
             <option key={n} value={n}>
-              {l.group ? t(`${s}.levelGroup`, { id: l.group }) : t(`${s}.levelAll`)}
+              {l.group
+                ? t(`${s}.levelGroup`, { id: l.group })
+                : t(`${s}.levelAll`)}
             </option>
           ))}
         </select>
       </label>
       {lv && (
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-search-kv>
+        <dl className='grid grid-cols-2 gap-2 sm:grid-cols-4' data-search-kv>
           {KV.map((m) => (
-            <div key={m} className="rounded-md border border-line px-2 py-1">
-              <dt className="text-xs text-ink-muted">{t(`${s}.metricNames.${m}`)}</dt>
-              <dd className="text-sm font-medium">{fmt(lv.metrics[m])}</dd>
+            <div key={m} className='rounded-md border border-line px-2 py-1'>
+              <dt className='text-xs text-ink-muted'>
+                {t(`${s}.metricNames.${m}`)}
+              </dt>
+              <dd className='text-sm font-medium'>{fmt(lv.metrics[m])}</dd>
             </div>
           ))}
         </dl>
       )}
       {section(
-        "history",
+        'history',
         <>
           {opening && (
-            <p role="status" className={note}>
+            <p role='status' className={note}>
               {t(`${s}.opening`)}
             </p>
           )}
-          <ul className="flex flex-col gap-2">
+          <ul className='flex flex-col gap-2'>
             {panel.imports.map((i) => (
-              <li key={`${i.id}:${i.registry_campaign_id ?? ""}`} className="flex flex-wrap items-start justify-between gap-2" data-search-history={i.id}>
-                <span className="flex flex-col gap-0.5">
-                  <strong className="font-medium">{i.file_name}</strong>
-                  <span className="text-ink-muted">
+              <li
+                key={`${i.id}:${i.registry_campaign_id ?? ''}`}
+                className='flex flex-wrap items-start justify-between gap-2'
+                data-search-history={i.id}
+              >
+                <span className='flex flex-col gap-0.5'>
+                  <strong className='font-medium'>{i.file_name}</strong>
+                  <span className='text-ink-muted'>
                     {t(`${s}.historyMeta`, {
                       account: i.account_id,
                       id: i.campaign_id,
@@ -393,7 +536,12 @@ function Loaded({
                     {i.superseded && t(`${s}.archive`)}
                   </span>
                 </span>
-                <button type="button" className={btn} disabled={sameEntry(i)} onClick={() => onOpen(i)}>
+                <button
+                  type='button'
+                  className={btn}
+                  disabled={sameEntry(i)}
+                  onClick={() => onOpen(i)}
+                >
                   {sameEntry(i) ? t(`${s}.opened`) : t(`${s}.open`)}
                 </button>
               </li>
@@ -404,12 +552,14 @@ function Loaded({
       )}
       {lv &&
         section(
-          "metrics",
+          'metrics',
           <>
-            <dl className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+            <dl className='grid grid-cols-2 gap-1 sm:grid-cols-3'>
               {ALL.filter((m) => lv.metrics[m] !== undefined).map((m) => (
-                <div key={m} className="flex gap-1">
-                  <dt className="text-ink-muted">{t(`${s}.metricNames.${m}`)}:</dt>
+                <div key={m} className='flex gap-1'>
+                  <dt className='text-ink-muted'>
+                    {t(`${s}.metricNames.${m}`)}:
+                  </dt>
                   <dd>{fmt(lv.metrics[m])}</dd>
                 </div>
               ))}
@@ -419,18 +569,25 @@ function Loaded({
               .filter(([, v]) => v !== undefined && Number(v) !== 0)
               .map(([m, v]) => (
                 <p key={m} className={note}>
-                  {t(`${s}.totalDelta`, { metric: t(`${s}.metricNames.${m}`), value: fmt(v) })}
+                  {t(`${s}.totalDelta`, {
+                    metric: t(`${s}.metricNames.${m}`),
+                    value: fmt(v),
+                  })}
                 </p>
               ))}
             {current.rows_without_query > 0 && (
-              <p className={note}>{t(`${s}.rowsWithoutQuery`, { count: current.rows_without_query })}</p>
+              <p className={note}>
+                {t(`${s}.rowsWithoutQuery`, {
+                  count: current.rows_without_query,
+                })}
+              </p>
             )}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className='overflow-x-auto'>
+              <table className='w-full text-left text-xs'>
                 <thead>
-                  <tr className="border-b border-line text-ink-muted">
+                  <tr className='border-b border-line text-ink-muted'>
                     {current.columns.map((c, n) => (
-                      <th key={n} scope="col" className={`${cell} font-medium`}>
+                      <th key={n} scope='col' className={`${cell} font-medium`}>
                         {c}
                       </th>
                     ))}
@@ -438,7 +595,7 @@ function Loaded({
                 </thead>
                 <tbody>
                   {rows.map((r, n) => (
-                    <tr key={n} className="border-b border-line">
+                    <tr key={n} className='border-b border-line'>
                       {r.map((c, m) => (
                         <td key={m} className={cell}>
                           {c}
@@ -447,7 +604,7 @@ function Loaded({
                     </tr>
                   ))}
                   {current.total && (
-                    <tr className="font-medium">
+                    <tr className='font-medium'>
                       {current.total.map((c, m) => (
                         <td key={m} className={cell}>
                           {c}
@@ -459,8 +616,13 @@ function Loaded({
               </table>
             </div>
             {current.rows.length > PAGE && (
-              <span className="flex items-center gap-2">
-                <button type="button" className={btn} disabled={page === 0} onClick={() => setPage(page - 1)}>
+              <span className='flex items-center gap-2'>
+                <button
+                  type='button'
+                  className={btn}
+                  disabled={page === 0}
+                  onClick={() => setPage(page - 1)}
+                >
                   {t(`${s}.prev`)}
                 </button>
                 <span className={note}>
@@ -471,7 +633,7 @@ function Loaded({
                   })}
                 </span>
                 <button
-                  type="button"
+                  type='button'
                   className={btn}
                   disabled={(page + 1) * PAGE >= current.rows.length}
                   onClick={() => setPage(page + 1)}
@@ -484,7 +646,7 @@ function Loaded({
         )}
       {lv &&
         section(
-          "trend",
+          'trend',
           lv.trend_reason ? (
             <p className={note}>{t(`${s}.trendReasons.${lv.trend_reason}`)}</p>
           ) : (
@@ -492,25 +654,43 @@ function Loaded({
           ),
         )}
       {section(
-        "analysis",
+        'analysis',
         <>
           {imp.from_api && lv && (
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {(["impressions", "clicks", "spend", "conversions"] as const).map((metric) => (
-                <div key={metric}>
-                  <dt className={note}>{t(`${s}.metricNames.${metric}`)}</dt>
-                  <dd>{fmt(lv.metrics[metric])}</dd>
-                </div>
-              ))}
+            <dl className='grid grid-cols-2 gap-2 sm:grid-cols-4'>
+              {(['impressions', 'clicks', 'spend', 'conversions'] as const).map(
+                (metric) => (
+                  <div key={metric}>
+                    <dt className={note}>{t(`${s}.metricNames.${metric}`)}</dt>
+                    <dd>{fmt(lv.metrics[metric])}</dd>
+                  </div>
+                ),
+              )}
             </dl>
           )}
-          {partial && <p className="text-status-work">{t(`${s}.partialApiPeriod`, {
-            from: fmtDate(imp.period_start), through: fmtDate(imp.period_end), end: fmtDate(imp.requested_period_end),
-          })}</p>}
-          {panel.kind === "search" && !imp.from_api && !partial && <ApprovedComparisons
-            projectId={projectId} productId={productId} placement="yandex_search" reportId={imp.id}
-          />}
-          <button type="button" className={btn} disabled title={t(`${s}.analysisUnavailable`)}>
+          {partial && (
+            <p className='text-status-work'>
+              {t(`${s}.partialApiPeriod`, {
+                from: fmtDate(imp.period_start),
+                through: fmtDate(imp.period_end),
+                end: fmtDate(imp.requested_period_end),
+              })}
+            </p>
+          )}
+          {panel.kind === 'search' && !imp.from_api && !partial && (
+            <ApprovedComparisons
+              projectId={projectId}
+              productId={productId}
+              placement='yandex_search'
+              reportId={imp.id}
+            />
+          )}
+          <button
+            type='button'
+            className={btn}
+            disabled
+            title={t(`${s}.analysisUnavailable`)}
+          >
             {t(`${s}.analyze`)}
           </button>
           <p className={note}>{t(`${s}.analysisPrompt`)}</p>
@@ -521,15 +701,19 @@ function Loaded({
   );
 }
 
-function Trend({ trend }: { trend: EvalSearchCurrent["levels"][number]["trend"] }) {
+function Trend({
+  trend,
+}: {
+  trend: EvalSearchCurrent['levels'][number]['trend'];
+}) {
   const { t } = useTranslation();
   const heads = t(`${s}.trendColumns`, { returnObjects: true }) as string[];
   return (
-    <table className="w-full text-left text-xs">
+    <table className='w-full text-left text-xs'>
       <thead>
-        <tr className="border-b border-line text-ink-muted">
+        <tr className='border-b border-line text-ink-muted'>
           {heads.map((h) => (
-            <th key={h} scope="col" className={`${cell} font-medium`}>
+            <th key={h} scope='col' className={`${cell} font-medium`}>
               {h}
             </th>
           ))}
@@ -537,12 +721,14 @@ function Trend({ trend }: { trend: EvalSearchCurrent["levels"][number]["trend"] 
       </thead>
       <tbody>
         {trend.map((d) => (
-          <tr key={d.metric} className="border-b border-line last:border-0">
+          <tr key={d.metric} className='border-b border-line last:border-0'>
             <td className={cell}>{t(`${s}.metricNames.${d.metric}`)}</td>
             <td className={cell}>{fmt(d.before)}</td>
             <td className={cell}>{fmt(d.after)}</td>
             <td className={cell}>{fmt(d.absolute)}</td>
-            <td className={cell}>{d.relative ? fmt(String(Number(d.relative) * 100), 1) : "—"}</td>
+            <td className={cell}>
+              {d.relative ? fmt(String(Number(d.relative) * 100), 1) : '—'}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -555,19 +741,25 @@ function SearchGuide({ panel }: { panel: EvalImportSearchKind }) {
   const { t } = useTranslation();
   const g = `${s}.guide`;
   const part = (title: string, children: ReactNode) => (
-    <details className="rounded-md border border-line">
-      <summary className="cursor-pointer px-3 py-2 text-xs font-medium">{t(title)}</summary>
-      <div className="flex flex-col gap-2 border-t border-line px-3 py-2 text-xs">{children}</div>
+    <details className='rounded-md border border-line'>
+      <summary className='cursor-pointer px-3 py-2 text-xs font-medium'>
+        {t(title)}
+      </summary>
+      <div className='flex flex-col gap-2 border-t border-line px-3 py-2 text-xs'>
+        {children}
+      </div>
     </details>
   );
   return (
     <details className={disclosure}>
       <summary className={disclosureSummary}>{t(`${g}.title`)}</summary>
-      <div className="flex flex-col gap-2 border-t border-line px-3 py-2">
+      <div className='flex flex-col gap-2 border-t border-line px-3 py-2'>
         {part(
           `${g}.what`,
           <>
-            <p>{t(`${g}.open`, { template: t(`${s}.panels.${panel}.template`) })}</p>
+            <p>
+              {t(`${g}.open`, { template: t(`${s}.panels.${panel}.template`) })}
+            </p>
             <p>{t(`${g}.period`)}</p>
           </>,
         )}
@@ -576,12 +768,22 @@ function SearchGuide({ panel }: { panel: EvalImportSearchKind }) {
           <>
             <p>{t(`${g}.filter`)}</p>
             <p>{t(`${s}.panels.${panel}.slice`)}</p>
-            <p className="flex flex-wrap gap-x-1">
-              <a href={WIZARD} target="_blank" rel="noopener noreferrer" className={link}>
+            <p className='flex flex-wrap gap-x-1'>
+              <a
+                href={WIZARD}
+                target='_blank'
+                rel='noopener noreferrer'
+                className={link}
+              >
                 {t(`${g}.wizard`)}
               </a>
-              <span aria-hidden="true">·</span>
-              <a href={SAVE} target="_blank" rel="noopener noreferrer" className={link}>
+              <span aria-hidden='true'>·</span>
+              <a
+                href={SAVE}
+                target='_blank'
+                rel='noopener noreferrer'
+                className={link}
+              >
                 {t(`${g}.save`)}
               </a>
             </p>

@@ -9,31 +9,49 @@ import {
   type CalendarPlanView,
   type CalendarTemplateCard,
   type MarketingCalendar,
-} from "@guru/api-client";
-import { Link } from "@tanstack/react-router";
-import { type FormEvent, type RefObject, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { Link } from '@tanstack/react-router';
+import { type FormEvent, type RefObject, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Button, SelectField, TextAreaField, TextField } from "../../components/ui";
-import { taskAnchor } from "../reports/task-journal";
-import { smallBtn } from "./blog-parts";
-import { formatStamp, templateDateLabel } from "./marketing-calendar-format";
-import { kc, useCalendarMutations } from "./marketing-calendar-query";
+import {
+  Button,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../../components/ui';
+import { taskAnchor } from '../reports/task-journal';
+import { smallBtn } from './blog-parts';
+import { formatStamp, templateDateLabel } from './marketing-calendar-format';
+import { kc, useCalendarMutations } from './marketing-calendar-query';
 
-const EVENT_TYPES: CalendarEventType[] = ["campaign", "content", "review", "internal", "external"];
-const DECISIONS: CalendarDecision[] = ["use", "not_use", "question"];
-const MINTRUD = "https://mintrud.gov.ru/labour/relationship/351";
-const EDU = "https://edu.gov.ru/press/9220/12-dekabrya-den-konstitucii-rf/";
-const linkCls = "text-brand underline-offset-2 hover:underline";
+const EVENT_TYPES: CalendarEventType[] = [
+  'campaign',
+  'content',
+  'review',
+  'internal',
+  'external',
+];
+const DECISIONS: CalendarDecision[] = ['use', 'not_use', 'question'];
+const MINTRUD = 'https://mintrud.gov.ru/labour/relationship/351';
+const EDU = 'https://edu.gov.ru/press/9220/12-dekabrya-den-konstitucii-rf/';
+const linkCls = 'text-brand underline-offset-2 hover:underline';
 
 /** Shown after a write: a confirmation or the reason it was refused (docs «Events»). */
 export type Feedback = (message: string) => void;
 
-export function calendarErrorMessage(err: unknown, t: (key: string) => string): string {
+export function calendarErrorMessage(
+  err: unknown,
+  t: (key: string) => string,
+): string {
   if (err instanceof ApiError) {
     if (err.status === 409) return t(`${kc}.messages.conflict`);
-    const field = (err.body?.error.details as { field?: string } | undefined)?.field;
-    if (field && ["event", "source", "date_locked", "owner_locked"].includes(field))
+    const field = (err.body?.error.details as { field?: string } | undefined)
+      ?.field;
+    if (
+      field &&
+      ['event', 'source', 'date_locked', 'owner_locked'].includes(field)
+    )
       return t(`${kc}.messages.${field}`);
   }
   return t(`${kc}.messages.unconfirmed`);
@@ -41,11 +59,11 @@ export function calendarErrorMessage(err: unknown, t: (key: string) => string): 
 
 const pill = (status: string) =>
   `rounded-full border px-2 py-0.5 text-xs ${
-    status === "done"
-      ? "border-status-ready/40 text-status-ready"
-      : status === "working"
-        ? "border-status-work/40 text-status-work"
-        : "border-line text-ink-muted"
+    status === 'done'
+      ? 'border-status-ready/40 text-status-ready'
+      : status === 'working'
+        ? 'border-status-work/40 text-status-work'
+        : 'border-line text-ink-muted'
   }`;
 
 /** One occurrence of an event or a catalogue occasion (legacy `g6CalendarRow`). */
@@ -65,35 +83,58 @@ export function CalendarCardView({
   const { t } = useTranslation();
   const { event, template } = card;
   const names = new Map(data.products.map((p) => [p.id, p.name]));
-  const title = event ? event.title : template ? t(`${kc}.templates.${template.name}.name`) : "";
-  const dateLabel = card.date ?? (template?.label ? templateDateLabel(template.label, t) : "");
-  const toolLabel = event?.tool ? t(`${kc}.tools.${event.tool}`) : "";
+  const title = event
+    ? event.title
+    : template
+      ? t(`${kc}.templates.${template.name}.name`)
+      : '';
+  const dateLabel =
+    card.date ?? (template?.label ? templateDateLabel(template.label, t) : '');
+  const toolLabel = event?.tool ? t(`${kc}.tools.${event.tool}`) : '';
   const purpose = event
     ? [
         dateLabel,
-        event.product_ids.map((id) => names.get(id) ?? id).join(", ") || t(`${kc}.company`),
+        event.product_ids.map((id) => names.get(id) ?? id).join(', ') ||
+          t(`${kc}.company`),
         toolLabel || t(`${kc}.type.${event.type}`),
-        event.format && event.format !== toolLabel ? event.format : "",
+        event.format && event.format !== toolLabel ? event.format : '',
       ]
     : [dateLabel];
   return (
     <details
-      className="rounded-lg border border-line bg-surface"
+      className='rounded-lg border border-line bg-surface'
       open={open}
       data-calendar-event={event?.id}
-      data-date={card.date ?? ""}
+      data-date={card.date ?? ''}
     >
-      <summary className="flex cursor-pointer flex-col gap-1 px-4 py-3">
-        <span className="flex flex-wrap items-center gap-2">
+      <summary className='flex cursor-pointer flex-col gap-1 px-4 py-3'>
+        <span className='flex flex-wrap items-center gap-2'>
           <strong>{title}</strong>
-          <span className={pill(card.status)}>{t(`${kc}.status.${card.status}`)}</span>
+          <span className={pill(card.status)}>
+            {t(`${kc}.status.${card.status}`)}
+          </span>
         </span>
-        <span className="text-xs text-ink-muted">{purpose.filter(Boolean).join(" · ")}</span>
+        <span className='text-xs text-ink-muted'>
+          {purpose.filter(Boolean).join(' · ')}
+        </span>
       </summary>
-      <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
-        {template && <TemplateBody projectId={projectId} data={data} template={template} onFeedback={onFeedback} />}
+      <div className='flex flex-col gap-2 border-t border-line px-4 py-3'>
+        {template && (
+          <TemplateBody
+            projectId={projectId}
+            data={data}
+            template={template}
+            onFeedback={onFeedback}
+          />
+        )}
         {event && card.date && (
-          <EventBody projectId={projectId} data={data} event={event} date={card.date} onFeedback={onFeedback} />
+          <EventBody
+            projectId={projectId}
+            data={data}
+            event={event}
+            date={card.date}
+            onFeedback={onFeedback}
+          />
         )}
       </div>
     </details>
@@ -117,7 +158,12 @@ function TemplateBody({
       {template.holiday && (
         <p>
           {t(`${kc}.holidayCountry`)}
-          <a className={linkCls} href={MINTRUD} target="_blank" rel="noopener noreferrer">
+          <a
+            className={linkCls}
+            href={MINTRUD}
+            target='_blank'
+            rel='noopener noreferrer'
+          >
             {t(`${kc}.holidaySource`)}
           </a>
         </p>
@@ -125,16 +171,25 @@ function TemplateBody({
       {template.reference && (
         <p>
           {t(`${kc}.occasion.reference`)}
-          <a className={linkCls} href={EDU} target="_blank" rel="noopener noreferrer">
+          <a
+            className={linkCls}
+            href={EDU}
+            target='_blank'
+            rel='noopener noreferrer'
+          >
             {t(`${kc}.occasion.referenceSource`)}
           </a>
         </p>
       )}
-      <p>{t(`${kc}.occasion.idea`, { seed: t(`${kc}.templates.${template.name}.seed`) })}</p>
+      <p>
+        {t(`${kc}.occasion.idea`, {
+          seed: t(`${kc}.templates.${template.name}.seed`),
+        })}
+      </p>
       {template.label && <p>{t(`${kc}.occasion.undated`)}</p>}
       {template.plans.map((plan) => (
         <PlanBlock
-          key={plan.owner ?? "company"}
+          key={plan.owner ?? 'company'}
           projectId={projectId}
           data={data}
           templateKey={template.key}
@@ -162,15 +217,25 @@ function PlanBlock({
 }) {
   const { t } = useTranslation();
   const { plan: save } = useCalendarMutations(projectId);
-  const [decision, setDecision] = useState<CalendarDecision | "">(plan.decision ?? "");
+  const [decision, setDecision] = useState<CalendarDecision | ''>(
+    plan.decision ?? '',
+  );
   const [campaign, setCampaign] = useState(plan.campaign);
   const [preparation, setPreparation] = useState(plan.preparation);
-  const owner = plan.owner ? (data.products.find((p) => p.id === plan.owner)?.name ?? "") : t(`${kc}.company`);
+  const owner = plan.owner
+    ? (data.products.find((p) => p.id === plan.owner)?.name ?? '')
+    : t(`${kc}.company`);
   const planned = !!(plan.decision || plan.campaign || plan.preparation);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate(
-      { key: templateKey, product_id: plan.owner ?? null, decision: decision || null, campaign, preparation },
+      {
+        key: templateKey,
+        product_id: plan.owner ?? null,
+        decision: decision || null,
+        campaign,
+        preparation,
+      },
       {
         onSuccess: () => onFeedback(t(`${kc}.messages.saved`)),
         onError: (err) => onFeedback(calendarErrorMessage(err, t)),
@@ -178,28 +243,42 @@ function PlanBlock({
     );
   };
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-canvas px-3 py-2">
+    <div className='flex flex-col gap-1 rounded-md bg-canvas px-3 py-2'>
       <strong>{owner}</strong>
       {plan.yearless && <p>{t(`${kc}.plan.yearless`)}</p>}
       {plan.status && (
-        <p className="flex items-center gap-2">
-          <span className={pill(plan.status === "ready_launch" ? "done" : "neutral")}>
+        <p className='flex items-center gap-2'>
+          <span
+            className={pill(
+              plan.status === 'ready_launch' ? 'done' : 'neutral',
+            )}
+          >
             {t(`${kc}.plan.status.${plan.status}`)}
           </span>
-          {t(`${kc}.plan.decisionText.${plan.decision ?? "none"}`)}
+          {t(`${kc}.plan.decisionText.${plan.decision ?? 'none'}`)}
         </p>
       )}
-      <p>{plan.campaign ? t(`${kc}.plan.campaignLine`, { text: plan.campaign }) : t(`${kc}.noPlan`)}</p>
-      {plan.preparation && <p>{t(`${kc}.plan.preparationLine`, { text: plan.preparation })}</p>}
+      <p>
+        {plan.campaign
+          ? t(`${kc}.plan.campaignLine`, { text: plan.campaign })
+          : t(`${kc}.noPlan`)}
+      </p>
+      {plan.preparation && (
+        <p>{t(`${kc}.plan.preparationLine`, { text: plan.preparation })}</p>
+      )}
       <details>
-        <summary className="cursor-pointer text-sm">{t(`${kc}.plan.${planned ? "change" : "schedule"}`)}</summary>
-        <form className="mt-2 flex flex-col gap-2" onSubmit={submit}>
+        <summary className='cursor-pointer text-sm'>
+          {t(`${kc}.plan.${planned ? 'change' : 'schedule'}`)}
+        </summary>
+        <form className='mt-2 flex flex-col gap-2' onSubmit={submit}>
           <SelectField
             label={t(`${kc}.plan.decision`)}
             value={decision}
-            onChange={(e) => setDecision(e.target.value as CalendarDecision | "")}
+            onChange={(e) =>
+              setDecision(e.target.value as CalendarDecision | '')
+            }
           >
-            <option value="">{t(`${kc}.plan.decisionNone`)}</option>
+            <option value=''>{t(`${kc}.plan.decisionNone`)}</option>
             {DECISIONS.map((d) => (
               <option key={d} value={d}>
                 {t(`${kc}.plan.decisions.${d}`)}
@@ -219,7 +298,7 @@ function PlanBlock({
             onChange={(e) => setPreparation(e.target.value)}
           />
           <div>
-            <Button type="submit" disabled={save.isPending}>
+            <Button type='submit' disabled={save.isPending}>
               {t(`${kc}.plan.save`)}
             </Button>
           </div>
@@ -261,37 +340,59 @@ function EventBody({
           {event.preparation_late && t(`${kc}.card.late`)}
         </p>
       )}
-      {event.completed_at && <p>{t(`${kc}.card.completed`, { stamp: formatStamp(event.completed_at) })}</p>}
-      {event.details && <p className="whitespace-pre-wrap">{event.details}</p>}
+      {event.completed_at && (
+        <p>
+          {t(`${kc}.card.completed`, {
+            stamp: formatStamp(event.completed_at),
+          })}
+        </p>
+      )}
+      {event.details && <p className='whitespace-pre-wrap'>{event.details}</p>}
       {event.source && (
         <p>
-          <a className={linkCls} href={event.source.href} target="_blank" rel="noopener noreferrer">
+          <a
+            className={linkCls}
+            href={event.source.href}
+            target='_blank'
+            rel='noopener noreferrer'
+          >
             {t(`${kc}.card.source`)}
           </a>
           {t(`${kc}.card.checked`, { date: event.source.checked })}
-          {event.source.geography ? ` · ${event.source.geography}` : ""}
+          {event.source.geography ? ` · ${event.source.geography}` : ''}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className='flex flex-wrap gap-2'>
         {event.actions
-          .filter((a) => a !== "task")
+          .filter((a) => a !== 'task')
           .map((a) => (
-            <button key={a} type="button" className={smallBtn} disabled={act.isPending} onClick={() => run(a)}>
+            <button
+              key={a}
+              type='button'
+              className={smallBtn}
+              disabled={act.isPending}
+              onClick={() => run(a)}
+            >
               {t(`${kc}.actions.${a}`)}
             </button>
           ))}
-        {event.task && !event.actions.includes("task") ? (
+        {event.task && !event.actions.includes('task') ? (
           <Link
-            to="/projects/$projectId/gates/$gateSlug"
-            params={{ projectId, gateSlug: "reports" }}
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId, gateSlug: 'reports' }}
             hash={taskAnchor(event.task)}
             className={smallBtn}
           >
             {t(`${kc}.card.openTask`)}
           </Link>
         ) : (
-          event.actions.includes("task") && (
-            <button type="button" className={smallBtn} disabled={act.isPending} onClick={() => run("task")}>
+          event.actions.includes('task') && (
+            <button
+              type='button'
+              className={smallBtn}
+              disabled={act.isPending}
+              onClick={() => run('task')}
+            >
               {t(`${kc}.actions.task`)}
             </button>
           )
@@ -299,9 +400,16 @@ function EventBody({
       </div>
       {event.editable && (
         <details>
-          <summary className="cursor-pointer text-sm">{t(`${kc}.card.edit`)}</summary>
-          <div className="mt-2">
-            <EventForm projectId={projectId} data={data} event={event} onFeedback={onFeedback} />
+          <summary className='cursor-pointer text-sm'>
+            {t(`${kc}.card.edit`)}
+          </summary>
+          <div className='mt-2'>
+            <EventForm
+              projectId={projectId}
+              data={data}
+              event={event}
+              onFeedback={onFeedback}
+            />
           </div>
         </details>
       )}
@@ -324,34 +432,38 @@ type Draft = {
   geography: string;
 };
 
-export const newDraft = (date: string, product?: string, type: CalendarEventType = "internal"): Draft => ({
-  title: "",
+export const newDraft = (
+  date: string,
+  product?: string,
+  type: CalendarEventType = 'internal',
+): Draft => ({
+  title: '',
   date,
-  preparation: "",
+  preparation: '',
   type,
-  tool: "",
-  format: "",
+  tool: '',
+  format: '',
   product_ids: product ? [product] : [],
   yearly: false,
-  details: "",
-  source: "",
-  checked: "",
-  geography: "",
+  details: '',
+  source: '',
+  checked: '',
+  geography: '',
 });
 
 const fromEvent = (e: CalendarEventCard): Draft => ({
   title: e.title,
   date: e.base_date,
-  preparation: e.base_preparation ?? "",
+  preparation: e.base_preparation ?? '',
   type: e.type,
   tool: e.tool,
   format: e.format,
   product_ids: e.product_ids,
   yearly: e.yearly,
   details: e.details,
-  source: e.source?.href ?? "",
-  checked: e.source?.checked ?? "",
-  geography: e.source?.geography ?? "",
+  source: e.source?.href ?? '',
+  checked: e.source?.checked ?? '',
+  geography: e.source?.geography ?? '',
 });
 
 /** «Добавить действие» / «Редактировать мероприятие» (legacy `g6CalendarForm`). */
@@ -374,7 +486,9 @@ export function EventForm({
 }) {
   const { t } = useTranslation();
   const { add, edit } = useCalendarMutations(projectId);
-  const [draft, setDraft] = useState<Draft>(() => (event ? fromEvent(event) : (initial ?? newDraft(data.view.date))));
+  const [draft, setDraft] = useState<Draft>(() =>
+    event ? fromEvent(event) : (initial ?? newDraft(data.view.date)),
+  );
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const pending = add.isPending || edit.isPending;
   const submit = (e: FormEvent) => {
@@ -385,7 +499,12 @@ export function EventForm({
         onFeedback(t(`${kc}.messages.saved`));
         if (!event) {
           setDraft(
-            newDraft(data.view.date, data.view.scope === "product" ? (data.view.product ?? undefined) : undefined),
+            newDraft(
+              data.view.date,
+              data.view.scope === 'product'
+                ? (data.view.product ?? undefined)
+                : undefined,
+            ),
           );
           onCreated?.();
         }
@@ -395,31 +514,31 @@ export function EventForm({
     if (event) edit.mutate({ event: event.id, body }, done);
     else add.mutate(body, done);
   };
-  const id = event?.id ?? "new";
+  const id = event?.id ?? 'new';
   return (
-    <form className="flex flex-col gap-3" onSubmit={submit}>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">{t(`${kc}.form.title`)}</span>
+    <form className='flex flex-col gap-3' onSubmit={submit}>
+      <label className='flex flex-col gap-1 text-sm'>
+        <span className='font-medium'>{t(`${kc}.form.title`)}</span>
         <input
           ref={titleRef}
-          name="title"
+          name='title'
           required
           maxLength={220}
-          className="h-10 rounded-lg border border-line bg-surface px-3"
+          className='h-10 rounded-lg border border-line bg-surface px-3'
           value={draft.title}
           onChange={(e) => set({ title: e.target.value })}
         />
       </label>
       <TextField
         label={t(`${kc}.form.date`)}
-        type="date"
+        type='date'
         required
         value={draft.date}
         onChange={(e) => set({ date: e.target.value })}
       />
       <TextField
         label={t(`${kc}.form.preparation`)}
-        type="date"
+        type='date'
         value={draft.preparation}
         onChange={(e) => set({ preparation: e.target.value })}
       />
@@ -434,8 +553,12 @@ export function EventForm({
           </option>
         ))}
       </SelectField>
-      <SelectField label={t(`${kc}.form.tool`)} value={draft.tool} onChange={(e) => set({ tool: e.target.value })}>
-        <option value="">{t(`${kc}.form.noTool`)}</option>
+      <SelectField
+        label={t(`${kc}.form.tool`)}
+        value={draft.tool}
+        onChange={(e) => set({ tool: e.target.value })}
+      >
+        <option value=''>{t(`${kc}.form.noTool`)}</option>
         {data.view.form_tools.map((tool) => (
           <option key={tool} value={tool}>
             {t(`${kc}.tools.${tool}`)}
@@ -449,15 +572,19 @@ export function EventForm({
         onChange={(e) => set({ format: e.target.value })}
       />
       {data.products.length > 0 && (
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t(`${kc}.form.products`)}</span>
+        <label className='flex flex-col gap-1 text-sm'>
+          <span className='font-medium'>{t(`${kc}.form.products`)}</span>
           <select
             multiple
             size={4}
             aria-describedby={`calendar-products-hint-${id}`}
-            className="rounded-lg border border-line bg-surface px-2 py-1"
+            className='rounded-lg border border-line bg-surface px-2 py-1'
             value={draft.product_ids}
-            onChange={(e) => set({ product_ids: [...e.target.selectedOptions].map((o) => o.value) })}
+            onChange={(e) =>
+              set({
+                product_ids: [...e.target.selectedOptions].map((o) => o.value),
+              })
+            }
           >
             {data.products.map((p) => (
               <option key={p.id} value={p.id}>
@@ -465,18 +592,21 @@ export function EventForm({
               </option>
             ))}
           </select>
-          <small id={`calendar-products-hint-${id}`} className="text-xs text-ink-muted">
+          <small
+            id={`calendar-products-hint-${id}`}
+            className='text-xs text-ink-muted'
+          >
             {t(`${kc}.form.productsHint`)}
           </small>
         </label>
       )}
       <SelectField
         label={t(`${kc}.form.repeat`)}
-        value={draft.yearly ? "yearly" : ""}
-        onChange={(e) => set({ yearly: e.target.value === "yearly" })}
+        value={draft.yearly ? 'yearly' : ''}
+        onChange={(e) => set({ yearly: e.target.value === 'yearly' })}
       >
-        <option value="">{t(`${kc}.form.once`)}</option>
-        <option value="yearly">{t(`${kc}.form.yearly`)}</option>
+        <option value=''>{t(`${kc}.form.once`)}</option>
+        <option value='yearly'>{t(`${kc}.form.yearly`)}</option>
       </SelectField>
       <TextAreaField
         label={t(`${kc}.form.details`)}
@@ -484,18 +614,22 @@ export function EventForm({
         value={draft.details}
         onChange={(e) => set({ details: e.target.value })}
       />
-      <details open={draft.type === "external" && !draft.source ? true : undefined}>
-        <summary className="cursor-pointer text-sm">{t(`${kc}.form.source`)}</summary>
-        <div className="mt-2 flex flex-col gap-3">
+      <details
+        open={draft.type === 'external' && !draft.source ? true : undefined}
+      >
+        <summary className='cursor-pointer text-sm'>
+          {t(`${kc}.form.source`)}
+        </summary>
+        <div className='mt-2 flex flex-col gap-3'>
           <TextField
             label={t(`${kc}.form.href`)}
-            type="url"
+            type='url'
             value={draft.source}
             onChange={(e) => set({ source: e.target.value })}
           />
           <TextField
             label={t(`${kc}.form.checked`)}
-            type="date"
+            type='date'
             value={draft.checked}
             onChange={(e) => set({ checked: e.target.value })}
           />
@@ -508,8 +642,8 @@ export function EventForm({
         </div>
       </details>
       <div>
-        <Button type="submit" disabled={pending}>
-          {t(`${kc}.form.${event ? "save" : "create"}`)}
+        <Button type='submit' disabled={pending}>
+          {t(`${kc}.form.${event ? 'save' : 'create'}`)}
         </Button>
       </div>
     </form>

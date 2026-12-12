@@ -4,23 +4,13 @@
     {
       "name": "api",
       "runtimeExecutable": "cargo",
-      "runtimeArgs": [
-        "run",
-        "-p",
-        "guru-api",
-        "--",
-        "serve"
-      ],
+      "runtimeArgs": ["run", "-p", "guru-api", "--", "serve"],
       "port": 8080
     },
     {
       "name": "web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "--filter",
-        "@guru/web",
-        "dev"
-      ],
+      "runtimeArgs": ["--filter", "@guru/web", "dev"],
       "port": 5173
     },
     {

@@ -1,11 +1,11 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from 'react';
 
-const STORAGE_PREFIX = "guru:open:";
+const STORAGE_PREFIX = 'guru:open:';
 
 function readOpen(storageKey: string | undefined): boolean {
   if (!storageKey) return false;
   try {
-    return localStorage.getItem(STORAGE_PREFIX + storageKey) === "1";
+    return localStorage.getItem(STORAGE_PREFIX + storageKey) === '1';
   } catch {
     return false;
   }
@@ -13,7 +13,7 @@ function readOpen(storageKey: string | undefined): boolean {
 
 function writeOpen(storageKey: string, open: boolean) {
   try {
-    if (open) localStorage.setItem(STORAGE_PREFIX + storageKey, "1");
+    if (open) localStorage.setItem(STORAGE_PREFIX + storageKey, '1');
     else localStorage.removeItem(STORAGE_PREFIX + storageKey);
   } catch {
     // Storage may be unavailable (private mode, quota); the block still works, it just isn't remembered.
@@ -21,10 +21,13 @@ function writeOpen(storageKey: string, open: boolean) {
 }
 
 /** Whether the address hash points at `anchor` itself (`#anchor`) or into it (`#anchor-…`). */
-export function hashOpens(hash: string, anchor: string | undefined): "self" | "inside" | null {
+export function hashOpens(
+  hash: string,
+  anchor: string | undefined,
+): 'self' | 'inside' | null {
   if (!anchor) return null;
-  if (hash === `#${anchor}`) return "self";
-  return hash.startsWith(`#${anchor}-`) ? "inside" : null;
+  if (hash === `#${anchor}`) return 'self';
+  return hash.startsWith(`#${anchor}-`) ? 'inside' : null;
 }
 
 /**
@@ -51,11 +54,18 @@ export function LazyDetails({
   storageKey?: string;
   children: ReactNode;
 }) {
-  const [target] = useState(() => (typeof window === "undefined" ? null : hashOpens(window.location.hash, anchor)));
-  const [initiallyOpen] = useState(() => target !== null || readOpen(storageKey));
+  const [target] = useState(() =>
+    typeof window === 'undefined'
+      ? null
+      : hashOpens(window.location.hash, anchor),
+  );
+  const [initiallyOpen] = useState(
+    () => target !== null || readOpen(storageKey),
+  );
   const [opened, setOpened] = useState(initiallyOpen);
   useEffect(() => {
-    if (target === "self" && anchor) document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+    if (target === 'self' && anchor)
+      document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
   }, [target, anchor]);
   return (
     <details

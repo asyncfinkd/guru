@@ -1,64 +1,111 @@
-import type { Schemas } from "@guru/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
-import { expect, it, vi } from "vitest";
+import type { Schemas } from '@guru/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { expect, it, vi } from 'vitest';
 
-import { CompanyLaunchPanel } from "./company-launch";
+import { CompanyLaunchPanel } from './company-launch';
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
-vi.mock("../../lib/api", async (original) => ({
-  ...await original<typeof import("../../lib/api")>(),
+vi.mock('../../lib/api', async (original) => ({
+  ...(await original<typeof import('../../lib/api')>()),
   api: { GET: get, PUT: put },
 }));
-vi.mock("../navigator/use-open-target", () => ({ useOpenTarget: () => vi.fn() }));
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ hash, children }: { hash: string; children: ReactNode }) => <a href={`#${hash}`}>{children}</a>,
+vi.mock('../navigator/use-open-target', () => ({
+  useOpenTarget: () => vi.fn(),
+}));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ hash, children }: { hash: string; children: ReactNode }) => (
+    <a href={`#${hash}`}>{children}</a>
+  ),
 }));
 
 it("opens only the selected company's launch settings and keeps ad text when the tracking link changes", async () => {
-  const page = { key: "category:page", name: "Коллекции", url: "https://shop.example/kollekcii?set=1#offer" };
-  const settings: Schemas["CompanyLaunchSettings"] = {
-    headline: "Коллекции", ad_text: "Ручной текст\nВторая строка", strategy: "", budget: "",
-    page_key: page.key, offer_id: "offer", utm_template: "utm_source=yandex",
+  const page = {
+    key: 'category:page',
+    name: 'Коллекции',
+    url: 'https://shop.example/kollekcii?set=1#offer',
   };
-  const data: Schemas["CompanyLaunch"] = {
-    version: 1, settings,
-    pages: [page], page, offers: [{ id: "offer", text: "Авторские подарки" }],
-    final_url: "https://shop.example/kollekcii?set=1&utm_source=yandex#offer",
-    recommended_utm: "utm_source=yandex", direct: { cabinet: "confirmed", personal: "other_user", cabinet_id: "77" },
-    counter_id: "476", goal_issue: "wrong_counter", issues: [],
+  const settings: Schemas['CompanyLaunchSettings'] = {
+    headline: 'Коллекции',
+    ad_text: 'Ручной текст\nВторая строка',
+    strategy: '',
+    budget: '',
+    page_key: page.key,
+    offer_id: 'offer',
+    utm_template: 'utm_source=yandex',
+  };
+  const data: Schemas['CompanyLaunch'] = {
+    version: 1,
+    settings,
+    pages: [page],
+    page,
+    offers: [{ id: 'offer', text: 'Авторские подарки' }],
+    final_url: 'https://shop.example/kollekcii?set=1&utm_source=yandex#offer',
+    recommended_utm: 'utm_source=yandex',
+    direct: { cabinet: 'confirmed', personal: 'other_user', cabinet_id: '77' },
+    counter_id: '476',
+    goal_issue: 'wrong_counter',
+    issues: [],
   };
   get.mockResolvedValue({ data, response: new Response() });
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
-      <CompanyLaunchPanel projectId="project" placement="search"
-        groups={[{ id: "group", name: "Коллекции", phrases: ["купить подарок"] }]} />
+      <CompanyLaunchPanel
+        projectId='project'
+        placement='search'
+        groups={[
+          { id: 'group', name: 'Коллекции', phrases: ['купить подарок'] },
+        ]}
+      />
     </QueryClientProvider>,
   );
   expect(get).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("2 Запуск"));
-  const text = await screen.findByLabelText("Текст объявления");
-  expect(screen.getByText("купить подарок")).toBeVisible();
+  fireEvent.click(screen.getByText('2 Запуск'));
+  const text = await screen.findByLabelText('Текст объявления');
+  expect(screen.getByText('купить подарок')).toBeVisible();
   expect(text).toHaveValue(settings.ad_text);
-  expect(screen.getByText("Сохранённая цель относится к другому счётчику.")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Основная цель · Gate 2" })).toHaveAttribute("href", "#g2-company-yandex-metrika-section-3");
+  expect(
+    screen.getByText('Сохранённая цель относится к другому счётчику.'),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('link', { name: 'Основная цель · Gate 2' }),
+  ).toHaveAttribute('href', '#g2-company-yandex-metrika-section-3');
   expect(get).toHaveBeenCalledExactlyOnceWith(
-    "/api/projects/{id}/implementation/company-launch/{placement}/{group}",
-    { params: { path: { id: "project", placement: "search", group: "group" } } },
+    '/api/projects/{id}/implementation/company-launch/{placement}/{group}',
+    {
+      params: { path: { id: 'project', placement: 'search', group: 'group' } },
+    },
   );
   expect(put).not.toHaveBeenCalled();
-  const saved = { ...settings, utm_template: "utm_source=manual" };
-  const final_url = "https://shop.example/kollekcii?set=1&utm_source=manual#offer";
-  put.mockResolvedValue({ data: { ...data, settings: saved, version: 2, final_url }, response: new Response() });
-  fireEvent.change(screen.getByLabelText("UTM и дополнительные параметры"), { target: { value: saved.utm_template } });
-  expect(screen.queryByLabelText("Итоговая ссылка для объявления")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить параметры" }));
-  await waitFor(() => expect(put).toHaveBeenCalledExactlyOnceWith(
-    "/api/projects/{id}/implementation/company-launch/{placement}/{group}",
-    { params: { path: { id: "project", placement: "search", group: "group" } }, body: { version: 1, settings: saved } },
-  ));
-  expect(await screen.findByLabelText("Итоговая ссылка для объявления")).toHaveValue(final_url);
+  const saved = { ...settings, utm_template: 'utm_source=manual' };
+  const final_url =
+    'https://shop.example/kollekcii?set=1&utm_source=manual#offer';
+  put.mockResolvedValue({
+    data: { ...data, settings: saved, version: 2, final_url },
+    response: new Response(),
+  });
+  fireEvent.change(screen.getByLabelText('UTM и дополнительные параметры'), {
+    target: { value: saved.utm_template },
+  });
+  expect(
+    screen.queryByLabelText('Итоговая ссылка для объявления'),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить параметры' }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledExactlyOnceWith(
+      '/api/projects/{id}/implementation/company-launch/{placement}/{group}',
+      {
+        params: {
+          path: { id: 'project', placement: 'search', group: 'group' },
+        },
+        body: { version: 1, settings: saved },
+      },
+    ),
+  );
+  expect(
+    await screen.findByLabelText('Итоговая ссылка для объявления'),
+  ).toHaveValue(final_url);
   expect(text).toHaveValue(settings.ad_text);
 });

@@ -5,17 +5,17 @@ import type {
   PlanRow,
   PlanRowView,
   PlanTopic,
-} from "@guru/api-client";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { smallBtn } from "./blog-parts";
-import { PlanActivityCard } from "./content-plan-activity";
-import { kp, type usePlanMutations } from "./content-plan-query";
-import { reveal } from "./content-plan-reveal";
+import { smallBtn } from './blog-parts';
+import { PlanActivityCard } from './content-plan-activity';
+import { kp, type usePlanMutations } from './content-plan-query';
+import { reveal } from './content-plan-reveal';
 
 export const pressed = `${smallBtn} aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand`;
-const cell = "border-t border-line px-2 py-2 align-top";
+const cell = 'border-t border-line px-2 py-2 align-top';
 
 type Mutations = ReturnType<typeof usePlanMutations>;
 
@@ -54,14 +54,29 @@ export function PlanDirection({
     requestAnimationFrame(() => reveal(created.id));
   };
   return (
-    <section hidden={!direction.visible} className="flex flex-col gap-3" data-plan-direction={direction.direction}>
-      <h4 className="font-semibold">{title}</h4>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[60rem] text-left text-xs">
+    <section
+      hidden={!direction.visible}
+      className='flex flex-col gap-3'
+      data-plan-direction={direction.direction}
+    >
+      <h4 className='font-semibold'>{title}</h4>
+      <div className='overflow-x-auto'>
+        <table className='w-full min-w-[60rem] text-left text-xs'>
           <thead>
-            <tr className="text-ink-muted uppercase">
-              {(["task", "format", "topics", "message", "action", "volume", "ideas", "platforms"] as const).map((c) => (
-                <th key={c} className="px-2 py-2 font-medium">
+            <tr className='text-ink-muted uppercase'>
+              {(
+                [
+                  'task',
+                  'format',
+                  'topics',
+                  'message',
+                  'action',
+                  'volume',
+                  'ideas',
+                  'platforms',
+                ] as const
+              ).map((c) => (
+                <th key={c} className='px-2 py-2 font-medium'>
                   {t(`${kp}.columns.${c}`)}
                 </th>
               ))}
@@ -74,7 +89,12 @@ export function PlanDirection({
                 row={row}
                 message={direction.message}
                 topic={picked[row.row]}
-                onTopic={(topic) => setPicked((p) => ({ ...p, [row.row]: p[row.row] === topic ? undefined : topic }))}
+                onTopic={(topic) =>
+                  setPicked((p) => ({
+                    ...p,
+                    [row.row]: p[row.row] === topic ? undefined : topic,
+                  }))
+                }
                 onPlan={(topic) => void plan(row, topic)}
                 busy={mutations.add.isPending}
               />
@@ -82,8 +102,12 @@ export function PlanDirection({
           </tbody>
         </table>
       </div>
-      <div className="flex flex-col gap-2" role="group" aria-label={t(`${kp}.ideasGroup`, { direction: title })}>
-        <h5 className="font-medium">{t(`${kp}.ideas`)}</h5>
+      <div
+        className='flex flex-col gap-2'
+        role='group'
+        aria-label={t(`${kp}.ideasGroup`, { direction: title })}
+      >
+        <h5 className='font-medium'>{t(`${kp}.ideas`)}</h5>
         {direction.activities.map((a) => (
           <PlanActivityCard
             key={a.id}
@@ -95,13 +119,13 @@ export function PlanDirection({
             mutations={mutations}
           />
         ))}
-        {!anyCard && <p className="text-ink-muted">{t(`${kp}.noIdeas`)}</p>}
+        {!anyCard && <p className='text-ink-muted'>{t(`${kp}.noIdeas`)}</p>}
       </div>
       {!direction.message && (
         <a
           href={`#${anchor}-message-${direction.direction}`}
           aria-label={t(`${kp}.stageLinkLabel`, { direction: title })}
-          className="self-start text-brand underline"
+          className='self-start text-brand underline'
         >
           {t(`${kp}.stageLink`)}
         </a>
@@ -129,25 +153,32 @@ function PlanTableRow({
   const r = `${kp}.rows.${row.row}`;
   const format = !row.kind;
   const existing = row.topics.find((x) => x.topic === topic)?.activity;
-  const volume = (line: PlanRowView["volume"]) => t(`${kp}.volume.${line.text}`, { n: line.n });
+  const volume = (line: PlanRowView['volume']) =>
+    t(`${kp}.volume.${line.text}`, { n: line.n });
   return (
     <tr hidden={!row.visible} data-plan-row={row.row}>
       <td className={cell}>{t(`${r}.task`)}</td>
       <td className={cell}>
-        <span className="flex flex-col gap-0.5">
+        <span className='flex flex-col gap-0.5'>
           <span>{t(`${r}.label`)}</span>
-          <small className={row.base ? "font-medium text-brand" : "text-ink-muted"}>
-            {t(`${kp}.level.${row.base ? "base" : "extra"}`)}
+          <small
+            className={row.base ? 'font-medium text-brand' : 'text-ink-muted'}
+          >
+            {t(`${kp}.level.${row.base ? 'base' : 'extra'}`)}
           </small>
-          {row.kind && <small className="text-ink-muted">{t(`${kp}.kinds.${row.kind}`)}</small>}
+          {row.kind && (
+            <small className='text-ink-muted'>
+              {t(`${kp}.kinds.${row.kind}`)}
+            </small>
+          )}
         </span>
       </td>
       <td className={cell}>
-        <span className="flex flex-wrap gap-1">
+        <span className='flex flex-wrap gap-1'>
           {row.topics.map((x) => (
             <button
               key={x.topic}
-              type="button"
+              type='button'
               className={pressed}
               aria-pressed={topic === x.topic}
               onClick={() => onTopic(x.topic)}
@@ -159,36 +190,48 @@ function PlanTableRow({
         </span>
       </td>
       <td className={cell}>
-        <span className={message ? "" : "text-ink-muted"}>{message || t(`${kp}.noMessage`)}</span>
+        <span className={message ? '' : 'text-ink-muted'}>
+          {message || t(`${kp}.noMessage`)}
+        </span>
       </td>
       <td className={cell}>
         {format ? (
-          <button type="button" className={smallBtn} disabled title={t(`${kp}.makeIdeaDropped`)}>
+          <button
+            type='button'
+            className={smallBtn}
+            disabled
+            title={t(`${kp}.makeIdeaDropped`)}
+          >
             {t(`${kp}.makeIdea`)}
           </button>
         ) : (
-          <span className="flex flex-col items-start gap-1">
+          <span className='flex flex-col items-start gap-1'>
             <button
-              type="button"
+              type='button'
               className={smallBtn}
               disabled={!topic || !message || busy}
               onClick={() => topic && onPlan(topic)}
             >
-              {t(`${kp}.${existing ? "openActivity" : "planAction"}`)}
+              {t(`${kp}.${existing ? 'openActivity' : 'planAction'}`)}
             </button>
-            {row.kind === "paid" && <small className="text-ink-muted">{t(`${kp}.paidDraft`)}</small>}
+            {row.kind === 'paid' && (
+              <small className='text-ink-muted'>{t(`${kp}.paidDraft`)}</small>
+            )}
           </span>
         )}
       </td>
       <td className={cell}>
-        <span className="flex flex-col">
+        <span className='flex flex-col'>
           <b>{volume(row.volume)}</b>
-          <small className="text-ink-muted">{volume(row.note)}</small>
+          <small className='text-ink-muted'>{volume(row.note)}</small>
         </span>
       </td>
       <td className={cell}>{row.count}</td>
       <td className={cell}>
-        {format ? row.platforms.map((p) => t(`${kp}.platforms.${p}`)).join(" · ") || "—" : t(`${r}.platforms`)}
+        {format
+          ? row.platforms.map((p) => t(`${kp}.platforms.${p}`)).join(' · ') ||
+            '—'
+          : t(`${r}.platforms`)}
       </td>
     </tr>
   );

@@ -9,20 +9,20 @@ import {
   type ProductYandexStep,
   type WebmasterPageResult,
   unwrap,
-} from "@guru/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { ProductMetrikaGoalDetails } from "./product-metrika-goal-details";
-import { ProductUtmControl } from "./product-utm";
-import { productTrafficQuery } from "./product-services";
-import { Pill } from "./traffic-ui";
+import { Alert } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { ProductMetrikaGoalDetails } from './product-metrika-goal-details';
+import { ProductUtmControl } from './product-utm';
+import { productTrafficQuery } from './product-services';
+import { Pill } from './traffic-ui';
 
-const k = "traffic.productYandex";
+const k = 'traffic.productYandex';
 
 /** «Яндекс · Продукт/Услуга» (legacy `gate2-yandex-product.js`): Метрика, Вебмастер and Директ of the chosen
  * product, each step confirmed against its sources. */
@@ -41,12 +41,23 @@ export function ProductYandexGroup({
   const save = (next: ProductTrafficReadiness) =>
     qc.setQueryData(productTrafficQuery(projectId, productId).queryKey, next);
   const review = useMutation({
-    mutationFn: ({ service, step, result }: { service: string; step: string; result: ProductYandexResult }) =>
+    mutationFn: ({
+      service,
+      step,
+      result,
+    }: {
+      service: string;
+      step: string;
+      result: ProductYandexResult;
+    }) =>
       unwrap(
-        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}", {
-          params: { path: { ...path, service_id: service, step_id: step } },
-          body: { result },
-        }),
+        api.PUT(
+          '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/{service_id}/steps/{step_id}',
+          {
+            params: { path: { ...path, service_id: service, step_id: step } },
+            body: { result },
+          },
+        ),
       ),
     onSuccess: save,
   });
@@ -57,36 +68,51 @@ export function ProductYandexGroup({
       checked_note: string | null;
     }) =>
       unwrap(
-        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values", {
-          params: { path },
-          body,
-        }),
+        api.PUT(
+          '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/values',
+          {
+            params: { path },
+            body,
+          },
+        ),
       ),
     onSuccess: save,
   });
   const webmaster = useMutation({
-    mutationFn: () => unwrap(
-      api.POST("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check", {
-        params: { path },
-      }),
-    ),
+    mutationFn: () =>
+      unwrap(
+        api.POST(
+          '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check',
+          {
+            params: { path },
+          },
+        ),
+      ),
     onSuccess: save,
   });
   const directUtm = useMutation({
-    mutationFn: () => unwrap(
-      api.POST("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check", {
-        params: { path },
-      }),
-    ),
+    mutationFn: () =>
+      unwrap(
+        api.POST(
+          '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check',
+          {
+            params: { path },
+          },
+        ),
+      ),
     onSuccess: save,
   });
   const recrawl = useMutation({
-    mutationFn: (body: { action: "send" | "refresh"; url: string }) => unwrap(
-      api.POST("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-recrawl", {
-        params: { path },
-        body,
-      }),
-    ),
+    mutationFn: (body: { action: 'send' | 'refresh'; url: string }) =>
+      unwrap(
+        api.POST(
+          '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-recrawl',
+          {
+            params: { path },
+            body,
+          },
+        ),
+      ),
     onSuccess: save,
   });
   const y = data.yandex;
@@ -95,30 +121,38 @@ export function ProductYandexGroup({
     indexed: y.indexed ?? null,
     checked_note: y.checked_note || null,
   };
-  const busy = review.isPending || values.isPending || webmaster.isPending || directUtm.isPending || recrawl.isPending;
-  const error = review.error ?? values.error ?? webmaster.error ?? directUtm.error;
+  const busy =
+    review.isPending ||
+    values.isPending ||
+    webmaster.isPending ||
+    directUtm.isPending ||
+    recrawl.isPending;
+  const error =
+    review.error ?? values.error ?? webmaster.error ?? directUtm.error;
 
   return (
-    <details open className="rounded-xl border border-line bg-surface">
-      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4">
-        <span className="flex flex-col gap-0.5">
-          <span className="text-sm font-semibold">{t(`${k}.title`)}</span>
-          <small className="text-xs text-ink-muted">{t(`${k}.lead`)}</small>
+    <details open className='rounded-xl border border-line bg-surface'>
+      <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4'>
+        <span className='flex flex-col gap-0.5'>
+          <span className='text-sm font-semibold'>{t(`${k}.title`)}</span>
+          <small className='text-xs text-ink-muted'>{t(`${k}.lead`)}</small>
         </span>
-        <small className="text-xs text-ink-muted">
+        <small className='text-xs text-ink-muted'>
           {t(`${k}.summary`, { done: y.ready, total: y.counted })}
           {y.not_needed > 0 && t(`${k}.skipped`, { count: y.not_needed })}
         </small>
       </summary>
-      <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
-        {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+      <div className='flex flex-col gap-3 border-t border-line px-3 py-3'>
+        {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
         {y.services.map((s) => (
           <ServiceBlock
             key={s.id}
             projectId={projectId}
             service={s}
             busy={busy}
-            onReview={(step, result) => review.mutate({ service: s.id, step, result })}
+            onReview={(step, result) =>
+              review.mutate({ service: s.id, step, result })
+            }
             sources={(step) => (
               <Sources
                 projectId={projectId}
@@ -128,26 +162,42 @@ export function ProductYandexGroup({
                 data={data}
                 webmasterPending={webmaster.isPending}
                 onWebmasterCheck={() => webmaster.mutate()}
-                recrawlControl={s.id === "product-yandex-webmaster" && s.status !== "not_needed" && (
-                  <WebmasterRecrawlControl
-                    url={data.url}
-                    task={y.webmaster_recrawl}
-                    pending={recrawl.isPending}
-                    disabled={busy}
-                    error={recrawl.variables?.url === data.url ? recrawl.error : null}
-                    onAction={(action) => recrawl.mutate({ action, url: data.url })}
-                  />
-                )}
-                disabled={values.isPending || directUtm.isPending || recrawl.isPending || s.status === "not_needed"}
-                directUrlCheck={s.status !== "not_needed" && (
-                  <ProductUtmControl
-                    url={data.url}
-                    check={y.direct_utm_check}
-                    pending={directUtm.isPending}
-                    disabled={busy}
-                    onCheck={() => directUtm.mutate()}
-                  />
-                )}
+                recrawlControl={
+                  s.id === 'product-yandex-webmaster' &&
+                  s.status !== 'not_needed' && (
+                    <WebmasterRecrawlControl
+                      url={data.url}
+                      task={y.webmaster_recrawl}
+                      pending={recrawl.isPending}
+                      disabled={busy}
+                      error={
+                        recrawl.variables?.url === data.url
+                          ? recrawl.error
+                          : null
+                      }
+                      onAction={(action) =>
+                        recrawl.mutate({ action, url: data.url })
+                      }
+                    />
+                  )
+                }
+                disabled={
+                  values.isPending ||
+                  directUtm.isPending ||
+                  recrawl.isPending ||
+                  s.status === 'not_needed'
+                }
+                directUrlCheck={
+                  s.status !== 'not_needed' && (
+                    <ProductUtmControl
+                      url={data.url}
+                      check={y.direct_utm_check}
+                      pending={directUtm.isPending}
+                      disabled={busy}
+                      onCheck={() => directUtm.mutate()}
+                    />
+                  )
+                }
                 onValues={(patch) => values.mutate({ ...current, ...patch })}
               />
             )}
@@ -158,8 +208,14 @@ export function ProductYandexGroup({
   );
 }
 
-function statusLabel(t: (k: string) => string, status: ProductYandexStatus, block: boolean) {
-  return status === "recheck" ? t(`${k}.${block ? "needsAttention" : "recheck"}`) : undefined;
+function statusLabel(
+  t: (k: string) => string,
+  status: ProductYandexStatus,
+  block: boolean,
+) {
+  return status === 'recheck'
+    ? t(`${k}.${block ? 'needsAttention' : 'recheck'}`)
+    : undefined;
 }
 
 function ServiceBlock({
@@ -177,24 +233,31 @@ function ServiceBlock({
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <details id={`g2-${service.id}`} open className="rounded-lg border border-line">
-      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-sm font-medium">{service.title}</span>
-          <small className="text-xs text-ink-muted">{service.purpose}</small>
-          <small className="text-xs text-ink-muted">
+    <details
+      id={`g2-${service.id}`}
+      open
+      className='rounded-lg border border-line'
+    >
+      <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3'>
+        <span className='flex min-w-0 flex-1 flex-col gap-1'>
+          <span className='text-sm font-medium'>{service.title}</span>
+          <small className='text-xs text-ink-muted'>{service.purpose}</small>
+          <small className='text-xs text-ink-muted'>
             {t(`${k}.steps`, { done: service.done, total: service.total })}
           </small>
           <progress
-            className="h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink"
+            className='h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
             value={service.done}
             max={service.total}
-            aria-label={t("traffic.progress")}
+            aria-label={t('traffic.progress')}
           />
         </span>
-        <Pill status={service.status} label={statusLabel(t, service.status, true)} />
+        <Pill
+          status={service.status}
+          label={statusLabel(t, service.status, true)}
+        />
       </summary>
-      <ol className="flex flex-col gap-2 border-t border-line px-4 py-3">
+      <ol className='flex flex-col gap-2 border-t border-line px-4 py-3'>
         {service.steps.map((step, i) => (
           <Step
             key={step.id}
@@ -233,45 +296,61 @@ function Step({
   locale: string;
 }) {
   const { t } = useTranslation();
-  const notNeeded = step.status === "not_needed";
+  const notNeeded = step.status === 'not_needed';
   const saved = step.review;
   return (
-    <li id={`g2-${service.id}-${step.id}`} className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3">
-      <div className="flex items-start gap-3">
-        <span className="w-6 shrink-0 text-xs font-semibold text-ink-muted">{number}</span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-sm font-medium">{step.title}</span>
-          <p className="text-sm text-ink-muted">{step.what}</p>
+    <li
+      id={`g2-${service.id}-${step.id}`}
+      className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'
+    >
+      <div className='flex items-start gap-3'>
+        <span className='w-6 shrink-0 text-xs font-semibold text-ink-muted'>
+          {number}
+        </span>
+        <div className='flex min-w-0 flex-1 flex-col gap-1'>
+          <span className='text-sm font-medium'>{step.title}</span>
+          <p className='text-sm text-ink-muted'>{step.what}</p>
         </div>
         <Pill status={step.status} label={statusLabel(t, step.status, false)} />
       </div>
-      <details className="text-sm">
-        <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t("traffic.how")}</summary>
-        <div className="mt-2 flex flex-col gap-2">
-          <p className="text-xs font-medium text-ink-muted">{t(`${k}.where`)}</p>
-          <ol className="list-decimal pl-5 text-sm">
+      <details className='text-sm'>
+        <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
+          {t('traffic.how')}
+        </summary>
+        <div className='mt-2 flex flex-col gap-2'>
+          <p className='text-xs font-medium text-ink-muted'>
+            {t(`${k}.where`)}
+          </p>
+          <ol className='list-decimal pl-5 text-sm'>
             {step.place.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ol>
-          <p className="text-xs font-medium text-ink-muted">{t(`${k}.compare`)}</p>
-          <ol className="list-decimal pl-5 text-sm">
+          <p className='text-xs font-medium text-ink-muted'>
+            {t(`${k}.compare`)}
+          </p>
+          <ol className='list-decimal pl-5 text-sm'>
             {step.compare.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ol>
-          <p className="text-xs">
-            <a href={step.doc} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+          <p className='text-xs'>
+            <a
+              href={step.doc}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='underline underline-offset-2'
+            >
               {t(`${k}.doc`)}
             </a>
             {service.extra_doc && (
               <>
-                {" · "}
+                {' · '}
                 <a
                   href={service.extra_doc.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2"
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className='underline underline-offset-2'
                 >
                   {service.extra_doc.label} ↗
                 </a>
@@ -283,22 +362,22 @@ function Step({
       {sources}
       {!notNeeded && (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            {(["passed", "failed"] as const).map((r) => {
+          <div className='flex flex-wrap items-center gap-2'>
+            {(['passed', 'failed'] as const).map((r) => {
               const pressed = saved?.result === r && saved.current;
               return (
                 <button
                   key={r}
-                  type="button"
+                  type='button'
                   aria-pressed={pressed}
-                  disabled={busy || (r === "passed" && !step.can_confirm)}
+                  disabled={busy || (r === 'passed' && !step.can_confirm)}
                   onClick={() => onReview(r)}
                   className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
                     pressed
-                      ? r === "passed"
-                        ? "border-status-ready/40 text-status-ready"
-                        : "border-status-problem/40 text-status-problem"
-                      : "border-line"
+                      ? r === 'passed'
+                        ? 'border-status-ready/40 text-status-ready'
+                        : 'border-status-problem/40 text-status-problem'
+                      : 'border-line'
                   }`}
                 >
                   {t(`${k}.${r}`)}
@@ -306,30 +385,42 @@ function Step({
               );
             })}
             {saved?.current && (
-              <span className="text-xs text-ink-muted">
+              <span className='text-xs text-ink-muted'>
                 {t(`${k}.checked`, {
                   date: new Date(saved.checked_at).toLocaleDateString(locale),
                 })}
               </span>
             )}
           </div>
-          {!step.can_confirm && <MissingHint missing={step.missing} projectId={projectId} />}
+          {!step.can_confirm && (
+            <MissingHint missing={step.missing} projectId={projectId} />
+          )}
         </>
       )}
-      {saved && !saved.current && <p className="text-xs text-status-work">{t(`${k}.stale`)}</p>}
+      {saved && !saved.current && (
+        <p className='text-xs text-status-work'>{t(`${k}.stale`)}</p>
+      )}
     </li>
   );
 }
 
 /** One source line (legacy `g2ypSourceHtml` `item`): the label, then the value as a link when it has one. */
-function Source({ label, value, href }: { label: string; value: string; href?: string }) {
+function Source({
+  label,
+  value,
+  href,
+}: {
+  label: string;
+  value: string;
+  href?: string;
+}) {
   const { t } = useTranslation();
   const text = value || t(`${k}.unset`);
   return (
-    <p className="flex flex-wrap gap-x-2 text-xs">
-      <span className="text-ink-muted">{label}</span>
+    <p className='flex flex-wrap gap-x-2 text-xs'>
+      <span className='text-ink-muted'>{label}</span>
       {href ? (
-        <a href={href} className="underline underline-offset-2">
+        <a href={href} className='underline underline-offset-2'>
           {text} ↗
         </a>
       ) : (
@@ -343,49 +434,79 @@ function WebmasterIssues({ page }: { page: WebmasterPageResult }) {
   const { t } = useTranslation();
   if (!page.issues.length) return null;
   return (
-    <ul className="list-disc pl-4 text-xs">
+    <ul className='list-disc pl-4 text-xs'>
       {page.issues.map((issue) => (
-        <li key={issue}>{t(`traffic.webmaster.issue.${issue}`, {
-          code: page.code,
-          rule: page.rule,
-          defaultValue: t(`${k}.technical.issues.${issue}`, { defaultValue: t(`${k}.technical.unknown`) }),
-        })}</li>
+        <li key={issue}>
+          {t(`traffic.webmaster.issue.${issue}`, {
+            code: page.code,
+            rule: page.rule,
+            defaultValue: t(`${k}.technical.issues.${issue}`, {
+              defaultValue: t(`${k}.technical.unknown`),
+            }),
+          })}
+        </li>
       ))}
     </ul>
   );
 }
 
-export function WebmasterRecrawlControl({ url, task, pending, disabled, error, onAction }: {
+export function WebmasterRecrawlControl({
+  url,
+  task,
+  pending,
+  disabled,
+  error,
+  onAction,
+}: {
   url: string;
-  task: ProductTrafficReadiness["yandex"]["webmaster_recrawl"];
+  task: ProductTrafficReadiness['yandex']['webmaster_recrawl'];
   pending: boolean;
   disabled: boolean;
   error: unknown;
-  onAction: (action: "send" | "refresh") => void;
+  onAction: (action: 'send' | 'refresh') => void;
 }) {
   const { t } = useTranslation();
   const key = `${k}.recrawl`;
-  const queued = task?.status === "queued";
-  const action = queued ? "refresh" : "send";
+  const queued = task?.status === 'queued';
+  const action = queued ? 'refresh' : 'send';
   const apiError = error instanceof ApiError ? error : null;
-  const blockedPage = apiError?.code === "recrawl_page_blocked"
-    ? (apiError.body?.error.details as { page?: WebmasterPageResult } | undefined)?.page
-    : undefined;
-  const errorKey = apiError?.code === "validation_failed" ? apiError.message : apiError?.code;
+  const blockedPage =
+    apiError?.code === 'recrawl_page_blocked'
+      ? (
+          apiError.body?.error.details as
+            { page?: WebmasterPageResult } | undefined
+        )?.page
+      : undefined;
+  const errorKey =
+    apiError?.code === 'validation_failed' ? apiError.message : apiError?.code;
   return (
-    <div className="flex flex-col gap-1 py-1">
-      {task && <p role="status" className="text-xs">{t(`${key}.status.${task.status}`)}</p>}
-      {!url && <p className="text-xs text-ink-muted">{t(`${key}.error.product_url_required`)}</p>}
-      <button type="button" className="self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50"
-        disabled={disabled || pending || !url} onClick={() => onAction(action)}>
-        {t(`${key}.${pending ? "pending" : action}`)}
+    <div className='flex flex-col gap-1 py-1'>
+      {task && (
+        <p role='status' className='text-xs'>
+          {t(`${key}.status.${task.status}`)}
+        </p>
+      )}
+      {!url && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${key}.error.product_url_required`)}
+        </p>
+      )}
+      <button
+        type='button'
+        className='self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50'
+        disabled={disabled || pending || !url}
+        onClick={() => onAction(action)}
+      >
+        {t(`${key}.${pending ? 'pending' : action}`)}
       </button>
       {!!error && (
         <Alert>
-          {t(`${key}.error.${errorKey ?? "fallback"}`, {
-            defaultValue: apiError?.code === "validation_failed" || apiError?.code === "busy"
-              ? apiError.message
-              : t(`${key}.error.fallback`),
+          {t(`${key}.error.${errorKey ?? 'fallback'}`, {
+            defaultValue:
+              apiError?.code === 'validation_failed' ||
+              apiError?.code === 'busy'
+                ? apiError.message
+                : t(`${key}.error.fallback`),
           })}
           {blockedPage && <WebmasterIssues page={blockedPage} />}
         </Alert>
@@ -430,130 +551,178 @@ export function Sources({
   const [note, setNote] = useState<string | null>(null);
   const status = (key: string) =>
     t(
-      `${k}.status.${["ready", "problem", "in_progress", "recheck", "not_needed"].includes(key) ? key : "not_started"}`,
+      `${k}.status.${['ready', 'problem', 'in_progress', 'recheck', 'not_needed'].includes(key) ? key : 'not_started'}`,
     );
   const urlLabel = t(`${k}.url`);
   const url = data.url ? (
     <Source label={urlLabel} value={data.url} href={data.url} />
   ) : (
-    <p className="flex flex-wrap gap-x-2 text-xs">
-      <span className="text-ink-muted">{urlLabel}</span>
+    <p className='flex flex-wrap gap-x-2 text-xs'>
+      <span className='text-ink-muted'>{urlLabel}</span>
       <Link
-        to="/projects/$projectId/gates/$gateSlug"
-        params={{ projectId, gateSlug: "starting-point" }}
-        className="underline underline-offset-2"
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId, gateSlug: 'starting-point' }}
+        className='underline underline-offset-2'
       >
         {t(`${k}.openPlatform`)}
       </Link>
     </p>
   );
-  const counter = <Source label={t(`${k}.counter`)} value={y.counter_id} href="#g2-company-yandex-metrika" />;
+  const counter = (
+    <Source
+      label={t(`${k}.counter`)}
+      value={y.counter_id}
+      href='#g2-company-yandex-metrika'
+    />
+  );
   const noGoal = t(`${k}.noGoal`);
-  const input = "w-72 rounded-lg border border-line bg-surface px-2 py-1 text-sm";
+  const input =
+    'w-72 rounded-lg border border-line bg-surface px-2 py-1 text-sm';
 
-  if (service === "product-yandex-webmaster")
+  if (service === 'product-yandex-webmaster')
     return (
-      <div className="flex flex-col gap-1">
+      <div className='flex flex-col gap-1'>
         {url}
-        <p className="text-xs text-ink-muted">
-          {t(`${k}.technical.label`)} {t(`${k}.technical.${y.webmaster_technical?.result ?? "not_checked"}`)}
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.technical.label`)}{' '}
+          {t(
+            `${k}.technical.${y.webmaster_technical?.result ?? 'not_checked'}`,
+          )}
         </p>
-        {y.webmaster_technical && <div className="text-ink-muted"><WebmasterIssues page={y.webmaster_technical} /></div>}
-        {data.url && !disabled && (!y.webmaster_technical || y.webmaster_technical.result === "unknown") && (
-          <button type="button" className="self-start rounded-lg border border-line px-3 py-1.5 text-xs"
-            onClick={onWebmasterCheck} disabled={webmasterPending}>
-            {t(`${k}.technical.${webmasterPending ? "checking" : "check"}`)}
-          </button>
+        {y.webmaster_technical && (
+          <div className='text-ink-muted'>
+            <WebmasterIssues page={y.webmaster_technical} />
+          </div>
         )}
+        {data.url &&
+          !disabled &&
+          (!y.webmaster_technical ||
+            y.webmaster_technical.result === 'unknown') && (
+            <button
+              type='button'
+              className='self-start rounded-lg border border-line px-3 py-1.5 text-xs'
+              onClick={onWebmasterCheck}
+              disabled={webmasterPending}
+            >
+              {t(`${k}.technical.${webmasterPending ? 'checking' : 'check'}`)}
+            </button>
+          )}
         {recrawlControl}
 
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="text-ink-muted">{t(`${k}.indexed`)}</span>
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='text-ink-muted'>{t(`${k}.indexed`)}</span>
           <select
             className={input}
-            value={y.indexed ?? ""}
+            value={y.indexed ?? ''}
             disabled={disabled}
             onChange={(e) =>
               onValues({
-                indexed: (e.target.value || null) as ProductYandexIndexed | null,
+                indexed: (e.target.value ||
+                  null) as ProductYandexIndexed | null,
               })
             }
           >
-            <option value="">{t(`${k}.notChecked`)}</option>
-            <option value="yes">{t(`${k}.yes`)}</option>
-            <option value="no">{t(`${k}.no`)}</option>
+            <option value=''>{t(`${k}.notChecked`)}</option>
+            <option value='yes'>{t(`${k}.yes`)}</option>
+            <option value='no'>{t(`${k}.no`)}</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="text-ink-muted">{t(`${k}.checkedNote`)}</span>
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='text-ink-muted'>{t(`${k}.checkedNote`)}</span>
           <input
             className={input}
             value={note ?? y.checked_note}
             disabled={disabled}
             onChange={(e) => setNote(e.target.value)}
             onBlur={(e) => {
-              if (e.currentTarget.value.trim() !== y.checked_note) onValues({ checked_note: e.currentTarget.value });
+              if (e.currentTarget.value.trim() !== y.checked_note)
+                onValues({ checked_note: e.currentTarget.value });
               setNote(null);
             }}
           />
         </label>
       </div>
     );
-  if (service === "product-yandex-direct")
+  if (service === 'product-yandex-direct')
     return (
-      <div className="flex flex-col gap-1">
+      <div className='flex flex-col gap-1'>
         {url}
         {directUrlCheck}
-        <Source label={t(`${k}.directAccount`)} value={status(y.direct_account)} href="#g2-company-yandex-direct" />
+        <Source
+          label={t(`${k}.directAccount`)}
+          value={status(y.direct_account)}
+          href='#g2-company-yandex-direct'
+        />
         {counter}
         <Source
           label={t(`${k}.productGoal`)}
-          value={y.goal ? t(`${k}.goalOption`, { name: y.goal.name || "—", id: y.goal.id }) : noGoal}
-          href="#g2-product-yandex-metrika-goal"
+          value={
+            y.goal
+              ? t(`${k}.goalOption`, {
+                  name: y.goal.name || '—',
+                  id: y.goal.id,
+                })
+              : noGoal
+          }
+          href='#g2-product-yandex-metrika-goal'
         />
       </div>
     );
-  if (step === "counter")
+  if (step === 'counter')
     return (
-      <div className="flex flex-col gap-1">
+      <div className='flex flex-col gap-1'>
         {url}
         {counter}
       </div>
     );
-  if (step === "goal")
+  if (step === 'goal')
     return (
-      <div className="flex flex-col gap-1">
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="text-ink-muted">{t(`${k}.mainAction`)}</span>
+      <div className='flex flex-col gap-1'>
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='text-ink-muted'>{t(`${k}.mainAction`)}</span>
           <input
-            id="g2-product-yandex-main-action"
+            id='g2-product-yandex-main-action'
             className={input}
             value={action ?? y.main_action}
             placeholder={t(`${k}.mainActionPlaceholder`)}
             disabled={disabled}
             onChange={(e) => setAction(e.target.value)}
             onBlur={(e) => {
-              if (e.currentTarget.value.trim() !== y.main_action) onValues({ main_action: e.currentTarget.value });
+              if (e.currentTarget.value.trim() !== y.main_action)
+                onValues({ main_action: e.currentTarget.value });
               setAction(null);
             }}
           />
         </label>
-        <ProductGoal projectId={projectId} productId={productId} data={data} className={input} />
+        <ProductGoal
+          projectId={projectId}
+          productId={productId}
+          data={data}
+          className={input}
+        />
       </div>
     );
   return (
-    <div className="flex flex-col gap-1">
+    <div className='flex flex-col gap-1'>
       <Source
         label={t(`${k}.chosenGoal`)}
-        value={y.goal ? t(`${k}.goalOption`, { name: y.goal.name || "—", id: y.goal.id }) : noGoal}
-        href="#g2-product-yandex-metrika-goal"
+        value={
+          y.goal
+            ? t(`${k}.goalOption`, { name: y.goal.name || '—', id: y.goal.id })
+            : noGoal
+        }
+        href='#g2-product-yandex-metrika-goal'
       />
       <Source
         label={t(`${k}.leadTest`)}
-        value={t(`${k}.${y.lead_passed ? "leadPassed" : "leadNone"}`)}
-        href="#g2-product-lead"
+        value={t(`${k}.${y.lead_passed ? 'leadPassed' : 'leadNone'}`)}
+        href='#g2-product-lead'
       />
-      <Source label={t(`${k}.ecommerce`)} value={t(`${k}.ecommerceUnknown`)} href="#g2-company-yandex-metrika" />
+      <Source
+        label={t(`${k}.ecommerce`)}
+        value={t(`${k}.ecommerceUnknown`)}
+        href='#g2-company-yandex-metrika'
+      />
     </div>
   );
 }
@@ -575,10 +744,10 @@ function ProductGoal({
   const qc = useQueryClient();
   const goal = data.yandex.goal ?? null;
   const list = useQuery({
-    queryKey: ["project", projectId, "metrika-goals"],
+    queryKey: ['project', projectId, 'metrika-goals'],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/traffic-readiness/metrika/goals", {
+        api.GET('/api/projects/{id}/traffic-readiness/metrika/goals', {
           params: { path: { id: projectId } },
         }),
       ),
@@ -588,123 +757,157 @@ function ProductGoal({
   const save = useMutation({
     mutationFn: (goal_id: string) =>
       unwrap(
-        api.PUT("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal", {
-          params: { path: { id: projectId, product_id: productId } },
-          body: { goal_id },
-        }),
+        api.PUT(
+          '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/goal',
+          {
+            params: { path: { id: projectId, product_id: productId } },
+            body: { goal_id },
+          },
+        ),
       ),
-    onSuccess: (next) => qc.setQueryData(productTrafficQuery(projectId, productId).queryKey, next),
+    onSuccess: (next) =>
+      qc.setQueryData(productTrafficQuery(projectId, productId).queryKey, next),
   });
-  const notConnected = list.error instanceof ApiError && list.error.status === 409;
+  const notConnected =
+    list.error instanceof ApiError && list.error.status === 409;
   const goals = list.data?.goals ?? [];
-  const counter = list.data?.counter ?? "";
-  const selectedGoal = goal?.counter === counter ? goals.find((g) => g.id === goal.id) : undefined;
+  const counter = list.data?.counter ?? '';
+  const selectedGoal =
+    goal?.counter === counter ? goals.find((g) => g.id === goal.id) : undefined;
   const configuredCounter = data.yandex.counter_id.trim();
   const usable = list.isSuccess && goals.length > 0;
-  const link = "font-medium text-ink underline underline-offset-2";
+  const link = 'font-medium text-ink underline underline-offset-2';
 
   return (
-    <div className="flex flex-col gap-1 text-xs">
-      <label className="flex flex-col gap-1">
-        <span className="text-ink-muted">{t(`${k}.existingGoal`)}</span>
+    <div className='flex flex-col gap-1 text-xs'>
+      <label className='flex flex-col gap-1'>
+        <span className='text-ink-muted'>{t(`${k}.existingGoal`)}</span>
         <select
-          id="g2-product-yandex-goal"
+          id='g2-product-yandex-goal'
           className={className}
-          value={selectedGoal?.id ?? ""}
+          value={selectedGoal?.id ?? ''}
           disabled={!usable || save.isPending}
           onChange={(e) => save.mutate(e.target.value)}
         >
-          <option value="">{t(`${k}.chooseGoal`)}</option>
+          <option value=''>{t(`${k}.chooseGoal`)}</option>
           {goals.map((g) => (
             <option key={g.id} value={g.id}>
-              {t(`${k}.goalOption`, { name: g.name || "—", id: g.id })}
+              {t(`${k}.goalOption`, { name: g.name || '—', id: g.id })}
             </option>
           ))}
         </select>
       </label>
-      {list.isSuccess && selectedGoal && (!configuredCounter || counter === configuredCounter) && (
-        <ProductMetrikaGoalDetails goal={selectedGoal} counter={counter} />
+      {list.isSuccess &&
+        selectedGoal &&
+        (!configuredCounter || counter === configuredCounter) && (
+          <ProductMetrikaGoalDetails goal={selectedGoal} counter={counter} />
+        )}
+      {list.isPending && (
+        <p className='text-ink-muted'>{t(`${k}.goal.loading`)}</p>
       )}
-      {list.isPending && <p className="text-ink-muted">{t(`${k}.goal.loading`)}</p>}
       {notConnected && (
-        <p className="flex flex-wrap gap-x-2 text-status-work">
+        <p className='flex flex-wrap gap-x-2 text-status-work'>
           {t(`${k}.goal.notConnected`)}
-          <Link to="/projects/$projectId/passport" params={{ projectId }} className={link}>
+          <Link
+            to='/projects/$projectId/passport'
+            params={{ projectId }}
+            className={link}
+          >
             {t(`${k}.goal.openPassport`)}
           </Link>
         </p>
       )}
       {list.isError && !notConnected && (
-        <p className="flex flex-wrap gap-x-2 text-status-work">
+        <p className='flex flex-wrap gap-x-2 text-status-work'>
           {t(`${k}.goal.loadFailed`, {
-            error: errorMessage(list.error, t("errors.generic")),
+            error: errorMessage(list.error, t('errors.generic')),
           })}
-          <button type="button" className={link} onClick={() => void list.refetch()}>
+          <button
+            type='button'
+            className={link}
+            onClick={() => void list.refetch()}
+          >
             {t(`${k}.goal.retry`)}
           </button>
         </p>
       )}
       {list.isSuccess && goals.length === 0 && (
-        <p className="flex flex-wrap gap-x-2 text-status-work">
+        <p className='flex flex-wrap gap-x-2 text-status-work'>
           {t(`${k}.goal.empty`, { counter })}
           <a
             href={`https://metrika.yandex.ru/goals?id=${encodeURIComponent(counter)}`}
-            target="_blank"
-            rel="noopener noreferrer"
+            target='_blank'
+            rel='noopener noreferrer'
             className={link}
           >
             {t(`${k}.goal.openMetrika`)}
           </a>
-          <button type="button" className={link} onClick={() => void list.refetch()}>
+          <button
+            type='button'
+            className={link}
+            onClick={() => void list.refetch()}
+          >
             {t(`${k}.goal.reload`)}
           </button>
         </p>
       )}
       {usable && goal !== null && !selectedGoal && (
-        <p className="text-status-work">
+        <p className='text-status-work'>
           {t(`${k}.goal.gone`, {
-            name: goal.name || "—",
+            name: goal.name || '—',
             id: goal.id,
             counter,
           })}
         </p>
       )}
-      {usable && <p className="text-ink-muted">{t(`${k}.goal.note`)}</p>}
-      {save.isError && <Alert>{errorMessage(save.error, t("errors.generic"))}</Alert>}
+      {usable && <p className='text-ink-muted'>{t(`${k}.goal.note`)}</p>}
+      {save.isError && (
+        <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
+      )}
     </div>
   );
 }
 
 /** Where each missing source is fixed (issue #4: the hint names the reason and where to go). */
 const MISSING_HREF: Record<ProductYandexMissing, string> = {
-  url: "",
-  counter_id: "#g2-company-yandex-metrika",
-  counter_check: "#g2-company-yandex-metrika",
-  main_action: "#g2-product-yandex-main-action",
-  goal: "#g2-product-yandex-goal",
-  goal_counter: "#g2-product-yandex-goal",
-  lead_check: "#g2-product-lead",
+  url: '',
+  counter_id: '#g2-company-yandex-metrika',
+  counter_check: '#g2-company-yandex-metrika',
+  main_action: '#g2-product-yandex-main-action',
+  goal: '#g2-product-yandex-goal',
+  goal_counter: '#g2-product-yandex-goal',
+  lead_check: '#g2-product-lead',
 };
 
 /** Why «Подтвердить сверку» is not possible yet: each named reason with its place, else the general text. */
-function MissingHint({ missing, projectId }: { missing: ProductYandexMissing[]; projectId: string }) {
+function MissingHint({
+  missing,
+  projectId,
+}: {
+  missing: ProductYandexMissing[];
+  projectId: string;
+}) {
   const { t } = useTranslation();
-  if (missing.length === 0) return <p className="text-xs text-status-work">{t(`${k}.missing`)}</p>;
+  if (missing.length === 0)
+    return <p className='text-xs text-status-work'>{t(`${k}.missing`)}</p>;
   return (
-    <ul className="flex flex-col gap-0.5 text-xs text-status-work">
+    <ul className='flex flex-col gap-0.5 text-xs text-status-work'>
       {missing.map((m) => (
-        <li key={m} className="flex flex-wrap gap-x-2">
+        <li key={m} className='flex flex-wrap gap-x-2'>
           {t(`${k}.missingReason.${m}`)}
-          {m === "url" ? (
+          {m === 'url' ? (
             <Link
-              to="/projects/$projectId/gates/$gateSlug"
-              params={{ projectId, gateSlug: "starting-point" }}
-              className="font-medium text-ink underline underline-offset-2"
+              to='/projects/$projectId/gates/$gateSlug'
+              params={{ projectId, gateSlug: 'starting-point' }}
+              className='font-medium text-ink underline underline-offset-2'
             >
               {t(`${k}.missingFix.${m}`)}
             </Link>
           ) : (
-            <a href={MISSING_HREF[m]} className="font-medium text-ink underline underline-offset-2">
+            <a
+              href={MISSING_HREF[m]}
+              className='font-medium text-ink underline underline-offset-2'
+            >
               {t(`${k}.missingFix.${m}`)}
             </a>
           )}

@@ -1,30 +1,158 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="mockup.css">
-<style>
-html,body{width:1280px;height:360px}
-body{background:radial-gradient(1200px 500px at 85% -10%,#2a5c49 0%,#173b2f 45%,#0d241c 100%);color:#fff;padding:44px 64px;position:relative}
-.lg{display:flex;align-items:center;gap:14px}
-.lg i{width:54px;height:54px;border-radius:14px;background:#e6eee9;color:#173b2f;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:28px}
-.lg b{font-size:44px;letter-spacing:.12em;font-weight:800}
-p.t{font-size:22px;margin-top:16px;color:#cfe3d8;font-weight:450;max-width:760px;line-height:1.35}
-.chain{display:flex;align-items:center;gap:0;margin-top:40px}
-.g{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:10px 12px;width:146px}
-.g small{color:#8fbfa6;font-weight:700;font-size:11px;letter-spacing:.06em}
-.g div{font-size:13px;font-weight:600;margin-top:2px;line-height:1.25}
-.g.on{background:#7cc4a0;color:#0f1a15;border-color:#7cc4a0}.g.on small{color:#173b2f}
-.ar{color:#5f8f78;width:18px;text-align:center;font-size:14px}
-.tags{position:absolute;right:64px;top:50px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
-.tags span{font-family:var(--mono);font-size:12.5px;color:#cfe3d8;border:1px solid rgba(255,255,255,.18);padding:4px 10px;border-radius:999px}
-</style></head><body>
-<div class="lg"><i>Г</i><b>ГУРУ</b></div>
-<p class="t">Маркетинговая операционная система: от точки отсчёта до прогноза — по шагам, с доказательствами, а не по ощущениям.</p>
-<div class="tags"><span>Rust · axum · sqlx</span><span>React 19 · TanStack</span><span>PostgreSQL</span><span>Яндекс Директ · Метрика · Вебмастер</span></div>
-<div class="chain">
- <div class="g"><small>0</small><div>Точка<br>отсчёта</div></div><span class="ar">→</span>
- <div class="g"><small>1</small><div>Аналитика<br>&nbsp;</div></div><span class="ar">→</span>
- <div class="g"><small>2</small><div>Готовность<br>к трафику</div></div><span class="ar">→</span>
- <div class="g on"><small>3</small><div>Реализация<br>&nbsp;</div></div><span class="ar">→</span>
- <div class="g"><small>4</small><div>Оценка и<br>оптимизация</div></div><span class="ar">→</span>
- <div class="g"><small>5</small><div>Стратегия и<br>прогноз</div></div><span class="ar">→</span>
- <div class="g"><small>6</small><div>Отчёты<br>и журнал</div></div>
-</div>
-</body></html>
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="mockup.css" />
+    <style>
+      html,
+      body {
+        width: 1280px;
+        height: 360px;
+      }
+      body {
+        background: radial-gradient(
+          1200px 500px at 85% -10%,
+          #2a5c49 0%,
+          #173b2f 45%,
+          #0d241c 100%
+        );
+        color: #fff;
+        padding: 44px 64px;
+        position: relative;
+      }
+      .lg {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .lg i {
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        background: #e6eee9;
+        color: #173b2f;
+        display: grid;
+        place-items: center;
+        font-style: normal;
+        font-weight: 800;
+        font-size: 28px;
+      }
+      .lg b {
+        font-size: 44px;
+        letter-spacing: 0.12em;
+        font-weight: 800;
+      }
+      p.t {
+        font-size: 22px;
+        margin-top: 16px;
+        color: #cfe3d8;
+        font-weight: 450;
+        max-width: 760px;
+        line-height: 1.35;
+      }
+      .chain {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        margin-top: 40px;
+      }
+      .g {
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 12px;
+        padding: 10px 12px;
+        width: 146px;
+      }
+      .g small {
+        color: #8fbfa6;
+        font-weight: 700;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+      }
+      .g div {
+        font-size: 13px;
+        font-weight: 600;
+        margin-top: 2px;
+        line-height: 1.25;
+      }
+      .g.on {
+        background: #7cc4a0;
+        color: #0f1a15;
+        border-color: #7cc4a0;
+      }
+      .g.on small {
+        color: #173b2f;
+      }
+      .ar {
+        color: #5f8f78;
+        width: 18px;
+        text-align: center;
+        font-size: 14px;
+      }
+      .tags {
+        position: absolute;
+        right: 64px;
+        top: 50px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-end;
+      }
+      .tags span {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: #cfe3d8;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="lg"><i>Г</i><b>ГУРУ</b></div>
+    <p class="t">
+      Маркетинговая операционная система: от точки отсчёта до прогноза — по
+      шагам, с доказательствами, а не по ощущениям.
+    </p>
+    <div class="tags">
+      <span>Rust · axum · sqlx</span><span>React 19 · TanStack</span
+      ><span>PostgreSQL</span><span>Яндекс Директ · Метрика · Вебмастер</span>
+    </div>
+    <div class="chain">
+      <div class="g">
+        <small>0</small>
+        <div>Точка<br />отсчёта</div>
+      </div>
+      <span class="ar">→</span>
+      <div class="g">
+        <small>1</small>
+        <div>Аналитика<br />&nbsp;</div>
+      </div>
+      <span class="ar">→</span>
+      <div class="g">
+        <small>2</small>
+        <div>Готовность<br />к трафику</div>
+      </div>
+      <span class="ar">→</span>
+      <div class="g on">
+        <small>3</small>
+        <div>Реализация<br />&nbsp;</div>
+      </div>
+      <span class="ar">→</span>
+      <div class="g">
+        <small>4</small>
+        <div>Оценка и<br />оптимизация</div>
+      </div>
+      <span class="ar">→</span>
+      <div class="g">
+        <small>5</small>
+        <div>Стратегия и<br />прогноз</div>
+      </div>
+      <span class="ar">→</span>
+      <div class="g">
+        <small>6</small>
+        <div>Отчёты<br />и журнал</div>
+      </div>
+    </div>
+  </body>
+</html>

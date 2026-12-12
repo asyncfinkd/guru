@@ -5,59 +5,79 @@ import type {
   EvalIterationStatus,
   EvalIterationView,
   EvaluationDataView,
-} from "@guru/api-client";
-import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { errorMessage } from "../../lib/api";
-import { evaluationKey, fmtDate, fmtDateTime } from "./import-api";
-import { addIteration, deleteIteration, updateIteration } from "./plan-api";
+import { errorMessage } from '../../lib/api';
+import { evaluationKey, fmtDate, fmtDateTime } from './import-api';
+import { addIteration, deleteIteration, updateIteration } from './plan-api';
 
-const k = "evaluation.blocks.journal";
+const k = 'evaluation.blocks.journal';
 const f = `${k}.form`;
-const note = "text-xs text-ink-muted";
-const cell = "px-2 py-1.5 align-top";
-const input = "rounded-md border border-line bg-surface px-2 py-1.5 text-sm";
-const btn = "self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50";
+const note = 'text-xs text-ink-muted';
+const cell = 'px-2 py-1.5 align-top';
+const input = 'rounded-md border border-line bg-surface px-2 py-1.5 text-sm';
+const btn =
+  'self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50';
 const LEVELS: EvalIterationLevel[] = [
-  "campaign",
-  "group",
-  "ad",
-  "keyword",
-  "placement",
-  "bid",
-  "budget",
-  "strategy",
-  "landing",
-  "offer",
+  'campaign',
+  'group',
+  'ad',
+  'keyword',
+  'placement',
+  'bid',
+  'budget',
+  'strategy',
+  'landing',
+  'offer',
 ];
-const STATUSES: EvalIterationStatus[] = ["planned", "applied", "checking", "worked", "not_worked", "rollback", "fixed"];
-const METRICS: EvalIterationMetric[] = ["cpa", "cpl", "ctr", "cr", "leads", "spend", "roas"];
+const STATUSES: EvalIterationStatus[] = [
+  'planned',
+  'applied',
+  'checking',
+  'worked',
+  'not_worked',
+  'rollback',
+  'fixed',
+];
+const METRICS: EvalIterationMetric[] = [
+  'cpa',
+  'cpl',
+  'ctr',
+  'cr',
+  'leads',
+  'spend',
+  'roas',
+];
 
 /** Today in the browser, «YYYY-MM-DD». */
 const today = () => {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-type Draft = Omit<EvalIterationInput, "product_id">;
+type Draft = Omit<EvalIterationInput, 'product_id'>;
 
 const blank = (): Draft => ({
   campaign_id: null,
   change_date: today(),
-  level: "campaign",
-  before: "",
-  after: "",
-  reason: "",
-  hypothesis: "",
+  level: 'campaign',
+  before: '',
+  after: '',
+  reason: '',
+  hypothesis: '',
   target_metric: null,
   check_date: null,
-  status: "planned",
-  outcome: "",
+  status: 'planned',
+  outcome: '',
 });
 
-const draftOf = (i: EvalIterationView, j: { before: string; after: string }): Draft => ({
+const draftOf = (
+  i: EvalIterationView,
+  j: { before: string; after: string },
+): Draft => ({
   campaign_id: i.campaign_id ?? null,
   change_date: i.change_date,
   level: i.level,
@@ -87,8 +107,11 @@ export function JournalBody({
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [editing, setEditing] = useState<string | "new" | null>(null);
-  const heads = [...(t(`${k}.columns`, { returnObjects: true }) as string[]), t(`${k}.action`)];
+  const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const heads = [
+    ...(t(`${k}.columns`, { returnObjects: true }) as string[]),
+    t(`${k}.action`),
+  ];
   const rows = view?.journal ?? [];
   const campaigns = (view?.registry ?? []).filter((r) => r.id);
   const remove = async (id: string, after: string) => {
@@ -96,12 +119,12 @@ export function JournalBody({
     await deleteIteration(projectId, id);
     await qc.invalidateQueries({ queryKey: evaluationKey(projectId) });
   };
-  const dash = (v: string | null | undefined) => v || "—";
+  const dash = (v: string | null | undefined) => v || '—';
   return (
     <>
       <p className={note}>{t(`${k}.note`)}</p>
       <p className={note}>{t(`${k}.manual`)}</p>
-      {editing === "new" ? (
+      {editing === 'new' ? (
         <IterationForm
           projectId={projectId}
           productId={productId}
@@ -110,16 +133,21 @@ export function JournalBody({
           onDone={() => setEditing(null)}
         />
       ) : (
-        <button type="button" className={btn} onClick={() => setEditing("new")} data-evaluation-iteration-add>
+        <button
+          type='button'
+          className={btn}
+          onClick={() => setEditing('new')}
+          data-evaluation-iteration-add
+        >
           {t(`${k}.add`)}
         </button>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+      <div className='overflow-x-auto'>
+        <table className='w-full text-left text-xs'>
           <thead>
-            <tr className="border-b border-line text-ink-muted uppercase">
+            <tr className='border-b border-line text-ink-muted uppercase'>
               {heads.map((h) => (
-                <th key={h} scope="col" className={`${cell} font-medium`}>
+                <th key={h} scope='col' className={`${cell} font-medium`}>
                   {h}
                 </th>
               ))}
@@ -161,15 +189,25 @@ export function JournalBody({
                     dash(j.after),
                     dash(i.reason),
                     dash(i.hypothesis),
-                    i.target_metric ? t(`${k}.targetMetrics.${i.target_metric}`) : "—",
-                    i.check_date ? fmtDate(i.check_date) : "—",
+                    i.target_metric
+                      ? t(`${k}.targetMetrics.${i.target_metric}`)
+                      : '—',
+                    i.check_date ? fmtDate(i.check_date) : '—',
                     t(`${k}.iterationStatuses.${i.status}`),
                     dash(i.outcome),
-                    <span key="a" className="flex flex-col gap-1">
-                      <button type="button" className="text-left underline" onClick={() => setEditing(i.id)}>
+                    <span key='a' className='flex flex-col gap-1'>
+                      <button
+                        type='button'
+                        className='text-left underline'
+                        onClick={() => setEditing(i.id)}
+                      >
                         {t(`${f}.edit`)}
                       </button>
-                      <button type="button" className="text-left underline" onClick={() => void remove(i.id, j.after)}>
+                      <button
+                        type='button'
+                        className='text-left underline'
+                        onClick={() => void remove(i.id, j.after)}
+                      >
                         {t(`${f}.delete`)}
                       </button>
                     </span>,
@@ -178,22 +216,22 @@ export function JournalBody({
                     fmtDateTime(j.created_at),
                     j.campaign,
                     dash(j.campaign_type),
-                    j.level ? t(`${k}.levels.${j.level}`) : "—",
+                    j.level ? t(`${k}.levels.${j.level}`) : '—',
                     dash(j.before),
                     dash(j.after),
-                    j.change ? t(`${k}.changes.${j.change}`) : "—",
+                    j.change ? t(`${k}.changes.${j.change}`) : '—',
                     dash(j.source),
-                    "—",
-                    "—",
+                    '—',
+                    '—',
                     t(`${k}.fixed`),
                     t(`${k}.importOutcome`),
-                    "",
+                    '',
                   ];
               return (
                 <tr
                   key={n}
-                  className="border-b border-line last:border-0"
-                  data-evaluation-journal={i ? "iteration" : "event"}
+                  className='border-b border-line last:border-0'
+                  data-evaluation-journal={i ? 'iteration' : 'event'}
                 >
                   {cells.map((c, m) => (
                     <td key={m} className={cell}>
@@ -220,7 +258,7 @@ function IterationForm({
 }: {
   projectId: string;
   productId: string | null;
-  campaigns: EvaluationDataView["registry"];
+  campaigns: EvaluationDataView['registry'];
   initial: Draft;
   id?: string;
   onDone: () => void;
@@ -230,7 +268,8 @@ function IterationForm({
   const [d, setD] = useState<Draft>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD({ ...d, [key]: value });
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
+    setD({ ...d, [key]: value });
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -241,56 +280,66 @@ function IterationForm({
       await qc.invalidateQueries({ queryKey: evaluationKey(projectId) });
       onDone();
     } catch (e) {
-      setError(errorMessage(e, t("errors.generic")));
+      setError(errorMessage(e, t('errors.generic')));
     } finally {
       setBusy(false);
     }
   };
   const field = (label: string, control: ReactNode) => (
-    <label className="flex flex-col gap-1 text-xs font-medium">
+    <label className='flex flex-col gap-1 text-xs font-medium'>
       {t(`${f}.${label}`)}
       {control}
     </label>
   );
-  const text = (key: "before" | "after" | "reason" | "hypothesis" | "outcome") =>
-    field(key, <textarea className={input} rows={2} value={d[key]} onChange={(e) => set(key, e.target.value)} />);
+  const text = (
+    key: 'before' | 'after' | 'reason' | 'hypothesis' | 'outcome',
+  ) =>
+    field(
+      key,
+      <textarea
+        className={input}
+        rows={2}
+        value={d[key]}
+        onChange={(e) => set(key, e.target.value)}
+      />,
+    );
   return (
     <section
-      className="flex flex-col gap-2 rounded-md border border-line px-3 py-2"
+      className='flex flex-col gap-2 rounded-md border border-line px-3 py-2'
       aria-label={t(`${f}.title`)}
       data-evaluation-iteration-form
     >
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className='grid gap-2 sm:grid-cols-3'>
         {field(
-          "campaign",
+          'campaign',
           <select
             className={input}
-            value={d.campaign_id ?? ""}
-            onChange={(e) => set("campaign_id", e.target.value || null)}
+            value={d.campaign_id ?? ''}
+            onChange={(e) => set('campaign_id', e.target.value || null)}
           >
-            <option value="">{t(`${f}.noCampaign`)}</option>
+            <option value=''>{t(`${f}.noCampaign`)}</option>
             {campaigns.map((c) => (
-              <option key={c.id} value={c.id ?? ""}>
-                {`${c.name || "—"} · ${c.external_id}`}
+              <option key={c.id} value={c.id ?? ''}>
+                {`${c.name || '—'} · ${c.external_id}`}
               </option>
             ))}
           </select>,
         )}
         {field(
-          "changeDate",
+          'changeDate',
           <input
-            type="date"
+            type='date'
             className={input}
             value={d.change_date}
-            onChange={(e) => set("change_date", e.target.value)}
+            onChange={(e) => set('change_date', e.target.value)}
           />,
         )}
         {field(
-          "level",
+          'level',
           <select
             className={input}
             value={d.level}
-            onChange={(e) => set("level", e.target.value as EvalIterationLevel)}
+            onChange={(e) => set('level', e.target.value as EvalIterationLevel)}
           >
             {LEVELS.map((l) => (
               <option key={l} value={l}>
@@ -300,21 +349,26 @@ function IterationForm({
           </select>,
         )}
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {text("before")}
-        {text("after")}
-        {text("reason")}
-        {text("hypothesis")}
+      <div className='grid gap-2 sm:grid-cols-2'>
+        {text('before')}
+        {text('after')}
+        {text('reason')}
+        {text('hypothesis')}
       </div>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className='grid gap-2 sm:grid-cols-3'>
         {field(
-          "metric",
+          'metric',
           <select
             className={input}
-            value={d.target_metric ?? ""}
-            onChange={(e) => set("target_metric", (e.target.value || null) as EvalIterationMetric | null)}
+            value={d.target_metric ?? ''}
+            onChange={(e) =>
+              set(
+                'target_metric',
+                (e.target.value || null) as EvalIterationMetric | null,
+              )
+            }
           >
-            <option value="">{t(`${f}.noMetric`)}</option>
+            <option value=''>{t(`${f}.noMetric`)}</option>
             {METRICS.map((m) => (
               <option key={m} value={m}>
                 {t(`${k}.targetMetrics.${m}`)}
@@ -323,20 +377,22 @@ function IterationForm({
           </select>,
         )}
         {field(
-          "checkDate",
+          'checkDate',
           <input
-            type="date"
+            type='date'
             className={input}
-            value={d.check_date ?? ""}
-            onChange={(e) => set("check_date", e.target.value || null)}
+            value={d.check_date ?? ''}
+            onChange={(e) => set('check_date', e.target.value || null)}
           />,
         )}
         {field(
-          "status",
+          'status',
           <select
             className={input}
             value={d.status}
-            onChange={(e) => set("status", e.target.value as EvalIterationStatus)}
+            onChange={(e) =>
+              set('status', e.target.value as EvalIterationStatus)
+            }
           >
             {STATUSES.map((s) => (
               <option key={s} value={s}>
@@ -346,22 +402,22 @@ function IterationForm({
           </select>,
         )}
       </div>
-      {text("outcome")}
+      {text('outcome')}
       {error && (
-        <p role="alert" className="text-xs text-danger">
+        <p role='alert' className='text-xs text-danger'>
           {error}
         </p>
       )}
-      <span className="flex gap-2">
+      <span className='flex gap-2'>
         <button
-          type="button"
-          className="rounded-lg bg-ink px-3 py-1.5 text-xs text-surface disabled:opacity-50"
+          type='button'
+          className='rounded-lg bg-ink px-3 py-1.5 text-xs text-surface disabled:opacity-50'
           disabled={busy || !d.after.trim() || !d.change_date}
           onClick={() => void save()}
         >
           {busy ? t(`${f}.saving`) : t(`${f}.save`)}
         </button>
-        <button type="button" className={btn} onClick={onDone}>
+        <button type='button' className={btn} onClick={onDone}>
           {t(`${f}.cancel`)}
         </button>
       </span>

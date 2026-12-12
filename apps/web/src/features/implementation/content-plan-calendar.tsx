@@ -1,9 +1,14 @@
-import type { PlanActivityKind, PlanCalendarItem, PlanCalendarSource, PlanVisualization } from "@guru/api-client";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import type {
+  PlanActivityKind,
+  PlanCalendarItem,
+  PlanCalendarSource,
+  PlanVisualization,
+} from '@guru/api-client';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { smallBtn } from "./blog-parts";
-import { pressed } from "./content-plan-direction";
+import { smallBtn } from './blog-parts';
+import { pressed } from './content-plan-direction';
 import {
   type PlanScope,
   dayLabel,
@@ -13,14 +18,18 @@ import {
   useArticleDate,
   usePlanMutations,
   weekParts,
-} from "./content-plan-query";
-import { revealActivity, revealArticle } from "./content-plan-reveal";
+} from './content-plan-query';
+import { revealActivity, revealArticle } from './content-plan-reveal';
 
-const field = "rounded-lg border border-line bg-surface px-2 py-1 text-sm";
-const KINDS: PlanActivityKind[] = ["owned", "paid", "external"];
-const BANK = "bank";
+const field = 'rounded-lg border border-line bg-surface px-2 py-1 text-sm';
+const KINDS: PlanActivityKind[] = ['owned', 'paid', 'external'];
+const BANK = 'bank';
 
-type Move = (source: PlanCalendarSource, id: string, date: string | null) => void;
+type Move = (
+  source: PlanCalendarSource,
+  id: string,
+  date: string | null,
+) => void;
 
 /**
  * «Недельный календарь идей» (legacy `g4SmmWeekCalendarHtmlV322` with the company promotion calendar): the week
@@ -40,7 +49,7 @@ export function WeekCalendar({
 }) {
   const { t } = useTranslation();
   // «Тип активности» is a view filter (legacy keeps it in memory).
-  const [filter, setFilter] = useState<PlanActivityKind | "">("");
+  const [filter, setFilter] = useState<PlanActivityKind | ''>('');
   const { date } = usePlanMutations(scope);
   const articleDate = useArticleDate(scope.projectId);
   // Activities drag only within their own plan's calendar.
@@ -51,11 +60,16 @@ export function WeekCalendar({
     return t(`${kv}.${parts.key}`, parts);
   };
   const move: Move = (source, id, value) =>
-    source === "activity"
+    source === 'activity'
       ? date.mutate({ activity: id, scheduled_date: value })
       : articleDate.mutate({ article: id, scheduled_date: value });
   const columns = [
-    { key: BANK, title: t(`${kv}.bank`), sub: t(`${kv}.bankSub`), items: viz.bank },
+    {
+      key: BANK,
+      title: t(`${kv}.bank`),
+      sub: t(`${kv}.bankSub`),
+      items: viz.bank,
+    },
     ...viz.days.map((d, i) => ({
       key: d.date,
       title: t(`${kv}.weekdays.${i}`),
@@ -64,17 +78,23 @@ export function WeekCalendar({
     })),
   ];
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col">
-          <h5 className="font-semibold">{t(`${kv}.calendar`)}</h5>
-          <p className="text-ink-muted">{t(`${kv}.weekMeta`, { week: label(week.start, week.end) })}</p>
+    <section className='flex flex-col gap-3'>
+      <div className='flex flex-wrap items-end justify-between gap-3'>
+        <div className='flex flex-col'>
+          <h5 className='font-semibold'>{t(`${kv}.calendar`)}</h5>
+          <p className='text-ink-muted'>
+            {t(`${kv}.weekMeta`, { week: label(week.start, week.end) })}
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2">
+        <div className='flex flex-wrap items-center gap-2'>
+          <label className='flex items-center gap-2'>
             {t(`${kv}.week`)}
             {week.options ? (
-              <select className={field} value={week.start} onChange={(e) => onWeek(e.target.value)}>
+              <select
+                className={field}
+                value={week.start}
+                onChange={(e) => onWeek(e.target.value)}
+              >
                 {week.options.map((o) => (
                   <option key={o.start} value={o.start}>
                     {label(o.start, o.end)}
@@ -83,7 +103,7 @@ export function WeekCalendar({
               </select>
             ) : (
               <input
-                type="date"
+                type='date'
                 className={field}
                 value={week.start}
                 onChange={(e) => e.target.value && onWeek(e.target.value)}
@@ -91,26 +111,39 @@ export function WeekCalendar({
             )}
           </label>
           <button
-            type="button"
+            type='button'
             className={smallBtn}
             aria-label={t(`${kv}.prevWeek`)}
             onClick={() => onWeek(week.previous)}
           >
             ←
           </button>
-          <button type="button" className={smallBtn} onClick={() => onWeek(undefined)}>
+          <button
+            type='button'
+            className={smallBtn}
+            onClick={() => onWeek(undefined)}
+          >
             {t(`${kv}.today`)}
           </button>
-          <button type="button" className={smallBtn} aria-label={t(`${kv}.nextWeek`)} onClick={() => onWeek(week.next)}>
+          <button
+            type='button'
+            className={smallBtn}
+            aria-label={t(`${kv}.nextWeek`)}
+            onClick={() => onWeek(week.next)}
+          >
             →
           </button>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t(`${kv}.filterGroup`)}>
-        {(["", ...KINDS] as const).map((kind) => (
+      <div
+        className='flex flex-wrap gap-2'
+        role='group'
+        aria-label={t(`${kv}.filterGroup`)}
+      >
+        {(['', ...KINDS] as const).map((kind) => (
           <button
-            key={kind || "all"}
-            type="button"
+            key={kind || 'all'}
+            type='button'
             className={pressed}
             aria-pressed={filter === kind}
             onClick={() => setFilter(kind)}
@@ -119,7 +152,7 @@ export function WeekCalendar({
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'>
         {columns.map((col) => (
           <Day
             key={col.key}
@@ -155,7 +188,7 @@ function Day({
   title: string;
   sub: string;
   items: PlanCalendarItem[];
-  filter: PlanActivityKind | "";
+  filter: PlanActivityKind | '';
   drag: string;
   move: Move;
   onShowAll: () => void;
@@ -165,15 +198,15 @@ function Day({
   const shown = items.filter((i) => !filter || i.kind === filter);
   const count = shown.length
     ? t(`${kv}.ideasCount`, { count: shown.length })
-    : t(`${kv}.${bank ? "bankEmpty" : "noActivities"}`);
+    : t(`${kv}.${bank ? 'bankEmpty' : 'noActivities'}`);
   return (
     <section
-      className={`flex min-h-32 flex-col gap-2 rounded-lg border p-3 ${over ? "border-brand bg-brand-soft" : "border-line"}`}
+      className={`flex min-h-32 flex-col gap-2 rounded-lg border p-3 ${over ? 'border-brand bg-brand-soft' : 'border-line'}`}
       aria-label={`${title} · ${sub}`}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(drag)) return;
         e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
+        e.dataTransfer.dropEffect = 'move';
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}
@@ -183,20 +216,29 @@ function Day({
         const item = items.find((i) => i.id === id);
         if (!id || (item && item.date === target)) return;
         e.preventDefault();
-        move("activity", id, target);
+        move('activity', id, target);
       }}
     >
-      <header className="flex items-start justify-between gap-2">
-        <div className="flex flex-col">
+      <header className='flex items-start justify-between gap-2'>
+        <div className='flex flex-col'>
           <strong>{title}</strong>
-          <span className="text-xs text-ink-muted">{sub}</span>
+          <span className='text-xs text-ink-muted'>{sub}</span>
         </div>
-        <small className="text-ink-muted">{count}</small>
+        <small className='text-ink-muted'>{count}</small>
       </header>
       {shown.map((item) => (
-        <Card key={item.id} item={item} inBank={bank} drag={drag} move={move} onShowAll={onShowAll} />
+        <Card
+          key={item.id}
+          item={item}
+          inBank={bank}
+          drag={drag}
+          move={move}
+          onShowAll={onShowAll}
+        />
       ))}
-      {!shown.length && <p className="text-xs text-ink-muted">{t(`${kv}.empty`)}</p>}
+      {!shown.length && (
+        <p className='text-xs text-ink-muted'>{t(`${kv}.empty`)}</p>
+      )}
     </section>
   );
 }
@@ -215,39 +257,49 @@ function Card({
   onShowAll: () => void;
 }) {
   const { t } = useTranslation();
-  const activity = item.source === "activity";
-  const title = activity ? t(`${kp}.ideaTitle`, { n: item.number }) : item.title || t(`${kv}.untitled`);
-  const meta = [t(`${kp}.kinds.${item.kind}`), t(`${kp}.rows.${item.row}.label`), inBank && item.date]
+  const activity = item.source === 'activity';
+  const title = activity
+    ? t(`${kp}.ideaTitle`, { n: item.number })
+    : item.title || t(`${kv}.untitled`);
+  const meta = [
+    t(`${kp}.kinds.${item.kind}`),
+    t(`${kp}.rows.${item.row}.label`),
+    inBank && item.date,
+  ]
     .filter(Boolean)
-    .join(" · ");
+    .join(' · ');
   return (
     <article
-      className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-2 text-xs"
+      className='flex flex-col gap-2 rounded-lg border border-line bg-surface p-2 text-xs'
       draggable={activity}
       onDragStart={(e) => {
         e.dataTransfer.setData(drag, item.id);
-        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.effectAllowed = 'move';
       }}
     >
-      <div className="flex flex-col">
-        <strong className="text-sm">{title}</strong>
-        <small className="text-ink-muted">{meta}</small>
+      <div className='flex flex-col'>
+        <strong className='text-sm'>{title}</strong>
+        <small className='text-ink-muted'>{meta}</small>
       </div>
-      <div className="flex flex-wrap items-center gap-1">
+      <div className='flex flex-wrap items-center gap-1'>
         <button
-          type="button"
+          type='button'
           className={smallBtn}
-          onClick={() => (activity ? revealActivity(item.id, onShowAll) : revealArticle(item.id))}
+          onClick={() =>
+            activity
+              ? revealActivity(item.id, onShowAll)
+              : revealArticle(item.id)
+          }
         >
           {t(`${kv}.open`)}
         </button>
         <select
           className={field}
           aria-label={t(`${kv}.dayLabel`)}
-          value={item.date ?? ""}
+          value={item.date ?? ''}
           onChange={(e) => move(item.source, item.id, e.target.value || null)}
         >
-          <option value="">{t(`${kv}.bank`)}</option>
+          <option value=''>{t(`${kv}.bank`)}</option>
           {item.options.map((o) => (
             <option key={o.date} value={o.date}>
               {o.outside ? t(`${kv}.outside`, { date: o.date }) : o.date}
@@ -255,7 +307,11 @@ function Card({
           ))}
         </select>
         {activity && item.date && (
-          <button type="button" className={smallBtn} onClick={() => move(item.source, item.id, null)}>
+          <button
+            type='button'
+            className={smallBtn}
+            onClick={() => move(item.source, item.id, null)}
+          >
             {t(`${kv}.toBank`)}
           </button>
         )}

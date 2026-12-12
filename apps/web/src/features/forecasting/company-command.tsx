@@ -5,33 +5,47 @@ import {
   type GoalMetric,
   type PassportPeriodLength,
   type PassportRange,
-} from "@guru/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Card, Skeleton } from "../../components/ui";
-import { errorMessage } from "../../lib/api";
-import { CompanyGoalMetricLink } from "../starting-point/company-goal-metric-link";
-import { CompanyAladdinParts } from "./company-aladdin";
-import { aladdinQuery, type ForecastScope, forecastQuery, learningQuery, setPeriod } from "./scope";
-import { TargetLink } from "./target-link";
-import { commandLinks, goalTarget } from "./targets";
+import { Alert, Card, Skeleton } from '../../components/ui';
+import { errorMessage } from '../../lib/api';
+import { CompanyGoalMetricLink } from '../starting-point/company-goal-metric-link';
+import { CompanyAladdinParts } from './company-aladdin';
+import {
+  aladdinQuery,
+  type ForecastScope,
+  forecastQuery,
+  learningQuery,
+  setPeriod,
+} from './scope';
+import { TargetLink } from './target-link';
+import { commandLinks, goalTarget } from './targets';
 
-const k = "forecasting";
-const LENGTHS: PassportPeriodLength[] = ["7", "14", "28", "custom"];
-const MONEY: GoalMetric[] = ["cpl", "cpa", "revenue", "profit"];
-const fieldCls = "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink disabled:opacity-100";
+const k = 'forecasting';
+const LENGTHS: PassportPeriodLength[] = ['7', '14', '28', 'custom'];
+const MONEY: GoalMetric[] = ['cpl', 'cpa', 'revenue', 'profit'];
+const fieldCls =
+  'w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink disabled:opacity-100';
 
 /** `YYYY-MM-DD` → `DD.MM.YYYY` (legacy `gsfV14Date`). */
 function day(value: string | null | undefined, fallback: string) {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split("-").reverse().join(".") : fallback;
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value.split('-').reverse().join('.')
+    : fallback;
 }
 
 /** ru-RU, up to two decimals, with the metric's unit (legacy `gsfV14Format`). */
 function amount(metric: GoalMetric | null | undefined, value: string) {
-  const text = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(Number(value));
-  return text + (metric === "roi" ? "%" : metric && MONEY.includes(metric) ? " ₽" : "");
+  const text = new Intl.NumberFormat('ru-RU', {
+    maximumFractionDigits: 2,
+  }).format(Number(value));
+  return (
+    text +
+    (metric === 'roi' ? '%' : metric && MONEY.includes(metric) ? ' ₽' : '')
+  );
 }
 
 /** Gate 5 «Цель и период» and «Исходные показатели» of the company or a product (docs/domain/02-gates-3-5.md «Цель
@@ -40,12 +54,13 @@ function amount(metric: GoalMetric | null | undefined, value: string) {
 export function CompanyCommand({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
   const query = useQuery(forecastQuery(scope));
-  if (query.isPending) return <Skeleton className="h-64" />;
-  if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
+  if (query.isPending) return <Skeleton className='h-64' />;
+  if (query.isError)
+    return <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>;
   const data = query.data;
   return (
-    <Card id="forecast-plan" className="flex flex-col gap-6 p-6">
-      <section aria-label={t(`${k}.command`)} className="flex flex-col gap-6">
+    <Card id='forecast-plan' className='flex flex-col gap-6 p-6'>
+      <section aria-label={t(`${k}.command`)} className='flex flex-col gap-6'>
         <GoalPart scope={scope} data={data} />
         <InputsPart scope={scope} data={data} />
         <CompanyAladdinParts scope={scope} />
@@ -54,16 +69,39 @@ export function CompanyCommand({ scope }: { scope: ForecastScope }) {
   );
 }
 
-function Readout({ label, value, hint, id }: { label: string; value: string; hint: string; id: string }) {
+function Readout({
+  label,
+  value,
+  hint,
+  id,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  id: string;
+}) {
   return (
-    <label htmlFor={id} className="flex flex-1 flex-col gap-1 text-sm">
-      <span className="text-ink-muted">{label}</span>
-      <input id={id} type="number" readOnly value={value} placeholder={hint} className={fieldCls} />
+    <label htmlFor={id} className='flex flex-1 flex-col gap-1 text-sm'>
+      <span className='text-ink-muted'>{label}</span>
+      <input
+        id={id}
+        type='number'
+        readOnly
+        value={value}
+        placeholder={hint}
+        className={fieldCls}
+      />
     </label>
   );
 }
 
-function GoalPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast }) {
+function GoalPart({
+  scope,
+  data,
+}: {
+  scope: ForecastScope;
+  data: CompanyForecast;
+}) {
   const { t } = useTranslation();
   const { goal, timing } = data;
   const companyMetricMissing = !scope.product && !goal.metric;
@@ -72,75 +110,106 @@ function GoalPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast
       ? `${day(r.start, t(`${k}.period.undefined`))} – ${day(r.end, t(`${k}.period.undefined`))}`
       : t(`${k}.period.undefined`);
   return (
-    <div id="command-goal" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="text-lg font-semibold">{t(`${k}.goal.title`)}</h2>
-        <span className="text-sm text-ink-muted">{t(`${k}.goal.${goal.valid ? "valid" : "invalid"}`)}</span>
+    <div id='command-goal' className='flex flex-col gap-4'>
+      <div className='flex flex-wrap items-baseline gap-3'>
+        <h2 className='text-lg font-semibold'>{t(`${k}.goal.title`)}</h2>
+        <span className='text-sm text-ink-muted'>
+          {t(`${k}.goal.${goal.valid ? 'valid' : 'invalid'}`)}
+        </span>
       </div>
-      <div className="flex flex-wrap gap-4">
-        <label className="flex flex-1 flex-col gap-1 text-sm">
-          <span className="text-ink-muted">{t(`${k}.goal.goal`)}</span>
-          <select disabled aria-label={t(`${k}.goal.goal`)} className={fieldCls}>
+      <div className='flex flex-wrap gap-4'>
+        <label className='flex flex-1 flex-col gap-1 text-sm'>
+          <span className='text-ink-muted'>{t(`${k}.goal.goal`)}</span>
+          <select
+            disabled
+            aria-label={t(`${k}.goal.goal`)}
+            className={fieldCls}
+          >
             <option>
               {goal.metric
                 ? t(`${k}.goal.metric.${goal.metric}`)
-                : t(companyMetricMissing ? "startingPoint.goal.metricNotSelected" : `${k}.goal.noMetric`)}
+                : t(
+                    companyMetricMissing
+                      ? 'startingPoint.goal.metricNotSelected'
+                      : `${k}.goal.noMetric`,
+                  )}
             </option>
           </select>
         </label>
         <Readout
-          id="forecast-target"
+          id='forecast-target'
           label={t(`${k}.goal.target`)}
-          value={goal.target_readout ?? ""}
+          value={goal.target_readout ?? ''}
           hint={t(`${k}.goal.targetHint`)}
         />
       </div>
-      <div className="flex flex-col gap-3 rounded-lg border border-line px-4 py-3">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <span className="text-sm font-semibold">{t(`${k}.period.label`)}</span>
-          <span className="text-sm text-ink-muted">{t(`passportMetrics.status.${timing.status}`)}</span>
+      <div className='flex flex-col gap-3 rounded-lg border border-line px-4 py-3'>
+        <div className='flex flex-wrap items-baseline gap-3'>
+          <span className='text-sm font-semibold'>
+            {t(`${k}.period.label`)}
+          </span>
+          <span className='text-sm text-ink-muted'>
+            {t(`passportMetrics.status.${timing.status}`)}
+          </span>
         </div>
         <PeriodControls scope={scope} data={data} />
-        <div className="flex flex-wrap gap-8 text-sm">
+        <div className='flex flex-wrap gap-8 text-sm'>
           <div>
-            <small className="block text-ink-muted">{t(`${k}.period.before`)}</small>
+            <small className='block text-ink-muted'>
+              {t(`${k}.period.before`)}
+            </small>
             <b>{range(timing.before)}</b>
           </div>
           <div>
-            <small className="block text-ink-muted">{t(`${k}.period.after`)}</small>
+            <small className='block text-ink-muted'>
+              {t(`${k}.period.after`)}
+            </small>
             <b>{range(timing.after)}</b>
           </div>
         </div>
         {timing.planned ? (
-          <div className="flex flex-col gap-1">
+          <div className='flex flex-col gap-1'>
             <div
-              role="progressbar"
+              role='progressbar'
               aria-label={t(`${k}.period.track`)}
               aria-valuemin={0}
               aria-valuemax={timing.n}
               aria-valuenow={timing.elapsed}
-              className="h-2 overflow-hidden rounded-full bg-canvas"
+              className='h-2 overflow-hidden rounded-full bg-canvas'
             >
               <span
-                className="block h-full bg-status-ready"
+                className='block h-full bg-status-ready'
                 style={{ width: `${(timing.elapsed / timing.n) * 100}%` }}
               />
             </div>
-            <span className="text-sm text-ink-muted">
-              {t(`${k}.period.elapsed`, { elapsed: timing.elapsed, n: timing.n })}
+            <span className='text-sm text-ink-muted'>
+              {t(`${k}.period.elapsed`, {
+                elapsed: timing.elapsed,
+                n: timing.n,
+              })}
             </span>
           </div>
         ) : (
-          timing.why && <span className="text-sm text-ink-muted">{t(`passportMetrics.why.${timing.why}`)}</span>
+          timing.why && (
+            <span className='text-sm text-ink-muted'>
+              {t(`passportMetrics.why.${timing.why}`)}
+            </span>
+          )
         )}
       </div>
-      <p className="text-sm text-ink-muted">
-        <GoalNote goal={goal} lastDay={timing.planned ? timing.after?.end : undefined} />
-        {" "}
+      <p className='text-sm text-ink-muted'>
+        <GoalNote
+          goal={goal}
+          lastDay={timing.planned ? timing.after?.end : undefined}
+        />{' '}
         {companyMetricMissing ? (
           <CompanyGoalMetricLink projectId={scope.projectId} />
         ) : (
-          <TargetLink projectId={scope.projectId} target={goalTarget(!!scope.product)} label={t(`${k}.goal.open`)} />
+          <TargetLink
+            projectId={scope.projectId}
+            target={goalTarget(!!scope.product)}
+            label={t(`${k}.goal.open`)}
+          />
         )}
       </p>
     </div>
@@ -148,7 +217,13 @@ function GoalPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast
 }
 
 /** «Сохранённая цель: …» or «Для проверки достижения цели укажите …». */
-function GoalNote({ goal, lastDay }: { goal: ForecastGoal; lastDay: string | undefined }) {
+function GoalNote({
+  goal,
+  lastDay,
+}: {
+  goal: ForecastGoal;
+  lastDay: string | undefined;
+}) {
   const { t } = useTranslation();
   if (goal.valid && goal.target != null) {
     return (
@@ -162,74 +237,105 @@ function GoalNote({ goal, lastDay }: { goal: ForecastGoal; lastDay: string | und
     );
   }
   const fields = goal.missing.map((gap) =>
-    t(`${k}.goal.gap.${gap}`, { date: day(lastDay, t(`${k}.period.undefined`)) }),
+    t(`${k}.goal.gap.${gap}`, {
+      date: day(lastDay, t(`${k}.period.undefined`)),
+    }),
   );
-  return <>{t(`${k}.goal.need`, { fields: fields.join(", ") || t(`${k}.goal.needDates`) })}</>;
+  return (
+    <>
+      {t(`${k}.goal.need`, {
+        fields: fields.join(', ') || t(`${k}.goal.needDates`),
+      })}
+    </>
+  );
 }
 
 function useSetPeriod(scope: ForecastScope) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { key: ForecastPeriodKey; value: string }) => setPeriod(scope, body),
+    mutationFn: (body: { key: ForecastPeriodKey; value: string }) =>
+      setPeriod(scope, body),
     onSuccess: (next: CompanyForecast) => {
       qc.setQueryData(forecastQuery(scope).queryKey, next);
       // The recommendations, their confirmations and the learning loop follow the period; the company budget sums
       // the products'.
       void qc.invalidateQueries({ queryKey: aladdinQuery(scope).queryKey });
       if (scope.product) {
-        void qc.invalidateQueries({ queryKey: learningQuery(scope.projectId, scope.product.id).queryKey });
-        void qc.invalidateQueries({ queryKey: forecastQuery({ ...scope, product: null }).queryKey });
+        void qc.invalidateQueries({
+          queryKey: learningQuery(scope.projectId, scope.product.id).queryKey,
+        });
+        void qc.invalidateQueries({
+          queryKey: forecastQuery({ ...scope, product: null }).queryKey,
+        });
       }
     },
   });
 }
 
 /** «Дата изменений», «Длительность» and «Дней» (legacy `gsfV14Command` period fields). */
-function PeriodControls({ scope, data }: { scope: ForecastScope; data: CompanyForecast }) {
+function PeriodControls({
+  scope,
+  data,
+}: {
+  scope: ForecastScope;
+  data: CompanyForecast;
+}) {
   const { t } = useTranslation();
   const save = useSetPeriod(scope);
   const { settings } = data;
-  const set = (key: ForecastPeriodKey, value: string) => save.mutate({ key, value });
-  const custom = settings.duration === "custom";
-  const days = custom ? settings.custom : (settings.duration ?? "");
+  const set = (key: ForecastPeriodKey, value: string) =>
+    save.mutate({ key, value });
+  const custom = settings.duration === 'custom';
+  const days = custom ? settings.custom : (settings.duration ?? '');
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-end gap-6">
+    <div className='flex flex-col gap-2'>
+      <div className='flex flex-wrap items-end gap-6'>
         <Field label={t(`${k}.period.change`)}>
           {/* Saved on blur: a date field reports valid partial years (0002…) while the year is being typed. */}
           <input
             key={settings.change}
-            type="date"
+            type='date'
             aria-label={t(`${k}.period.change`)}
-            className="w-44 rounded-lg border border-line bg-surface px-2 py-1 text-sm"
+            className='w-44 rounded-lg border border-line bg-surface px-2 py-1 text-sm'
             defaultValue={settings.change}
             disabled={save.isPending}
-            onBlur={(e) => e.target.value !== settings.change && set("change", e.target.value)}
+            onBlur={(e) =>
+              e.target.value !== settings.change &&
+              set('change', e.target.value)
+            }
           />
         </Field>
-        <div className="flex flex-col gap-1 text-xs">
-          <span className="text-ink-muted">{t(`${k}.period.duration`)}</span>
-          <div role="group" aria-label={t(`${k}.period.durationGroup`)} className="flex gap-1">
+        <div className='flex flex-col gap-1 text-xs'>
+          <span className='text-ink-muted'>{t(`${k}.period.duration`)}</span>
+          <div
+            role='group'
+            aria-label={t(`${k}.period.durationGroup`)}
+            className='flex gap-1'
+          >
             {LENGTHS.map((length) => (
               <button
                 key={length}
-                type="button"
+                type='button'
                 aria-pressed={settings.duration === length}
                 disabled={save.isPending}
-                onClick={() => set("duration", length)}
+                onClick={() => set('duration', length)}
                 className={`rounded-lg border px-3 py-1 text-sm ${
-                  settings.duration === length ? "border-brand bg-brand-soft font-medium" : "border-line bg-surface"
+                  settings.duration === length
+                    ? 'border-brand bg-brand-soft font-medium'
+                    : 'border-line bg-surface'
                 }`}
               >
-                {length === "custom" ? t(`${k}.period.custom`) : t(`${k}.period.days`, { n: length })}
+                {length === 'custom'
+                  ? t(`${k}.period.custom`)
+                  : t(`${k}.period.days`, { n: length })}
               </button>
             ))}
           </div>
         </div>
         <Field label={t(`${k}.period.customDays`)}>
           <input
-            key={`${settings.duration ?? ""}:${days}`}
-            type="number"
+            key={`${settings.duration ?? ''}:${days}`}
+            type='number'
             min={1}
             max={550}
             step={1}
@@ -237,13 +343,19 @@ function PeriodControls({ scope, data }: { scope: ForecastScope; data: CompanyFo
             disabled={save.isPending}
             aria-label={t(`${k}.period.customDaysLabel`)}
             defaultValue={days}
-            className="w-24 rounded-lg border border-line bg-surface px-2 py-1 text-sm read-only:bg-canvas"
-            onBlur={(e) => custom && e.target.value !== settings.custom && set("custom", e.target.value)}
+            className='w-24 rounded-lg border border-line bg-surface px-2 py-1 text-sm read-only:bg-canvas'
+            onBlur={(e) =>
+              custom &&
+              e.target.value !== settings.custom &&
+              set('custom', e.target.value)
+            }
           />
         </Field>
       </div>
       {save.isError && (
-        <span className="text-xs text-status-problem">{errorMessage(save.error, t("errors.generic"))}</span>
+        <span className='text-xs text-status-problem'>
+          {errorMessage(save.error, t('errors.generic'))}
+        </span>
       )}
     </div>
   );
@@ -251,46 +363,59 @@ function PeriodControls({ scope, data }: { scope: ForecastScope; data: CompanyFo
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-xs">
-      <span className="text-ink-muted">{label}</span>
+    <label className='flex flex-col gap-1 text-xs'>
+      <span className='text-ink-muted'>{label}</span>
       {children}
     </label>
   );
 }
 
-function InputsPart({ scope, data }: { scope: ForecastScope; data: CompanyForecast }) {
+function InputsPart({
+  scope,
+  data,
+}: {
+  scope: ForecastScope;
+  data: CompanyForecast;
+}) {
   const { t } = useTranslation();
   const { inputs } = data;
   const links = commandLinks(!!scope.product, data.timing.planned);
   return (
-    <div id="command-inputs" className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold">{t(`${k}.inputs.title`)}</h2>
-      <div className="flex flex-wrap gap-4">
+    <div id='command-inputs' className='flex flex-col gap-4'>
+      <h2 className='text-lg font-semibold'>{t(`${k}.inputs.title`)}</h2>
+      <div className='flex flex-wrap gap-4'>
         <Readout
-          id="forecast-budget"
+          id='forecast-budget'
           label={t(`${k}.inputs.budget`)}
-          value={inputs.budget ?? ""}
+          value={inputs.budget ?? ''}
           hint={t(`${k}.inputs.budgetHint`)}
         />
         <Readout
-          id="forecast-cpl"
+          id='forecast-cpl'
           label={t(`${k}.inputs.cpl`)}
-          value={inputs.desired_cpl ?? ""}
+          value={inputs.desired_cpl ?? ''}
           hint={t(`${k}.inputs.cplHint`)}
         />
       </div>
-      <div className="flex flex-col gap-1 text-sm text-ink-muted">
+      <div className='flex flex-col gap-1 text-sm text-ink-muted'>
         <span>{t(`${k}.inputs.noFacts`)}</span>
         <span>
           {t(`${k}.inputs.campaigns`, { n: inputs.campaigns })}
-          {inputs.search_groups && t(`${k}.inputs.searchGroups`, inputs.search_groups)}
+          {inputs.search_groups &&
+            t(`${k}.inputs.searchGroups`, inputs.search_groups)}
         </span>
-        {inputs.calendar && <span>{t(`${k}.inputs.calendar`, inputs.calendar)}</span>}
+        {inputs.calendar && (
+          <span>{t(`${k}.inputs.calendar`, inputs.calendar)}</span>
+        )}
         <span>
           {links.map((link, i) => (
             <span key={link.label}>
-              {i > 0 && " · "}
-              <TargetLink projectId={scope.projectId} target={link.target} label={t(`${k}.inputs.${link.label}Link`)} />
+              {i > 0 && ' · '}
+              <TargetLink
+                projectId={scope.projectId}
+                target={link.target}
+                label={t(`${k}.inputs.${link.label}Link`)}
+              />
             </span>
           ))}
         </span>

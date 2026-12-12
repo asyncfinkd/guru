@@ -1,24 +1,35 @@
-import { type Schemas, unwrap } from "@guru/api-client";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { type Schemas, unwrap } from '@guru/api-client';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { smallBtn } from "./blog-parts";
-import { CompanyLaunchPanel } from "./company-launch";
-import { CompanyRsyaCard } from "./company-rsya";
+import { Alert, Skeleton } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { smallBtn } from './blog-parts';
+import { CompanyLaunchPanel } from './company-launch';
+import { CompanyRsyaCard } from './company-rsya';
 
-const k = "implementation.companySearch";
-const groupLabels = "implementation.paidTools.groups";
-type IntentCard = Schemas["CompanySearchIntent"];
-type Group = Schemas["CompanySearchGroup"];
+const k = 'implementation.companySearch';
+const groupLabels = 'implementation.paidTools.groups';
+type IntentCard = Schemas['CompanySearchIntent'];
+type Group = Schemas['CompanySearchGroup'];
 
-export const companySearchQuery = (projectId: string) => queryOptions({
-  queryKey: ["project", projectId, "implementation", "company-search"],
-  queryFn: () => unwrap(api.GET("/api/projects/{id}/implementation/company-search", { params: { path: { id: projectId } } })),
-});
+export const companySearchQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ['project', projectId, 'implementation', 'company-search'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/projects/{id}/implementation/company-search', {
+          params: { path: { id: projectId } },
+        }),
+      ),
+  });
 
 export function CompanyPaidTools({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
@@ -26,28 +37,45 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
   const search = useQuery({ ...companySearchQuery(projectId), enabled: open });
 
   return (
-    <section className="flex flex-col gap-2">
-      <h4 className="font-semibold">{t(`${k}.title`)}</h4>
-      <details className="rounded-lg border border-line" onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary className="cursor-pointer px-3 py-2 font-medium">{t(`${k}.search`)}</summary>
-        <div className="flex flex-col gap-3 border-t border-line p-3">
-          <h5 className="font-semibold">{t(`${k}.step`)}</h5>
-          {open && search.isPending && <Skeleton className="h-20" />}
-          {search.isError && <Alert>{errorMessage(search.error, t("errors.generic"))}</Alert>}
+    <section className='flex flex-col gap-2'>
+      <h4 className='font-semibold'>{t(`${k}.title`)}</h4>
+      <details
+        className='rounded-lg border border-line'
+        onToggle={(e) => setOpen(e.currentTarget.open)}
+      >
+        <summary className='cursor-pointer px-3 py-2 font-medium'>
+          {t(`${k}.search`)}
+        </summary>
+        <div className='flex flex-col gap-3 border-t border-line p-3'>
+          <h5 className='font-semibold'>{t(`${k}.step`)}</h5>
+          {open && search.isPending && <Skeleton className='h-20' />}
+          {search.isError && (
+            <Alert>{errorMessage(search.error, t('errors.generic'))}</Alert>
+          )}
           {search.data?.intents.length === 0 && (
-            <p className="flex flex-wrap gap-2 text-ink-muted">
+            <p className='flex flex-wrap gap-2 text-ink-muted'>
               {t(`${k}.empty`)} <SourceLink projectId={projectId} gate0 />
             </p>
           )}
-          {search.data?.intents.map((intent) => <SearchIntentCard key={intent.intent} projectId={projectId} intent={intent} />)}
+          {search.data?.intents.map((intent) => (
+            <SearchIntentCard
+              key={intent.intent}
+              projectId={projectId}
+              intent={intent}
+            />
+          ))}
           {search.data && (
-            <CompanyLaunchPanel projectId={projectId} placement="search" groups={search.data.intents.flatMap((intent) =>
-              intent.groups.map((group, index) => ({
-                id: group.id,
-                name: `${t(`startingPoint.intent.names.${intent.intent}`)} · ${t(`${groupLabels}.group`, { number: index + 1 })}`,
-                phrases: group.phrases.map((phrase) => phrase.text),
-              })),
-            )} />
+            <CompanyLaunchPanel
+              projectId={projectId}
+              placement='search'
+              groups={search.data.intents.flatMap((intent) =>
+                intent.groups.map((group, index) => ({
+                  id: group.id,
+                  name: `${t(`startingPoint.intent.names.${intent.intent}`)} · ${t(`${groupLabels}.group`, { number: index + 1 })}`,
+                  phrases: group.phrases.map((phrase) => phrase.text),
+                })),
+              )}
+            />
           )}
         </div>
       </details>
@@ -56,61 +84,106 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
   );
 }
 
-function SourceLink({ projectId, gate0 }: { projectId: string; gate0: boolean }) {
+function SourceLink({
+  projectId,
+  gate0,
+}: {
+  projectId: string;
+  gate0: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <Link
-      className="underline underline-offset-2"
-      to="/projects/$projectId/gates/$gateSlug"
-      params={{ projectId, gateSlug: gate0 ? "starting-point" : "analytics" }}
-      hash={gate0 ? "gate0-block-keyword-foundation" : "analytics-company-comparison"}
+      className='underline underline-offset-2'
+      to='/projects/$projectId/gates/$gateSlug'
+      params={{ projectId, gateSlug: gate0 ? 'starting-point' : 'analytics' }}
+      hash={
+        gate0
+          ? 'gate0-block-keyword-foundation'
+          : 'analytics-company-comparison'
+      }
     >
-      {t(`${k}.${gate0 ? "keywords" : "relevance"}`)}
+      {t(`${k}.${gate0 ? 'keywords' : 'relevance'}`)}
     </Link>
   );
 }
 
-function SearchIntentCard({ projectId, intent }: { projectId: string; intent: IntentCard }) {
+function SearchIntentCard({
+  projectId,
+  intent,
+}: {
+  projectId: string;
+  intent: IntentCard;
+}) {
   const { t } = useTranslation();
-  const [editing, setEditing] = useState<Group | "new" | null>(null);
-  const active = editing === "new" ? null : editing;
+  const [editing, setEditing] = useState<Group | 'new' | null>(null);
+  const active = editing === 'new' ? null : editing;
   return (
-    <details className="rounded-lg border border-line">
-      <summary className="cursor-pointer px-3 py-2 font-medium">
+    <details className='rounded-lg border border-line'>
+      <summary className='cursor-pointer px-3 py-2 font-medium'>
         {t(`startingPoint.intent.names.${intent.intent}`)}
       </summary>
-      <div className="flex flex-col gap-3 border-t border-line p-3">
+      <div className='flex flex-col gap-3 border-t border-line p-3'>
         {intent.groups.map((group, index) => (
-          <article key={group.id} className="rounded-lg border border-line p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <h6 className="font-medium">{t(`${groupLabels}.group`, { number: index + 1 })}</h6>
-              <span className="text-xs text-ink-muted">{t(`${groupLabels}.draftGroup`)}</span>
+          <article key={group.id} className='rounded-lg border border-line p-3'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <h6 className='font-medium'>
+                {t(`${groupLabels}.group`, { number: index + 1 })}
+              </h6>
+              <span className='text-xs text-ink-muted'>
+                {t(`${groupLabels}.draftGroup`)}
+              </span>
               {active?.id !== group.id && (
-                <button type="button" className={`${smallBtn} ml-auto`} disabled={editing !== null} onClick={() => setEditing(group)}>
+                <button
+                  type='button'
+                  className={`${smallBtn} ml-auto`}
+                  disabled={editing !== null}
+                  onClick={() => setEditing(group)}
+                >
                   {t(`${groupLabels}.edit`)}
                 </button>
               )}
             </div>
             {active?.id === group.id ? (
-              <DraftEditor projectId={projectId} intent={intent}
-                group={active} onClose={() => setEditing(null)} />
+              <DraftEditor
+                projectId={projectId}
+                intent={intent}
+                group={active}
+                onClose={() => setEditing(null)}
+              />
             ) : (
-              <ul className="mt-1 list-disc pl-5 text-ink-muted">
-                {group.phrases.map((phrase) => <li key={phrase.key}>{phrase.text}</li>)}
+              <ul className='mt-1 list-disc pl-5 text-ink-muted'>
+                {group.phrases.map((phrase) => (
+                  <li key={phrase.key}>{phrase.text}</li>
+                ))}
               </ul>
             )}
           </article>
         ))}
-        {editing === "new" ? <DraftEditor projectId={projectId} intent={intent} onClose={() => setEditing(null)} /> : (
-          <button type="button" className={`${smallBtn} self-start`} disabled={editing !== null || !!intent.unavailable} onClick={() => setEditing("new")}>
+        {editing === 'new' ? (
+          <DraftEditor
+            projectId={projectId}
+            intent={intent}
+            onClose={() => setEditing(null)}
+          />
+        ) : (
+          <button
+            type='button'
+            className={`${smallBtn} self-start`}
+            disabled={editing !== null || !!intent.unavailable}
+            onClick={() => setEditing('new')}
+          >
             {t(`${groupLabels}.create`)}
           </button>
         )}
         {intent.unavailable && (
-          <p className="flex flex-wrap gap-2 text-ink-muted">
+          <p className='flex flex-wrap gap-2 text-ink-muted'>
             {t(`${k}.unavailable.${intent.unavailable}`)}
-            {intent.unavailable !== "already_assigned" && (
-              <SourceLink projectId={projectId} gate0={intent.unavailable === "no_confirmed_phrases"} />
+            {intent.unavailable !== 'already_assigned' && (
+              <SourceLink
+                projectId={projectId}
+                gate0={intent.unavailable === 'no_confirmed_phrases'}
+              />
             )}
           </p>
         )}
@@ -119,7 +192,12 @@ function SearchIntentCard({ projectId, intent }: { projectId: string; intent: In
   );
 }
 
-function DraftEditor({ projectId, intent, group, onClose }: {
+function DraftEditor({
+  projectId,
+  intent,
+  group,
+  onClose,
+}: {
   projectId: string;
   intent: IntentCard;
   group?: Group;
@@ -130,17 +208,40 @@ function DraftEditor({ projectId, intent, group, onClose }: {
   const queryKey = companySearchQuery(projectId).queryKey;
   const saved = group?.phrases ?? [];
   const savedKeys = new Set(saved.map((phrase) => phrase.key));
-  const [selected, setSelected] = useState(() => new Set((group?.phrases ?? intent.candidates).map((phrase) => phrase.key)));
-  const choices = [...saved, ...intent.candidates.filter((phrase) => !savedKeys.has(phrase.key))];
-  const phraseKeys = choices.filter((phrase) => selected.has(phrase.key)).map((phrase) => phrase.key);
+  const [selected, setSelected] = useState(
+    () =>
+      new Set(
+        (group?.phrases ?? intent.candidates).map((phrase) => phrase.key),
+      ),
+  );
+  const choices = [
+    ...saved,
+    ...intent.candidates.filter((phrase) => !savedKeys.has(phrase.key)),
+  ];
+  const phraseKeys = choices
+    .filter((phrase) => selected.has(phrase.key))
+    .map((phrase) => phrase.key);
   const save = useMutation({
-    mutationFn: (phrase_keys: string[]) => group
-      ? unwrap(api.PUT("/api/projects/{id}/implementation/company-search/groups/{group}", {
-          params: { path: { id: projectId, group: group.id } }, body: { phrase_keys, version: group.version },
-        }))
-      : unwrap(api.POST("/api/projects/{id}/implementation/company-search/groups", {
-          params: { path: { id: projectId } }, body: { phrase_keys, intent: intent.intent },
-        })),
+    mutationFn: (phrase_keys: string[]) =>
+      group
+        ? unwrap(
+            api.PUT(
+              '/api/projects/{id}/implementation/company-search/groups/{group}',
+              {
+                params: { path: { id: projectId, group: group.id } },
+                body: { phrase_keys, version: group.version },
+              },
+            ),
+          )
+        : unwrap(
+            api.POST(
+              '/api/projects/{id}/implementation/company-search/groups',
+              {
+                params: { path: { id: projectId } },
+                body: { phrase_keys, intent: intent.intent },
+              },
+            ),
+          ),
     onSuccess: (next) => {
       client.setQueryData(queryKey, next);
       onClose();
@@ -149,29 +250,51 @@ function DraftEditor({ projectId, intent, group, onClose }: {
   });
 
   return (
-    <form className="mt-2 flex flex-col gap-2" onSubmit={(e) => {
-      e.preventDefault();
-      if (phraseKeys.length && !save.isPending) save.mutate(phraseKeys);
-    }}>
-      <fieldset disabled={save.isPending} className="flex flex-col gap-1">
-        <legend className="pb-1 font-medium">{t(`${k}.review`)}</legend>
+    <form
+      className='mt-2 flex flex-col gap-2'
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (phraseKeys.length && !save.isPending) save.mutate(phraseKeys);
+      }}
+    >
+      <fieldset disabled={save.isPending} className='flex flex-col gap-1'>
+        <legend className='pb-1 font-medium'>{t(`${k}.review`)}</legend>
         {choices.map((phrase) => (
-          <label key={phrase.key} className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={selected.has(phrase.key)}
+          <label key={phrase.key} className='flex items-start gap-2'>
+            <input
+              type='checkbox'
+              className='mt-1'
+              checked={selected.has(phrase.key)}
               onChange={(e) => {
                 const next = new Set(selected);
                 if (e.target.checked) next.add(phrase.key);
                 else next.delete(phrase.key);
                 setSelected(next);
-              }} />
+              }}
+            />
             {phrase.text}
           </label>
         ))}
       </fieldset>
-      {save.isError && <Alert>{errorMessage(save.error, t("errors.generic"))}</Alert>}
-      <div className="flex gap-2">
-        <button type="submit" className={smallBtn} disabled={!phraseKeys.length || save.isPending}>{t(`${k}.save`)}</button>
-        <button type="button" className={smallBtn} disabled={save.isPending} onClick={onClose}>{t("projects.cancel")}</button>
+      {save.isError && (
+        <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
+      )}
+      <div className='flex gap-2'>
+        <button
+          type='submit'
+          className={smallBtn}
+          disabled={!phraseKeys.length || save.isPending}
+        >
+          {t(`${k}.save`)}
+        </button>
+        <button
+          type='button'
+          className={smallBtn}
+          disabled={save.isPending}
+          onClick={onClose}
+        >
+          {t('projects.cancel')}
+        </button>
       </div>
     </form>
   );

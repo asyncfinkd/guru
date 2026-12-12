@@ -1,15 +1,17 @@
 name: CI
 
-# Paused (2026-12-05): runs only when started by hand from the Actions tab.
-# To turn it back on, restore the triggers below.
 on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
-  # push:
-  #   branches: [main]
-  # pull_request:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -20,54 +22,90 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:16
         env:
           POSTGRES_USER: guru
           POSTGRES_PASSWORD: guru
           POSTGRES_DB: guru
-        ports: ["5432:5432"]
+        ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U guru" --health-interval 2s --health-timeout 3s --health-retries 30
+          --health-cmd "pg_isready -U guru" --health-interval 2s
+          --health-timeout 3s --health-retries 30
     env:
       DATABASE_URL: postgres://guru:guru@localhost:5432/guru
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
 
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check formatting with Prettier
+        run: pnpm format:check
       - run: pnpm --filter @guru/web lint
       - run: pnpm --filter @guru/web typecheck
       - run: pnpm --filter @guru/web test
-      - run: pnpm --filter @guru/web build
-      - name: Bundle budget (initial JS < 300 KB gzip)
+      - run: pnpm --filter @guru/web build --manifest
+      - name: Bundle budget (initial JS < 300 KiB gzip)
         run: |
-          size=$(cat apps/web/dist/assets/*.js | gzip -9 | wc -c)
-          echo "gzip JS: $size bytes"
-          test "$size" -lt 307200
+          python3 - <<'PYTHON'
+          import gzip
+          import json
+          from pathlib import Path
+
+          dist = Path("apps/web/dist")
+          manifest = json.loads((dist / ".vite" / "manifest.json").read_text())
+          pending = [key for key, chunk in manifest.items() if chunk.get("isEntry")]
+          if not pending:
+              raise SystemExit("Vite manifest contains no entry chunks")
+
+          seen = set()
+          files = set()
+          while pending:
+              key = pending.pop()
+              if key in seen:
+                  continue
+              seen.add(key)
+              chunk = manifest[key]
+              if chunk["file"].endswith(".js"):
+                  files.add(chunk["file"])
+              pending.extend(chunk.get("imports", []))
+
+          if not files:
+              raise SystemExit("Vite manifest contains no initial JavaScript")
+          size = sum(len(gzip.compress((dist / file).read_bytes(), mtime=0)) for file in files)
+          print(f"Initial JS gzip: {size} bytes across {len(files)} chunks")
+          if size >= 300 * 1024:
+              raise SystemExit("Initial JavaScript exceeds the 300 KiB gzip budget")
+          PYTHON
 
   contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm

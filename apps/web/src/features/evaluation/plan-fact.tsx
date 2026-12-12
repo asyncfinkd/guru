@@ -4,40 +4,54 @@ import type {
   EvalToolData,
   EvaluationDataView,
   EvaluationTool,
-} from "@guru/api-client";
-import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { errorMessage } from "../../lib/api";
-import { evaluationKey, fmt, fmtDate } from "./import-api";
-import { percent, setPlanLink } from "./plan-api";
-import { ApprovedComparisons } from "./approved-comparison";
+import { errorMessage } from '../../lib/api';
+import { evaluationKey, fmt, fmtDate } from './import-api';
+import { percent, setPlanLink } from './plan-api';
+import { ApprovedComparisons } from './approved-comparison';
 
-const a = "evaluation.active";
+const a = 'evaluation.active';
 const p = `${a}.plan`;
 const c = `${a}.compare`;
-const note = "text-xs text-ink-muted";
-const cell = "px-2 py-1.5";
-const card = "flex flex-col gap-2 rounded-md border border-line px-3 py-2 text-xs";
-const disclosure = "rounded-md border border-line";
-const summary = "cursor-pointer px-3 py-2 text-xs font-medium";
-const SOURCES = ["starting-point", "analytics", "traffic-readiness", "implementation", "forecasting"] as const;
-const MONEY = new Set(["spend", "actual_revenue"]);
+const note = 'text-xs text-ink-muted';
+const cell = 'px-2 py-1.5';
+const card =
+  'flex flex-col gap-2 rounded-md border border-line px-3 py-2 text-xs';
+const disclosure = 'rounded-md border border-line';
+const summary = 'cursor-pointer px-3 py-2 text-xs font-medium';
+const SOURCES = [
+  'starting-point',
+  'analytics',
+  'traffic-readiness',
+  'implementation',
+  'forecasting',
+] as const;
+const MONEY = new Set(['spend', 'actual_revenue']);
 
 /** A value with its unit, «Нет данных» when unknown (legacy `g5EvalFormat`). */
 function useFormat() {
   const { t } = useTranslation();
-  return (value: string | null | undefined, unit = "") =>
-    value === null || value === undefined ? t(`${c}.noData`) : `${fmt(value)}${unit ? ` ${unit}` : ""}`;
+  return (value: string | null | undefined, unit = '') =>
+    value === null || value === undefined
+      ? t(`${c}.noData`)
+      : `${fmt(value)}${unit ? ` ${unit}` : ''}`;
 }
 
 /** A plan line «<кампания> · <статус> · бюджет <…> · ID <…>». */
-function lineText(t: (k: string, o?: Record<string, unknown>) => string, l: EvalPlanLine): string {
+function lineText(
+  t: (k: string, o?: Record<string, unknown>) => string,
+  l: EvalPlanLine,
+): string {
   return t(`${p}.line`, {
     name: l.campaign_name || l.key,
-    status: l.launch_status ? t(`${p}.launchStatuses.${l.launch_status}`) : t(`${p}.noStatus`),
+    status: l.launch_status
+      ? t(`${p}.launchStatuses.${l.launch_status}`)
+      : t(`${p}.noStatus`),
     budget: l.budget || t(`${p}.noBudget`),
     key: l.key,
   });
@@ -64,22 +78,39 @@ export function PlanSection({
   const lines = (view?.plans ?? []).filter((l) => l.tool === tool);
   return (
     <>
-      {tool === "yandex_rsya" && (
-        <ApprovedComparisons projectId={projectId} productId={productId} placement={tool} mode="link" />
+      {tool === 'yandex_rsya' && (
+        <ApprovedComparisons
+          projectId={projectId}
+          productId={productId}
+          placement={tool}
+          mode='link'
+        />
       )}
-      {obs.filter((o) => tool !== "yandex_rsya" || o.plan_key ||
-        lines.some((line) => line.product_id === o.product_id)).map((o, n) => (
-        <PlanDetails key={n} projectId={projectId} tool={tool} o={o} plans={view?.plans ?? []} />
-      ))}
+      {obs
+        .filter(
+          (o) =>
+            tool !== 'yandex_rsya' ||
+            o.plan_key ||
+            lines.some((line) => line.product_id === o.product_id),
+        )
+        .map((o, n) => (
+          <PlanDetails
+            key={n}
+            projectId={projectId}
+            tool={tool}
+            o={o}
+            plans={view?.plans ?? []}
+          />
+        ))}
       {lines.map((l) => (
-        <p key={l.key} className="text-xs" data-evaluation-plan-line={l.key}>
+        <p key={l.key} className='text-xs' data-evaluation-plan-line={l.key}>
           {lineText(t, l)}
         </p>
       ))}
       <Link
-        to="/projects/$projectId/gates/$gateSlug"
-        params={{ projectId, gateSlug: "implementation" }}
-        className="self-start text-xs font-medium underline underline-offset-2"
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId, gateSlug: 'implementation' }}
+        className='self-start text-xs font-medium underline underline-offset-2'
       >
         {t(`${p}.open`)}
       </Link>
@@ -102,15 +133,21 @@ function PlanDetails({
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const options = plans.filter((l) => o.product_id && l.product_id === o.product_id);
+  const options = plans.filter(
+    (l) => o.product_id && l.product_id === o.product_id,
+  );
   const change = async (key: string) => {
     setBusy(true);
     setError(null);
     try {
-      await setPlanLink(projectId, { campaign_id: o.campaign_id, tool, plan_key: key || null });
+      await setPlanLink(projectId, {
+        campaign_id: o.campaign_id,
+        tool,
+        plan_key: key || null,
+      });
       await qc.invalidateQueries({ queryKey: evaluationKey(projectId) });
     } catch (e) {
-      setError(errorMessage(e, t("errors.generic")));
+      setError(errorMessage(e, t('errors.generic')));
     } finally {
       setBusy(false);
     }
@@ -118,21 +155,28 @@ function PlanDetails({
   return (
     <details className={disclosure} data-evaluation-plan={o.campaign_id}>
       <summary className={summary}>{t(`${p}.details`)}</summary>
-      <div className="flex flex-col gap-2 border-t border-line px-3 py-2 text-xs">
-        <p>{o.plan_reason ? t(`${p}.reasons.${o.plan_reason}`) : t(`${p}.confirmed`)}</p>
+      <div className='flex flex-col gap-2 border-t border-line px-3 py-2 text-xs'>
+        <p>
+          {o.plan_reason
+            ? t(`${p}.reasons.${o.plan_reason}`)
+            : t(`${p}.confirmed`)}
+        </p>
         {options.length > 0 && (
-          <label className="flex flex-col gap-1 font-medium">
+          <label className='flex flex-col gap-1 font-medium'>
             {t(`${p}.link`)}
             <select
-              className="rounded-md border border-line bg-surface px-2 py-1.5 text-sm"
-              value={o.plan_key ?? ""}
+              className='rounded-md border border-line bg-surface px-2 py-1.5 text-sm'
+              value={o.plan_key ?? ''}
               disabled={busy}
               onChange={(e) => void change(e.target.value)}
             >
-              <option value="">{t(`${p}.noLink`)}</option>
+              <option value=''>{t(`${p}.noLink`)}</option>
               {options.map((l) => (
                 <option key={l.key} value={l.key}>
-                  {t(`${p}.option`, { name: l.campaign_name || l.key, key: l.key })}
+                  {t(`${p}.option`, {
+                    name: l.campaign_name || l.key,
+                    key: l.key,
+                  })}
                 </option>
               ))}
             </select>
@@ -140,19 +184,19 @@ function PlanDetails({
         )}
         {busy && <p className={note}>{t(`${p}.saving`)}</p>}
         {error && (
-          <p role="alert" className="text-xs text-danger">
+          <p role='alert' className='text-xs text-danger'>
             {error}
           </p>
         )}
         <p>{t(`${p}.forecastNone`)}</p>
         <p>{t(`${p}.notHistorical`)}</p>
-        <p className="flex flex-wrap gap-2">
+        <p className='flex flex-wrap gap-2'>
           {SOURCES.map((g) => (
             <Link
               key={g}
-              to="/projects/$projectId/gates/$gateSlug"
+              to='/projects/$projectId/gates/$gateSlug'
               params={{ projectId, gateSlug: g }}
-              className="rounded-lg border border-line px-2 py-1"
+              className='rounded-lg border border-line px-2 py-1'
             >
               {t(`${p}.sources.${g}`)}
             </Link>
@@ -175,20 +219,22 @@ export function CompareSection({ state }: { state: EvalToolData | undefined }) {
   return (
     <>
       {(state?.totals ?? []).map((g, n) => (
-        <p key={n} className="text-xs" data-evaluation-total>
-          <strong>{t(`${c}.total`, { tool: t(`evaluation.tools.${tool}.name`) })}</strong>{" "}
+        <p key={n} className='text-xs' data-evaluation-total>
+          <strong>
+            {t(`${c}.total`, { tool: t(`evaluation.tools.${tool}.name`) })}
+          </strong>{' '}
           {t(`${c}.totalLine`, {
             start: fmtDate(g.period_start),
             end: fmtDate(g.period_end),
             metrics: g.metrics
               .map(
                 (m) =>
-                  `${t(`${a}.metrics.${m.metric}`)}: ${f(m.value, m.metric === "spend" ? g.currency : t(`${c}.units.other`))}`,
+                  `${t(`${a}.metrics.${m.metric}`)}: ${f(m.value, m.metric === 'spend' ? g.currency : t(`${c}.units.other`))}`,
               )
-              .join("; "),
+              .join('; '),
             revenue: f(g.revenue, g.currency),
             profit: f(g.profit, g.currency),
-            romi: f(percent(g.romi), "%"),
+            romi: f(percent(g.romi), '%'),
           })}
         </p>
       ))}
@@ -216,12 +262,12 @@ function MetricTable({ o, plan }: { o: EvalObservationView; plan: boolean }) {
   const heads = t(`${c}.columns`, { returnObjects: true }) as string[];
   const shown = plan ? heads : [heads[0], heads[2]];
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-xs">
+    <div className='overflow-x-auto'>
+      <table className='w-full text-left text-xs'>
         <thead>
-          <tr className="border-b border-line text-ink-muted uppercase">
+          <tr className='border-b border-line text-ink-muted uppercase'>
             {shown.map((h) => (
-              <th key={h} scope="col" className={`${cell} font-medium`}>
+              <th key={h} scope='col' className={`${cell} font-medium`}>
                 {h}
               </th>
             ))}
@@ -229,16 +275,19 @@ function MetricTable({ o, plan }: { o: EvalObservationView; plan: boolean }) {
         </thead>
         <tbody>
           {o.rows.map((r) => (
-            <tr key={r.metric} className="border-b border-line last:border-0">
-              <th scope="row" className={`${cell} font-normal`}>
-                {t(`${a}.metrics.${r.metric}`)} <small className="text-ink-muted">{unit(o, r.metric)}</small>
+            <tr key={r.metric} className='border-b border-line last:border-0'>
+              <th scope='row' className={`${cell} font-normal`}>
+                {t(`${a}.metrics.${r.metric}`)}{' '}
+                <small className='text-ink-muted'>{unit(o, r.metric)}</small>
               </th>
               {plan && <td className={cell}>{f(r.plan)}</td>}
               <td className={cell}>{f(r.fact)}</td>
               {plan && (
                 <td className={cell}>
                   {f(r.absolute)}
-                  {r.relative !== null && r.relative !== undefined && ` (${f(percent(r.relative), "%")})`}
+                  {r.relative !== null &&
+                    r.relative !== undefined &&
+                    ` (${f(percent(r.relative), '%')})`}
                 </td>
               )}
             </tr>
@@ -253,12 +302,21 @@ function MetricTable({ o, plan }: { o: EvalObservationView; plan: boolean }) {
  * An observation in «Фактические результаты» (legacy `g5EvalCard`, facts part): the tool and campaign, period,
  * currency, time zone, kind and product, the source line and «Показатель / единица · Факт».
  */
-export function FactCard({ o, tool }: { o: EvalObservationView; tool: EvaluationTool }) {
+export function FactCard({
+  o,
+  tool,
+}: {
+  o: EvalObservationView;
+  tool: EvaluationTool;
+}) {
   const { t } = useTranslation();
   return (
     <article className={card} data-evaluation-fact={o.campaign_id}>
-      <h5 className="text-sm font-medium">
-        {t(`${p}.cardTitle`, { tool: t(`evaluation.tools.${tool}.name`), campaign: o.campaign })}
+      <h5 className='text-sm font-medium'>
+        {t(`${p}.cardTitle`, {
+          tool: t(`evaluation.tools.${tool}.name`),
+          campaign: o.campaign,
+        })}
       </h5>
       <p className={note}>
         {t(`${p}.cardMeta`, {
@@ -273,7 +331,7 @@ export function FactCard({ o, tool }: { o: EvalObservationView; tool: Evaluation
       <p className={note}>
         {t(`${p}.cardSource`, {
           source: o.source || t(`${p}.noSource`),
-          id: o.external_id || "—",
+          id: o.external_id || '—',
           definition: o.conversion_definition || t(`${p}.noDefinition`),
         })}
       </p>
@@ -288,7 +346,7 @@ function PartialPeriod({ observation }: { observation: EvalObservationView }) {
   if (!observation.requested_period_end) return null;
   return (
     <p className={note}>
-      {t("evaluation.partialDirectPeriod", {
+      {t('evaluation.partialDirectPeriod', {
         through: fmtDate(observation.period_end),
         end: fmtDate(observation.requested_period_end),
       })}
@@ -307,18 +365,19 @@ function CompareCard({ o }: { o: EvalObservationView }) {
       <MetricTable o={o} plan />
       <details className={disclosure}>
         <summary className={summary}>{t(`${c}.dynamics`)}</summary>
-        <div className="flex flex-col gap-1 border-t border-line px-3 py-2">
+        <div className='flex flex-col gap-1 border-t border-line px-3 py-2'>
           {o.dynamics ? (
             <>
               <p>
-                {fmtDate(o.dynamics.period_start)} — {fmtDate(o.dynamics.period_end)}
+                {fmtDate(o.dynamics.period_start)} —{' '}
+                {fmtDate(o.dynamics.period_end)}
               </p>
               {o.dynamics.metrics.map((m) => (
                 <p key={m.metric}>
                   {t(`${c}.dynamicsLine`, {
                     metric: t(`${a}.metrics.${m.metric}`),
                     absolute: f(m.absolute),
-                    relative: f(percent(m.relative), "%"),
+                    relative: f(percent(m.relative), '%'),
                   })}
                 </p>
               ))}
@@ -330,7 +389,7 @@ function CompareCard({ o }: { o: EvalObservationView }) {
       </details>
       <details className={disclosure}>
         <summary className={summary}>{t(`${c}.finance`)}</summary>
-        <div className="flex flex-col gap-1 border-t border-line px-3 py-2">
+        <div className='flex flex-col gap-1 border-t border-line px-3 py-2'>
           <p>
             {t(`${c}.financeLine1`, {
               revenue: f(fin.revenue, o.currency),
@@ -344,8 +403,8 @@ function CompareCard({ o }: { o: EvalObservationView }) {
               cpa: f(fin.cpa, o.currency),
               cac: f(fin.cac, o.currency),
               roas: f(fin.roas, t(`${c}.units.times`)),
-              drr: f(percent(fin.drr), "%"),
-              romi: f(percent(fin.romi), "%"),
+              drr: f(percent(fin.drr), '%'),
+              romi: f(percent(fin.romi), '%'),
             })}
           </p>
           <p className={note}>{t(`${c}.financeNote`)}</p>
@@ -362,17 +421,17 @@ function CompareCard({ o }: { o: EvalObservationView }) {
 export function AiButton() {
   const { t } = useTranslation();
   return (
-    <span className="flex flex-col gap-1" data-evaluation-ai>
+    <span className='flex flex-col gap-1' data-evaluation-ai>
       <button
-        type="button"
+        type='button'
         disabled
         aria-describedby={undefined}
-        title={t("evaluation.ai.disabled")}
-        className="self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50"
+        title={t('evaluation.ai.disabled')}
+        className='self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50'
       >
-        {t("evaluation.ai.button")}
+        {t('evaluation.ai.button')}
       </button>
-      <small className={note}>{t("evaluation.ai.disabled")}</small>
+      <small className={note}>{t('evaluation.ai.disabled')}</small>
     </span>
   );
 }

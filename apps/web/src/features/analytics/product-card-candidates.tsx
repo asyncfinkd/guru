@@ -6,28 +6,50 @@ import {
   type ProductDemand,
   type SemanticsPreview,
   unwrap,
-} from "@guru/api-client";
-import { useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Button } from "../../components/ui";
-import { api, errorMessage, isSpreadsheet, spreadsheetRows } from "../../lib/api";
-import { isConflict, useInvalidateProject, useSerial } from "../../lib/autosave";
-import { fieldError } from "../starting-point/field-error";
-import { csvRows, keywordsCsv, productCardKeywordsFileName } from "../starting-point/keyword-csv";
-import { ImportDialog, KeywordOverlaps } from "../starting-point/keywords";
-import { CopyButton, DEMAND_GRID, METRICS, MetricInputs, type Rating, RelevanceSelect } from "./demand-cells";
-import { METRICS_FILES } from "./product-demand-import";
+import { Alert, Button } from '../../components/ui';
+import {
+  api,
+  errorMessage,
+  isSpreadsheet,
+  spreadsheetRows,
+} from '../../lib/api';
+import {
+  isConflict,
+  useInvalidateProject,
+  useSerial,
+} from '../../lib/autosave';
+import { fieldError } from '../starting-point/field-error';
+import {
+  csvRows,
+  keywordsCsv,
+  productCardKeywordsFileName,
+} from '../starting-point/keyword-csv';
+import { ImportDialog, KeywordOverlaps } from '../starting-point/keywords';
+import {
+  CopyButton,
+  DEMAND_GRID,
+  METRICS,
+  MetricInputs,
+  type Rating,
+  RelevanceSelect,
+} from './demand-cells';
+import { METRICS_FILES } from './product-demand-import';
 
-const ck = "analytics.productDemand.card";
-const kw = "startingPoint.keywords";
-const pk = "analytics.productDemand";
+const ck = 'analytics.productDemand.card';
+const kw = 'startingPoint.keywords';
+const pk = 'analytics.productDemand';
 
-type CandidateData = ProductCardCandidates["rows"][number];
+type CandidateData = ProductCardCandidates['rows'][number];
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob(["﻿", text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
+  const url = URL.createObjectURL(
+    new Blob(['﻿', text], { type: 'text/csv;charset=utf-8' }),
+  );
+  const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
@@ -59,8 +81,8 @@ export function CardCandidates({
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<unknown>(null);
   const path = { params: { path: { id: projectId, product_id: product.id } } };
-  const base = "/api/projects/{id}/products/{product_id}/demand/card";
-  const demand = "/api/projects/{id}/products/{product_id}/demand";
+  const base = '/api/projects/{id}/products/{product_id}/demand/card';
+  const demand = '/api/projects/{id}/products/{product_id}/demand';
 
   const act = async (request: () => Promise<unknown>) => {
     setError(null);
@@ -75,9 +97,11 @@ export function CardCandidates({
     if (!f) return;
     setError(null);
     try {
-      const rows = isSpreadsheet(f) ? await spreadsheetRows(f) : csvRows(await f.text());
+      const rows = isSpreadsheet(f)
+        ? await spreadsheetRows(f)
+        : csvRows(await f.text());
       const preview = await unwrap(
-        api.POST("/api/projects/{id}/site-audit/semantics/import/preview", {
+        api.POST('/api/projects/{id}/site-audit/semantics/import/preview', {
           params: { path: { id: projectId } },
           body: { rows },
         }),
@@ -90,31 +114,35 @@ export function CardCandidates({
   };
 
   return (
-    <div id="product-card-candidates">
-      <details className="rounded-lg border border-line">
-        <summary className="cursor-pointer px-3 py-2 font-medium">{t(`${ck}.summary`)}</summary>
-        <section className="flex flex-col gap-3 border-t border-line p-3">
+    <div id='product-card-candidates'>
+      <details className='rounded-lg border border-line'>
+        <summary className='cursor-pointer px-3 py-2 font-medium'>
+          {t(`${ck}.summary`)}
+        </summary>
+        <section className='flex flex-col gap-3 border-t border-line p-3'>
           <div>
-            <strong className="text-sm">{t(`${ck}.title`)}</strong>
-            <p className="mt-1 text-xs text-ink-muted">{t(`${ck}.hint`)}</p>
+            <strong className='text-sm'>{t(`${ck}.title`)}</strong>
+            <p className='mt-1 text-xs text-ink-muted'>{t(`${ck}.hint`)}</p>
           </div>
-          <p className="flex flex-wrap gap-3 text-xs text-ink-muted">
+          <p className='flex flex-wrap gap-3 text-xs text-ink-muted'>
             <span>{t(`${kw}.total`, { count: card.total })}</span>
             <span>{t(`${kw}.confirmed`, { count: card.confirmed })}</span>
             <small>{t(`${ck}.scope`)}</small>
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className='flex flex-wrap items-center gap-2'>
             <Button
-              variant="secondary"
-              className="!h-8"
+              variant='secondary'
+              className='!h-8'
               disabled={!card.can_generate}
-              onClick={() => void run(() => unwrap(api.POST(`${base}/generate`, path)))}
+              onClick={() =>
+                void run(() => unwrap(api.POST(`${base}/generate`, path)))
+              }
             >
               {t(`${kw}.generate`)}
             </Button>
             <Button
-              variant="secondary"
-              className="!h-8"
+              variant='secondary'
+              className='!h-8'
               onClick={() =>
                 void act(async () => {
                   const row = await unwrap(api.POST(base, path));
@@ -125,44 +153,61 @@ export function CardCandidates({
               {t(`${kw}.add`)}
             </Button>
             <Button
-              variant="secondary"
-              className="!h-8"
+              variant='secondary'
+              className='!h-8'
               onClick={() =>
-                download(productCardKeywordsFileName(product.name, product.id), keywordsCsv(card.keywords))
+                download(
+                  productCardKeywordsFileName(product.name, product.id),
+                  keywordsCsv(card.keywords),
+                )
               }
             >
               {t(`${kw}.export`)}
             </Button>
-            <Button variant="secondary" className="!h-8" onClick={() => file.current?.click()}>
+            <Button
+              variant='secondary'
+              className='!h-8'
+              onClick={() => file.current?.click()}
+            >
               {t(`${ck}.import`)}
             </Button>
             <input
               ref={file}
-              type="file"
+              type='file'
               accept={METRICS_FILES}
               hidden
               onChange={(e) => {
                 void onFile(e.target.files?.[0]);
-                e.target.value = "";
+                e.target.value = '';
               }}
             />
             {card.last_generation_added != null && (
-              <small className="text-xs text-ink-muted">
+              <small className='text-xs text-ink-muted'>
                 {t(`${kw}.lastRun`, { count: card.last_generation_added })}
               </small>
             )}
           </div>
-          {!card.can_generate && <p className="text-sm text-ink-muted">{t(`${ck}.noSources`)}</p>}
-          {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+          {!card.can_generate && (
+            <p className='text-sm text-ink-muted'>{t(`${ck}.noSources`)}</p>
+          )}
+          {error != null && (
+            <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+          )}
           {card.keywords.length ? (
-            <section className="overflow-x-auto" aria-label={t(`${ck}.summary`)}>
-              <div className="flex min-w-[72rem] flex-col gap-2">
+            <section
+              className='overflow-x-auto'
+              aria-label={t(`${ck}.summary`)}
+            >
+              <div className='flex min-w-[72rem] flex-col gap-2'>
                 <div className={`${DEMAND_GRID} text-xs text-ink-muted`}>
                   <span>{t(`${pk}.keyword`)}</span>
                   {METRICS.map((m) => (
                     <span key={m}>{t(`analytics.demand.metrics.${m}`)}</span>
                   ))}
-                  <span title={t(`${pk}.copyTitle`)} aria-label={t(`${pk}.copyTitle`)}>
+                  <span
+                    title={t(`${pk}.copyTitle`)}
+                    aria-label={t(`${pk}.copyTitle`)}
+                  >
                     ⧉
                   </span>
                   <span>{t(`${pk}.relevance`)}</span>
@@ -182,14 +227,25 @@ export function CardCandidates({
                       autoFocus={k.id === focusId}
                       onAction={(request) => void act(request)}
                       onMetric={(metric, value) =>
-                        void run(() => unwrap(api.PUT(`${demand}/metric`, { ...path, body: { key: d.key, metric, value } })))
+                        void run(() =>
+                          unwrap(
+                            api.PUT(`${demand}/metric`, {
+                              ...path,
+                              body: { key: d.key, metric, value },
+                            }),
+                          ),
+                        )
                       }
                       onRelevance={(relevance, notRelevant) =>
                         void run(() =>
                           unwrap(
                             api.PUT(`${demand}/relevance`, {
                               ...path,
-                              body: { key: d.key, relevance, not_relevant: notRelevant },
+                              body: {
+                                key: d.key,
+                                relevance,
+                                not_relevant: notRelevant,
+                              },
                             }),
                           ),
                         )
@@ -197,10 +253,16 @@ export function CardCandidates({
                     />
                   );
                 })}
-                <div className={`${DEMAND_GRID} border-t border-line pt-2 font-medium`} aria-label={t(`${pk}.total`)}>
+                <div
+                  className={`${DEMAND_GRID} border-t border-line pt-2 font-medium`}
+                  aria-label={t(`${pk}.total`)}
+                >
                   <span>{t(`${pk}.total`)}</span>
                   {card.totals.map((x) => (
-                    <span key={x.metric} aria-label={`${t(`analytics.demand.metrics.${x.metric}`)}: итог`}>
+                    <span
+                      key={x.metric}
+                      aria-label={`${t(`analytics.demand.metrics.${x.metric}`)}: итог`}
+                    >
                       {x.label}
                     </span>
                   ))}
@@ -208,7 +270,7 @@ export function CardCandidates({
               </div>
             </section>
           ) : (
-            <p className="text-sm text-ink-faint">{t(`${kw}.none`)}</p>
+            <p className='text-sm text-ink-faint'>{t(`${kw}.none`)}</p>
           )}
         </section>
       </details>
@@ -223,7 +285,11 @@ export function CardCandidates({
           onApply={(mode) => {
             const rows = pending.rows;
             setPending(null);
-            void run(() => unwrap(api.POST(`${base}/import`, { ...path, body: { mode, rows } })));
+            void run(() =>
+              unwrap(
+                api.POST(`${base}/import`, { ...path, body: { mode, rows } }),
+              ),
+            );
           }}
         />
       )}
@@ -264,9 +330,11 @@ function CandidateRow({
   if (keyword.version > latest.current.version) latest.current = keyword;
   const saved = useRef(keyword.value);
   const path = { params: { path: { id: projectId, keyword_id: keyword.id } } };
-  const draft = keyword.status !== "confirmed";
-  const ownedElsewhere = !!keyword.owner_product_id && keyword.owner_product_id !== product.id;
-  const ownerName = (id: string) => keyword.overlaps.find((o) => o.product_id === id)?.product_name ?? id;
+  const draft = keyword.status !== 'confirmed';
+  const ownedElsewhere =
+    !!keyword.owner_product_id && keyword.owner_product_id !== product.id;
+  const ownerName = (id: string) =>
+    keyword.overlaps.find((o) => o.product_id === id)?.product_name ?? id;
 
   const save = () => {
     const next = value;
@@ -276,15 +344,20 @@ function CandidateRow({
       try {
         const current = latest.current;
         latest.current = await unwrap(
-          api.PATCH("/api/projects/{id}/keywords/{keyword_id}", {
-            params: { ...path.params, header: { "If-Match": String(current.version) } },
+          api.PATCH('/api/projects/{id}/keywords/{keyword_id}', {
+            params: {
+              ...path.params,
+              header: { 'If-Match': String(current.version) },
+            },
             body: { value: next },
           }),
         );
         saved.current = next;
       } catch (err) {
         if (isConflict(err) && err instanceof ApiError) {
-          const current = (err.body?.error.details as { current?: Keyword } | undefined)?.current;
+          const current = (
+            err.body?.error.details as { current?: Keyword } | undefined
+          )?.current;
           if (current) {
             latest.current = current;
             saved.current = current.value;
@@ -298,8 +371,12 @@ function CandidateRow({
   };
 
   return (
-    <div className={DEMAND_GRID} data-candidate={data.key} data-not-relevant={data.not_relevant || undefined}>
-      <div className="flex min-w-0 flex-col gap-1">
+    <div
+      className={DEMAND_GRID}
+      data-candidate={data.key}
+      data-not-relevant={data.not_relevant || undefined}
+    >
+      <div className='flex min-w-0 flex-col gap-1'>
         <input
           // Focus the row just added by «+ Добавить вручную».
           autoFocus={autoFocus}
@@ -308,16 +385,26 @@ function CandidateRow({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onBlur={save}
-          className={`rounded-lg border bg-surface px-2 py-1 ${draft ? "border-dashed border-line" : "border-line"} ${
-            data.not_relevant ? "text-ink-muted line-through" : ""
+          className={`rounded-lg border bg-surface px-2 py-1 ${draft ? 'border-dashed border-line' : 'border-line'} ${
+            data.not_relevant ? 'text-ink-muted line-through' : ''
           }`}
         />
-        {!!fieldError(error, "value") && (
-          <small className="text-xs text-status-problem">{fieldError(error, "value")}</small>
+        {!!fieldError(error, 'value') && (
+          <small className='text-xs text-status-problem'>
+            {fieldError(error, 'value')}
+          </small>
         )}
-        {isConflict(error) && <small className="text-xs text-status-problem">{t(`${kw}.conflict`)}</small>}
+        {isConflict(error) && (
+          <small className='text-xs text-status-problem'>
+            {t(`${kw}.conflict`)}
+          </small>
+        )}
       </div>
-      <MetricInputs values={data.values} anomaly={data.anomaly} onMetric={onMetric} />
+      <MetricInputs
+        values={data.values}
+        anomaly={data.anomaly}
+        onMetric={onMetric}
+      />
       <CopyButton phrase={value} />
       <RelevanceSelect
         phrase={value}
@@ -325,49 +412,78 @@ function CandidateRow({
         notRelevant={data.not_relevant}
         onRelevance={onRelevance}
       />
-      <div className="flex min-w-0 flex-col gap-1 text-xs">
-        <span className="text-ink-muted">
-          {data.origin === "analysis" ? t(`${ck}.fromAnalysis`) : t(`${kw}.sources.${data.origin}`)}
+      <div className='flex min-w-0 flex-col gap-1 text-xs'>
+        <span className='text-ink-muted'>
+          {data.origin === 'analysis'
+            ? t(`${ck}.fromAnalysis`)
+            : t(`${kw}.sources.${data.origin}`)}
         </span>
-        <span className="flex flex-wrap items-center gap-2">
+        <span className='flex flex-wrap items-center gap-2'>
           <span
-            className={ownedElsewhere ? "text-ink-muted" : draft ? "text-status-work" : "text-status-ready"}
+            className={
+              ownedElsewhere
+                ? 'text-ink-muted'
+                : draft
+                  ? 'text-status-work'
+                  : 'text-status-ready'
+            }
             title={
               ownedElsewhere
-                ? t("startingPoint.product.keywords.ownedElsewhereTitle", {
-                    name: ownerName(keyword.owner_product_id ?? ""),
+                ? t('startingPoint.product.keywords.ownedElsewhereTitle', {
+                    name: ownerName(keyword.owner_product_id ?? ''),
                   })
                 : undefined
             }
           >
             {ownedElsewhere
-              ? t("startingPoint.product.keywords.ownedElsewhere")
+              ? t('startingPoint.product.keywords.ownedElsewhere')
               : draft
                 ? t(`${kw}.draft`)
                 : t(`${kw}.confirmedStatus`)}
           </span>
           {draft && (
             <Button
-              variant="secondary"
-              className="!h-7 !px-2 text-xs"
+              variant='secondary'
+              className='!h-7 !px-2 text-xs'
               title={t(`${ck}.confirmHint`)}
-              onClick={() => onAction(() => unwrap(api.POST("/api/projects/{id}/keywords/{keyword_id}/confirm", path)))}
+              onClick={() =>
+                onAction(() =>
+                  unwrap(
+                    api.POST(
+                      '/api/projects/{id}/keywords/{keyword_id}/confirm',
+                      path,
+                    ),
+                  ),
+                )
+              }
             >
               {t(`${kw}.confirm`)}
             </Button>
           )}
         </span>
         {keyword.overlaps.length > 0 && (
-          <KeywordOverlaps projectId={projectId} product={product} keyword={keyword} phrase={value} onAction={onAction} />
+          <KeywordOverlaps
+            projectId={projectId}
+            product={product}
+            keyword={keyword}
+            phrase={value}
+            onAction={onAction}
+          />
         )}
-        {keyword.stale && <small className="text-status-problem">{t(`${kw}.stale`)}</small>}
+        {keyword.stale && (
+          <small className='text-status-problem'>{t(`${kw}.stale`)}</small>
+        )}
       </div>
       <button
-        type="button"
-        className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
+        type='button'
+        className='rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink'
         aria-label={t(`${ck}.removeOf`, { phrase: value })}
         title={t(`${kw}.remove`)}
-        onClick={() => onAction(() => api.DELETE("/api/projects/{id}/keywords/{keyword_id}", path))}
+        onClick={() =>
+          onAction(() =>
+            api.DELETE('/api/projects/{id}/keywords/{keyword_id}', path),
+          )
+        }
       >
         ×
       </button>

@@ -7,19 +7,26 @@ import {
   type SemanticOffer,
   type SemanticsPreview,
   unwrap,
-} from "@guru/api-client";
-import { useQuery } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useQuery } from '@tanstack/react-query';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
-import { api, isSpreadsheet, spreadsheetRows } from "../../lib/api";
-import { csvRows } from "../starting-point/keyword-csv";
-import { demandCsv } from "./demand-view";
-import { AuditPill, k } from "./site-audit-parts";
-import { semanticsFileName } from "./site-audit-view";
+import { api, isSpreadsheet, spreadsheetRows } from '../../lib/api';
+import { csvRows } from '../starting-point/keyword-csv';
+import { demandCsv } from './demand-view';
+import { AuditPill, k } from './site-audit-parts';
+import { semanticsFileName } from './site-audit-view';
 
-type Mode = "add" | "replace";
+type Mode = 'add' | 'replace';
 
 /** «Семантика страницы» of every page and its writes (each answers with the whole block). */
 export const PageSemanticsCtx = createContext<{
@@ -34,7 +41,7 @@ export const PageSemanticsCtx = createContext<{
   preview: (rows: string[][]) => Promise<SemanticsPreview | null>;
   apply: (page: string, mode: Mode, rows: string[][]) => Promise<unknown>;
 }>({
-  projectId: "",
+  projectId: '',
   pages: [],
   pick: async () => null,
   notRelevant: async () => null,
@@ -45,18 +52,20 @@ export const PageSemanticsCtx = createContext<{
 });
 
 const METRICS = [
-  "vol",
-  "query_count",
-  "forecast_clicks",
-  "click_price",
-  "bid",
-  "forecast_budget",
-  "traffic_volume",
+  'vol',
+  'query_count',
+  'forecast_clicks',
+  'click_price',
+  'bid',
+  'forecast_budget',
+  'traffic_volume',
 ] as const satisfies readonly (keyof SemanticMetrics)[];
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob(["﻿", text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
+  const url = URL.createObjectURL(
+    new Blob(['﻿', text], { type: 'text/csv;charset=utf-8' }),
+  );
+  const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
@@ -67,10 +76,10 @@ type Row = { id: number; value: string };
 
 /** «Выбрать из «Семантики и спроса»»: the page's product phrases and how its picked queries stand today. */
 export const pageSemanticSourcesQuery = (projectId: string, page: string) => ({
-  queryKey: ["project", projectId, "page-semantic-sources", page],
+  queryKey: ['project', projectId, 'page-semantic-sources', page],
   queryFn: () =>
     unwrap(
-      api.GET("/api/projects/{id}/site-audit/semantics/sources", {
+      api.GET('/api/projects/{id}/site-audit/semantics/sources', {
         params: { path: { id: projectId }, query: { page } },
       }),
     ),
@@ -104,15 +113,20 @@ export function PageSemanticsSection({
   const [picking, setPicking] = useState(false);
   const keywords = ctx.pages.find((p) => p.page === page)?.keywords ?? [];
   const savedKey = JSON.stringify(keywords.map((kw) => kw.value));
-  const [rows, setRows] = useState<Row[]>(() => keywords.map((kw, i) => ({ id: i, value: kw.value })));
+  const [rows, setRows] = useState<Row[]>(() =>
+    keywords.map((kw, i) => ({ id: i, value: kw.value })),
+  );
   const nextId = useRef(rows.length);
   const editing = useRef(false);
   const last = useRef(savedKey);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ rows: string[][]; preview: SemanticsPreview } | null>(null);
-  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState<{
+    rows: string[][];
+    preview: SemanticsPreview;
+  } | null>(null);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     last.current = savedKey;
@@ -147,16 +161,20 @@ export function PageSemanticsSection({
     const blank = rows.findIndex((r) => !r.value.trim());
     if (blank < 0) {
       nextId.current += 1;
-      setRows([...rows, { id: nextId.current, value: "" }]);
+      setRows([...rows, { id: nextId.current, value: '' }]);
     }
     const index = blank < 0 ? rows.length : blank;
-    requestAnimationFrame(() => listRef.current?.querySelectorAll("input")[index]?.focus());
+    requestAnimationFrame(() =>
+      listRef.current?.querySelectorAll('input')[index]?.focus(),
+    );
   };
 
   const readFile = async (file: File) => {
-    setNotice("");
+    setNotice('');
     try {
-      const table = isSpreadsheet(file) ? await spreadsheetRows(file) : csvRows(await file.text());
+      const table = isSpreadsheet(file)
+        ? await spreadsheetRows(file)
+        : csvRows(await file.text());
       const preview = await ctx.preview(table);
       if (!preview) return;
       if (!preview.count) setNotice(t(`${s}.emptyFile`));
@@ -168,46 +186,59 @@ export function PageSemanticsSection({
 
   const metricsLine = (m: SemanticMetrics | null | undefined) =>
     METRICS.filter((f) => m?.[f]?.trim())
-      .map((f) => `${t(`${s}.metrics.${f}`)}: ${m?.[f] ?? ""}`)
-      .join(" · ");
+      .map((f) => `${t(`${s}.metrics.${f}`)}: ${m?.[f] ?? ''}`)
+      .join(' · ');
 
   return (
-    <details className="rounded-lg border border-line">
-      <summary className="flex cursor-pointer items-center gap-3 px-3 py-2">
-        <span className="font-medium">{t(`${s}.title`)}</span>
-        <span className="ml-auto rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
+    <details className='rounded-lg border border-line'>
+      <summary className='flex cursor-pointer items-center gap-3 px-3 py-2'>
+        <span className='font-medium'>{t(`${s}.title`)}</span>
+        <span className='ml-auto rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted'>
           {values.length}
         </span>
         {status && <AuditPill status={status} />}
       </summary>
-      <div className="flex flex-col gap-3 border-t border-line p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <ToolButton onClick={() => void ctx.analyze(page)}>{t(`${s}.analyze`)}</ToolButton>
+      <div className='flex flex-col gap-3 border-t border-line p-3'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <ToolButton onClick={() => void ctx.analyze(page)}>
+              {t(`${s}.analyze`)}
+            </ToolButton>
             {linkable && (
-              <ToolButton onClick={() => setPicking(!picking)} pressed={picking}>
-                {t(`${s}.pick.${picking ? "hide" : "open"}`)}
+              <ToolButton
+                onClick={() => setPicking(!picking)}
+                pressed={picking}
+              >
+                {t(`${s}.pick.${picking ? 'hide' : 'open'}`)}
               </ToolButton>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className='flex flex-wrap items-center gap-2'>
             <button
-              type="button"
-              className="rounded border border-line px-2 py-0.5 text-sm text-ink-muted hover:text-ink"
+              type='button'
+              className='rounded border border-line px-2 py-0.5 text-sm text-ink-muted hover:text-ink'
               aria-label={t(`${s}.add`)}
               title={t(`${s}.add`)}
               onClick={add}
             >
               +
             </button>
-            <ToolButton onClick={() => fileRef.current?.click()}>{t(`${s}.import`)}</ToolButton>
+            <ToolButton onClick={() => fileRef.current?.click()}>
+              {t(`${s}.import`)}
+            </ToolButton>
             <ToolButton
               onClick={() =>
                 download(
                   semanticsFileName(name),
                   demandCsv(
-                    [t(`${s}.csv.phrase`), ...METRICS.map((f) => t(`${s}.csv.${f}`))],
-                    keywords.map((kw) => ({ phrase: kw.value, values: METRICS.map((f) => kw.metrics?.[f] ?? "") })),
+                    [
+                      t(`${s}.csv.phrase`),
+                      ...METRICS.map((f) => t(`${s}.csv.${f}`)),
+                    ],
+                    keywords.map((kw) => ({
+                      phrase: kw.value,
+                      values: METRICS.map((f) => kw.metrics?.[f] ?? ''),
+                    })),
                   ),
                 )
               }
@@ -216,7 +247,7 @@ export function PageSemanticsSection({
             </ToolButton>
             <ToolButton
               onClick={() =>
-                void navigator.clipboard.writeText(values.join("\n")).then(
+                void navigator.clipboard.writeText(values.join('\n')).then(
                   () => setNotice(t(`${s}.copied`, { count: values.length })),
                   () => setNotice(t(`${s}.copyFailed`)),
                 )
@@ -226,13 +257,13 @@ export function PageSemanticsSection({
             </ToolButton>
             <input
               ref={fileRef}
-              type="file"
+              type='file'
               hidden
-              accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              accept='.csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
               aria-label={t(`${s}.file`)}
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                e.target.value = "";
+                e.target.value = '';
                 if (file) void readFile(file);
               }}
             />
@@ -249,17 +280,19 @@ export function PageSemanticsSection({
             }}
           />
         )}
-        <div ref={listRef} className="flex flex-col gap-2">
+        <div ref={listRef} className='flex flex-col gap-2'>
           {rows.map((row, i) => {
             const keyword = keywords.find((kw) => kw.value === row.value);
             const detail = metricsLine(keyword?.metrics);
-            const linked = keyword?.link ? sources.data?.links.find((l) => l.key === keyword.key) : undefined;
+            const linked = keyword?.link
+              ? sources.data?.links.find((l) => l.key === keyword.key)
+              : undefined;
             return (
-              <div key={row.id} className="flex items-start gap-2">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div key={row.id} className='flex items-start gap-2'>
+                <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
                   <input
-                    type="text"
-                    className="rounded-lg border border-line bg-surface px-2 py-1.5"
+                    type='text'
+                    className='rounded-lg border border-line bg-surface px-2 py-1.5'
                     aria-label={t(`${s}.query`, { n: i + 1 })}
                     placeholder={t(`${s}.placeholder`)}
                     maxLength={200}
@@ -267,32 +300,52 @@ export function PageSemanticsSection({
                     readOnly={!!keyword?.link}
                     title={keyword?.link ? t(`${s}.pick.readOnly`) : undefined}
                     onFocus={() => (editing.current = true)}
-                    onChange={(e) => change(rows.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)))}
+                    onChange={(e) =>
+                      change(
+                        rows.map((r) =>
+                          r.id === row.id ? { ...r, value: e.target.value } : r,
+                        ),
+                      )
+                    }
                     onBlur={() => {
                       editing.current = false;
                       commit(rows);
                     }}
                   />
-                  {keyword?.link && <LinkNote link={keyword.link.relevance} state={linked} />}
-                  {keyword?.not_relevant && (
-                    <small className="text-xs text-status-problem">{t(`${s}.pick.notRelevantNote`)}</small>
+                  {keyword?.link && (
+                    <LinkNote link={keyword.link.relevance} state={linked} />
                   )}
-                  {detail && <small className="text-xs text-ink-faint">{detail}</small>}
+                  {keyword?.not_relevant && (
+                    <small className='text-xs text-status-problem'>
+                      {t(`${s}.pick.notRelevantNote`)}
+                    </small>
+                  )}
+                  {detail && (
+                    <small className='text-xs text-ink-faint'>{detail}</small>
+                  )}
                 </div>
                 {linkable && keyword && (
-                  <label className="flex items-center gap-1 py-1.5 text-xs whitespace-nowrap text-ink-muted">
+                  <label className='flex items-center gap-1 py-1.5 text-xs whitespace-nowrap text-ink-muted'>
                     <input
-                      type="checkbox"
-                      aria-label={t(`${s}.pick.notRelevantLabel`, { query: keyword.value })}
+                      type='checkbox'
+                      aria-label={t(`${s}.pick.notRelevantLabel`, {
+                        query: keyword.value,
+                      })}
                       checked={keyword.not_relevant}
-                      onChange={(e) => void ctx.notRelevant(page, keyword.key, e.target.checked)}
+                      onChange={(e) =>
+                        void ctx.notRelevant(
+                          page,
+                          keyword.key,
+                          e.target.checked,
+                        )
+                      }
                     />
                     {t(`${s}.pick.notRelevant`)}
                   </label>
                 )}
                 <button
-                  type="button"
-                  className="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
+                  type='button'
+                  className='rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink'
                   aria-label={t(`${s}.remove`, { query: row.value })}
                   title={t(`${s}.removeShort`)}
                   onClick={() =>
@@ -308,8 +361,14 @@ export function PageSemanticsSection({
             );
           })}
         </div>
-        {!rows.length && <p className="text-xs text-ink-muted">{t(`${s}.empty`)}</p>}
-        <span role="status" aria-live="polite" className="text-xs text-ink-muted">
+        {!rows.length && (
+          <p className='text-xs text-ink-muted'>{t(`${s}.empty`)}</p>
+        )}
+        <span
+          role='status'
+          aria-live='polite'
+          className='text-xs text-ink-muted'
+        >
           {notice}
         </span>
         {children}
@@ -344,8 +403,8 @@ function ToolButton({
 }) {
   return (
     <button
-      type="button"
-      className="rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted"
+      type='button'
+      className='rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted'
       aria-pressed={pressed}
       onClick={onClick}
     >
@@ -354,29 +413,53 @@ function ToolButton({
   );
 }
 
-type Relevance = SemanticOffer["relevance"];
+type Relevance = SemanticOffer['relevance'];
 
 /** «Из «Семантики и спроса» · Gate 0 · Релевантность: Высокая» under a picked query, and why it is no longer
  * recommended. */
-function LinkNote({ link, state }: { link: Relevance; state: SemanticLinkState | undefined }) {
+function LinkNote({
+  link,
+  state,
+}: {
+  link: Relevance;
+  state: SemanticLinkState | undefined;
+}) {
   const { t } = useTranslation();
   const p = `${k}.semantics.pick`;
-  const rel = (r: Relevance | null | undefined) => t(`${p}.relevance.${r ?? "none"}`);
-  if (!state) return <small className="text-xs text-ink-muted">{t(`${p}.sourceGone`, { picked: rel(link) })}</small>;
-  const names = [...state.sources.map((x) => t(`${p}.sources.${x}`)), ...(state.stored ? [t(`${p}.sources.stored`)] : [])];
+  const rel = (r: Relevance | null | undefined) =>
+    t(`${p}.relevance.${r ?? 'none'}`);
+  if (!state)
+    return (
+      <small className='text-xs text-ink-muted'>
+        {t(`${p}.sourceGone`, { picked: rel(link) })}
+      </small>
+    );
+  const names = [
+    ...state.sources.map((x) => t(`${p}.sources.${x}`)),
+    ...(state.stored ? [t(`${p}.sources.stored`)] : []),
+  ];
   return (
     <>
-      <small className="text-xs text-ink-muted">
-        {state.status === "source_missing"
+      <small className='text-xs text-ink-muted'>
+        {state.status === 'source_missing'
           ? t(`${p}.sourceGone`, { picked: rel(state.picked) })
-          : t(`${p}.source`, { sources: names.join(", "), relevance: rel(state.relevance) })}
+          : t(`${p}.source`, {
+              sources: names.join(', '),
+              relevance: rel(state.relevance),
+            })}
       </small>
-      {state.status !== "current" && (
-        <small role="note" className="text-xs text-amber-700 dark:text-amber-300">
-          {t(`${p}.status.${state.not_relevant ? "not_relevant" : state.status}`, {
-            picked: rel(state.picked),
-            relevance: rel(state.relevance),
-          })}
+      {state.status !== 'current' && (
+        <small
+          role='note'
+          className='text-xs text-amber-700 dark:text-amber-300'
+        >
+          {t(
+            `${p}.status.${state.not_relevant ? 'not_relevant' : state.status}`,
+            {
+              picked: rel(state.picked),
+              relevance: rel(state.relevance),
+            },
+          )}
         </small>
       )}
     </>
@@ -398,60 +481,95 @@ function SourcePicker({
   const { t } = useTranslation();
   const p = `${k}.semantics.pick`;
   const [medium, setMedium] = useState(false);
-  if (!sources) return <p className="text-xs text-ink-muted">{loading ? t(`${p}.loading`) : null}</p>;
+  if (!sources)
+    return (
+      <p className='text-xs text-ink-muted'>
+        {loading ? t(`${p}.loading`) : null}
+      </p>
+    );
   const mediumCount = sources.offers.filter((o) => !o.recommended).length;
   const shown = sources.offers.filter((o) => o.recommended || medium);
   const names = (o: SemanticOffer) =>
-    [...o.sources.map((x) => t(`${p}.sources.${x}`)), ...(o.stored ? [t(`${p}.sources.stored`)] : [])].join(", ");
+    [
+      ...o.sources.map((x) => t(`${p}.sources.${x}`)),
+      ...(o.stored ? [t(`${p}.sources.stored`)] : []),
+    ].join(', ');
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-line bg-surface-muted/40 p-3" aria-label={t(`${p}.title`, { name })}>
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <strong className="text-sm">{t(`${p}.title`, { name })}</strong>
+    <section
+      className='flex flex-col gap-2 rounded-lg border border-line bg-surface-muted/40 p-3'
+      aria-label={t(`${p}.title`, { name })}
+    >
+      <header className='flex flex-wrap items-baseline justify-between gap-2'>
+        <strong className='text-sm'>{t(`${p}.title`, { name })}</strong>
         <button
-          type="button"
-          className="text-xs text-ink-muted underline hover:text-ink"
-          onClick={() => document.getElementById("product-demand-block")?.scrollIntoView({ behavior: "smooth" })}
+          type='button'
+          className='text-xs text-ink-muted underline hover:text-ink'
+          onClick={() =>
+            document
+              .getElementById('product-demand-block')
+              ?.scrollIntoView({ behavior: 'smooth' })
+          }
         >
           {t(`${p}.openDemand`)}
         </button>
       </header>
-      <p className="text-xs text-ink-muted">{t(`${p}.lead`)}</p>
+      <p className='text-xs text-ink-muted'>{t(`${p}.lead`)}</p>
       {mediumCount > 0 && (
-        <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={medium} onChange={(e) => setMedium(e.target.checked)} />
+        <label className='flex items-center gap-2 text-xs'>
+          <input
+            type='checkbox'
+            checked={medium}
+            onChange={(e) => setMedium(e.target.checked)}
+          />
           {t(`${p}.showMedium`, { count: mediumCount })}
         </label>
       )}
-      {shown.length === 0 && !medium && <p className="text-xs text-ink-muted">{t(`${p}.empty`)}</p>}
-      <ul className="flex flex-col gap-1.5">
+      {shown.length === 0 && !medium && (
+        <p className='text-xs text-ink-muted'>{t(`${p}.empty`)}</p>
+      )}
+      <ul className='flex flex-col gap-1.5'>
         {shown.map((o) => (
-          <li key={o.key} className="flex flex-wrap items-center gap-2 rounded border border-line bg-surface px-2 py-1.5">
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm">{o.phrase}</span>
-              <small className="block text-xs text-ink-muted">
+          <li
+            key={o.key}
+            className='flex flex-wrap items-center gap-2 rounded border border-line bg-surface px-2 py-1.5'
+          >
+            <span className='min-w-0 flex-1'>
+              <span className='block text-sm'>{o.phrase}</span>
+              <small className='block text-xs text-ink-muted'>
                 {names(o)}
-                {o.on_page === "manual" && ` · ${t(`${p}.linkHint`)}`}
+                {o.on_page === 'manual' && ` · ${t(`${p}.linkHint`)}`}
               </small>
             </span>
-            <span className="rounded-full border border-line px-2 py-0.5 text-xs">{t(`${p}.relevance.${o.relevance}`)}</span>
-            {o.on_page === "linked" ? (
-              <span className="px-2 py-1 text-xs text-ink-muted">{t(`${p}.picked`)}</span>
+            <span className='rounded-full border border-line px-2 py-0.5 text-xs'>
+              {t(`${p}.relevance.${o.relevance}`)}
+            </span>
+            {o.on_page === 'linked' ? (
+              <span className='px-2 py-1 text-xs text-ink-muted'>
+                {t(`${p}.picked`)}
+              </span>
             ) : (
               <button
-                type="button"
-                className="rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted"
-                aria-label={t(`${p}.${o.on_page === "manual" ? "linkLabel" : "addLabel"}`, { phrase: o.phrase })}
+                type='button'
+                className='rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted'
+                aria-label={t(
+                  `${p}.${o.on_page === 'manual' ? 'linkLabel' : 'addLabel'}`,
+                  { phrase: o.phrase },
+                )}
                 onClick={() => onPick(o.key)}
               >
-                {t(`${p}.${o.on_page === "manual" ? "link" : "add"}`)}
+                {t(`${p}.${o.on_page === 'manual' ? 'link' : 'add'}`)}
               </button>
             )}
           </li>
         ))}
       </ul>
       {(sources.low > 0 || sources.unrated > 0 || sources.not_relevant > 0) && (
-        <p className="text-xs text-ink-muted">
-          {t(`${p}.hidden`, { low: sources.low, unrated: sources.unrated, notRelevant: sources.not_relevant })}
+        <p className='text-xs text-ink-muted'>
+          {t(`${p}.hidden`, {
+            low: sources.low,
+            unrated: sources.unrated,
+            notRelevant: sources.not_relevant,
+          })}
         </p>
       )}
     </section>
@@ -481,38 +599,55 @@ function ImportDialog({
         e.preventDefault();
         onCancel();
       }}
-      aria-labelledby="page-semantics-import"
-      className="m-auto w-full max-w-lg rounded-xl border border-line bg-surface p-5 text-ink backdrop:bg-black/30"
+      aria-labelledby='page-semantics-import'
+      className='m-auto w-full max-w-lg rounded-xl border border-line bg-surface p-5 text-ink backdrop:bg-black/30'
     >
-      <header className="flex items-start justify-between gap-3">
+      <header className='flex items-start justify-between gap-3'>
         <div>
-          <small className="text-xs font-medium tracking-wide text-ink-muted uppercase">{t(`${s}.import`)}</small>
-          <h2 id="page-semantics-import" className="text-base font-semibold">
+          <small className='text-xs font-medium tracking-wide text-ink-muted uppercase'>
+            {t(`${s}.import`)}
+          </small>
+          <h2 id='page-semantics-import' className='text-base font-semibold'>
             {t(`${s}.importTitle`, { count: preview.count })}
           </h2>
         </div>
-        <button type="button" className="px-1 text-ink-muted hover:text-ink" aria-label={t(`${s}.close`)} onClick={onCancel}>
+        <button
+          type='button'
+          className='px-1 text-ink-muted hover:text-ink'
+          aria-label={t(`${s}.close`)}
+          onClick={onCancel}
+        >
           ×
         </button>
       </header>
-      <p className="mt-2 text-sm">{t(preview.guru_format ? `${s}.formatGuru` : `${s}.formatExternal`)}</p>
-      <p className="mt-1 text-xs text-ink-muted">{t(`${s}.importNote`, { name })}</p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        {(["add", "replace"] as const).map((mode) => (
+      <p className='mt-2 text-sm'>
+        {t(preview.guru_format ? `${s}.formatGuru` : `${s}.formatExternal`)}
+      </p>
+      <p className='mt-1 text-xs text-ink-muted'>
+        {t(`${s}.importNote`, { name })}
+      </p>
+      <div className='mt-3 grid gap-2 sm:grid-cols-2'>
+        {(['add', 'replace'] as const).map((mode) => (
           <button
             key={mode}
-            type="button"
-            autoFocus={mode === "add"}
-            className="flex flex-col items-start gap-1 rounded-lg border border-line p-3 text-left hover:bg-surface-muted"
+            type='button'
+            autoFocus={mode === 'add'}
+            className='flex flex-col items-start gap-1 rounded-lg border border-line p-3 text-left hover:bg-surface-muted'
             onClick={() => onPick(mode)}
           >
-            <strong className="text-sm">{t(`${s}.${mode}Mode`)}</strong>
-            <small className="text-xs text-ink-muted">{t(`${s}.${mode}ModeHint`)}</small>
+            <strong className='text-sm'>{t(`${s}.${mode}Mode`)}</strong>
+            <small className='text-xs text-ink-muted'>
+              {t(`${s}.${mode}ModeHint`)}
+            </small>
           </button>
         ))}
       </div>
-      <footer className="mt-4 flex justify-end">
-        <button type="button" className="rounded border border-line px-3 py-1 text-sm" onClick={onCancel}>
+      <footer className='mt-4 flex justify-end'>
+        <button
+          type='button'
+          className='rounded border border-line px-3 py-1 text-sm'
+          onClick={onCancel}
+        >
           {t(`${s}.cancel`)}
         </button>
       </footer>

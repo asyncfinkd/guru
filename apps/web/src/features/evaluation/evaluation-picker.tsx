@@ -1,12 +1,17 @@
-import type { Product } from "@guru/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import type { Product } from '@guru/api-client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, SelectField, Skeleton } from "../../components/ui";
-import { api, catalogQuery, errorMessage, productSelectionQuery } from "../../lib/api";
+import { Alert, SelectField, Skeleton } from '../../components/ui';
+import {
+  api,
+  catalogQuery,
+  errorMessage,
+  productSelectionQuery,
+} from '../../lib/api';
 
-const k = "evaluation.picker";
+const k = 'evaluation.picker';
 
 /**
  * «Для какого продукта / услуги оцениваем трафик?» (legacy `gate5ProductPickerHtmlV230`): one select with the products
@@ -23,8 +28,9 @@ export function EvaluationPicker({
   const qc = useQueryClient();
   const catalog = useQuery(catalogQuery(projectId));
   const saved = useQuery(productSelectionQuery(projectId));
-  if (catalog.isError) return <Alert>{errorMessage(catalog.error, t("errors.generic"))}</Alert>;
-  if (!catalog.data || saved.isPending) return <Skeleton className="h-16" />;
+  if (catalog.isError)
+    return <Alert>{errorMessage(catalog.error, t('errors.generic'))}</Alert>;
+  if (!catalog.data || saved.isPending) return <Skeleton className='h-16' />;
   const { categories, products } = catalog.data;
   const groups = [
     ...categories.map((c) => ({
@@ -33,26 +39,37 @@ export function EvaluationPicker({
       items: products.filter((p) => p.primary_category_id === c.id),
     })),
     {
-      id: "",
+      id: '',
       name: t(`${k}.noCategory`),
-      items: products.filter((p) => !p.primary_category_id || !categories.some((c) => c.id === p.primary_category_id)),
+      items: products.filter(
+        (p) =>
+          !p.primary_category_id ||
+          !categories.some((c) => c.id === p.primary_category_id),
+      ),
     },
   ].filter((g) => g.items.length);
-  const selected = products.find((p) => p.id === saved.data?.product_id) ?? null;
+  const selected =
+    products.find((p) => p.id === saved.data?.product_id) ?? null;
 
   const choose = (id: string) => {
     const product = products.find((p) => p.id === id) ?? null;
     const category = product?.primary_category_id ?? null;
     void api
-      .PUT("/api/projects/{id}/product-selection", {
+      .PUT('/api/projects/{id}/product-selection', {
         params: { path: { id: projectId } },
         body: {
           category_id: product ? category : (saved.data?.category_id ?? null),
-          uncategorized: product ? category === null : (saved.data?.uncategorized ?? false),
+          uncategorized: product
+            ? category === null
+            : (saved.data?.uncategorized ?? false),
           product_id: product?.id ?? null,
         },
       })
-      .then(({ data }) => data && qc.setQueryData(productSelectionQuery(projectId).queryKey, data));
+      .then(
+        ({ data }) =>
+          data &&
+          qc.setQueryData(productSelectionQuery(projectId).queryKey, data),
+      );
   };
 
   return (
@@ -60,10 +77,10 @@ export function EvaluationPicker({
       <SelectField
         label={t(`${k}.label`)}
         hint={t(`${k}.hint`)}
-        value={selected?.id ?? ""}
+        value={selected?.id ?? ''}
         onChange={(e) => choose(e.target.value)}
       >
-        <option value="">{t(`${k}.placeholder`)}</option>
+        <option value=''>{t(`${k}.placeholder`)}</option>
         {groups.map((g) => (
           <optgroup key={g.id} label={g.name}>
             {g.items.map((p) => (
