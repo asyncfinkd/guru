@@ -4,45 +4,57 @@ import {
   type ReportGoal,
   type ReportReadiness,
   unwrap,
-} from "@guru/api-client";
-import type { TFunction } from "i18next";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import type { TFunction } from 'i18next';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Button, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { reveal, stepAnchor, stepTitle } from "../gates/sidebar-anchors";
-import { CompanyGoalMetricLink } from "../starting-point/company-goal-metric-link";
-import { StatusPill } from "../starting-point/status-pill";
+import { Alert, Button, Skeleton } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { reveal, stepAnchor, stepTitle } from '../gates/sidebar-anchors';
+import { CompanyGoalMetricLink } from '../starting-point/company-goal-metric-link';
+import { StatusPill } from '../starting-point/status-pill';
 
-const k = "reports.baseline";
-const linkCls = "text-sm font-medium text-brand underline-offset-2 hover:underline";
+const k = 'reports.baseline';
+const linkCls =
+  'text-sm font-medium text-brand underline-offset-2 hover:underline';
 
 export const reportBaselineKey = (projectId: string, productId?: string) =>
-  ["project", projectId, "report", "baseline", productId ?? "company"] as const;
+  ['project', projectId, 'report', 'baseline', productId ?? 'company'] as const;
 
 export const reportBaselineQuery = (projectId: string, productId?: string) =>
   queryOptions({
     queryKey: reportBaselineKey(projectId, productId),
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/report/baseline", {
+        api.GET('/api/projects/{id}/report/baseline', {
           params: { path: { id: projectId }, query: { product: productId } },
         }),
       ),
   });
 
 /** The DOM id of the section: history events of a checkpoint open it. */
-export const baselineAnchor = (productId?: string) => (productId ? "report-baseline-product" : "report-baseline");
+export const baselineAnchor = (productId?: string) =>
+  productId ? 'report-baseline-product' : 'report-baseline';
 
 /** A Gate 2 block of the checkpoint's readiness: a company sidebar step or a product service. */
 const readinessTitle = (t: TFunction, key: string) =>
-  key.startsWith("product-") ? t(`${k}.productReadiness.${key}`) : stepTitle(t, "traffic-readiness", { key });
+  key.startsWith('product-')
+    ? t(`${k}.productReadiness.${key}`)
+    : stepTitle(t, 'traffic-readiness', { key });
 
 /** ru-RU, up to two decimals (legacy `g7ReportFormat`). */
-const amount = (value: string) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(Number(value));
+const amount = (value: string) =>
+  new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(
+    Number(value),
+  );
 
 /** `2026-12-06T10:00:00.123Z` → `2026-12-06 10:00:00 UTC` (legacy `g7ReportTime`). */
 const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
@@ -52,93 +64,131 @@ const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
  * 2.3.526)»): the baseline checkpoint and its versions, «Текущая цель», «Показатели в Паспорте проекта →» and
  * «Зафиксировать точку отсчёта». Everything shown comes from the server.
  */
-export function ReportBaseline({ projectId, productId }: { projectId: string; productId?: string }) {
+export function ReportBaseline({
+  projectId,
+  productId,
+}: {
+  projectId: string;
+  productId?: string;
+}) {
   const { t } = useTranslation();
   const query = useQuery(reportBaselineQuery(projectId, productId));
   const queryClient = useQueryClient();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const capture = useMutation({
     mutationFn: () =>
       unwrap(
-        api.POST("/api/projects/{id}/report/baseline/checkpoints", {
+        api.POST('/api/projects/{id}/report/baseline/checkpoints', {
           params: { path: { id: projectId }, query: { product: productId } },
         }),
       ),
-    onMutate: () => setMessage(""),
+    onMutate: () => setMessage(''),
     onSuccess: (r) => {
-      queryClient.setQueryData(reportBaselineKey(projectId, productId), r.baseline);
+      queryClient.setQueryData(
+        reportBaselineKey(projectId, productId),
+        r.baseline,
+      );
       // «История развития» lists the new checkpoint.
-      void queryClient.invalidateQueries({ queryKey: ["project", projectId, "report", "sections"] });
+      void queryClient.invalidateQueries({
+        queryKey: ['project', projectId, 'report', 'sections'],
+      });
       setFailed(false);
-      setMessage(r.outcome === "unchanged" ? t(`${k}.unchanged`) : "");
+      setMessage(r.outcome === 'unchanged' ? t(`${k}.unchanged`) : '');
     },
     onError: () => {
       setFailed(true);
       setMessage(t(`${k}.failed`));
     },
   });
-  if (query.isPending) return <Skeleton className="h-40" />;
-  if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
+  if (query.isPending) return <Skeleton className='h-40' />;
+  if (query.isError)
+    return <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>;
   const data: Baseline = query.data;
   const [first, ...later] = data.checkpoints;
   const companyMetricMissing = !productId && !data.goal.metric;
   return (
-    <details id={baselineAnchor(productId)} open className="rounded-xl border border-line bg-surface">
-      <summary className="cursor-pointer px-5 py-4">
-        <span className="inline-flex flex-col gap-0.5 align-top">
-          <span className="flex flex-wrap items-center gap-2">
-            <strong className="text-sm font-semibold">{t(`${k}.title`)}</strong>
+    <details
+      id={baselineAnchor(productId)}
+      open
+      className='rounded-xl border border-line bg-surface'
+    >
+      <summary className='cursor-pointer px-5 py-4'>
+        <span className='inline-flex flex-col gap-0.5 align-top'>
+          <span className='flex flex-wrap items-center gap-2'>
+            <strong className='text-sm font-semibold'>{t(`${k}.title`)}</strong>
             <StatusPill
-              status={first ? "ready" : "not_started"}
-              label={t(`${k}.status.${first ? "recorded" : "none"}`)}
+              status={first ? 'ready' : 'not_started'}
+              label={t(`${k}.status.${first ? 'recorded' : 'none'}`)}
             />
           </span>
-          <span className="text-xs text-ink-muted">{t(`${k}.purpose`)}</span>
+          <span className='text-xs text-ink-muted'>{t(`${k}.purpose`)}</span>
         </span>
       </summary>
-      <div className="flex flex-col items-start gap-3 border-t border-line px-5 py-4 text-sm">
+      <div className='flex flex-col items-start gap-3 border-t border-line px-5 py-4 text-sm'>
         {first ? (
-          <Checkpoint projectId={projectId} productId={productId} item={first} />
+          <Checkpoint
+            projectId={projectId}
+            productId={productId}
+            item={first}
+          />
         ) : (
           <p>
             <strong>{t(`${k}.empty.strong`)}</strong> {t(`${k}.empty.rest`)}
           </p>
         )}
-        <div className="flex flex-col gap-1">
+        <div className='flex flex-col gap-1'>
           <p>
-            {t(`${k}.currentGoal`)} {goalLine(t, data.goal, companyMetricMissing)}
+            {t(`${k}.currentGoal`)}{' '}
+            {goalLine(t, data.goal, companyMetricMissing)}
           </p>
           {companyMetricMissing && (
             <p>
-              {t("startingPoint.goal.metricNotSelected")}. <CompanyGoalMetricLink projectId={projectId} />
+              {t('startingPoint.goal.metricNotSelected')}.{' '}
+              <CompanyGoalMetricLink projectId={projectId} />
             </p>
           )}
-          <GoalSource projectId={projectId} productId={productId} goal={data.goal} mode={t(`${k}.mode.current`)} />
+          <GoalSource
+            projectId={projectId}
+            productId={productId}
+            goal={data.goal}
+            mode={t(`${k}.mode.current`)}
+          />
         </div>
         <Link
-          to="/projects/$projectId/passport"
+          to='/projects/$projectId/passport'
           params={{ projectId }}
-          hash="passport-metrics-title"
-          onClick={() => reveal({ id: "passport-metrics-title" })}
-          className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-canvas"
+          hash='passport-metrics-title'
+          onClick={() => reveal({ id: 'passport-metrics-title' })}
+          className='rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-canvas'
         >
           {t(`${k}.passport`)}
         </Link>
         {later.length > 0 && (
-          <details className="w-full">
-            <summary className="cursor-pointer font-medium">{t(`${k}.versions`, { count: later.length })}</summary>
-            <div className="mt-2 flex flex-col gap-4">
+          <details className='w-full'>
+            <summary className='cursor-pointer font-medium'>
+              {t(`${k}.versions`, { count: later.length })}
+            </summary>
+            <div className='mt-2 flex flex-col gap-4'>
               {[...later].reverse().map((item) => (
-                <Checkpoint key={item.id} projectId={projectId} productId={productId} item={item} />
+                <Checkpoint
+                  key={item.id}
+                  projectId={projectId}
+                  productId={productId}
+                  item={item}
+                />
               ))}
             </div>
           </details>
         )}
-        <Button variant="secondary" onClick={() => capture.mutate()} disabled={capture.isPending}>
-          {t(`${k}.capture.${failed ? "retry" : first ? "version" : "first"}`)}
+        <Button
+          variant='secondary'
+          onClick={() => capture.mutate()}
+          disabled={capture.isPending}
+        >
+          {t(`${k}.capture.${failed ? 'retry' : first ? 'version' : 'first'}`)}
         </Button>
-        <p role="status" className="text-ink-muted">
+        <p role='status' className='text-ink-muted'>
           {message}
         </p>
       </div>
@@ -147,49 +197,83 @@ export function ReportBaseline({ projectId, productId }: { projectId: string; pr
 }
 
 /** «<описание> · <цель> <показатель>» (legacy «Текущая цель» / «Цель» line). */
-function goalLine(t: TFunction, goal: ReportGoal, companyMetricMissing = false) {
+function goalLine(
+  t: TFunction,
+  goal: ReportGoal,
+  companyMetricMissing = false,
+) {
   const text = goal.description || t(`${k}.noData`);
   if (goal.target == null) return text;
   if (companyMetricMissing) return `${text} · ${amount(goal.target)}`;
-  const metric = goal.metric ? t(`startingPoint.goal.metrics.${goal.metric}`) : t(`${k}.result`);
+  const metric = goal.metric
+    ? t(`startingPoint.goal.metrics.${goal.metric}`)
+    : t(`${k}.result`);
   return `${text} · ${amount(goal.target)} ${metric}`;
 }
 
 /** «Исторический снимок»: what was saved, and its sources as they are now. */
-function Checkpoint({ projectId, productId, item }: { projectId: string; productId?: string; item: ReportCheckpoint }) {
+function Checkpoint({
+  projectId,
+  productId,
+  item,
+}: {
+  projectId: string;
+  productId?: string;
+  item: ReportCheckpoint;
+}) {
   const { t } = useTranslation();
   const { goal } = item;
   const sources = 1 + item.readiness.length;
   const mode = t(`${k}.mode.checkpoint`);
   const list = (
     <>
-      <GoalSource projectId={projectId} productId={productId} goal={goal} mode={mode} />
+      <GoalSource
+        projectId={projectId}
+        productId={productId}
+        goal={goal}
+        mode={mode}
+      />
       {item.readiness.map((r) => (
-        <ReadinessSource key={r.key} projectId={projectId} row={r} mode={mode} />
+        <ReadinessSource
+          key={r.key}
+          projectId={projectId}
+          row={r}
+          mode={mode}
+        />
       ))}
     </>
   );
   return (
-    <div id={`report-checkpoint-${item.id}`} className="flex w-full flex-col gap-1">
+    <div
+      id={`report-checkpoint-${item.id}`}
+      className='flex w-full flex-col gap-1'
+    >
       <p>
-        <strong>{t(`${k}.checkpoint`)}</strong> · {stamp(item.taken_at)} · {item.name || t(`${k}.project`)}
+        <strong>{t(`${k}.checkpoint`)}</strong> · {stamp(item.taken_at)} ·{' '}
+        {item.name || t(`${k}.project`)}
       </p>
       <p>
         <strong>{t(`${k}.goal`)}</strong> {goalLine(t, goal)}
         {goal.deadline && ` · ${t(`${k}.until`, { date: goal.deadline })}`}
       </p>
-      {goal.budget != null && <p>{t(`${k}.budget`, { budget: amount(goal.budget) })}</p>}
+      {goal.budget != null && (
+        <p>{t(`${k}.budget`, { budget: amount(goal.budget) })}</p>
+      )}
       <p>{t(`${k}.composition`)}</p>
       <details>
-        <summary className="cursor-pointer font-medium">{t(`${k}.details`)}</summary>
-        <div className="mt-2 flex flex-col gap-1">
-          <p className="text-ink-muted">{t(`${k}.detailsLead`)}</p>
+        <summary className='cursor-pointer font-medium'>
+          {t(`${k}.details`)}
+        </summary>
+        <div className='mt-2 flex flex-col gap-1'>
+          <p className='text-ink-muted'>{t(`${k}.detailsLead`)}</p>
           {sources === 1 ? (
             list
           ) : (
             <details>
-              <summary className="cursor-pointer">{t(`${k}.sources`, { count: sources })}</summary>
-              <div className="mt-1 flex flex-col gap-1">{list}</div>
+              <summary className='cursor-pointer'>
+                {t(`${k}.sources`, { count: sources })}
+              </summary>
+              <div className='mt-1 flex flex-col gap-1'>{list}</div>
             </details>
           )}
           {item.readiness.map((r) => (
@@ -222,16 +306,21 @@ function GoalSource({
 }) {
   const { t } = useTranslation();
   const { state, label } = goal.source;
-  const target = productId ? "gate0-block-product-goal" : "gate0-block-project-goal";
+  const target = productId
+    ? 'gate0-block-product-goal'
+    : 'gate0-block-project-goal';
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
+    <div className='flex flex-wrap items-baseline gap-x-3 text-ink-muted'>
       <span>
-        {mode} · {state === "goal" ? t(`${k}.source.goal`, { label }) : t(`${k}.source.${state}`, { id: label })}
+        {mode} ·{' '}
+        {state === 'goal'
+          ? t(`${k}.source.goal`, { label })
+          : t(`${k}.source.${state}`, { id: label })}
       </span>
-      {state === "goal" && (
+      {state === 'goal' && (
         <Link
-          to="/projects/$projectId/gates/$gateSlug"
-          params={{ projectId, gateSlug: "starting-point" }}
+          to='/projects/$projectId/gates/$gateSlug'
+          params={{ projectId, gateSlug: 'starting-point' }}
           hash={target}
           onClick={() => reveal({ id: target })}
           className={linkCls}
@@ -244,17 +333,26 @@ function GoalSource({
 }
 
 /** «<Режим> · Gate 2 · Готовность · <блок>» with «Открыть источник →» to the block. */
-function ReadinessSource({ projectId, row, mode }: { projectId: string; row: ReportReadiness; mode: string }) {
+function ReadinessSource({
+  projectId,
+  row,
+  mode,
+}: {
+  projectId: string;
+  row: ReportReadiness;
+  mode: string;
+}) {
   const { t } = useTranslation();
-  const anchor = stepAnchor("traffic-readiness", row.key);
+  const anchor = stepAnchor('traffic-readiness', row.key);
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
+    <div className='flex flex-wrap items-baseline gap-x-3 text-ink-muted'>
       <span>
-        {mode} · {t(`${k}.source.readiness`, { title: readinessTitle(t, row.key) })}
+        {mode} ·{' '}
+        {t(`${k}.source.readiness`, { title: readinessTitle(t, row.key) })}
       </span>
       <Link
-        to="/projects/$projectId/gates/$gateSlug"
-        params={{ projectId, gateSlug: "traffic-readiness" }}
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId, gateSlug: 'traffic-readiness' }}
         onClick={() => anchor && reveal(anchor)}
         className={linkCls}
       >

@@ -1,25 +1,42 @@
-import type { ContentPlan, PlanBaseAd, PlanBaseFormat, PlanPeriodUnit, PlanPriority } from "@guru/api-client";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import type {
+  ContentPlan,
+  PlanBaseAd,
+  PlanBaseFormat,
+  PlanPeriodUnit,
+  PlanPriority,
+} from '@guru/api-client';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Skeleton } from "../../components/ui";
-import { errorMessage } from "../../lib/api";
-import { smallBtn } from "./blog-parts";
-import { CompanyBlogBlock } from "./company-blog";
-import { CompanyPaidTools } from "./company-search";
-import { CompanyToolsGuide, ToolGroup, companyToolsQuery } from "./company-tools";
-import { PlanDirection, pressed } from "./content-plan-direction";
-import { type PlanScope, contentPlanQuery, kp, periodParts, planAnchor, usePlanMutations } from "./content-plan-query";
-import { openVisualization } from "./content-plan-reveal";
-import { ProductPaidTools } from "./product-paid-tools";
+import { Alert, Skeleton } from '../../components/ui';
+import { errorMessage } from '../../lib/api';
+import { smallBtn } from './blog-parts';
+import { CompanyBlogBlock } from './company-blog';
+import { CompanyPaidTools } from './company-search';
+import {
+  CompanyToolsGuide,
+  ToolGroup,
+  companyToolsQuery,
+} from './company-tools';
+import { PlanDirection, pressed } from './content-plan-direction';
+import {
+  type PlanScope,
+  contentPlanQuery,
+  kp,
+  periodParts,
+  planAnchor,
+  usePlanMutations,
+} from './content-plan-query';
+import { openVisualization } from './content-plan-reveal';
+import { ProductPaidTools } from './product-paid-tools';
 
-const PRIORITIES: PlanPriority[] = ["base", "improve", "scale", "all"];
-const UNITS: PlanPeriodUnit[] = ["week", "month", "quarter", "year"];
-const FORMATS: PlanBaseFormat[] = ["case", "carousel"];
-const ADS: PlanBaseAd[] = ["paid_search", "paid_reach", "none"];
-const field = "rounded-lg border border-line bg-surface px-2 py-1 text-sm";
+const PRIORITIES: PlanPriority[] = ['base', 'improve', 'scale', 'all'];
+const UNITS: PlanPeriodUnit[] = ['week', 'month', 'quarter', 'year'];
+const FORMATS: PlanBaseFormat[] = ['case', 'carousel'];
+const ADS: PlanBaseAd[] = ['paid_search', 'paid_reach', 'none'];
+const field = 'rounded-lg border border-line bg-surface px-2 py-1 text-sm';
 
 /**
  * «Контент-план · Компания» «Единый план продвижения» (docs/domain/02-gates-3-5.md «Контент-план · Компания»): the
@@ -46,22 +63,33 @@ export function ContentPlanBlock({
   const mutations = usePlanMutations(scope);
   const plan = query.data;
   const groups = company ? (tools.data?.groups ?? []) : [];
-  const article = groups.find((g) => g.group === "article");
+  const article = groups.find((g) => g.group === 'article');
   const error = Object.values(mutations).find((m) => m.error)?.error;
 
   return (
-    <details id={`${anchor}-plan`} className="rounded-xl border border-line bg-surface">
-      <summary className="flex cursor-pointer flex-col px-5 py-4">
-        <span className="text-sm font-medium">{t(`${kp}.${company ? "title" : "titleProduct"}`)}</span>
-        <span className="text-xs text-ink-muted">{t(`${kp}.subtitle`)}</span>
+    <details
+      id={`${anchor}-plan`}
+      className='rounded-xl border border-line bg-surface'
+    >
+      <summary className='flex cursor-pointer flex-col px-5 py-4'>
+        <span className='text-sm font-medium'>
+          {t(`${kp}.${company ? 'title' : 'titleProduct'}`)}
+        </span>
+        <span className='text-xs text-ink-muted'>{t(`${kp}.subtitle`)}</span>
       </summary>
-      <div className="flex flex-col gap-5 border-t border-line px-5 py-4 text-sm">
-        {query.isPending && <Skeleton className="h-40" />}
-        {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
+      <div className='flex flex-col gap-5 border-t border-line px-5 py-4 text-sm'>
+        {query.isPending && <Skeleton className='h-40' />}
+        {query.isError && (
+          <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>
+        )}
         {plan && (
           <>
-            <h4 className="font-semibold">{t(`${kp}.heading`)}</h4>
-            <PeriodBar key={plan.period.count} plan={plan} mutations={mutations} />
+            <h4 className='font-semibold'>{t(`${kp}.heading`)}</h4>
+            <PeriodBar
+              key={plan.period.count}
+              plan={plan}
+              mutations={mutations}
+            />
             <Priorities
               projectId={projectId}
               anchor={anchor}
@@ -70,7 +98,7 @@ export function ContentPlanBlock({
               onPriority={setPriority}
             />
             <Progress plan={plan} />
-            {error && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+            {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
             {plan.directions.map((d) => (
               <PlanDirection
                 key={d.direction}
@@ -88,19 +116,23 @@ export function ContentPlanBlock({
                 <CompanyBlogBlock projectId={projectId} />
               </ToolGroup>
             )}
-            {priority === "scale" && (
-              <section className="flex flex-col items-start gap-2">
-                <h4 className="font-semibold">{t(`${kp}.scaleNone`)}</h4>
+            {priority === 'scale' && (
+              <section className='flex flex-col items-start gap-2'>
+                <h4 className='font-semibold'>{t(`${kp}.scaleNone`)}</h4>
                 <p>{t(`${kp}.scaleNoneText`)}</p>
-                <div className="flex flex-wrap gap-2">
+                <div className='flex flex-wrap gap-2'>
                   <Link
-                    to="/projects/$projectId/gates/$gateSlug"
-                    params={{ projectId, gateSlug: "evaluation" }}
+                    to='/projects/$projectId/gates/$gateSlug'
+                    params={{ projectId, gateSlug: 'evaluation' }}
                     className={smallBtn}
                   >
                     {t(`${kp}.toEvaluation`)}
                   </Link>
-                  <button type="button" className={smallBtn} onClick={() => setPriority("all")}>
+                  <button
+                    type='button'
+                    className={smallBtn}
+                    onClick={() => setPriority('all')}
+                  >
                     {t(`${kp}.openAll`)}
                   </button>
                 </div>
@@ -110,7 +142,9 @@ export function ContentPlanBlock({
         )}
         {company && <CompanyToolsGuide projectId={projectId} />}
         {company && <CompanyPaidTools projectId={projectId} />}
-        {productId && <ProductPaidTools projectId={projectId} productId={productId} />}
+        {productId && (
+          <ProductPaidTools projectId={projectId} productId={productId} />
+        )}
       </div>
     </details>
   );
@@ -118,7 +152,13 @@ export function ContentPlanBlock({
 
 type Mutations = ReturnType<typeof usePlanMutations>;
 
-function PeriodBar({ plan, mutations }: { plan: ContentPlan; mutations: Mutations }) {
+function PeriodBar({
+  plan,
+  mutations,
+}: {
+  plan: ContentPlan;
+  mutations: Mutations;
+}) {
   const { t } = useTranslation();
   const { period } = mutations;
   const [count, setCount] = useState(String(plan.period.count));
@@ -130,20 +170,25 @@ function PeriodBar({ plan, mutations }: { plan: ContentPlan; mutations: Mutation
     clearTimeout(timer.current);
     const n = Number(value);
     if (value.trim() && Number.isInteger(n))
-      timer.current = setTimeout(() => period.mutate({ count: n, unit: plan.period.unit }), 400);
+      timer.current = setTimeout(
+        () => period.mutate({ count: n, unit: plan.period.unit }),
+        400,
+      );
   };
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex flex-col">
+    <div className='flex flex-wrap items-end justify-between gap-4'>
+      <div className='flex flex-col'>
         <strong>{t(`${kp}.period`)}</strong>
-        <small className="text-ink-muted">{t(`${kp}.${parts.same ? "periodLabelSame" : "periodLabel"}`, parts)}</small>
+        <small className='text-ink-muted'>
+          {t(`${kp}.${parts.same ? 'periodLabelSame' : 'periodLabel'}`, parts)}
+        </small>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-ink-muted">{t(`${kp}.count`)}</span>
+      <div className='flex flex-wrap gap-3'>
+        <label className='flex flex-col gap-1'>
+          <span className='text-xs text-ink-muted'>{t(`${kp}.count`)}</span>
           <input
             className={`${field} w-24`}
-            type="number"
+            type='number'
             min={1}
             max={999}
             step={1}
@@ -151,12 +196,17 @@ function PeriodBar({ plan, mutations }: { plan: ContentPlan; mutations: Mutation
             onChange={(e) => change(e.target.value)}
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-ink-muted">{t(`${kp}.unit`)}</span>
+        <label className='flex flex-col gap-1'>
+          <span className='text-xs text-ink-muted'>{t(`${kp}.unit`)}</span>
           <select
             className={field}
             value={plan.period.unit}
-            onChange={(e) => period.mutate({ count: plan.period.count, unit: e.target.value as PlanPeriodUnit })}
+            onChange={(e) =>
+              period.mutate({
+                count: plan.period.count,
+                unit: e.target.value as PlanPeriodUnit,
+              })
+            }
           >
             {UNITS.map((u) => (
               <option key={u} value={u}>
@@ -187,13 +237,17 @@ function Priorities({
   const { base } = mutations;
   const hint = t(`${kp}.hint.${plan.priority}`);
   return (
-    <div className="flex flex-col gap-2">
+    <div className='flex flex-col gap-2'>
       <strong>{t(`${kp}.priorities`)}</strong>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t(`${kp}.priorityGroup`)}>
+      <div
+        className='flex flex-wrap gap-2'
+        role='group'
+        aria-label={t(`${kp}.priorityGroup`)}
+      >
         {PRIORITIES.map((p) => (
           <button
             key={p}
-            type="button"
+            type='button'
             aria-pressed={p === plan.priority}
             className={pressed}
             onClick={() => onPriority(p)}
@@ -202,21 +256,32 @@ function Priorities({
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {hint && <small className="text-ink-muted">{hint}</small>}
-        <button type="button" className={smallBtn} onClick={() => openVisualization(anchor)}>
+      <div className='flex flex-wrap items-center gap-2'>
+        {hint && <small className='text-ink-muted'>{hint}</small>}
+        <button
+          type='button'
+          className={smallBtn}
+          onClick={() => openVisualization(anchor)}
+        >
           {t(`${kp}.toCalendar`)}
         </button>
       </div>
-      <details className="rounded-lg border border-line px-3 py-2">
-        <summary className="cursor-pointer">{t(`${kp}.baseTitle`)}</summary>
-        <div className="mt-2 flex flex-wrap gap-3">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-ink-muted">{t(`${kp}.baseFormat`)}</span>
+      <details className='rounded-lg border border-line px-3 py-2'>
+        <summary className='cursor-pointer'>{t(`${kp}.baseTitle`)}</summary>
+        <div className='mt-2 flex flex-wrap gap-3'>
+          <label className='flex flex-col gap-1'>
+            <span className='text-xs text-ink-muted'>
+              {t(`${kp}.baseFormat`)}
+            </span>
             <select
               className={field}
               value={plan.base_format}
-              onChange={(e) => base.mutate({ format: e.target.value as PlanBaseFormat, ad: plan.base_ad })}
+              onChange={(e) =>
+                base.mutate({
+                  format: e.target.value as PlanBaseFormat,
+                  ad: plan.base_ad,
+                })
+              }
             >
               {FORMATS.map((f) => (
                 <option key={f} value={f}>
@@ -225,12 +290,17 @@ function Priorities({
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-ink-muted">{t(`${kp}.baseAd`)}</span>
+          <label className='flex flex-col gap-1'>
+            <span className='text-xs text-ink-muted'>{t(`${kp}.baseAd`)}</span>
             <select
               className={field}
               value={plan.base_ad}
-              onChange={(e) => base.mutate({ format: plan.base_format, ad: e.target.value as PlanBaseAd })}
+              onChange={(e) =>
+                base.mutate({
+                  format: plan.base_format,
+                  ad: e.target.value as PlanBaseAd,
+                })
+              }
             >
               {ADS.map((a) => (
                 <option key={a} value={a}>
@@ -240,11 +310,11 @@ function Priorities({
             </select>
           </label>
         </div>
-        <p className="mt-2 flex flex-wrap items-center gap-2">
-          <small className="text-ink-muted">{t(`${kp}.baseNote`)}</small>
+        <p className='mt-2 flex flex-wrap items-center gap-2'>
+          <small className='text-ink-muted'>{t(`${kp}.baseNote`)}</small>
           <Link
-            to="/projects/$projectId/gates/$gateSlug"
-            params={{ projectId, gateSlug: "traffic-readiness" }}
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId, gateSlug: 'traffic-readiness' }}
             className={smallBtn}
           >
             {t(`${kp}.readiness`)}
@@ -262,15 +332,19 @@ export function Progress({ plan }: { plan: ContentPlan }) {
   const { company, product } = plan.progress;
   const lines = company
     ? ([
-        ["progressCompany", company],
-        ["progressProduct", product],
+        ['progressCompany', company],
+        ['progressProduct', product],
       ] as const)
-    : ([["progressProductOnly", product]] as const);
+    : ([['progressProductOnly', product]] as const);
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label={t(`${kp}.progressLabel`)}>
+    <div
+      className='flex flex-col gap-2'
+      role='group'
+      aria-label={t(`${kp}.progressLabel`)}
+    >
       <strong>{t(`${kp}.progressTotal`, { n: plan.progress.total })}</strong>
       {lines.map(([label, line]) => (
-        <div key={label} className="flex flex-wrap gap-x-4 gap-y-1">
+        <div key={label} className='flex flex-wrap gap-x-4 gap-y-1'>
           <strong>{t(`${kp}.${label}`)}</strong>
           <span>
             {t(`${kp}.progressPlan`)} <b>{line.plan}</b>

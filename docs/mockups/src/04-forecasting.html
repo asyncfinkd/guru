@@ -1,43 +1,201 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="mockup.css">
-<style>
-.wrap{display:grid;grid-template-columns:1fr 320px;gap:14px;margin-top:16px}
-.fr{display:grid;grid-template-columns:150px 1fr 90px 86px;gap:12px;align-items:center;padding:9px 0}
-.fr .bar2{height:30px;background:var(--canvas);border-radius:7px;overflow:hidden}
-.fr .bar2 b{display:flex;align-items:center;padding-left:10px;height:100%;background:var(--brand);color:var(--on-brand);font-weight:650;font-size:12px;border-radius:7px}
-.fr .nm b{display:block}.fr .nm small{color:var(--muted)}
-.cr{color:var(--muted);font-size:12px;text-align:right}
-.src{font-size:11px;text-align:right}
-.sc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.sc div{border:1px solid var(--line);border-radius:9px;padding:9px}
-.sc div.on{border-color:var(--brand);background:var(--brand-soft)}
-.sc small{color:var(--muted);display:block;font-size:11px}
-.sc b{font-size:17px}
-.prob{height:10px;border-radius:10px;background:linear-gradient(90deg,var(--problem-soft),var(--work-soft) 40%,var(--ready-soft));position:relative;margin:14px 0 6px}
-.prob i{position:absolute;left:71%;top:-5px;width:4px;height:20px;background:var(--ink);border-radius:2px}
-</style></head>
-<body data-gate="5">
-<div class="eyebrow">Ворота 5 · Стратегия и прогнозирование</div>
-<h1>Воронка 5A · прогноз на январь</h1>
-<div class="sub">Параметры берутся из фактов Ворот 4, не из «средних по рынку». Нет данных — нет числа.</div>
-<div class="wrap">
- <div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center"><h3>Aware → Advocate</h3><span class="chip">база: 3 периода фактов</span></div>
-  <div class="fr"><div class="nm"><b>Aware</b><small>Узнал · показы</small></div><div class="bar2"><b style="width:100%">48 200</b></div><div class="cr">—</div><div class="src st r">факт</div></div>
-  <div class="fr"><div class="nm"><b>Appeal</b><small>Понравился · клики</small></div><div class="bar2"><b style="width:74%">3 470</b></div><div class="cr num">CTR 7,2%</div><div class="src st r">факт</div></div>
-  <div class="fr"><div class="nm"><b>Ask</b><small>Изучает · визиты 30с+</small></div><div class="bar2"><b style="width:52%">2 080</b></div><div class="cr num">60%</div><div class="src st r">факт</div></div>
-  <div class="fr"><div class="nm"><b>Act</b><small>Покупает · оплаты</small></div><div class="bar2"><b style="width:28%">68</b></div><div class="cr num">CR 3,3%</div><div class="src st w">оценка</div></div>
-  <div class="fr"><div class="nm"><b>Advocate</b><small>Рекомендует · повтор</small></div><div class="bar2"><b style="width:14%;background:var(--faint)">?</b></div><div class="cr">нет данных</div><div class="src st p">пробел</div></div>
-  <div class="hint" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">Advocate не входит в прогноз выручки, пока в CRM не размечены повторные покупки. Пропуск показан, а не заменён нулём.</div>
- </div>
- <div class="grid" style="align-content:start">
-  <div class="card"><h3>Сценарии</h3>
-   <div class="sc"><div><small>Осторожный</small><b class="num">410 т₽</b></div><div class="on"><small>Базовый</small><b class="num">560 т₽</b></div><div><small>Смелый</small><b class="num">720 т₽</b></div></div>
-   <div class="hint" style="margin-top:10px">Бюджет 54 000 ₽ · ДРР 9,6% · CPL 790 ₽</div></div>
-  <div class="card"><h3>Вероятность цели «500 тыс ₽»</h3><div class="prob"><i></i></div>
-   <div style="display:flex;justify-content:space-between"><span class="sub">0%</span><b class="num" style="font-size:18px">71%</b><span class="sub">100%</span></div></div>
-  <div class="card"><h3>Цикл обучения</h3>
-   <div class="hint" style="margin-top:4px">Прогноз декабря ошибся на <b class="num" style="color:var(--ink)">+6%</b>. Коэффициент CR скорректирован: 3,6% → 3,3%.</div>
-   <div style="margin-top:10px" class="st r">Точность растёт: 3 из 3 периодов</div></div>
- </div>
-</div>
-<script src="chrome.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="mockup.css" />
+    <style>
+      .wrap {
+        display: grid;
+        grid-template-columns: 1fr 320px;
+        gap: 14px;
+        margin-top: 16px;
+      }
+      .fr {
+        display: grid;
+        grid-template-columns: 150px 1fr 90px 86px;
+        gap: 12px;
+        align-items: center;
+        padding: 9px 0;
+      }
+      .fr .bar2 {
+        height: 30px;
+        background: var(--canvas);
+        border-radius: 7px;
+        overflow: hidden;
+      }
+      .fr .bar2 b {
+        display: flex;
+        align-items: center;
+        padding-left: 10px;
+        height: 100%;
+        background: var(--brand);
+        color: var(--on-brand);
+        font-weight: 650;
+        font-size: 12px;
+        border-radius: 7px;
+      }
+      .fr .nm b {
+        display: block;
+      }
+      .fr .nm small {
+        color: var(--muted);
+      }
+      .cr {
+        color: var(--muted);
+        font-size: 12px;
+        text-align: right;
+      }
+      .src {
+        font-size: 11px;
+        text-align: right;
+      }
+      .sc {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .sc div {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 9px;
+      }
+      .sc div.on {
+        border-color: var(--brand);
+        background: var(--brand-soft);
+      }
+      .sc small {
+        color: var(--muted);
+        display: block;
+        font-size: 11px;
+      }
+      .sc b {
+        font-size: 17px;
+      }
+      .prob {
+        height: 10px;
+        border-radius: 10px;
+        background: linear-gradient(
+          90deg,
+          var(--problem-soft),
+          var(--work-soft) 40%,
+          var(--ready-soft)
+        );
+        position: relative;
+        margin: 14px 0 6px;
+      }
+      .prob i {
+        position: absolute;
+        left: 71%;
+        top: -5px;
+        width: 4px;
+        height: 20px;
+        background: var(--ink);
+        border-radius: 2px;
+      }
+    </style>
+  </head>
+  <body data-gate="5">
+    <div class="eyebrow">Ворота 5 · Стратегия и прогнозирование</div>
+    <h1>Воронка 5A · прогноз на январь</h1>
+    <div class="sub">
+      Параметры берутся из фактов Ворот 4, не из «средних по рынку». Нет данных
+      — нет числа.
+    </div>
+    <div class="wrap">
+      <div class="card">
+        <div
+          style="
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          "
+        >
+          <h3>Aware → Advocate</h3>
+          <span class="chip">база: 3 периода фактов</span>
+        </div>
+        <div class="fr">
+          <div class="nm"><b>Aware</b><small>Узнал · показы</small></div>
+          <div class="bar2"><b style="width: 100%">48 200</b></div>
+          <div class="cr">—</div>
+          <div class="src st r">факт</div>
+        </div>
+        <div class="fr">
+          <div class="nm"><b>Appeal</b><small>Понравился · клики</small></div>
+          <div class="bar2"><b style="width: 74%">3 470</b></div>
+          <div class="cr num">CTR 7,2%</div>
+          <div class="src st r">факт</div>
+        </div>
+        <div class="fr">
+          <div class="nm"><b>Ask</b><small>Изучает · визиты 30с+</small></div>
+          <div class="bar2"><b style="width: 52%">2 080</b></div>
+          <div class="cr num">60%</div>
+          <div class="src st r">факт</div>
+        </div>
+        <div class="fr">
+          <div class="nm"><b>Act</b><small>Покупает · оплаты</small></div>
+          <div class="bar2"><b style="width: 28%">68</b></div>
+          <div class="cr num">CR 3,3%</div>
+          <div class="src st w">оценка</div>
+        </div>
+        <div class="fr">
+          <div class="nm">
+            <b>Advocate</b><small>Рекомендует · повтор</small>
+          </div>
+          <div class="bar2">
+            <b style="width: 14%; background: var(--faint)">?</b>
+          </div>
+          <div class="cr">нет данных</div>
+          <div class="src st p">пробел</div>
+        </div>
+        <div
+          class="hint"
+          style="
+            margin-top: 10px;
+            border-top: 1px solid var(--line);
+            padding-top: 10px;
+          "
+        >
+          Advocate не входит в прогноз выручки, пока в CRM не размечены
+          повторные покупки. Пропуск показан, а не заменён нулём.
+        </div>
+      </div>
+      <div class="grid" style="align-content: start">
+        <div class="card">
+          <h3>Сценарии</h3>
+          <div class="sc">
+            <div><small>Осторожный</small><b class="num">410 т₽</b></div>
+            <div class="on">
+              <small>Базовый</small><b class="num">560 т₽</b>
+            </div>
+            <div><small>Смелый</small><b class="num">720 т₽</b></div>
+          </div>
+          <div class="hint" style="margin-top: 10px">
+            Бюджет 54 000 ₽ · ДРР 9,6% · CPL 790 ₽
+          </div>
+        </div>
+        <div class="card">
+          <h3>Вероятность цели «500 тыс ₽»</h3>
+          <div class="prob"><i></i></div>
+          <div style="display: flex; justify-content: space-between">
+            <span class="sub">0%</span
+            ><b class="num" style="font-size: 18px">71%</b
+            ><span class="sub">100%</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Цикл обучения</h3>
+          <div class="hint" style="margin-top: 4px">
+            Прогноз декабря ошибся на
+            <b class="num" style="color: var(--ink)">+6%</b>. Коэффициент CR
+            скорректирован: 3,6% → 3,3%.
+          </div>
+          <div style="margin-top: 10px" class="st r">
+            Точность растёт: 3 из 3 периодов
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="chrome.js"></script>
+  </body>
+</html>

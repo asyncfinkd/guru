@@ -1,6 +1,6 @@
-import { ApiError } from "@guru/api-client";
-import { useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { ApiError } from '@guru/api-client';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 
 /** Runs saves one after another so each one sends the version the previous one returned. */
 export function useSerial() {
@@ -14,16 +14,21 @@ export function useSerial() {
 /** Refetch everything of a project (passport, catalog, goals, gate statuses). */
 export function useInvalidateProject(projectId: string) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+  return () =>
+    queryClient.invalidateQueries({ queryKey: ['project', projectId] });
 }
 
-export const isConflict = (e: unknown) => e instanceof ApiError && e.status === 409;
+export const isConflict = (e: unknown) =>
+  e instanceof ApiError && e.status === 409;
 
-export const isFieldError = (e: unknown) => e instanceof ApiError && e.body?.error.code === "validation_failed";
+export const isFieldError = (e: unknown) =>
+  e instanceof ApiError && e.body?.error.code === 'validation_failed';
 
-export const orNull = (v: string) => (v.trim() === "" ? null : v);
+export const orNull = (v: string) => (v.trim() === '' ? null : v);
 
 /** «1 500,5» → «1500.5»; empty → null. The server validates the rest. */
-export const decimalOrNull = (v: string) => orNull(v.replace(/\s/g, "").replace(",", "."));
+export const decimalOrNull = (v: string) =>
+  orNull(v.replace(/\s/g, '').replace(',', '.'));
 
-export type SaveState = { kind: "idle" | "saving" | "saved" } | { kind: "error"; error: unknown };
+export type SaveState =
+  { kind: 'idle' | 'saving' | 'saved' } | { kind: 'error'; error: unknown };

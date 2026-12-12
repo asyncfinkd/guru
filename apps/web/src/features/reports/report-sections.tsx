@@ -4,33 +4,40 @@ import {
   type ReportEventValue,
   type ReportHistoryEvent,
   unwrap,
-} from "@guru/api-client";
-import type { TFunction } from "i18next";
-import { queryOptions, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import type { TFunction } from 'i18next';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Button, Skeleton } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { CALENDAR_ANCHOR } from "../implementation/marketing-calendar-query";
-import { reveal, stepAnchor } from "../gates/sidebar-anchors";
-import { StatusPill } from "../starting-point/status-pill";
-import { openPrintable, printableTable } from "./print";
-import { baselineAnchor } from "./report-baseline";
+import { Alert, Button, Skeleton } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
+import { reveal, stepAnchor } from '../gates/sidebar-anchors';
+import { StatusPill } from '../starting-point/status-pill';
+import { openPrintable, printableTable } from './print';
+import { baselineAnchor } from './report-baseline';
 
-const k = "reports.sections";
-const linkCls = "text-sm font-medium text-brand underline-offset-2 hover:underline";
+const k = 'reports.sections';
+const linkCls =
+  'text-sm font-medium text-brand underline-offset-2 hover:underline';
 
 /** How many events «История развития» lists before «Более ранние события · N». */
 const SHOWN = 10;
 
 export const projectReportQuery = (projectId: string, productId?: string) =>
   queryOptions({
-    queryKey: ["project", projectId, "report", "sections", productId ?? "company"],
+    queryKey: [
+      'project',
+      projectId,
+      'report',
+      'sections',
+      productId ?? 'company',
+    ],
     queryFn: () =>
       unwrap(
-        api.GET("/api/projects/{id}/report", {
+        api.GET('/api/projects/{id}/report', {
           params: { path: { id: projectId }, query: { product: productId } },
         }),
       ),
@@ -58,17 +65,26 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <details id={id} open={open} className="rounded-xl border border-line bg-surface">
-      <summary className="cursor-pointer px-5 py-4">
-        <span className="inline-flex flex-col gap-0.5 align-top">
-          <span className="flex flex-wrap items-center gap-2">
-            <strong className="text-sm font-semibold">{title}</strong>
-            <StatusPill status={ready ? "ready" : "not_started"} label={status} />
+    <details
+      id={id}
+      open={open}
+      className='rounded-xl border border-line bg-surface'
+    >
+      <summary className='cursor-pointer px-5 py-4'>
+        <span className='inline-flex flex-col gap-0.5 align-top'>
+          <span className='flex flex-wrap items-center gap-2'>
+            <strong className='text-sm font-semibold'>{title}</strong>
+            <StatusPill
+              status={ready ? 'ready' : 'not_started'}
+              label={status}
+            />
           </span>
-          <span className="text-xs text-ink-muted">{lead}</span>
+          <span className='text-xs text-ink-muted'>{lead}</span>
         </span>
       </summary>
-      <div className="flex flex-col items-start gap-3 border-t border-line px-5 py-4 text-sm">{children}</div>
+      <div className='flex flex-col items-start gap-3 border-t border-line px-5 py-4 text-sm'>
+        {children}
+      </div>
     </details>
   );
 }
@@ -77,10 +93,12 @@ function Section({
 function NoSources({ mode }: { mode: string }) {
   const { t } = useTranslation();
   return (
-    <details className="w-full">
-      <summary className="cursor-pointer font-medium">{t(`${k}.sources`, { count: 0 })}</summary>
-      <p className="mt-1 text-ink-muted">
-        {mode} · {t("reports.baseline.source.unset")}
+    <details className='w-full'>
+      <summary className='cursor-pointer font-medium'>
+        {t(`${k}.sources`, { count: 0 })}
+      </summary>
+      <p className='mt-1 text-ink-muted'>
+        {mode} · {t('reports.baseline.source.unset')}
       </p>
     </details>
   );
@@ -106,10 +124,11 @@ export function ReportSections({
   const { t } = useTranslation();
   const query = useQuery(projectReportQuery(projectId, productId));
   const [problem, setProblem] = useState<string | null>(null);
-  if (query.isPending) return <Skeleton className="h-60" />;
-  if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
+  if (query.isPending) return <Skeleton className='h-60' />;
+  if (query.isError)
+    return <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>;
   const data: ProjectReport = query.data;
-  const scope = productId ? "product" : "company";
+  const scope = productId ? 'product' : 'company';
   const anchor = (key: string) => `report-${scope}-${key}`;
 
   const printPdf = () => {
@@ -120,18 +139,20 @@ export function ReportSections({
       header,
       rows,
     );
-    setProblem(openPrintable(html) ? null : t("reports.journal.popupBlocked"));
+    setProblem(openPrintable(html) ? null : t('reports.journal.popupBlocked'));
   };
   const csv = () => {
     setProblem(null);
-    downloadReportCsv(projectId, productId).catch((e: unknown) => setProblem(errorMessage(e, t("errors.generic"))));
+    downloadReportCsv(projectId, productId).catch((e: unknown) =>
+      setProblem(errorMessage(e, t('errors.generic'))),
+    );
   };
 
   const { history, journal: counts } = data;
   return (
     <>
       <Section
-        id={anchor("history")}
+        id={anchor('history')}
         title={t(`${k}.history.title`)}
         status={t(`${k}.history.status`, { count: history.length })}
         ready={false}
@@ -141,13 +162,22 @@ export function ReportSections({
           <p>{t(`${k}.history.empty`)}</p>
         ) : (
           <>
-            <EventList projectId={projectId} productId={productId} events={history.slice(0, SHOWN)} />
+            <EventList
+              projectId={projectId}
+              productId={productId}
+              events={history.slice(0, SHOWN)}
+            />
             {history.length > SHOWN && (
-              <details className="w-full">
-                <summary className="cursor-pointer font-medium">
+              <details className='w-full'>
+                <summary className='cursor-pointer font-medium'>
                   {t(`${k}.history.earlier`, { count: history.length - SHOWN })}
                 </summary>
-                <EventList projectId={projectId} productId={productId} events={history.slice(SHOWN)} start={11} />
+                <EventList
+                  projectId={projectId}
+                  productId={productId}
+                  events={history.slice(SHOWN)}
+                  start={11}
+                />
               </details>
             )}
           </>
@@ -155,7 +185,7 @@ export function ReportSections({
       </Section>
 
       <Section
-        id={anchor("dynamics")}
+        id={anchor('dynamics')}
         title={t(`${k}.dynamics.title`)}
         status={t(`${k}.dynamics.status`)}
         ready={false}
@@ -163,8 +193,8 @@ export function ReportSections({
       >
         <p>{t(`${k}.dynamics.empty`)}</p>
         <Link
-          to="/projects/$projectId/gates/$gateSlug"
-          params={{ projectId, gateSlug: "evaluation" }}
+          to='/projects/$projectId/gates/$gateSlug'
+          params={{ projectId, gateSlug: 'evaluation' }}
           className={linkCls}
         >
           {t(`${k}.dynamics.open`)}
@@ -172,7 +202,7 @@ export function ReportSections({
       </Section>
 
       <Section
-        id={anchor("comparison")}
+        id={anchor('comparison')}
         title={t(`${k}.comparison.title`)}
         status={t(`${k}.comparison.status`)}
         ready={false}
@@ -182,8 +212,11 @@ export function ReportSections({
         <p>{t(`${k}.comparison.empty`)}</p>
         {data.initial_goal && (
           <p>
-            {t(`${k}.comparison.initialGoal`, { description: data.initial_goal.description })}
-            {data.initial_goal.deadline && ` · ${t("reports.baseline.until", { date: data.initial_goal.deadline })}`}
+            {t(`${k}.comparison.initialGoal`, {
+              description: data.initial_goal.description,
+            })}
+            {data.initial_goal.deadline &&
+              ` · ${t('reports.baseline.until', { date: data.initial_goal.deadline })}`}
           </p>
         )}
         <p>{t(`${k}.comparison.noForecast`)}</p>
@@ -192,43 +225,60 @@ export function ReportSections({
       </Section>
 
       <Section
-        id={anchor("efficiency")}
+        id={anchor('efficiency')}
         title={t(`${k}.efficiency.title`)}
         status={t(`${k}.efficiency.status`)}
         ready={false}
         lead={t(`${k}.efficiency.lead`)}
       >
-        {(["fact", "timing", "hypotheses", "causality", "next"] as const).map((part) => (
-          <p key={part}>
-            <strong>{t(`${k}.efficiency.${part}.label`)}</strong> {t(`${k}.efficiency.${part}.text`)}
-          </p>
-        ))}
+        {(['fact', 'timing', 'hypotheses', 'causality', 'next'] as const).map(
+          (part) => (
+            <p key={part}>
+              <strong>{t(`${k}.efficiency.${part}.label`)}</strong>{' '}
+              {t(`${k}.efficiency.${part}.text`)}
+            </p>
+          ),
+        )}
         <p>{t(`${k}.efficiency.caveat`)}</p>
-        <NoSources mode={t("reports.baseline.mode.current")} />
+        <NoSources mode={t('reports.baseline.mode.current')} />
       </Section>
 
       <Section
-        id={anchor("journal")}
+        id={anchor('journal')}
         title={t(`${k}.journal.title`)}
         status={t(`${k}.journal.status`, { count: counts.tasks })}
         ready={counts.tasks > 0}
         lead={t(`${k}.journal.lead`)}
         open
       >
-        <p>{t(`${k}.journal.summary`, { done: counts.done, total: counts.total, linked: counts.linked })}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={printPdf}>
+        <p>
+          {t(`${k}.journal.summary`, {
+            done: counts.done,
+            total: counts.total,
+            linked: counts.linked,
+          })}
+        </p>
+        <div className='flex flex-wrap gap-2'>
+          <Button variant='secondary' onClick={printPdf}>
             {t(`${k}.journal.pdf.button`)}
           </Button>
-          <Button variant="secondary" onClick={csv}>
+          <Button variant='secondary' onClick={csv}>
             {t(`${k}.journal.csv`)}
           </Button>
         </div>
         {problem && <Alert>{problem}</Alert>}
         {data.calendar.length > 0 && (
-          <CalendarActions projectId={projectId} productId={productId} items={data.calendar} />
+          <CalendarActions
+            projectId={projectId}
+            productId={productId}
+            items={data.calendar}
+          />
         )}
-        {productId ? <p>{t(`${k}.journal.productEmpty`)}</p> : <div className="w-full">{journal}</div>}
+        {productId ? (
+          <p>{t(`${k}.journal.productEmpty`)}</p>
+        ) : (
+          <div className='w-full'>{journal}</div>
+        )}
       </Section>
     </>
   );
@@ -237,15 +287,15 @@ export function ReportSections({
 /** «Отчёт CSV»: the server's file, saved under its name. */
 async function downloadReportCsv(projectId: string, productId?: string) {
   const blob: Blob = await unwrap(
-    api.GET("/api/projects/{id}/report/export.csv", {
+    api.GET('/api/projects/{id}/report/export.csv', {
       params: { path: { id: projectId }, query: { product: productId } },
-      parseAs: "blob",
+      parseAs: 'blob',
     }),
   );
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+  const a = document.createElement('a');
   a.href = url;
-  a.download = "guru-report.csv";
+  a.download = 'guru-report.csv';
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -253,14 +303,17 @@ async function downloadReportCsv(projectId: string, productId?: string) {
 }
 
 /** A value of «<до> → <после>»: user text as is, the others by their label. */
-function valueText(t: TFunction, v: ReportEventValue | null | undefined): string {
-  if (!v) return "";
+function valueText(
+  t: TFunction,
+  v: ReportEventValue | null | undefined,
+): string {
+  if (!v) return '';
   switch (v.kind) {
-    case "task_status":
+    case 'task_status':
       return t(`reports.journal.exportStatus.${v.value}`);
-    case "goal_metric":
+    case 'goal_metric':
       return t(`startingPoint.goal.metrics.${v.value}`);
-    case "note":
+    case 'note':
       return t(`${k}.history.notes.${v.value}`);
     default:
       return v.value;
@@ -270,10 +323,12 @@ function valueText(t: TFunction, v: ReportEventValue | null | undefined): string
 /** The event's title (legacy labels). */
 function eventLabel(t: TFunction, e: ReportHistoryEvent): string {
   switch (e.kind) {
-    case "goal_field":
+    case 'goal_field':
       return t(`startingPoint.goal.fields.${e.subject}`);
-    case "task_status":
-      return t(`${k}.history.kinds.task_status`, { title: e.subject || t(`${k}.history.untitled`) });
+    case 'task_status':
+      return t(`${k}.history.kinds.task_status`, {
+        title: e.subject || t(`${k}.history.untitled`),
+      });
     default:
       return t(`${k}.history.kinds.${e.kind}`);
   }
@@ -292,19 +347,25 @@ function EventList({
 }) {
   const { t } = useTranslation();
   return (
-    <ol start={start} className="flex w-full flex-col gap-3">
+    <ol start={start} className='flex w-full flex-col gap-3'>
       {events.map((e) => {
-        const change = [valueText(t, e.before), valueText(t, e.after)].filter(Boolean).join(" → ");
+        const change = [valueText(t, e.before), valueText(t, e.after)]
+          .filter(Boolean)
+          .join(' → ');
         return (
-          <li key={e.key} className="flex flex-col gap-0.5">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <time dateTime={e.at} className="text-ink-muted">
+          <li key={e.key} className='flex flex-col gap-0.5'>
+            <span className='flex flex-wrap items-baseline gap-x-2'>
+              <time dateTime={e.at} className='text-ink-muted'>
                 {stamp(e.at)}
               </time>
               <strong>{eventLabel(t, e)}</strong>
               {change && <span>{change}</span>}
             </span>
-            <EventSource projectId={projectId} productId={productId} event={e} />
+            <EventSource
+              projectId={projectId}
+              productId={productId}
+              event={e}
+            />
           </li>
         );
       })}
@@ -325,20 +386,26 @@ function EventSource({
   const { t } = useTranslation();
   const s = event.source;
   const mode = t(`${k}.history.mode`);
-  const open = t("reports.baseline.open");
+  const open = t('reports.baseline.open');
   let label: string;
   let link: ReactNode = null;
   switch (s.kind) {
-    case "passport":
+    case 'passport':
       label = t(`${k}.history.source.passport`);
       link = (
-        <Link to="/projects/$projectId/passport" params={{ projectId }} className={linkCls}>
+        <Link
+          to='/projects/$projectId/passport'
+          params={{ projectId }}
+          className={linkCls}
+        >
           {open}
         </Link>
       );
       break;
-    case "checkpoint": {
-      label = t(`${k}.history.source.checkpoint`, { at: s.at ? stamp(s.at) : "" });
+    case 'checkpoint': {
+      label = t(`${k}.history.source.checkpoint`, {
+        at: s.at ? stamp(s.at) : '',
+      });
       const id = `report-checkpoint-${s.id}`;
       link = (
         <a
@@ -354,9 +421,11 @@ function EventSource({
       );
       break;
     }
-    case "task": {
+    case 'task': {
       label = t(`${k}.history.source.task`, { title: s.label.trim() || s.id });
-      const anchor = s.section ? stepAnchor("reports", `${s.section}:${s.id}`) : null;
+      const anchor = s.section
+        ? stepAnchor('reports', `${s.section}:${s.id}`)
+        : null;
       link = anchor && (
         <a
           href={`#${anchor.id}`}
@@ -371,14 +440,14 @@ function EventSource({
       );
       break;
     }
-    case "goal":
-      label = t("reports.baseline.source.goal", { label: s.label });
+    case 'goal':
+      label = t('reports.baseline.source.goal', { label: s.label });
       link = (
         <Link
-          to="/projects/$projectId/gates/$gateSlug"
-          params={{ projectId, gateSlug: "starting-point" }}
-          hash="gate0-block-project-goal"
-          onClick={() => reveal({ id: "gate0-block-project-goal" })}
+          to='/projects/$projectId/gates/$gateSlug'
+          params={{ projectId, gateSlug: 'starting-point' }}
+          hash='gate0-block-project-goal'
+          onClick={() => reveal({ id: 'gate0-block-project-goal' })}
           className={linkCls}
         >
           {open}
@@ -386,10 +455,10 @@ function EventSource({
       );
       break;
     default:
-      label = t("reports.baseline.source.unavailable", { id: s.id ?? "" });
+      label = t('reports.baseline.source.unavailable', { id: s.id ?? '' });
   }
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
+    <div className='flex flex-wrap items-baseline gap-x-3 text-ink-muted'>
       <span>
         {mode} · {label}
       </span>
@@ -402,10 +471,12 @@ function EventSource({
 function openCalendarDay(projectId: string, date: string, productId?: string) {
   const key = `guru-calendar-view:${projectId}`;
   try {
-    const current = JSON.parse(window.localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
+    const current = JSON.parse(
+      window.localStorage.getItem(key) ?? '{}',
+    ) as Record<string, unknown>;
     const next = productId
-      ? { ...current, scope: "product", product: productId, date, range: "day" }
-      : { ...current, scope: "company", date, range: "day" };
+      ? { ...current, scope: 'product', product: productId, date, range: 'day' }
+      : { ...current, scope: 'company', date, range: 'day' };
     window.localStorage.setItem(key, JSON.stringify(next));
   } catch {
     // A blocked storage only loses the chosen day.
@@ -423,27 +494,31 @@ function CalendarActions({
   items: ReportCalendarAction[];
 }) {
   const { t } = useTranslation();
-  const plan = items.filter((i) => i.status !== "done");
-  const facts = items.filter((i) => i.status === "done");
+  const plan = items.filter((i) => i.status !== 'done');
+  const facts = items.filter((i) => i.status === 'done');
   const list = (rows: ReportCalendarAction[]) => (
-    <ul className="flex flex-col gap-2">
+    <ul className='flex flex-col gap-2'>
       {rows.map((i) => {
-        const tool = i.tool ? t(`calendar.tools.${i.tool}`) : "";
+        const tool = i.tool ? t(`calendar.tools.${i.tool}`) : '';
         const meta = [
           i.date,
           t(`calendar.type.${i.type}`),
           i.format,
           tool,
-          i.status === "planned" ? t(`${k}.calendar.planned`) : t(`calendar.status.${i.status}`),
-          i.completed_at ? t(`${k}.calendar.confirmed`, { at: stamp(i.completed_at) }) : "",
+          i.status === 'planned'
+            ? t(`${k}.calendar.planned`)
+            : t(`calendar.status.${i.status}`),
+          i.completed_at
+            ? t(`${k}.calendar.confirmed`, { at: stamp(i.completed_at) })
+            : '',
         ].filter(Boolean);
         return (
-          <li key={`${i.event_id}-${i.date}`} className="flex flex-col gap-0.5">
+          <li key={`${i.event_id}-${i.date}`} className='flex flex-col gap-0.5'>
             <strong>{i.title}</strong>
-            <span className="text-ink-muted">{meta.join(" · ")}</span>
+            <span className='text-ink-muted'>{meta.join(' · ')}</span>
             <Link
-              to="/projects/$projectId/gates/$gateSlug"
-              params={{ projectId, gateSlug: "implementation" }}
+              to='/projects/$projectId/gates/$gateSlug'
+              params={{ projectId, gateSlug: 'implementation' }}
               hash={CALENDAR_ANCHOR}
               onClick={() => {
                 openCalendarDay(projectId, i.date, productId);
@@ -459,17 +534,17 @@ function CalendarActions({
     </ul>
   );
   return (
-    <div className="flex w-full flex-col gap-2">
-      <h4 className="font-semibold">{t(`${k}.calendar.title`)}</h4>
+    <div className='flex w-full flex-col gap-2'>
+      <h4 className='font-semibold'>{t(`${k}.calendar.title`)}</h4>
       {plan.length > 0 && (
         <>
-          <h5 className="font-medium">{t(`${k}.calendar.plan`)}</h5>
+          <h5 className='font-medium'>{t(`${k}.calendar.plan`)}</h5>
           {list(plan)}
         </>
       )}
       {facts.length > 0 && (
         <>
-          <h5 className="font-medium">{t(`${k}.calendar.facts`)}</h5>
+          <h5 className='font-medium'>{t(`${k}.calendar.facts`)}</h5>
           {list(facts)}
         </>
       )}

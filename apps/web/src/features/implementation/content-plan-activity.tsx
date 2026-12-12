@@ -1,11 +1,14 @@
-import type { ImplementationToolGroupView, PlanActivityView } from "@guru/api-client";
-import { useTranslation } from "react-i18next";
+import type {
+  ImplementationToolGroupView,
+  PlanActivityView,
+} from '@guru/api-client';
+import { useTranslation } from 'react-i18next';
 
-import { smallBtn } from "./blog-parts";
-import { ToolGroup } from "./company-tools";
-import { kp, type usePlanMutations } from "./content-plan-query";
+import { smallBtn } from './blog-parts';
+import { ToolGroup } from './company-tools';
+import { kp, type usePlanMutations } from './content-plan-query';
 
-const field = "rounded-lg border border-line bg-surface px-2 py-1 text-sm";
+const field = 'rounded-lg border border-line bg-surface px-2 py-1 text-sm';
 
 /**
  * A planned activity (legacy `g4CompanyPromotionCardHtml`): «Идея №N», its row and topic, «✓ topic → message»,
@@ -31,29 +34,34 @@ export function PlanActivityCard({
   const { t } = useTranslation();
   const r = `${kp}.rows.${activity.row}`;
   const topic = t(`${kp}.topics.${activity.topic}`);
-  const paid = activity.kind === "paid";
+  const paid = activity.kind === 'paid';
   const remove = () => {
-    if (window.confirm(t(`${kp}.deleteConfirm`))) mutations.remove.mutate(activity.id);
+    if (window.confirm(t(`${kp}.deleteConfirm`)))
+      mutations.remove.mutate(activity.id);
   };
   return (
-    <div hidden={!activity.visible} className="flex flex-col gap-2" data-plan-activity={activity.id}>
-      <details className="rounded-lg border border-line">
-        <summary className="flex cursor-pointer flex-wrap items-start gap-2 px-4 py-3">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div
+      hidden={!activity.visible}
+      className='flex flex-col gap-2'
+      data-plan-activity={activity.id}
+    >
+      <details className='rounded-lg border border-line'>
+        <summary className='flex cursor-pointer flex-wrap items-start gap-2 px-4 py-3'>
+          <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
             <strong>{t(`${kp}.ideaTitle`, { n: activity.number })}</strong>
-            <span className="text-xs text-ink-muted">
-              {t(`${kp}.${product ? "ideaMetaProduct" : "ideaMeta"}`, {
+            <span className='text-xs text-ink-muted'>
+              {t(`${kp}.${product ? 'ideaMetaProduct' : 'ideaMeta'}`, {
                 n: activity.number,
                 label: t(`${r}.label`),
                 topic,
               })}
             </span>
-            <span className="text-xs">
+            <span className='text-xs'>
               ✓ <strong>{topic}</strong> → {activity.message}
             </span>
           </span>
           <button
-            type="button"
+            type='button'
             className={smallBtn}
             disabled={mutations.remove.isPending}
             onClick={(e) => {
@@ -64,28 +72,37 @@ export function PlanActivityCard({
             {t(`${kp}.deleteActivity`)}
           </button>
         </summary>
-        <div className="flex flex-col gap-3 border-t border-line px-4 py-3">
+        <div className='flex flex-col gap-3 border-t border-line px-4 py-3'>
           <p>
-            {t(`${r}.label`)} · {t(`${r}.platforms`)} ·{" "}
-            <span>{t(`${kp}.status.${activity.planned ? "planned" : "draft"}`)}</span>
+            {t(`${r}.label`)} · {t(`${r}.platforms`)} ·{' '}
+            <span>
+              {t(`${kp}.status.${activity.planned ? 'planned' : 'draft'}`)}
+            </span>
           </p>
-          <label className="flex flex-col gap-1 self-start">
-            <span className="text-xs text-ink-muted">{t(`${kp}.date`)}</span>
+          <label className='flex flex-col gap-1 self-start'>
+            <span className='text-xs text-ink-muted'>{t(`${kp}.date`)}</span>
             <input
-              key={activity.scheduled_date ?? ""}
-              type="date"
+              key={activity.scheduled_date ?? ''}
+              type='date'
               className={field}
-              defaultValue={activity.scheduled_date ?? ""}
-              onChange={(e) => mutations.date.mutate({ activity: activity.id, scheduled_date: e.target.value || null })}
+              defaultValue={activity.scheduled_date ?? ''}
+              onChange={(e) =>
+                mutations.date.mutate({
+                  activity: activity.id,
+                  scheduled_date: e.target.value || null,
+                })
+              }
             />
           </label>
           {paid && (
             <>
-              <p className="text-ink-muted">{t(`${kp}.paidNote`)}</p>
-              <label className="flex flex-col gap-1 self-start">
-                <span className="text-xs text-ink-muted">{t(`${kp}.source`)}</span>
-                <select className={field} value="" disabled>
-                  <option value="">{t(`${kp}.noSource`)}</option>
+              <p className='text-ink-muted'>{t(`${kp}.paidNote`)}</p>
+              <label className='flex flex-col gap-1 self-start'>
+                <span className='text-xs text-ink-muted'>
+                  {t(`${kp}.source`)}
+                </span>
+                <select className={field} value='' disabled>
+                  <option value=''>{t(`${kp}.noSource`)}</option>
                 </select>
               </label>
             </>
@@ -93,13 +110,18 @@ export function PlanActivityCard({
         </div>
       </details>
       {group && (
-        <div className="flex flex-col gap-2">
+        <div className='flex flex-col gap-2'>
           <button
-            type="button"
+            type='button'
             className={`${smallBtn} self-start`}
             aria-expanded={docked}
             disabled={mutations.dock.isPending}
-            onClick={() => mutations.dock.mutate({ group: group.group, activity: docked ? null : activity.id })}
+            onClick={() =>
+              mutations.dock.mutate({
+                group: group.group,
+                activity: docked ? null : activity.id,
+              })
+            }
           >
             {t(`${kp}.openTool`)}
           </button>

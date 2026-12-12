@@ -8,26 +8,32 @@ import {
   type SiteCase,
   type SiteDecision,
   unwrap,
-} from "@guru/api-client";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment, type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Skeleton } from "../../components/ui";
-import { api, errorMessage, uploadSiteImage } from "../../lib/api";
-import { useSerial } from "../../lib/autosave";
-import { LazyDetails } from "../starting-point/lazy-details";
-import { BlogCard } from "./site-audit-blog";
-import { CookieCard } from "./site-audit-cookie";
-import { DeliveryCard } from "./site-audit-delivery";
-import { FooterCard } from "./site-audit-footer";
-import { HeaderCard } from "./site-audit-header";
-import { GenericPageCard } from "./site-audit-generic";
-import { LandingCard } from "./site-audit-landing";
-import { CategoriesCard } from "./site-audit-categories";
-import { HubCard } from "./site-audit-hub";
-import { PageSemanticsCtx, PageSemanticsSection } from "./site-audit-semantics";
-import { CategoryCard, FactCard, pageButton, siteEmpty, SiteGrid } from "./site-audit-company";
+import { Alert, Skeleton } from '../../components/ui';
+import { api, errorMessage, uploadSiteImage } from '../../lib/api';
+import { useSerial } from '../../lib/autosave';
+import { LazyDetails } from '../starting-point/lazy-details';
+import { BlogCard } from './site-audit-blog';
+import { CookieCard } from './site-audit-cookie';
+import { DeliveryCard } from './site-audit-delivery';
+import { FooterCard } from './site-audit-footer';
+import { HeaderCard } from './site-audit-header';
+import { GenericPageCard } from './site-audit-generic';
+import { LandingCard } from './site-audit-landing';
+import { CategoriesCard } from './site-audit-categories';
+import { HubCard } from './site-audit-hub';
+import { PageSemanticsCtx, PageSemanticsSection } from './site-audit-semantics';
+import {
+  CategoryCard,
+  FactCard,
+  pageButton,
+  siteEmpty,
+  SiteGrid,
+} from './site-audit-company';
 import {
   AuditPill,
   CtaChoices,
@@ -42,14 +48,25 @@ import {
   SectionFrame,
   type SetField,
   TildaBlocks,
-} from "./site-audit-parts";
-import { siteCard, SiteFrame, type SiteLook, SiteLocField, SiteText } from "./site-audit-site";
-import { facts, firstOpen, joinFacts } from "./site-audit-view";
+} from './site-audit-parts';
+import {
+  siteCard,
+  SiteFrame,
+  type SiteLook,
+  SiteLocField,
+  SiteText,
+} from './site-audit-site';
+import { facts, firstOpen, joinFacts } from './site-audit-view';
 
 export const siteAuditQuery = (projectId: string) =>
   queryOptions({
-    queryKey: ["project", projectId, "site-audit"],
-    queryFn: () => unwrap(api.GET("/api/projects/{id}/site-audit", { params: { path: { id: projectId } } })),
+    queryKey: ['project', projectId, 'site-audit'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/projects/{id}/site-audit', {
+          params: { path: { id: projectId } },
+        }),
+      ),
   });
 
 const h = `${k}.home`;
@@ -70,8 +87,8 @@ export function useSiteAudit(projectId: string) {
         const next = await task();
         queryClient.setQueryData(siteAuditQuery(projectId).queryKey, next);
         void queryClient.invalidateQueries({
-          queryKey: ["project", projectId],
-          predicate: (q) => q.queryKey[2] !== "site-audit",
+          queryKey: ['project', projectId],
+          predicate: (q) => q.queryKey[2] !== 'site-audit',
         });
         return next;
       } catch (e) {
@@ -100,13 +117,24 @@ export function SiteAuditContext({
   const queryClient = useQueryClient();
   const path = { params: { path: { id: projectId } } };
   return (
-    <ImageUpload value={(file) => uploadSiteImage(projectId, file, t(`${k}.image.invalid`))}>
+    <ImageUpload
+      value={(file) =>
+        uploadSiteImage(projectId, file, t(`${k}.image.invalid`))
+      }
+    >
       <CtaChoices value={data.cta_choices}>
         <TildaBlocks
           value={{
             blocks: data.tilda,
             save: (block, rows) =>
-              save(() => unwrap(api.PUT("/api/projects/{id}/site-audit/tilda", { ...path, body: { block, rows } }))),
+              save(() =>
+                unwrap(
+                  api.PUT('/api/projects/{id}/site-audit/tilda', {
+                    ...path,
+                    body: { block, rows },
+                  }),
+                ),
+              ),
           }}
         >
           <PageSemanticsCtx
@@ -115,36 +143,61 @@ export function SiteAuditContext({
               pages: data.semantics,
               pick: (page, key) =>
                 save(() =>
-                  unwrap(api.POST("/api/projects/{id}/site-audit/semantics/pick", { ...path, body: { page, key } })),
+                  unwrap(
+                    api.POST('/api/projects/{id}/site-audit/semantics/pick', {
+                      ...path,
+                      body: { page, key },
+                    }),
+                  ),
                 ),
               notRelevant: async (page, key, value) => {
-                const product = page.slice(page.indexOf(":") + 1);
+                const product = page.slice(page.indexOf(':') + 1);
                 setError(null);
                 try {
                   await unwrap(
-                    api.PUT("/api/projects/{id}/products/{product_id}/demand/not-relevant", {
-                      params: { path: { id: projectId, product_id: product } },
-                      body: { key, not_relevant: value },
-                    }),
+                    api.PUT(
+                      '/api/projects/{id}/products/{product_id}/demand/not-relevant',
+                      {
+                        params: {
+                          path: { id: projectId, product_id: product },
+                        },
+                        body: { key, not_relevant: value },
+                      },
+                    ),
                   );
                 } catch (e) {
                   setError(e);
                 }
-                await queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+                await queryClient.invalidateQueries({
+                  queryKey: ['project', projectId],
+                });
               },
               save: (page, keywords) =>
                 save(() =>
-                  unwrap(api.PUT("/api/projects/{id}/site-audit/semantics", { ...path, body: { page, keywords } })),
+                  unwrap(
+                    api.PUT('/api/projects/{id}/site-audit/semantics', {
+                      ...path,
+                      body: { page, keywords },
+                    }),
+                  ),
                 ),
               analyze: (page) =>
                 save(() =>
-                  unwrap(api.POST("/api/projects/{id}/site-audit/semantics/analyze", { ...path, body: { page } })),
+                  unwrap(
+                    api.POST(
+                      '/api/projects/{id}/site-audit/semantics/analyze',
+                      { ...path, body: { page } },
+                    ),
+                  ),
                 ),
               preview: async (rows) => {
                 setError(null);
                 try {
                   return await unwrap(
-                    api.POST("/api/projects/{id}/site-audit/semantics/import/preview", { ...path, body: { rows } }),
+                    api.POST(
+                      '/api/projects/{id}/site-audit/semantics/import/preview',
+                      { ...path, body: { rows } },
+                    ),
                   );
                 } catch (e) {
                   setError(e);
@@ -154,7 +207,10 @@ export function SiteAuditContext({
               apply: (page, mode, rows) =>
                 save(() =>
                   unwrap(
-                    api.POST("/api/projects/{id}/site-audit/semantics/import", { ...path, body: { page, mode, rows } }),
+                    api.POST('/api/projects/{id}/site-audit/semantics/import', {
+                      ...path,
+                      body: { page, mode, rows },
+                    }),
                   ),
                 ),
             }}
@@ -172,27 +228,35 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const { audit, save, error, setError } = useSiteAudit(projectId);
 
-  if (audit.isError) return <Alert>{errorMessage(audit.error, t("errors.generic"))}</Alert>;
-  if (!audit.data) return <Skeleton className="h-40 w-full" />;
+  if (audit.isError)
+    return <Alert>{errorMessage(audit.error, t('errors.generic'))}</Alert>;
+  if (!audit.data) return <Skeleton className='h-40 w-full' />;
   const data = audit.data;
-  const home = data.cards.find((c) => c.card === "home");
-  const hub = data.cards.find((c) => c.card === "catalog-hub");
-  const categories = data.cards.find((c) => c.card === "categories");
-  const blog = data.cards.find((c) => c.card === "blog");
-  const landingCard = data.cards.find((c) => c.card === "landing");
+  const home = data.cards.find((c) => c.card === 'home');
+  const hub = data.cards.find((c) => c.card === 'catalog-hub');
+  const categories = data.cards.find((c) => c.card === 'categories');
+  const blog = data.cards.find((c) => c.card === 'blog');
+  const landingCard = data.cards.find((c) => c.card === 'landing');
 
   return (
-    <SiteAuditContext projectId={projectId} data={data} save={save} setError={setError}>
-      <div className="flex flex-col gap-4 text-sm">
-        <p className="text-ink-muted">{t(`${k}.intro`)}</p>
+    <SiteAuditContext
+      projectId={projectId}
+      data={data}
+      save={save}
+      setError={setError}
+    >
+      <div className='flex flex-col gap-4 text-sm'>
+        <p className='text-ink-muted'>{t(`${k}.intro`)}</p>
         <button
-          type="button"
-          className="self-start text-xs text-ink-muted hover:underline"
-          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          type='button'
+          className='self-start text-xs text-ink-muted hover:underline'
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
           {t(`${k}.back`)}
         </button>
-        {error != null && <Alert>{errorMessage(error, t("errors.generic"))}</Alert>}
+        {error != null && (
+          <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+        )}
         {home && (
           <HomeCard
             projectId={projectId}
@@ -203,7 +267,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
           />
         )}
         {hub && (
-          <div id="site-audit-catalog-hub">
+          <div id='site-audit-catalog-hub'>
             <HubCard
               projectId={projectId}
               status={hub.status}
@@ -214,7 +278,7 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
           </div>
         )}
         {categories && (
-          <div id="site-audit-categories">
+          <div id='site-audit-categories'>
             <CategoriesCard
               projectId={projectId}
               status={categories.status}
@@ -236,14 +300,14 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
         )}
         {data.pages.map((page) => {
           const card = data.cards.find((c) => c.card === page.card);
-          const delivery = data.cards.find((c) => c.card === "delivery");
-          const cookie = data.cards.find((c) => c.card === "cookie");
-          const header = data.cards.find((c) => c.card === "header");
-          const footer = data.cards.find((c) => c.card === "footer");
+          const delivery = data.cards.find((c) => c.card === 'delivery');
+          const cookie = data.cards.find((c) => c.card === 'cookie');
+          const header = data.cards.find((c) => c.card === 'header');
+          const footer = data.cards.find((c) => c.card === 'footer');
           return (
             <Fragment key={page.card}>
-              {page.card === "contacts" && delivery && (
-                <div id="site-audit-delivery">
+              {page.card === 'contacts' && delivery && (
+                <div id='site-audit-delivery'>
                   <DeliveryCard
                     projectId={projectId}
                     status={delivery.status}
@@ -260,8 +324,8 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
                 page={page}
                 save={save}
               />
-              {page.card === "data-consent" && cookie && (
-                <div id="site-audit-cookie">
+              {page.card === 'data-consent' && cookie && (
+                <div id='site-audit-cookie'>
                   <CookieCard
                     projectId={projectId}
                     status={cookie.status}
@@ -271,8 +335,8 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
                   />
                 </div>
               )}
-              {page.card === "data-consent" && header && (
-                <div id="site-audit-header">
+              {page.card === 'data-consent' && header && (
+                <div id='site-audit-header'>
                   <HeaderCard
                     projectId={projectId}
                     status={header.status}
@@ -282,8 +346,8 @@ export function SiteAuditBlock({ projectId }: { projectId: string }) {
                   />
                 </div>
               )}
-              {page.card === "data-consent" && footer && (
-                <div id="site-audit-footer">
+              {page.card === 'data-consent' && footer && (
+                <div id='site-audit-footer'>
                   <FooterCard
                     projectId={projectId}
                     status={footer.status}
@@ -324,26 +388,41 @@ function HomeCard({
   save: Save;
 }) {
   const { t } = useTranslation();
-  const card: AuditCard = "home";
+  const card: AuditCard = 'home';
   const params = { params: { path: { id: projectId, card } } };
   const setField = (key: string, value: string) =>
     void save(() =>
-      unwrap(api.PATCH("/api/projects/{id}/site-audit/cards/{card}/fields", { ...params, body: { key, value } })),
+      unwrap(
+        api.PATCH('/api/projects/{id}/site-audit/cards/{card}/fields', {
+          ...params,
+          body: { key, value },
+        }),
+      ),
     );
-  const sectionStatus = (s: HomeSection) => home.sections.find((x) => x.section === s)?.status ?? "not_started";
-  const page: HomeSection[] = ["hero", "segments", "about", "cases", "process", "benefits", "reviews", "final_cta"];
+  const sectionStatus = (s: HomeSection) =>
+    home.sections.find((x) => x.section === s)?.status ?? 'not_started';
+  const page: HomeSection[] = [
+    'hero',
+    'segments',
+    'about',
+    'cases',
+    'process',
+    'benefits',
+    'reviews',
+    'final_cta',
+  ];
   const open = firstOpen(page.map(sectionStatus));
   const title = t(`${k}.cards.home`);
 
   return (
     <LazyDetails
-      id="site-audit-home"
+      id='site-audit-home'
       storageKey={`${projectId}:analytics:site-audit:home`}
-      className="rounded-lg border border-line"
-      bodyClassName="flex flex-col gap-4 border-t border-line p-4"
+      className='rounded-lg border border-line'
+      bodyClassName='flex flex-col gap-4 border-t border-line p-4'
       summary={
-        <summary className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
-          <span className="font-medium">{title}</span>
+        <summary className='flex cursor-pointer items-center justify-between gap-4 px-4 py-3'>
+          <span className='font-medium'>{title}</span>
           <AuditPill status={status} />
         </summary>
       }
@@ -354,44 +433,87 @@ function HomeCard({
         onChange={(page_needed) =>
           void save(() =>
             unwrap(
-              api.PUT("/api/projects/{id}/site-audit/cards/{card}/page-needed", { ...params, body: { page_needed } }),
+              api.PUT(
+                '/api/projects/{id}/site-audit/cards/{card}/page-needed',
+                { ...params, body: { page_needed } },
+              ),
             ),
           )
         }
       />
 
-      {home.page_needed === "needed" && (
-        <div className="flex flex-col gap-4">
+      {home.page_needed === 'needed' && (
+        <div className='flex flex-col gap-4'>
           <div>
-            <h3 className="font-semibold">{t(`${h}.head`)}</h3>
-            <p className="text-xs text-ink-muted">{t(`${h}.lead`)}</p>
+            <h3 className='font-semibold'>{t(`${h}.head`)}</h3>
+            <p className='text-xs text-ink-muted'>{t(`${h}.lead`)}</p>
           </div>
           <Group title={t(`${h}.first`)}>
-            <Section section="hero" status={sectionStatus("hero")} open={open === 0}>
+            <Section
+              section='hero'
+              status={sectionStatus('hero')}
+              open={open === 0}
+            >
               <Hero home={home} setField={setField} />
             </Section>
           </Group>
           <Group title={t(`${h}.below`)}>
-            <Section section="segments" status={sectionStatus("segments")} open={open === 1}>
-              <Segments projectId={projectId} home={home} setField={setField} save={save} />
+            <Section
+              section='segments'
+              status={sectionStatus('segments')}
+              open={open === 1}
+            >
+              <Segments
+                projectId={projectId}
+                home={home}
+                setField={setField}
+                save={save}
+              />
             </Section>
-            <Section section="about" status={sectionStatus("about")} open={open === 2}>
+            <Section
+              section='about'
+              status={sectionStatus('about')}
+              open={open === 2}
+            >
               <About home={home} setField={setField} />
             </Section>
-            <Section section="cases" status={sectionStatus("cases")} open={open === 3}>
-              <Cases projectId={projectId} home={home} setField={setField} save={save} />
+            <Section
+              section='cases'
+              status={sectionStatus('cases')}
+              open={open === 3}
+            >
+              <Cases
+                projectId={projectId}
+                home={home}
+                setField={setField}
+                save={save}
+              />
             </Section>
-            {(["process", "benefits", "reviews", "final_cta"] as const).map((s, i) => (
-              <Section key={s} section={s} status={sectionStatus(s)} open={open === 4 + i}>
-                <Generic section={s} home={home} setField={setField} />
-              </Section>
-            ))}
-            <PageSemanticsSection page="home" name={title} />
-            <Section section="page_heading" status={sectionStatus("page_heading")}>
-              <Settings section="page_heading" home={home} setField={setField} />
+            {(['process', 'benefits', 'reviews', 'final_cta'] as const).map(
+              (s, i) => (
+                <Section
+                  key={s}
+                  section={s}
+                  status={sectionStatus(s)}
+                  open={open === 4 + i}
+                >
+                  <Generic section={s} home={home} setField={setField} />
+                </Section>
+              ),
+            )}
+            <PageSemanticsSection page='home' name={title} />
+            <Section
+              section='page_heading'
+              status={sectionStatus('page_heading')}
+            >
+              <Settings
+                section='page_heading'
+                home={home}
+                setField={setField}
+              />
             </Section>
-            <Section section="seo" status={sectionStatus("seo")}>
-              <Settings section="seo" home={home} setField={setField} />
+            <Section section='seo' status={sectionStatus('seo')}>
+              <Settings section='seo' home={home} setField={setField} />
             </Section>
           </Group>
         </div>
@@ -403,7 +525,10 @@ function HomeCard({
         onChange={(next) =>
           void save(() =>
             unwrap(
-              api.PUT("/api/projects/{id}/site-audit/cards/{card}/decision", { ...params, body: { decision: next } }),
+              api.PUT('/api/projects/{id}/site-audit/cards/{card}/decision', {
+                ...params,
+                body: { decision: next },
+              }),
             ),
           )
         }
@@ -435,12 +560,18 @@ function Section({
   return (
     <SectionFrame
       title={t(`${h}.sections.${section}`)}
-      tilda={TILDA[section] ? t(`${h}.tilda.${section}`) : t(`${k}.tildaUnknown`)}
+      tilda={
+        TILDA[section] ? t(`${h}.tilda.${section}`) : t(`${k}.tildaUnknown`)
+      }
       status={status}
       open={open}
       block={`home:${section}`}
     >
-      {section === "page_heading" || section === "seo" ? children : <SiteFrame>{children}</SiteFrame>}
+      {section === 'page_heading' || section === 'seo' ? (
+        children
+      ) : (
+        <SiteFrame>{children}</SiteFrame>
+      )}
     </SectionFrame>
   );
 }
@@ -464,7 +595,7 @@ function At(props: {
   setField: SetField;
   look?: SiteLook;
   cta?: boolean;
-  variant?: "primary" | "secondary";
+  variant?: 'primary' | 'secondary';
   className?: string;
 }) {
   const { home, ...rest } = props;
@@ -473,28 +604,36 @@ function At(props: {
 
 function Hero({ home, setField }: { home: HomeAudit; setField: SetField }) {
   const { t } = useTranslation();
-  const at = (name: string, look: SiteLook = "area") => <At name={name} home={home} setField={setField} look={look} />;
+  const at = (name: string, look: SiteLook = 'area') => (
+    <At name={name} home={home} setField={setField} look={look} />
+  );
   return (
-    <div className="grid min-w-0 items-start gap-6 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
-      <div className="flex min-w-0 flex-col gap-3">
-        {at("h1", "h1")}
-        {at("hero_usp")}
-        <div className={siteCard}>{at("hero_proof", "text")}</div>
-        <div className={siteCard}>{at("hero_mini_blocks")}</div>
-        <div className="grid gap-3 @xl:grid-cols-2 [&_span.inline-flex]:w-full">
-          <At name="primary_button" home={home} setField={setField} cta />
-          <At name="secondary_button" home={home} setField={setField} cta variant="secondary" />
+    <div className='grid min-w-0 items-start gap-6 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]'>
+      <div className='flex min-w-0 flex-col gap-3'>
+        {at('h1', 'h1')}
+        {at('hero_usp')}
+        <div className={siteCard}>{at('hero_proof', 'text')}</div>
+        <div className={siteCard}>{at('hero_mini_blocks')}</div>
+        <div className='grid gap-3 @xl:grid-cols-2 [&_span.inline-flex]:w-full'>
+          <At name='primary_button' home={home} setField={setField} cta />
+          <At
+            name='secondary_button'
+            home={home}
+            setField={setField}
+            cta
+            variant='secondary'
+          />
         </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-3">
+      <div className='flex min-w-0 flex-col gap-3'>
         <Image
           site
-          className="[&>label]:min-h-56"
-          value={home.fields.hero_image ?? ""}
+          className='[&>label]:min-h-56'
+          value={home.fields.hero_image ?? ''}
           summary={t(`${k}.image.url`)}
-          onSave={(v) => setField("hero_image", v)}
+          onSave={(v) => setField('hero_image', v)}
         />
-        {at("hero_visual", "text")}
+        {at('hero_visual', 'text')}
       </div>
     </div>
   );
@@ -514,8 +653,13 @@ function Segments({
   const { t } = useTranslation();
   return (
     <>
-      <At name="segment_title" home={home} setField={setField} look="h2" />
-      <At name="segment_description" home={home} setField={setField} className="@2xl:max-w-[66%]" />
+      <At name='segment_title' home={home} setField={setField} look='h2' />
+      <At
+        name='segment_description'
+        home={home}
+        setField={setField}
+        className='@2xl:max-w-[66%]'
+      />
       {home.categories.length === 0 ? (
         <p className={siteEmpty}>{t(`${h}.noCategories`)}</p>
       ) : (
@@ -540,13 +684,13 @@ function Segments({
 
 function About({ home, setField }: { home: HomeAudit; setField: SetField }) {
   const { t } = useTranslation();
-  const raw = home.fields.about_facts ?? "";
+  const raw = home.fields.about_facts ?? '';
   const three = facts(raw);
   return (
     <>
-      <At name="about_title" home={home} setField={setField} look="h2" />
+      <At name='about_title' home={home} setField={setField} look='h2' />
       {three ? (
-        <div className="rounded-[14px] border border-line p-3">
+        <div className='rounded-[14px] border border-line p-3'>
           <SiteGrid cols={2}>
             {three.map((value, i) => (
               <FactCard
@@ -555,15 +699,25 @@ function About({ home, setField }: { home: HomeAudit; setField: SetField }) {
                 hint={t(`${h}.fields.about_facts.hint`)}
                 value={value}
                 placeholder={t(`${h}.factPlaceholder`, { n: i + 1 })}
-                onSave={(v) => setField("about_facts", joinFacts(three.map((x, j) => (j === i ? v : x))))}
+                onSave={(v) =>
+                  setField(
+                    'about_facts',
+                    joinFacts(three.map((x, j) => (j === i ? v : x))),
+                  )
+                }
               />
             ))}
           </SiteGrid>
         </div>
       ) : (
-        <At name="about_facts" home={home} setField={setField} />
+        <At name='about_facts' home={home} setField={setField} />
       )}
-      <At name="about_text" home={home} setField={setField} className="@2xl:max-w-[66%]" />
+      <At
+        name='about_text'
+        home={home}
+        setField={setField}
+        className='@2xl:max-w-[66%]'
+      />
     </>
   );
 }
@@ -580,35 +734,46 @@ function Cases({
   save: Save;
 }) {
   const { t } = useTranslation();
-  const params = { params: { path: { id: projectId, card: "home" as const } } };
-  const one = (id: string) => ({ params: { path: { id: projectId, card: "home" as const, case_id: id } } });
+  const params = { params: { path: { id: projectId, card: 'home' as const } } };
+  const one = (id: string) => ({
+    params: { path: { id: projectId, card: 'home' as const, case_id: id } },
+  });
   const update = (item: SiteCase, field: CaseField, value: string) =>
     void save(() =>
       unwrap(
-        api.PATCH("/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}", {
-          ...one(item.id),
-          body: { field, value },
-        }),
+        api.PATCH(
+          '/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}',
+          {
+            ...one(item.id),
+            body: { field, value },
+          },
+        ),
       ),
     );
   return (
     <>
-      <At name="cases_title" home={home} setField={setField} look="h2" />
+      <At name='cases_title' home={home} setField={setField} look='h2' />
       {home.cases.length > 0 && (
         <SiteGrid cols={2}>
           {home.cases.map((item, i) => (
-            <article key={item.id} className="flex min-w-0 flex-col gap-3 rounded-[14px] border border-line p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <strong className="text-[11px] font-extrabold tracking-[0.04em] text-ink-muted uppercase">
+            <article
+              key={item.id}
+              className='flex min-w-0 flex-col gap-3 rounded-[14px] border border-line p-3.5'
+            >
+              <div className='flex items-center justify-between gap-2'>
+                <strong className='text-[11px] font-extrabold tracking-[0.04em] text-ink-muted uppercase'>
                   {t(`${h}.case`, { n: i + 1 })}
                 </strong>
                 <button
-                  type="button"
+                  type='button'
                   className={pageButton}
                   onClick={() =>
                     void save(() =>
                       unwrap(
-                        api.POST("/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}/remove", one(item.id)),
+                        api.POST(
+                          '/api/projects/{id}/site-audit/cards/{card}/cases/{case_id}/remove',
+                          one(item.id),
+                        ),
                       ),
                     )
                   }
@@ -616,14 +781,20 @@ function Cases({
                   {t(`${h}.removeCase`)}
                 </button>
               </div>
-              {(["title", "category", "result"] as const).map((field) => (
+              {(['title', 'category', 'result'] as const).map((field) => (
                 <SiteText
                   key={field}
                   label={t(`${h}.caseFields.${field}.label`)}
                   hint={t(`${h}.caseFields.${field}.hint`)}
-                  value={item[field] ?? ""}
+                  value={item[field] ?? ''}
                   placeholder={t(`${h}.caseFields.${field}.placeholder`)}
-                  look={field === "result" ? "area" : field === "title" ? "text" : "path"}
+                  look={
+                    field === 'result'
+                      ? 'area'
+                      : field === 'title'
+                        ? 'text'
+                        : 'path'
+                  }
                   onSave={(v) => update(item, field, v)}
                 />
               ))}
@@ -631,15 +802,24 @@ function Cases({
           ))}
         </SiteGrid>
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className='flex flex-wrap items-center gap-3'>
         <button
-          type="button"
+          type='button'
           className={pageButton}
-          onClick={() => void save(() => unwrap(api.POST("/api/projects/{id}/site-audit/cards/{card}/cases", params)))}
+          onClick={() =>
+            void save(() =>
+              unwrap(
+                api.POST(
+                  '/api/projects/{id}/site-audit/cards/{card}/cases',
+                  params,
+                ),
+              ),
+            )
+          }
         >
           {t(`${h}.addCase`)}
         </button>
-        <At name="portfolio_button" home={home} setField={setField} cta />
+        <At name='portfolio_button' home={home} setField={setField} cta />
       </div>
     </>
   );
@@ -648,25 +828,46 @@ function Cases({
 /** Sections 5–7 and «Финальный CTA» (legacy `guru-home-generic-v509`): the H2 typed in place, then each text in its
  * own card. */
 const GENERIC: Record<
-  "process" | "benefits" | "reviews" | "final_cta",
-  [string, ...[string, "area" | "text" | "cta"][]]
+  'process' | 'benefits' | 'reviews' | 'final_cta',
+  [string, ...[string, 'area' | 'text' | 'cta'][]]
 > = {
-  process: ["process_title", ["process_steps", "area"], ["process_button", "text"]],
-  benefits: ["benefits_title", ["benefits", "area"]],
-  reviews: ["reviews_title", ["reviews", "area"], ["reviews_button", "text"]],
-  final_cta: ["final_headline", ["final_button", "cta"], ["final_alt", "cta"]],
+  process: [
+    'process_title',
+    ['process_steps', 'area'],
+    ['process_button', 'text'],
+  ],
+  benefits: ['benefits_title', ['benefits', 'area']],
+  reviews: ['reviews_title', ['reviews', 'area'], ['reviews_button', 'text']],
+  final_cta: ['final_headline', ['final_button', 'cta'], ['final_alt', 'cta']],
 };
 
-function Generic({ section, home, setField }: { section: keyof typeof GENERIC; home: HomeAudit; setField: SetField }) {
+function Generic({
+  section,
+  home,
+  setField,
+}: {
+  section: keyof typeof GENERIC;
+  home: HomeAudit;
+  setField: SetField;
+}) {
   const [title, ...items] = GENERIC[section];
   return (
     <>
-      <At name={title} home={home} setField={setField} look="h2" />
+      <At name={title} home={home} setField={setField} look='h2' />
       <SiteGrid cols={2}>
         {items.map(([name, kind], i) => (
-          <div key={name} className="flex min-w-0 flex-col gap-2 rounded-[14px] border border-line p-3.5">
-            {kind === "cta" ? (
-              <At name={name} home={home} setField={setField} cta variant={i === 0 ? "primary" : "secondary"} />
+          <div
+            key={name}
+            className='flex min-w-0 flex-col gap-2 rounded-[14px] border border-line p-3.5'
+          >
+            {kind === 'cta' ? (
+              <At
+                name={name}
+                home={home}
+                setField={setField}
+                cta
+                variant={i === 0 ? 'primary' : 'secondary'}
+              />
             ) : (
               <At name={name} home={home} setField={setField} look={kind} />
             )}
@@ -678,15 +879,15 @@ function Generic({ section, home, setField }: { section: keyof typeof GENERIC; h
 }
 
 /** «Заголовок и описание страницы» and «SEO-сниппет»: page settings, not page blocks. */
-const SETTINGS: Record<"page_heading" | "seo", [string, boolean][]> = {
+const SETTINGS: Record<'page_heading' | 'seo', [string, boolean][]> = {
   page_heading: [
-    ["page_title", false],
-    ["page_description", true],
+    ['page_title', false],
+    ['page_description', true],
   ],
   seo: [
-    ["seo_title", true],
-    ["seo_description", true],
-    ["seo_keywords", true],
+    ['seo_title', true],
+    ['seo_description', true],
+    ['seo_keywords', true],
   ],
 };
 
@@ -702,7 +903,13 @@ function Settings({
   return (
     <>
       {SETTINGS[section].map(([name, multiline]) => (
-        <Field key={name} name={name} home={home} setField={setField} multiline={multiline} />
+        <Field
+          key={name}
+          name={name}
+          home={home}
+          setField={setField}
+          multiline={multiline}
+        />
       ))}
     </>
   );

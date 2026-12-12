@@ -20,34 +20,43 @@
 
 ## Why GURU
 
-Most small-business marketing fails quietly: ads start before the analytics goal works, leads go missing between the form and the CRM, and «it got better» is a feeling, not a number. GURU fixes the **order of questions** and checks each answer against **real data** from Yandex and the CRM.
+Most small-business marketing fails quietly: ads start before the analytics goal
+works, leads go missing between the form and the CRM, and «it got better» is a
+feeling, not a number. GURU fixes the **order of questions** and checks each
+answer against **real data** from Yandex and the CRM.
 
-- **Evidence-first.** Choosing a tool isn't evidence that it works. A Direct-attributed sale isn't a payment. An unknown number stays unknown and never becomes 0.
-- **Gated.** Each gate's readiness is computed from its blocks, and the Navigator always points to the next missing step.
-- **Measured.** Every change gets a hypothesis, a check date and a before/after comparison over matching periods.
-- **Learning.** Forecasts are built from your own facts, not market averages, and corrected by how far off the last one was.
+- **Evidence-first.** Choosing a tool isn't evidence that it works. A
+  Direct-attributed sale isn't a payment. An unknown number stays unknown and
+  never becomes 0.
+- **Gated.** Each gate's readiness is computed from its blocks, and the
+  Navigator always points to the next missing step.
+- **Measured.** Every change gets a hypothesis, a check date and a before/after
+  comparison over matching periods.
+- **Learning.** Forecasts are built from your own facts, not market averages,
+  and corrected by how far off the last one was.
 
 ## The seven gates
 
-| # | Gate | Answers | Produces |
-|:-:|---|---|---|
-| **0** | Точка отсчёта · Starting point | Who are we, what do we sell, what's the goal? | Catalog, strategy records, baseline, confirmed keywords |
-| **1** | Аналитика · Analytics | Is there demand, and what can a lead cost? | Phrases + frequency, competitors, unit economics, **allowed CPL** |
-| **2** | Готовность к трафику · Traffic readiness | Will a click turn into a counted lead? | Metrika counter/goal, Webmaster, legal pages, CRM reconciliation |
-| **3** | Реализация · Implementation | What do we say, and where? | Messages, 5A content system, Search / РСЯ / VK campaigns |
-| **4** | Оценка и оптимизация · Evaluation | Did it work in money, not clicks? | Period snapshots, business links, ДРР, decisions, change journal |
-| **5** | Стратегия и прогноз · Forecasting | What happens next month? | 5A funnel from facts, scenarios, probability, learning loop |
-| **6** | Отчёты и журнал · Reports | What did we do, and what changed? | Baseline checkpoints, plan / forecast / fact, task journal |
+|   #   | Gate                                     | Answers                                       | Produces                                                          |
+| :---: | ---------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------- |
+| **0** | Точка отсчёта · Starting point           | Who are we, what do we sell, what's the goal? | Catalog, strategy records, baseline, confirmed keywords           |
+| **1** | Аналитика · Analytics                    | Is there demand, and what can a lead cost?    | Phrases + frequency, competitors, unit economics, **allowed CPL** |
+| **2** | Готовность к трафику · Traffic readiness | Will a click turn into a counted lead?        | Metrika counter/goal, Webmaster, legal pages, CRM reconciliation  |
+| **3** | Реализация · Implementation              | What do we say, and where?                    | Messages, 5A content system, Search / РСЯ / VK campaigns          |
+| **4** | Оценка и оптимизация · Evaluation        | Did it work in money, not clicks?             | Period snapshots, business links, ДРР, decisions, change journal  |
+| **5** | Стратегия и прогноз · Forecasting        | What happens next month?                      | 5A funnel from facts, scenarios, probability, learning loop       |
+| **6** | Отчёты и журнал · Reports                | What did we do, and what changed?             | Baseline checkpoints, plan / forecast / fact, task journal        |
 
 ## A look inside
 
-> Concept mockups built with the app's real design tokens. The business and its numbers are made up.
+> Concept mockups built with the app's real design tokens. The business and its
+> numbers are made up.
 
-| Navigator: the next step, always | Traffic readiness: proved, not assumed |
-|:-:|:-:|
-| <img src="docs/mockups/01-navigator.png" alt="Navigator"> | <img src="docs/mockups/02-traffic.png" alt="Gate 2 · Traffic readiness"> |
-| **Before / after, in the dark theme** | **5A forecast from facts** |
-| <img src="docs/mockups/03-evaluation.png" alt="Gate 4 · Evaluation"> | <img src="docs/mockups/04-forecasting.png" alt="Gate 5 · Forecasting"> |
+|                   Navigator: the next step, always                   |                  Traffic readiness: proved, not assumed                  |
+| :------------------------------------------------------------------: | :----------------------------------------------------------------------: |
+|      <img src="docs/mockups/01-navigator.png" alt="Navigator">       | <img src="docs/mockups/02-traffic.png" alt="Gate 2 · Traffic readiness"> |
+|                **Before / after, in the dark theme**                 |                        **5A forecast from facts**                        |
+| <img src="docs/mockups/03-evaluation.png" alt="Gate 4 · Evaluation"> |  <img src="docs/mockups/04-forecasting.png" alt="Gate 5 · Forecasting">  |
 
 ## Architecture
 
@@ -64,7 +73,8 @@ flowchart LR
   integ --> yandex["Яндекс Директ · Метрика<br/>Вебмастер · Wordstat"]
 ```
 
-**~139k lines of Rust · ~51k lines of TypeScript · 660+ Rust tests · OpenAPI-generated client**
+**~139k lines of Rust · ~51k lines of TypeScript · 660+ Rust tests ·
+OpenAPI-generated client**
 
 ```
 apps/api            Rust binary (serve | migrate | openapi | create-user)
@@ -91,17 +101,20 @@ cargo run -p guru-api -- serve        # API
 pnpm --filter @guru/web dev           # http://localhost:5173
 ```
 
-Registration is enabled by `.env`. With [`just`](https://github.com/casey/just): `just dev`, `just test`, `just lint`, `just gen`.
+Registration is enabled by `.env`. With [`just`](https://github.com/casey/just):
+`just dev`, `just test`, `just lint`, `just gen`.
 
-**Tests:** `cargo test --workspace` (needs `DATABASE_URL`; each test gets a throwaway database) and `pnpm --filter @guru/web test`.
-**After changing an endpoint**, run `pnpm gen`. CI fails if `openapi.json` / `schema.d.ts` are stale.
+**Tests:** `cargo test --workspace` (needs `DATABASE_URL`; each test gets a
+throwaway database) and `pnpm --filter @guru/web test`. **After changing an
+endpoint**, run `pnpm gen`. CI fails if `openapi.json` / `schema.d.ts` are
+stale.
 
 ## Documentation
 
-| Start here | |
-|---|---|
-| [docs/README.md](docs/README.md) | Reading order and glossary (RU ↔ EN) |
-| [docs/domain/](docs/domain/00-gates-overview.md) | The methodology, gate by gate, with formulas |
-| [docs/TECH.md](docs/TECH.md) | Stack and engineering rules (**binding**) |
-| [docs/integrations/yandex.md](docs/integrations/yandex.md) | OAuth, data sources, error codes |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | Server, nginx, backups, Grafana / Prometheus / Loki |
+| Start here                                                 |                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------- |
+| [docs/README.md](docs/README.md)                           | Reading order and glossary (RU ↔ EN)                |
+| [docs/domain/](docs/domain/00-gates-overview.md)           | The methodology, gate by gate, with formulas        |
+| [docs/TECH.md](docs/TECH.md)                               | Stack and engineering rules (**binding**)           |
+| [docs/integrations/yandex.md](docs/integrations/yandex.md) | OAuth, data sources, error codes                    |
+| [docs/DEPLOY.md](docs/DEPLOY.md)                           | Server, nginx, backups, Grafana / Prometheus / Loki |

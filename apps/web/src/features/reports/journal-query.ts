@@ -5,56 +5,73 @@ import {
   type JournalStatus,
   type JournalCreated,
   unwrap,
-} from "@guru/api-client";
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+} from '@guru/api-client';
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 
-import { api } from "../../lib/api";
+import { api } from '../../lib/api';
 
-export const journalKey = (projectId: string) => ["project", projectId, "journal"] as const;
+export const journalKey = (projectId: string) =>
+  ['project', projectId, 'journal'] as const;
 
 /** The report sections («История развития», «Журнал и выводы») read the journal. */
-const reportSectionsKey = (projectId: string) => ["project", projectId, "report", "sections"] as const;
+const reportSectionsKey = (projectId: string) =>
+  ['project', projectId, 'report', 'sections'] as const;
 
 /** «Все задачи проекта» (docs/domain/03 «Task journal»). */
 export const journalQuery = (projectId: string) =>
   queryOptions({
     queryKey: journalKey(projectId),
-    queryFn: () => unwrap(api.GET("/api/projects/{id}/journal", { params: { path: { id: projectId } } })),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/projects/{id}/journal', {
+          params: { path: { id: projectId } },
+        }),
+      ),
   });
 
-const task = (projectId: string, taskId: string) => ({ path: { id: projectId, task_id: taskId } });
+const task = (projectId: string, taskId: string) => ({
+  path: { id: projectId, task_id: taskId },
+});
 
 export type JournalChange =
-  | { kind: "field"; taskId: string; field: JournalField; value: string }
-  | { kind: "status"; taskId: string; status: JournalStatus }
-  | { kind: "position"; taskId: string; target: string; after: boolean }
-  | { kind: "delete"; taskId: string };
+  | { kind: 'field'; taskId: string; field: JournalField; value: string }
+  | { kind: 'status'; taskId: string; status: JournalStatus }
+  | { kind: 'position'; taskId: string; target: string; after: boolean }
+  | { kind: 'delete'; taskId: string };
 
 function send(projectId: string, c: JournalChange): Promise<Journal> {
   switch (c.kind) {
-    case "field":
+    case 'field':
       return unwrap(
-        api.PUT("/api/projects/{id}/journal/tasks/{task_id}/field", {
+        api.PUT('/api/projects/{id}/journal/tasks/{task_id}/field', {
           params: task(projectId, c.taskId),
           body: { field: c.field, value: c.value },
         }),
       );
-    case "status":
+    case 'status':
       return unwrap(
-        api.PUT("/api/projects/{id}/journal/tasks/{task_id}/status", {
+        api.PUT('/api/projects/{id}/journal/tasks/{task_id}/status', {
           params: task(projectId, c.taskId),
           body: { status: c.status },
         }),
       );
-    case "position":
+    case 'position':
       return unwrap(
-        api.PUT("/api/projects/{id}/journal/tasks/{task_id}/position", {
+        api.PUT('/api/projects/{id}/journal/tasks/{task_id}/position', {
           params: task(projectId, c.taskId),
           body: { target: c.target, after: c.after },
         }),
       );
-    case "delete":
-      return unwrap(api.DELETE("/api/projects/{id}/journal/tasks/{task_id}", { params: task(projectId, c.taskId) }));
+    case 'delete':
+      return unwrap(
+        api.DELETE('/api/projects/{id}/journal/tasks/{task_id}', {
+          params: task(projectId, c.taskId),
+        }),
+      );
   }
 }
 
@@ -65,7 +82,9 @@ export function useJournalChange(projectId: string) {
     mutationFn: (c: JournalChange) => send(projectId, c),
     onSuccess: (journal) => {
       queryClient.setQueryData(journalKey(projectId), journal);
-      void queryClient.invalidateQueries({ queryKey: reportSectionsKey(projectId) });
+      void queryClient.invalidateQueries({
+        queryKey: reportSectionsKey(projectId),
+      });
     },
   });
 }
@@ -74,11 +93,21 @@ export function useJournalChange(projectId: string) {
 export function useAddTask(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { section: JournalSection; task: string }): Promise<JournalCreated> =>
-      unwrap(api.POST("/api/projects/{id}/journal/tasks", { params: { path: { id: projectId } }, body })),
+    mutationFn: (body: {
+      section: JournalSection;
+      task: string;
+    }): Promise<JournalCreated> =>
+      unwrap(
+        api.POST('/api/projects/{id}/journal/tasks', {
+          params: { path: { id: projectId } },
+          body,
+        }),
+      ),
     onSuccess: (created) => {
       queryClient.setQueryData(journalKey(projectId), created.journal);
-      void queryClient.invalidateQueries({ queryKey: reportSectionsKey(projectId) });
+      void queryClient.invalidateQueries({
+        queryKey: reportSectionsKey(projectId),
+      });
     },
   });
 }
@@ -86,12 +115,15 @@ export function useAddTask(projectId: string) {
 /** «CSV»: the server's file, saved under its name. */
 export async function downloadJournalCsv(projectId: string) {
   const blob: Blob = await unwrap(
-    api.GET("/api/projects/{id}/journal/export.csv", { params: { path: { id: projectId } }, parseAs: "blob" }),
+    api.GET('/api/projects/{id}/journal/export.csv', {
+      params: { path: { id: projectId } },
+      parseAs: 'blob',
+    }),
   );
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+  const a = document.createElement('a');
   a.href = url;
-  a.download = "guru-tasks.csv";
+  a.download = 'guru-tasks.csv';
   document.body.appendChild(a);
   a.click();
   a.remove();

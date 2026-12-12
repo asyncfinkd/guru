@@ -1,9 +1,9 @@
-import type { Navigator, Product } from "@guru/api-client";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
+import type { Navigator, Product } from '@guru/api-client';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 
-import { catalogQuery, navigatorQuery } from "../../lib/api";
+import { catalogQuery, navigatorQuery } from '../../lib/api';
 import {
   canOpen,
   editForm,
@@ -12,18 +12,19 @@ import {
   type NavigatorState,
   updateNavigator,
   useNavigatorState,
-} from "./navigator-store";
-import { QuickRoute } from "./navigator-quick";
-import { GoalRoute } from "./navigator-route";
-import { btn, field, linkBtn } from "./ui";
+} from './navigator-store';
+import { QuickRoute } from './navigator-quick';
+import { GoalRoute } from './navigator-route';
+import { btn, field, linkBtn } from './ui';
 
-const k = "navigator";
+const k = 'navigator';
 
 /** The product whose units the server reads for the current view. */
 function productFor(s: NavigatorState): string | null {
-  if (s.view === "route" && s.active?.level === "product") return s.active.productId;
-  if (s.view === "product") return s.quickProductId;
-  if (s.view === "form" && s.form.level === "product") return s.form.productId;
+  if (s.view === 'route' && s.active?.level === 'product')
+    return s.active.productId;
+  if (s.view === 'product') return s.quickProductId;
+  if (s.view === 'form' && s.form.level === 'product') return s.form.productId;
   return null;
 }
 
@@ -35,64 +36,94 @@ export function NavigatorPanel({ projectId }: { projectId: string }) {
   const catalog = useQuery(catalogQuery(projectId));
   const products = catalog.data?.products ?? [];
   const productId = productFor(state);
-  const valid = productId && products.some((p) => p.id === productId) ? productId : null;
+  const valid =
+    productId && products.some((p) => p.id === productId) ? productId : null;
   const nav = useQuery(navigatorQuery(projectId, valid));
-  const set = (change: (s: NavigatorState) => NavigatorState) => updateNavigator(projectId, change);
+  const set = (change: (s: NavigatorState) => NavigatorState) =>
+    updateNavigator(projectId, change);
 
   return (
     <section
-      aria-labelledby="navigator-title"
-      className="mb-6 flex flex-col gap-3 rounded-xl border border-line bg-canvas p-3"
+      aria-labelledby='navigator-title'
+      className='mb-6 flex flex-col gap-3 rounded-xl border border-line bg-canvas p-3'
     >
-      <h2 id="navigator-title" className="text-sm font-semibold">
+      <h2 id='navigator-title' className='text-sm font-semibold'>
         {t(`${k}.title`)}
       </h2>
-      {state.view === "form" || (state.view === "route" && !state.active) ? (
+      {state.view === 'form' || (state.view === 'route' && !state.active) ? (
         <GoalForm state={state} data={nav.data} products={products} set={set} />
-      ) : state.view === "route" && state.active ? (
-        <GoalRoute projectId={projectId} state={state} data={nav.data} products={products} set={set} />
+      ) : state.view === 'route' && state.active ? (
+        <GoalRoute
+          projectId={projectId}
+          state={state}
+          data={nav.data}
+          products={products}
+          set={set}
+        />
       ) : (
         <QuickRoute
           projectId={projectId}
-          scope={state.view === "product" ? "product" : "company"}
+          scope={state.view === 'product' ? 'product' : 'company'}
           state={state}
           data={nav.data}
           products={products}
           set={set}
         />
       )}
-      <details className="rounded-lg border border-line bg-surface px-3 py-2 text-xs">
-        <summary className="cursor-pointer font-medium">{t(`${k}.quick.title`)}</summary>
-        <div className="mt-2 flex flex-col gap-1.5">
+      <details className='rounded-lg border border-line bg-surface px-3 py-2 text-xs'>
+        <summary className='cursor-pointer font-medium'>
+          {t(`${k}.quick.title`)}
+        </summary>
+        <div className='mt-2 flex flex-col gap-1.5'>
           <button
-            type="button"
+            type='button'
             className={linkBtn}
-            aria-pressed={state.view === "company"}
-            onClick={() => set((s) => ({ ...s, view: "company" }))}
+            aria-pressed={state.view === 'company'}
+            onClick={() => set((s) => ({ ...s, view: 'company' }))}
           >
             {t(`${k}.quick.company`)}
           </button>
           <button
-            type="button"
+            type='button'
             className={linkBtn}
-            aria-pressed={state.view === "product"}
-            onClick={() => set((s) => ({ ...s, view: "product" }))}
+            aria-pressed={state.view === 'product'}
+            onClick={() => set((s) => ({ ...s, view: 'product' }))}
           >
             {t(`${k}.quick.product`)}
           </button>
           <button
-            type="button"
+            type='button'
             className={linkBtn}
-            aria-pressed={state.view === "route" && state.active?.goal === "direct" && state.active.level === "product"}
+            aria-pressed={
+              state.view === 'route' &&
+              state.active?.goal === 'direct' &&
+              state.active.level === 'product'
+            }
             onClick={() =>
               set((s) => {
                 // Reuses the catalog route «Яндекс Директ · Поиск» at the product level (one passage, not two).
-                const pid = s.active?.productId ?? s.form.productId ?? s.quickProductId;
-                const product = pid && products.some((p) => p.id === pid) ? pid : null;
-                const form: FormState = { direction: "practice", goal: "direct", level: "product", productId: product };
+                const pid =
+                  s.active?.productId ?? s.form.productId ?? s.quickProductId;
+                const product =
+                  pid && products.some((p) => p.id === pid) ? pid : null;
+                const form: FormState = {
+                  direction: 'practice',
+                  goal: 'direct',
+                  level: 'product',
+                  productId: product,
+                };
                 return product
-                  ? { ...s, form, view: "route", active: { goal: "direct", level: "product", productId: product } }
-                  : { ...s, form, view: "form" };
+                  ? {
+                      ...s,
+                      form,
+                      view: 'route',
+                      active: {
+                        goal: 'direct',
+                        level: 'product',
+                        productId: product,
+                      },
+                    }
+                  : { ...s, form, view: 'form' };
               })
             }
           >
@@ -119,22 +150,28 @@ function GoalForm({
   const f = state.form;
   const direction = data?.directions.find((d) => d.key === f.direction);
   const goal = direction?.goals.find((g) => g.key === f.goal);
-  const edit = (change: Partial<FormState>) => set((s) => ({ ...s, form: editForm(s.form, change) }));
+  const edit = (change: Partial<FormState>) =>
+    set((s) => ({ ...s, form: editForm(s.form, change) }));
   const ready = canOpen(
     f,
     products.map((p) => p.id),
   );
   const groups = new Map<string, { key: string; title: string }[]>();
   for (const g of direction?.goals ?? []) {
-    const list = groups.get(g.group ?? "") ?? [];
+    const list = groups.get(g.group ?? '') ?? [];
     list.push({ key: g.key, title: g.title });
-    groups.set(g.group ?? "", list);
+    groups.set(g.group ?? '', list);
   }
-  const outcome = goal && f.level ? (f.level === "company" ? goal.company.outcome : goal.product?.outcome) : null;
+  const outcome =
+    goal && f.level
+      ? f.level === 'company'
+        ? goal.company.outcome
+        : goal.product?.outcome
+      : null;
 
   return (
     <form
-      className="flex flex-col gap-2.5"
+      className='flex flex-col gap-2.5'
       aria-label={t(`${k}.form.legend`)}
       onSubmit={(e) => {
         e.preventDefault();
@@ -143,19 +180,25 @@ function GoalForm({
         const level: Level = f.level;
         set((s) => ({
           ...s,
-          view: "route",
-          active: { goal: goalKey, level, productId: level === "product" ? f.productId : null },
+          view: 'route',
+          active: {
+            goal: goalKey,
+            level,
+            productId: level === 'product' ? f.productId : null,
+          },
         }));
       }}
     >
-      <label className="flex flex-col gap-1 text-xs">
-        <span className="font-medium text-ink-muted">{t(`${k}.form.direction`)}</span>
+      <label className='flex flex-col gap-1 text-xs'>
+        <span className='font-medium text-ink-muted'>
+          {t(`${k}.form.direction`)}
+        </span>
         <select
           className={field}
-          value={f.direction ?? ""}
+          value={f.direction ?? ''}
           onChange={(e) => edit({ direction: e.target.value || null })}
         >
-          <option value="">{t(`${k}.form.chooseDirection`)}</option>
+          <option value=''>{t(`${k}.form.chooseDirection`)}</option>
           {data?.directions.map((d) => (
             <option key={d.key} value={d.key}>
               {d.title}
@@ -164,10 +207,16 @@ function GoalForm({
         </select>
       </label>
       {direction && (
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="font-medium text-ink-muted">{t(`${k}.form.goal`)}</span>
-          <select className={field} value={f.goal ?? ""} onChange={(e) => edit({ goal: e.target.value || null })}>
-            <option value="">{t(`${k}.form.chooseGoal`)}</option>
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='font-medium text-ink-muted'>
+            {t(`${k}.form.goal`)}
+          </span>
+          <select
+            className={field}
+            value={f.goal ?? ''}
+            onChange={(e) => edit({ goal: e.target.value || null })}
+          >
+            <option value=''>{t(`${k}.form.chooseGoal`)}</option>
             {[...groups].map(([group, goals]) =>
               group ? (
                 <optgroup key={group} label={group}>
@@ -189,30 +238,36 @@ function GoalForm({
         </label>
       )}
       {goal && (
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="font-medium text-ink-muted">{t(`${k}.form.level`)}</span>
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='font-medium text-ink-muted'>
+            {t(`${k}.form.level`)}
+          </span>
           <select
             className={field}
-            value={f.level ?? ""}
-            onChange={(e) => edit({ level: (e.target.value || null) as Level | null })}
+            value={f.level ?? ''}
+            onChange={(e) =>
+              edit({ level: (e.target.value || null) as Level | null })
+            }
           >
-            <option value="">{t(`${k}.form.chooseLevel`)}</option>
-            <option value="company">{t(`${k}.levels.company`)}</option>
-            <option value="product">{t(`${k}.levels.product`)}</option>
+            <option value=''>{t(`${k}.form.chooseLevel`)}</option>
+            <option value='company'>{t(`${k}.levels.company`)}</option>
+            <option value='product'>{t(`${k}.levels.product`)}</option>
           </select>
         </label>
       )}
-      {goal && f.level === "product" && (
-        <div className="flex flex-col gap-1 text-xs">
+      {goal && f.level === 'product' && (
+        <div className='flex flex-col gap-1 text-xs'>
           {products.length ? (
-            <label className="flex flex-col gap-1">
-              <span className="font-medium text-ink-muted">{t(`${k}.form.product`)}</span>
+            <label className='flex flex-col gap-1'>
+              <span className='font-medium text-ink-muted'>
+                {t(`${k}.form.product`)}
+              </span>
               <select
                 className={field}
-                value={f.productId ?? ""}
+                value={f.productId ?? ''}
                 onChange={(e) => edit({ productId: e.target.value || null })}
               >
-                <option value="">{t(`${k}.form.chooseProduct`)}</option>
+                <option value=''>{t(`${k}.form.chooseProduct`)}</option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -222,24 +277,30 @@ function GoalForm({
             </label>
           ) : (
             <>
-              <span className="font-medium text-ink-muted">{t(`${k}.form.product`)}</span>
-              <p className="text-ink-muted">{t(`${k}.form.noProducts`)}</p>
+              <span className='font-medium text-ink-muted'>
+                {t(`${k}.form.product`)}
+              </span>
+              <p className='text-ink-muted'>{t(`${k}.form.noProducts`)}</p>
               <CatalogLink />
             </>
           )}
         </div>
       )}
       {outcome && (
-        <p className="text-xs text-ink-muted">
-          <span className="font-medium">{t(`${k}.form.outcome`)}: </span>
+        <p className='text-xs text-ink-muted'>
+          <span className='font-medium'>{t(`${k}.form.outcome`)}: </span>
           {outcome}
         </p>
       )}
-      <button type="submit" className={btn} disabled={!ready}>
+      <button type='submit' className={btn} disabled={!ready}>
         {t(`${k}.form.open`)}
       </button>
       {state.active && (
-        <button type="button" className={linkBtn} onClick={() => set((s) => ({ ...s, view: "route" }))}>
+        <button
+          type='button'
+          className={linkBtn}
+          onClick={() => set((s) => ({ ...s, view: 'route' }))}
+        >
           {t(`${k}.form.backToRoute`)}
         </button>
       )}
@@ -249,9 +310,13 @@ function GoalForm({
 
 function CatalogLink() {
   const { t } = useTranslation();
-  const { projectId } = useParams({ from: "/authed/projects/$projectId" });
+  const { projectId } = useParams({ from: '/authed/projects/$projectId' });
   return (
-    <Link to="/projects/$projectId/passport" params={{ projectId }} className={linkBtn}>
+    <Link
+      to='/projects/$projectId/passport'
+      params={{ projectId }}
+      className={linkBtn}
+    >
       {t(`${k}.form.openCatalog`)}
     </Link>
   );

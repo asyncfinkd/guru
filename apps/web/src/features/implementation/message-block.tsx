@@ -1,18 +1,27 @@
-import type { ImplementationMessage, MessageStage, MessageStageView } from "@guru/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { type FormEvent, type KeyboardEvent, useState } from "react";
-import { useTranslation } from "react-i18next";
+import type {
+  ImplementationMessage,
+  MessageStage,
+  MessageStageView,
+} from '@guru/api-client';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { type FormEvent, type KeyboardEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert, Button, Skeleton } from "../../components/ui";
-import { errorMessage } from "../../lib/api";
-import { StatusPill } from "../starting-point/status-pill";
-import { planKey } from "./content-plan-query";
-import { MessageLogicPanel } from "./message-logic";
-import { type MessageScope, messageQuery, putMessageChoice, putMessageVariant } from "./message-query";
+import { Alert, Button, Skeleton } from '../../components/ui';
+import { errorMessage } from '../../lib/api';
+import { StatusPill } from '../starting-point/status-pill';
+import { planKey } from './content-plan-query';
+import { MessageLogicPanel } from './message-logic';
+import {
+  type MessageScope,
+  messageQuery,
+  putMessageChoice,
+  putMessageVariant,
+} from './message-query';
 
-const k = "implementation.message";
-const linkCls = "text-xs font-medium underline underline-offset-2";
+const k = 'implementation.message';
+const linkCls = 'text-xs font-medium underline underline-offset-2';
 
 type Editing = { stage: MessageStage; variant: number } | null;
 
@@ -38,7 +47,7 @@ export function MessageBlock({
     projectId,
     productId,
     productName,
-    anchor: productId ? "g4-product-message" : "g4-company-message",
+    anchor: productId ? 'g4-product-message' : 'g4-company-message',
   };
   const query = useQuery(messageQuery(scope));
   const [editing, setEditing] = useState<Editing>(null);
@@ -46,35 +55,53 @@ export function MessageBlock({
   const product = productId !== undefined;
 
   return (
-    <details open id={scope.anchor} className="rounded-xl border border-line bg-surface">
-      <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-5 py-4">
-        <span className="text-sm font-medium">{t(product ? `${k}.productTitle` : `${k}.title`)}</span>
-        {data && <StatusPill status={data.status} label={t(`${k}.label.${data.label}`)} />}
+    <details
+      open
+      id={scope.anchor}
+      className='rounded-xl border border-line bg-surface'
+    >
+      <summary className='flex cursor-pointer flex-wrap items-center gap-2 px-5 py-4'>
+        <span className='text-sm font-medium'>
+          {t(product ? `${k}.productTitle` : `${k}.title`)}
+        </span>
         {data && (
-          <span className="ml-auto text-xs text-ink-muted">
+          <StatusPill
+            status={data.status}
+            label={t(`${k}.label.${data.label}`)}
+          />
+        )}
+        {data && (
+          <span className='ml-auto text-xs text-ink-muted'>
             {product
               ? t(`${k}.productProgress`, { name: productName, n: data.chosen })
               : t(`${k}.progress`, { n: data.chosen })}
           </span>
         )}
       </summary>
-      <div className="flex flex-col gap-5 border-t border-line px-5 py-4 text-sm">
-        {query.isPending && <Skeleton className="h-40" />}
-        {query.isError && <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>}
+      <div className='flex flex-col gap-5 border-t border-line px-5 py-4 text-sm'>
+        {query.isPending && <Skeleton className='h-40' />}
+        {query.isError && (
+          <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>
+        )}
         {data && (
           <>
             <MessageLogicPanel scope={scope} />
-            <section aria-label={t(`${k}.final`)} className="flex flex-col gap-4">
-              <h3 className="text-base font-semibold">{t(`${k}.final`)}</h3>
+            <section
+              aria-label={t(`${k}.final`)}
+              className='flex flex-col gap-4'
+            >
+              <h3 className='text-base font-semibold'>{t(`${k}.final`)}</h3>
               {!data.offer_ready && (
                 <section aria-label={t(`${k}.sources`)}>
                   <strong>{t(`${k}.sources`)}</strong>
-                  <p className="mt-1 text-ink-muted">
-                    {t(`${k}.needOffer`)}{" "}
+                  <p className='mt-1 text-ink-muted'>
+                    {t(`${k}.needOffer`)}{' '}
                     <Link
-                      to="/projects/$projectId/gates/$gateSlug"
-                      params={{ projectId, gateSlug: "starting-point" }}
-                      hash={product ? "gate0-block-product" : "gate0-block-offer"}
+                      to='/projects/$projectId/gates/$gateSlug'
+                      params={{ projectId, gateSlug: 'starting-point' }}
+                      hash={
+                        product ? 'gate0-block-product' : 'gate0-block-offer'
+                      }
                       className={linkCls}
                     >
                       {t(product ? `${k}.productOfferLink` : `${k}.offerLink`)}
@@ -88,7 +115,9 @@ export function MessageBlock({
                   scope={scope}
                   number={i + 1}
                   view={stage}
-                  editing={editing?.stage === stage.stage ? editing.variant : null}
+                  editing={
+                    editing?.stage === stage.stage ? editing.variant : null
+                  }
                   setEditing={setEditing}
                 />
               ))}
@@ -121,37 +150,50 @@ function Stage({
   const [active, setActive] = useState(selected ?? 1);
   const move = (next: number) => setActive(Math.max(0, Math.min(2, next)));
   const choose = useMutation({
-    mutationFn: (variant: number | null) => putMessageChoice(scope, { stage: view.stage, variant }),
+    mutationFn: (variant: number | null) =>
+      putMessageChoice(scope, { stage: view.stage, variant }),
     onSuccess: (next: ImplementationMessage) => {
       qc.setQueryData(messageQuery(scope).queryKey, next);
       // The plan of the same scope shows the chosen message («Итоговое сообщение»).
       void qc.invalidateQueries({ queryKey: planKey(scope) });
     },
   });
-  const published = selected !== null ? view.variants[selected]?.text : "";
+  const published = selected !== null ? view.variants[selected]?.text : '';
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
-    const next = { ArrowLeft: active - 1, ArrowRight: active + 1, Home: 0, End: 2 }[e.key];
+    const next = {
+      ArrowLeft: active - 1,
+      ArrowRight: active + 1,
+      Home: 0,
+      End: 2,
+    }[e.key];
     if (next === undefined) return;
     e.preventDefault();
     move(next);
   };
 
   return (
-    <section id={`${scope.anchor}-${view.stage}`} className="flex flex-col gap-3 rounded-lg border border-line p-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+    <section
+      id={`${scope.anchor}-${view.stage}`}
+      className='flex flex-col gap-3 rounded-lg border border-line p-4'
+    >
+      <header className='flex flex-wrap items-start justify-between gap-3'>
         <div>
-          <small className="text-xs text-ink-muted">{t(`${k}.stageNumber`, { n: number })}</small>
-          <h4 className="font-semibold">{title}</h4>
-          <p className="text-ink-muted">{t(`${s}.purpose`)}</p>
+          <small className='text-xs text-ink-muted'>
+            {t(`${k}.stageNumber`, { n: number })}
+          </small>
+          <h4 className='font-semibold'>{title}</h4>
+          <p className='text-ink-muted'>{t(`${s}.purpose`)}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <span role="status" className="text-xs text-ink-muted">
-            {selected !== null ? t(`${k}.choice.picked`, { n: selected + 1 }) : t(`${k}.choice.none`)}
+        <div className='flex items-center gap-2'>
+          <span role='status' className='text-xs text-ink-muted'>
+            {selected !== null
+              ? t(`${k}.choice.picked`, { n: selected + 1 })
+              : t(`${k}.choice.none`)}
           </span>
           <Button
-            variant="secondary"
-            className="h-8 px-3"
+            variant='secondary'
+            className='h-8 px-3'
             aria-label={t(`${k}.prev`, { stage: title })}
             disabled={active === 0}
             onClick={() => move(active - 1)}
@@ -159,8 +201,8 @@ function Stage({
             ‹
           </Button>
           <Button
-            variant="secondary"
-            className="h-8 px-3"
+            variant='secondary'
+            className='h-8 px-3'
             aria-label={t(`${k}.next`, { stage: title })}
             disabled={active === 2}
             onClick={() => move(active + 1)}
@@ -173,7 +215,7 @@ function Stage({
         {published ? (
           <>
             <strong>{t(`${k}.published`)}</strong>
-            <p className="mt-1 whitespace-pre-wrap">{published}</p>
+            <p className='mt-1 whitespace-pre-wrap'>{published}</p>
           </>
         ) : (
           <strong>{t(`${k}.notPublished`)}</strong>
@@ -181,11 +223,11 @@ function Stage({
       </div>
       <div
         tabIndex={0}
-        role="region"
+        role='region'
         aria-roledescription={t(`${k}.carouselRole`)}
         aria-label={t(`${k}.carousel`, { stage: title })}
         onKeyDown={onKey}
-        className="grid grid-cols-1 gap-3 rounded-lg md:grid-cols-3"
+        className='grid grid-cols-1 gap-3 rounded-lg md:grid-cols-3'
       >
         {view.variants.map((line, i) => {
           const hidden = i !== active;
@@ -195,18 +237,22 @@ function Stage({
               key={i}
               aria-hidden={hidden}
               inert={hidden}
-              className={`flex flex-col gap-2 rounded-lg border p-3 ${picked ? "border-status-ready/60" : "border-line"} ${hidden ? "hidden opacity-50 md:flex" : ""}`}
+              className={`flex flex-col gap-2 rounded-lg border p-3 ${picked ? 'border-status-ready/60' : 'border-line'} ${hidden ? 'hidden opacity-50 md:flex' : ''}`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium">
+              <div className='flex items-center justify-between gap-2'>
+                <span className='text-xs font-medium'>
                   {t(`${k}.card`, { n: i + 1, label: t(`${s}.variants.${i}`) })}
                 </span>
-                <small className="text-xs text-ink-muted">
-                  {picked ? t(`${k}.cardStatus.picked`) : t(`${k}.cardStatus.variant`)}
+                <small className='text-xs text-ink-muted'>
+                  {picked
+                    ? t(`${k}.cardStatus.picked`)
+                    : t(`${k}.cardStatus.variant`)}
                 </small>
               </div>
-              <p className={line.text ? "" : "text-ink-muted"}>{line.excerpt || t(`${k}.empty`)}</p>
-              <footer className="mt-auto flex flex-wrap gap-2">
+              <p className={line.text ? '' : 'text-ink-muted'}>
+                {line.excerpt || t(`${k}.empty`)}
+              </p>
+              <footer className='mt-auto flex flex-wrap gap-2'>
                 <Button
                   aria-pressed={picked}
                   disabled={!line.text || choose.isPending}
@@ -214,7 +260,10 @@ function Stage({
                 >
                   {picked ? t(`${k}.unselect`) : t(`${k}.select`)}
                 </Button>
-                <Button variant="secondary" onClick={() => setEditing({ stage: view.stage, variant: i })}>
+                <Button
+                  variant='secondary'
+                  onClick={() => setEditing({ stage: view.stage, variant: i })}
+                >
                   {t(`${k}.edit`)}
                 </Button>
               </footer>
@@ -222,18 +271,20 @@ function Stage({
           );
         })}
       </div>
-      {choose.isError && <Alert>{errorMessage(choose.error, t("errors.generic"))}</Alert>}
-      <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
-        <strong aria-live="polite">{t(`${k}.count`, { n: active + 1 })}</strong>
-        <div className="flex gap-1">
+      {choose.isError && (
+        <Alert>{errorMessage(choose.error, t('errors.generic'))}</Alert>
+      )}
+      <div className='flex flex-wrap items-center gap-3 text-xs text-ink-muted'>
+        <strong aria-live='polite'>{t(`${k}.count`, { n: active + 1 })}</strong>
+        <div className='flex gap-1'>
           {[0, 1, 2].map((i) => (
             <button
               key={i}
-              type="button"
+              type='button'
               aria-pressed={i === active}
               aria-label={t(`${k}.dot`, { n: i + 1, stage: title })}
               onClick={() => move(i)}
-              className={`h-2.5 w-2.5 rounded-full ${i === active ? "bg-ink" : "bg-line"}`}
+              className={`h-2.5 w-2.5 rounded-full ${i === active ? 'bg-ink' : 'bg-line'}`}
             />
           ))}
         </div>
@@ -245,7 +296,7 @@ function Stage({
           scope={scope}
           stage={view.stage}
           variant={editing}
-          initial={view.variants[editing]?.text ?? ""}
+          initial={view.variants[editing]?.text ?? ''}
           close={() => setEditing(null)}
         />
       )}
@@ -282,29 +333,36 @@ function VariantEditor({
     if (text.trim()) save.mutate();
   };
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2 rounded-lg border border-line p-3">
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium">{t(`${k}.editor.text`)}</span>
+    <form
+      onSubmit={submit}
+      className='flex flex-col gap-2 rounded-lg border border-line p-3'
+    >
+      <label className='flex flex-col gap-1'>
+        <span className='text-xs font-medium'>{t(`${k}.editor.text`)}</span>
         <textarea
-          name="message"
+          name='message'
           required
           maxLength={240}
           rows={3}
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+          className='rounded-lg border border-line bg-surface px-3 py-2 text-sm'
         />
       </label>
-      {save.isError && <Alert>{errorMessage(save.error, t("errors.generic"))}</Alert>}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={save.isPending}>
+      {save.isError && (
+        <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
+      )}
+      <div className='flex flex-wrap items-center gap-2'>
+        <Button type='submit' disabled={save.isPending}>
           {t(`${k}.editor.apply`)}
         </Button>
-        <Button variant="secondary" onClick={close}>
+        <Button variant='secondary' onClick={close}>
           {t(`${k}.editor.close`)}
         </Button>
-        <small className="text-xs text-ink-muted">{t(`${k}.editor.length`, { n: text.length })}</small>
+        <small className='text-xs text-ink-muted'>
+          {t(`${k}.editor.length`, { n: text.length })}
+        </small>
       </div>
     </form>
   );

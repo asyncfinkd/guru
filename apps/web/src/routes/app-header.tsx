@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
 
-import { Button } from "../components/ui";
-import { api, meQuery } from "../lib/api";
-import { THEMES, useTheme } from "../lib/theme";
+import { Button } from '../components/ui';
+import { api, meQuery } from '../lib/api';
+import { THEMES, useTheme } from '../lib/theme';
 
 export function AppHeader() {
   const { t } = useTranslation();
@@ -12,25 +12,31 @@ export function AppHeader() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const logout = useMutation({
-    mutationFn: () => api.POST("/api/auth/logout"),
+    mutationFn: () => api.POST('/api/auth/logout'),
     onSuccess: async () => {
       queryClient.clear();
-      await navigate({ to: "/login" });
+      await navigate({ to: '/login' });
     },
   });
 
   return (
-    <header className="border-b border-line bg-surface">
-      <div className="flex h-14 items-center justify-between px-6">
-        <Link to="/" className="flex items-center gap-2 font-semibold">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-sm text-on-brand">Г</span>
-          {t("app.name")}
+    <header className='border-b border-line bg-surface'>
+      <div className='flex h-14 items-center justify-between px-6'>
+        <Link to='/' className='flex items-center gap-2 font-semibold'>
+          <span className='flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-sm text-on-brand'>
+            Г
+          </span>
+          {t('app.name')}
         </Link>
-        <div className="flex items-center gap-3 text-sm">
+        <div className='flex items-center gap-3 text-sm'>
           <ThemeSwitch />
-          <span className="text-ink-muted">{me.data?.name}</span>
-          <Button variant="ghost" className="h-8 px-3" onClick={() => logout.mutate()}>
-            {t("auth.logout")}
+          <span className='text-ink-muted'>{me.data?.name}</span>
+          <Button
+            variant='ghost'
+            className='h-8 px-3'
+            onClick={() => logout.mutate()}
+          >
+            {t('auth.logout')}
           </Button>
         </div>
       </div>
@@ -42,14 +48,18 @@ function ThemeSwitch() {
   const { t } = useTranslation();
   const [theme, setTheme] = useTheme();
   return (
-    <div role="group" aria-label={t("theme.label")} className="flex rounded-lg border border-line p-0.5">
+    <div
+      role='group'
+      aria-label={t('theme.label')}
+      className='flex rounded-lg border border-line p-0.5'
+    >
       {THEMES.map((option) => (
         <button
           key={option}
-          type="button"
+          type='button'
           aria-pressed={theme === option}
           onClick={() => setTheme(option)}
-          className="rounded-md px-2 py-1 text-xs text-ink-muted hover:text-ink aria-pressed:bg-brand-soft aria-pressed:font-medium aria-pressed:text-brand"
+          className='rounded-md px-2 py-1 text-xs text-ink-muted hover:text-ink aria-pressed:bg-brand-soft aria-pressed:font-medium aria-pressed:text-brand'
         >
           {t(`theme.${option}`)}
         </button>

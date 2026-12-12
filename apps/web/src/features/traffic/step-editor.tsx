@@ -7,14 +7,21 @@ import {
   type TrafficServiceStep,
   type TrafficStepResult,
   unwrap,
-} from "@guru/api-client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+} from '@guru/api-client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { Alert } from "../../components/ui";
-import { api, errorMessage } from "../../lib/api";
-import { trafficReadinessQuery } from "./traffic-query";
+import { Alert } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { trafficReadinessQuery } from './traffic-query';
 import {
   editGroups,
   fieldNames,
@@ -25,28 +32,40 @@ import {
   removeStep,
   saveStep,
   type StepForm,
-} from "./step-editor-view";
+} from './step-editor-view';
 
-const k = "traffic.editor";
-const textButton = "text-sm font-semibold hover:underline disabled:opacity-50";
+const k = 'traffic.editor';
+const textButton = 'text-sm font-semibold hover:underline disabled:opacity-50';
 const input =
-  "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm font-normal text-ink focus:outline-none focus:ring-2 focus:ring-ink/20";
+  'w-full rounded-md border border-line bg-surface px-3 py-2 text-sm font-normal text-ink focus:outline-none focus:ring-2 focus:ring-ink/20';
 
 /** Which service has an open step form: one at a time on the page (legacy `g2StepCloseOtherEditors`). */
-const ActiveForm = createContext<{ active: string | null; setActive: (id: string | null) => void }>({
+const ActiveForm = createContext<{
+  active: string | null;
+  setActive: (id: string | null) => void;
+}>({
   active: null,
   setActive: () => {},
 });
 
 export function StepEditorProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<string | null>(null);
-  return <ActiveForm.Provider value={{ active, setActive }}>{children}</ActiveForm.Provider>;
+  return (
+    <ActiveForm.Provider value={{ active, setActive }}>
+      {children}
+    </ActiveForm.Provider>
+  );
 }
 
 type Draft = { id: string } | { groupIndex: number; newId: string };
 
 /** The removed step kept for «Отменить» for 6 s (legacy `g2StepUndo`). */
-type Undo = { layout: TrafficLayout; stepId: string; result: TrafficStepResult | null; values: Record<string, string> };
+type Undo = {
+  layout: TrafficLayout;
+  stepId: string;
+  result: TrafficStepResult | null;
+  values: Record<string, string>;
+};
 
 /** «Изменить» of a company service (docs/domain/01-gates-0-2.md «Gate 2 · Step editor»): the compact list with
  * «Изменить» / «Удалить» per step, «+ Добавить шаг» per group and the step form. */
@@ -65,7 +84,7 @@ export function StepEditor({
   const qc = useQueryClient();
   const { active, setActive } = useContext(ActiveForm);
   const [draftState, setDraft] = useState<Draft | null>(null);
-  const [confirming, setConfirming] = useState("");
+  const [confirming, setConfirming] = useState('');
   const [undo, setUndo] = useState<Undo | null>(null);
   const draft = active === service.id ? draftState : null;
   const layout = service.layout as TrafficLayout;
@@ -73,15 +92,23 @@ export function StepEditor({
   const save = useMutation({
     mutationFn: (body: {
       layout: TrafficLayout;
-      restore?: { step_id: string; result: TrafficStepResult | null; values: Record<string, string> };
+      restore?: {
+        step_id: string;
+        result: TrafficStepResult | null;
+        values: Record<string, string>;
+      };
     }) =>
       unwrap(
-        api.PUT("/api/projects/{id}/traffic-readiness/services/{service_id}/layout", {
-          params: { path: { id: projectId, service_id: service.id } },
-          body: { layout: body.layout, restore: body.restore ?? null },
-        }),
+        api.PUT(
+          '/api/projects/{id}/traffic-readiness/services/{service_id}/layout',
+          {
+            params: { path: { id: projectId, service_id: service.id } },
+            body: { layout: body.layout, restore: body.restore ?? null },
+          },
+        ),
       ),
-    onSuccess: (next: TrafficReadiness) => qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
+    onSuccess: (next: TrafficReadiness) =>
+      qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
   });
 
   // Another block opened its form: this one closes (legacy `g2StepCloseOtherEditors`).
@@ -98,11 +125,11 @@ export function StepEditor({
   const open = (d: Draft) => {
     setActive(service.id);
     setDraft(d);
-    setConfirming("");
+    setConfirming('');
   };
   const close = () => {
     setDraft(null);
-    setConfirming("");
+    setConfirming('');
   };
   const remove = (step: TrafficServiceStep) => {
     const values = Object.fromEntries(step.fields.map((f) => [f.id, f.value]));
@@ -111,7 +138,12 @@ export function StepEditor({
       {
         onSuccess: () => {
           close();
-          setUndo({ layout, stepId: step.id, result: step.result ?? null, values });
+          setUndo({
+            layout,
+            stepId: step.id,
+            result: step.result ?? null,
+            values,
+          });
         },
       },
     );
@@ -121,26 +153,33 @@ export function StepEditor({
   let index = 0;
   return (
     <div
-      className="flex flex-col gap-4"
+      className='flex flex-col gap-4'
       onKeyDown={(e) => {
-        if (e.key === "Escape" && (draft || confirming)) {
+        if (e.key === 'Escape' && (draft || confirming)) {
           e.preventDefault();
           close();
         }
       }}
     >
-      {save.isError && <Alert>{errorMessage(save.error, t("errors.generic"))}</Alert>}
+      {save.isError && (
+        <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
+      )}
       {groups.map((group, gi) => {
-        const adding = draft && "newId" in draft && draft.groupIndex === gi;
+        const adding = draft && 'newId' in draft && draft.groupIndex === gi;
         return (
-          <section key={gi} className="flex flex-col">
-            {group.title && <h4 className="text-sm font-semibold">{group.title}</h4>}
-            <ol className="flex flex-col">
+          <section key={gi} className='flex flex-col'>
+            {group.title && (
+              <h4 className='text-sm font-semibold'>{group.title}</h4>
+            )}
+            <ol className='flex flex-col'>
               {group.steps.map((step) => {
-                const number = String(++index).padStart(2, "0");
-                if (draft && "id" in draft && draft.id === step.id)
+                const number = String(++index).padStart(2, '0');
+                if (draft && 'id' in draft && draft.id === step.id)
                   return (
-                    <li key={step.id} className="border-b border-line py-4 sm:pl-[72px]">
+                    <li
+                      key={step.id}
+                      className='border-b border-line py-4 sm:pl-[72px]'
+                    >
                       <StepFormView
                         title={t(`${k}.editTitle`)}
                         step={step}
@@ -148,7 +187,14 @@ export function StepEditor({
                         onCancel={close}
                         onSave={(form) =>
                           save.mutate(
-                            { layout: saveStep(layout, { id: step.id }, form, step.system_fields.length > 0) },
+                            {
+                              layout: saveStep(
+                                layout,
+                                { id: step.id },
+                                form,
+                                step.system_fields.length > 0,
+                              ),
+                            },
                             { onSuccess: close },
                           )
                         }
@@ -157,27 +203,41 @@ export function StepEditor({
                   );
                 const names = fieldNames(step);
                 return (
-                  <li key={step.id} className="border-b border-line">
-                    <div className="grid grid-cols-[28px_32px_minmax(0,1fr)] items-center gap-3 py-3 sm:grid-cols-[28px_32px_minmax(0,1fr)_auto]">
-                      <span className="text-xs font-semibold text-ink-muted">{number}</span>
-                      <span
-                        aria-hidden="true"
-                        className="flex h-6 w-6 items-center justify-center rounded-full border border-line text-xs opacity-70"
-                      >
-                        {step.state === "ready" ? "✓" : step.state === "problem" ? "!" : ""}
+                  <li key={step.id} className='border-b border-line'>
+                    <div className='grid grid-cols-[28px_32px_minmax(0,1fr)] items-center gap-3 py-3 sm:grid-cols-[28px_32px_minmax(0,1fr)_auto]'>
+                      <span className='text-xs font-semibold text-ink-muted'>
+                        {number}
                       </span>
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <strong className="text-sm font-semibold break-words">{step.what}</strong>
-                        <small className="text-xs text-ink-muted">
-                          {names.length ? t(`${k}.fields`, { names: names.join(", ") }) : t(`${k}.noFields`)}
+                      <span
+                        aria-hidden='true'
+                        className='flex h-6 w-6 items-center justify-center rounded-full border border-line text-xs opacity-70'
+                      >
+                        {step.state === 'ready'
+                          ? '✓'
+                          : step.state === 'problem'
+                            ? '!'
+                            : ''}
+                      </span>
+                      <span className='flex min-w-0 flex-col gap-0.5'>
+                        <strong className='text-sm font-semibold break-words'>
+                          {step.what}
+                        </strong>
+                        <small className='text-xs text-ink-muted'>
+                          {names.length
+                            ? t(`${k}.fields`, { names: names.join(', ') })
+                            : t(`${k}.noFields`)}
                         </small>
                       </span>
-                      <span className="col-start-3 flex flex-wrap items-center gap-3 sm:col-start-auto">
-                        <button type="button" className={textButton} onClick={() => open({ id: step.id })}>
+                      <span className='col-start-3 flex flex-wrap items-center gap-3 sm:col-start-auto'>
+                        <button
+                          type='button'
+                          className={textButton}
+                          onClick={() => open({ id: step.id })}
+                        >
                           {t(`${k}.edit`)}
                         </button>
                         <button
-                          type="button"
+                          type='button'
                           className={`${textButton} text-status-problem`}
                           disabled={save.isPending}
                           onClick={() => {
@@ -193,14 +253,21 @@ export function StepEditor({
                       </span>
                     </div>
                     {confirming === step.id && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 text-sm sm:pl-[72px]">
-                        <span>{t(`${k}.confirmDelete`, { title: step.what })}</span>
-                        <span className="flex gap-3">
-                          <button type="button" className={textButton} autoFocus onClick={() => setConfirming("")}>
+                      <div className='flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 text-sm sm:pl-[72px]'>
+                        <span>
+                          {t(`${k}.confirmDelete`, { title: step.what })}
+                        </span>
+                        <span className='flex gap-3'>
+                          <button
+                            type='button'
+                            className={textButton}
+                            autoFocus
+                            onClick={() => setConfirming('')}
+                          >
                             {t(`${k}.cancel`)}
                           </button>
                           <button
-                            type="button"
+                            type='button'
                             className={`${textButton} text-status-problem`}
                             disabled={save.isPending}
                             onClick={() => remove(step)}
@@ -214,7 +281,7 @@ export function StepEditor({
                 );
               })}
               {adding && (
-                <li className="border-b border-line py-4 sm:pl-[72px]">
+                <li className='border-b border-line py-4 sm:pl-[72px]'>
                   <StepFormView
                     title={t(`${k}.newTitle`)}
                     step={null}
@@ -222,7 +289,14 @@ export function StepEditor({
                     onCancel={close}
                     onSave={(form) =>
                       save.mutate(
-                        { layout: saveStep(layout, { groupIndex: gi, newId: draft.newId }, form, false) },
+                        {
+                          layout: saveStep(
+                            layout,
+                            { groupIndex: gi, newId: draft.newId },
+                            form,
+                            false,
+                          ),
+                        },
                         { onSuccess: close },
                       )
                     }
@@ -231,10 +305,12 @@ export function StepEditor({
               )}
             </ol>
             {!group.steps.length && !adding && (
-              <p className="mt-3 text-xs text-ink-muted sm:ml-[72px]">{t(`${k}.empty`)}</p>
+              <p className='mt-3 text-xs text-ink-muted sm:ml-[72px]'>
+                {t(`${k}.empty`)}
+              </p>
             )}
             <button
-              type="button"
+              type='button'
               className={`${textButton} mt-2 self-start sm:ml-[72px]`}
               onClick={() => open({ groupIndex: gi, newId: newStepId() })}
             >
@@ -245,17 +321,24 @@ export function StepEditor({
       })}
       {undo && (
         <div
-          role="status"
-          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-line bg-surface px-4 py-2.5 text-sm whitespace-nowrap shadow-lg"
+          role='status'
+          className='fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-line bg-surface px-4 py-2.5 text-sm whitespace-nowrap shadow-lg'
         >
           {t(`${k}.deleted`)}
           <button
-            type="button"
-            className="font-semibold underline"
+            type='button'
+            className='font-semibold underline'
             onClick={() => {
               const u = undo;
               setUndo(null);
-              save.mutate({ layout: u.layout, restore: { step_id: u.stepId, result: u.result, values: u.values } });
+              save.mutate({
+                layout: u.layout,
+                restore: {
+                  step_id: u.stepId,
+                  result: u.result,
+                  values: u.values,
+                },
+              });
             }}
           >
             {t(`${k}.undo`)}
@@ -266,7 +349,7 @@ export function StepEditor({
   );
 }
 
-const kinds: TrafficFieldKind[] = ["text", "digits", "url"];
+const kinds: TrafficFieldKind[] = ['text', 'digits', 'url'];
 
 /** «Изменить шаг» / «Новый шаг» (legacy `g2StepEditorForm`). */
 function StepFormView({
@@ -288,19 +371,33 @@ function StepFormView({
   const whatRef = useRef<HTMLTextAreaElement>(null);
   const system = step?.system_fields ?? [];
   useEffect(() => whatRef.current?.focus(), []);
-  const set = (key: keyof Omit<StepForm, "fields">, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key: keyof Omit<StepForm, 'fields'>, value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
   const setField = (id: string, patch: Partial<TrafficCustomField>) =>
-    setForm((f) => ({ ...f, fields: f.fields.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
-  const area = (key: "where" | "check" | "troubleshooting" | "reconciliation") => (
-    <label key={key} className="flex flex-col gap-1 text-xs font-bold text-ink-muted">
+    setForm((f) => ({
+      ...f,
+      fields: f.fields.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+    }));
+  const area = (
+    key: 'where' | 'check' | 'troubleshooting' | 'reconciliation',
+  ) => (
+    <label
+      key={key}
+      className='flex flex-col gap-1 text-xs font-bold text-ink-muted'
+    >
       <span>{t(`${k}.${key}`)}</span>
-      <textarea rows={1} className={`${input} resize-y`} value={form[key]} onChange={(e) => set(key, e.target.value)} />
+      <textarea
+        rows={1}
+        className={`${input} resize-y`}
+        value={form[key]}
+        onChange={(e) => set(key, e.target.value)}
+      />
     </label>
   );
 
   return (
     <form
-      className="flex w-full max-w-[780px] flex-col gap-4"
+      className='flex w-full max-w-[780px] flex-col gap-4'
       onSubmit={(e) => {
         e.preventDefault();
         if (!form.what.trim()) {
@@ -311,8 +408,8 @@ function StepFormView({
         onSave(form);
       }}
     >
-      <h5 className="text-sm font-semibold">{title}</h5>
-      <label className="flex flex-col gap-1 text-xs font-bold text-ink-muted">
+      <h5 className='text-sm font-semibold'>{title}</h5>
+      <label className='flex flex-col gap-1 text-xs font-bold text-ink-muted'>
         <span>{t(`${k}.what`)}</span>
         <textarea
           ref={whatRef}
@@ -320,37 +417,43 @@ function StepFormView({
           required
           className={`${input} resize-y`}
           value={form.what}
-          onChange={(e) => set("what", e.target.value)}
+          onChange={(e) => set('what', e.target.value)}
         />
       </label>
-      {error && <small className="text-xs font-bold">{t(`${k}.whatRequired`)}</small>}
-      <div className="flex flex-col gap-3">
-        {area("where")}
-        {area("check")}
-        {area("troubleshooting")}
-        {area("reconciliation")}
-        <label className="flex flex-col gap-1 text-xs font-bold text-ink-muted">
+      {error && (
+        <small className='text-xs font-bold'>{t(`${k}.whatRequired`)}</small>
+      )}
+      <div className='flex flex-col gap-3'>
+        {area('where')}
+        {area('check')}
+        {area('troubleshooting')}
+        {area('reconciliation')}
+        <label className='flex flex-col gap-1 text-xs font-bold text-ink-muted'>
           <span>{t(`${k}.source`)}</span>
           <input
-            type="url"
+            type='url'
             className={input}
             value={form.source_url}
-            onChange={(e) => set("source_url", e.target.value)}
+            onChange={(e) => set('source_url', e.target.value)}
           />
         </label>
       </div>
-      <div className="flex flex-col gap-2.5">
-        <strong className="text-sm font-semibold">{t(`${k}.stepFields`)}</strong>
+      <div className='flex flex-col gap-2.5'>
+        <strong className='text-sm font-semibold'>
+          {t(`${k}.stepFields`)}
+        </strong>
         {system.length > 0 ? (
-          <p className="text-xs text-ink-muted">{t(`${k}.systemFields`, { names: system.join(", ") })}</p>
+          <p className='text-xs text-ink-muted'>
+            {t(`${k}.systemFields`, { names: system.join(', ') })}
+          </p>
         ) : (
           <>
             {form.fields.map((f) => (
               <div
                 key={f.id}
-                className="grid grid-cols-[minmax(0,1fr)_minmax(110px,40%)] items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(120px,180px)_auto]"
+                className='grid grid-cols-[minmax(0,1fr)_minmax(110px,40%)] items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(120px,180px)_auto]'
               >
-                <label className="flex flex-col gap-1 text-xs font-bold text-ink-muted">
+                <label className='flex flex-col gap-1 text-xs font-bold text-ink-muted'>
                   <span>{t(`${k}.fieldName`)}</span>
                   <input
                     className={input}
@@ -358,12 +461,16 @@ function StepFormView({
                     onChange={(e) => setField(f.id, { label: e.target.value })}
                   />
                 </label>
-                <label className="flex flex-col gap-1 text-xs font-bold text-ink-muted">
+                <label className='flex flex-col gap-1 text-xs font-bold text-ink-muted'>
                   <span>{t(`${k}.fieldType`)}</span>
                   <select
                     className={input}
                     value={f.kind}
-                    onChange={(e) => setField(f.id, { kind: e.target.value as TrafficFieldKind })}
+                    onChange={(e) =>
+                      setField(f.id, {
+                        kind: e.target.value as TrafficFieldKind,
+                      })
+                    }
                   >
                     {kinds.map((kind) => (
                       <option key={kind} value={kind}>
@@ -373,19 +480,30 @@ function StepFormView({
                   </select>
                 </label>
                 <button
-                  type="button"
+                  type='button'
                   className={`${textButton} justify-self-start text-status-problem`}
-                  onClick={() => setForm((x) => ({ ...x, fields: x.fields.filter((y) => y.id !== f.id) }))}
+                  onClick={() =>
+                    setForm((x) => ({
+                      ...x,
+                      fields: x.fields.filter((y) => y.id !== f.id),
+                    }))
+                  }
                 >
                   {t(`${k}.removeField`)}
                 </button>
               </div>
             ))}
             <button
-              type="button"
+              type='button'
               className={`${textButton} self-start`}
               onClick={() =>
-                setForm((x) => ({ ...x, fields: [...x.fields, { id: newFieldId(), label: "", kind: "text" }] }))
+                setForm((x) => ({
+                  ...x,
+                  fields: [
+                    ...x.fields,
+                    { id: newFieldId(), label: '', kind: 'text' },
+                  ],
+                }))
               }
             >
               {t(`${k}.addField`)}
@@ -393,11 +511,15 @@ function StepFormView({
           </>
         )}
       </div>
-      <div className="flex justify-end gap-3">
-        <button type="button" className={textButton} onClick={onCancel}>
+      <div className='flex justify-end gap-3'>
+        <button type='button' className={textButton} onClick={onCancel}>
           {t(`${k}.cancel`)}
         </button>
-        <button type="submit" className={`${textButton} font-bold`} disabled={pending}>
+        <button
+          type='submit'
+          className={`${textButton} font-bold`}
+          disabled={pending}
+        >
           {t(`${k}.save`)}
         </button>
       </div>
@@ -421,31 +543,43 @@ export function StepFieldInputs({
   const save = useMutation({
     mutationFn: ({ field, value }: { field: string; value: string }) =>
       unwrap(
-        api.PUT("/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}/fields/{field_id}", {
-          params: { path: { id: projectId, service_id: serviceId, step_id: step.id, field_id: field } },
-          body: { value },
-        }),
+        api.PUT(
+          '/api/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}/fields/{field_id}',
+          {
+            params: {
+              path: {
+                id: projectId,
+                service_id: serviceId,
+                step_id: step.id,
+                field_id: field,
+              },
+            },
+            body: { value },
+          },
+        ),
       ),
-    onSuccess: (next) => qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
+    onSuccess: (next) =>
+      qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
   });
   if (!step.fields.length) return null;
   return (
-    <div className="flex w-full max-w-[420px] flex-col gap-2.5">
+    <div className='flex w-full max-w-[420px] flex-col gap-2.5'>
       {step.fields.map((f) => (
         <label
           key={f.id}
-          className={`flex flex-col gap-1 text-xs font-bold text-ink-muted ${f.kind === "digits" ? "max-w-[180px]" : ""}`}
+          className={`flex flex-col gap-1 text-xs font-bold text-ink-muted ${f.kind === 'digits' ? 'max-w-[180px]' : ''}`}
         >
           <span>{f.label}</span>
           <input
-            type={f.kind === "url" ? "url" : "text"}
-            inputMode={f.kind === "digits" ? "numeric" : undefined}
-            pattern={f.kind === "digits" ? "[0-9]*" : undefined}
+            type={f.kind === 'url' ? 'url' : 'text'}
+            inputMode={f.kind === 'digits' ? 'numeric' : undefined}
+            pattern={f.kind === 'digits' ? '[0-9]*' : undefined}
             className={input}
             defaultValue={f.value}
             disabled={disabled}
             onBlur={(e) => {
-              if (e.target.value !== f.value) save.mutate({ field: f.id, value: e.target.value });
+              if (e.target.value !== f.value)
+                save.mutate({ field: f.id, value: e.target.value });
             }}
           />
         </label>

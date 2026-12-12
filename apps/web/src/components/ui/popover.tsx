@@ -1,6 +1,12 @@
-import type { ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode, RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 
 const GAP = 8;
 const EDGE = 8;
@@ -16,20 +22,20 @@ export function Popover({
   anchor,
   open,
   onClose,
-  align = "start",
-  className = "",
+  align = 'start',
+  className = '',
   children,
   ...aria
 }: {
   anchor: RefObject<HTMLElement | null>;
   open: boolean;
   onClose: () => void;
-  align?: "start" | "end";
+  align?: 'start' | 'end';
   className?: string;
   children: ReactNode;
   id?: string;
   role?: string;
-  "aria-label"?: string;
+  'aria-label'?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
@@ -46,11 +52,18 @@ export function Popover({
     const above = a.top - GAP - EDGE;
     const up = height > below && above > below;
     const maxHeight = Math.max(up ? above : below, 120);
-    const top = up ? Math.max(EDGE, a.top - GAP - Math.min(height, maxHeight)) : a.bottom + GAP;
-    const wanted = align === "end" ? a.right - width : a.left;
-    const left = Math.min(Math.max(EDGE, wanted), Math.max(EDGE, vw - width - EDGE));
+    const top = up
+      ? Math.max(EDGE, a.top - GAP - Math.min(height, maxHeight))
+      : a.bottom + GAP;
+    const wanted = align === 'end' ? a.right - width : a.left;
+    const left = Math.min(
+      Math.max(EDGE, wanted),
+      Math.max(EDGE, vw - width - EDGE),
+    );
     setPlace((old) =>
-      old && old.top === top && old.left === left && old.maxHeight === maxHeight ? old : { top, left, maxHeight },
+      old && old.top === top && old.left === left && old.maxHeight === maxHeight
+        ? old
+        : { top, left, maxHeight },
     );
   }, [anchor, align]);
 
@@ -62,7 +75,7 @@ export function Popover({
     measure();
     // The content can change size while open (e.g. switching to the edit form): place it again.
     const content = panel.current;
-    if (!content || typeof ResizeObserver === "undefined") return;
+    if (!content || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     for (const child of content.children) observer.observe(child);
     observer.observe(content);
@@ -73,20 +86,21 @@ export function Popover({
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (!panel.current?.contains(target) && !anchor.current?.contains(target)) onClose();
+      if (!panel.current?.contains(target) && !anchor.current?.contains(target))
+        onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === 'Escape') onClose();
     };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", measure, true);
-    window.addEventListener("resize", measure);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', measure, true);
+    window.addEventListener('resize', measure);
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", measure, true);
-      window.removeEventListener("resize", measure);
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', measure, true);
+      window.removeEventListener('resize', measure);
     };
   }, [open, onClose, anchor, measure]);
 
@@ -96,11 +110,11 @@ export function Popover({
       ref={panel}
       {...aria}
       style={{
-        position: "fixed",
+        position: 'fixed',
         top: place?.top ?? 0,
         left: place?.left ?? 0,
         maxHeight: place?.maxHeight,
-        visibility: place ? "visible" : "hidden",
+        visibility: place ? 'visible' : 'hidden',
       }}
       className={`z-50 overflow-y-auto rounded-xl border border-line bg-surface p-3 text-left shadow-lg ${className}`}
     >

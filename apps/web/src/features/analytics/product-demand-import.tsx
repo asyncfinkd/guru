@@ -1,15 +1,19 @@
-import { type ProductDemand, type ProductDemandImport, unwrap } from "@guru/api-client";
-import { useRef } from "react";
-import { useTranslation } from "react-i18next";
+import {
+  type ProductDemand,
+  type ProductDemandImport,
+  unwrap,
+} from '@guru/api-client';
+import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { api, isSpreadsheet, spreadsheetRows } from "../../lib/api";
-import { csvRows } from "../starting-point/keyword-csv";
+import { api, isSpreadsheet, spreadsheetRows } from '../../lib/api';
+import { csvRows } from '../starting-point/keyword-csv';
 
-const pk = "analytics.productDemand";
+const pk = 'analytics.productDemand';
 
 /** CSV, XLS and XLSX as the legacy file input accepts them. */
 export const METRICS_FILES =
-  ".csv,.xls,.xlsx,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  '.csv,.xls,.xlsx,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /**
  * «Импорт CSV/XLS/XLSX с метриками» of «Семантика и спрос» (docs/domain/01-gates-0-2.md «Спрос, ценность,
@@ -34,9 +38,11 @@ export function MetricsImport({
   const onFile = (f: File | undefined) => {
     if (!f) return;
     void run(async () => {
-      const rows = isSpreadsheet(f) ? await spreadsheetRows(f) : csvRows(await f.text());
+      const rows = isSpreadsheet(f)
+        ? await spreadsheetRows(f)
+        : csvRows(await f.text());
       return unwrap(
-        api.POST("/api/projects/{id}/products/{product_id}/demand/import", {
+        api.POST('/api/projects/{id}/products/{product_id}/demand/import', {
           params: { path: { id: projectId, product_id: productId } },
           body: { file_name: f.name, rows, filter },
         }),
@@ -46,38 +52,47 @@ export function MetricsImport({
   return (
     <>
       <button
-        type="button"
-        className="rounded-lg border border-line px-2 py-1 text-xs"
+        type='button'
+        className='rounded-lg border border-line px-2 py-1 text-xs'
         onClick={() => file.current?.click()}
       >
         {t(`${pk}.importMetrics`)}
       </button>
       <input
         ref={file}
-        type="file"
+        type='file'
         accept={METRICS_FILES}
         hidden
         onChange={(e) => {
           onFile(e.target.files?.[0]);
-          e.target.value = "";
+          e.target.value = '';
         }}
       />
       {last && (
-        <small className="text-xs text-ink-muted">
-          {t(`${pk}.lastImport`, { matched: last.matched, created: last.created, service: last.unmatched.length })}
+        <small className='text-xs text-ink-muted'>
+          {t(`${pk}.lastImport`, {
+            matched: last.matched,
+            created: last.created,
+            service: last.unmatched.length,
+          })}
         </small>
       )}
       {!!last?.unmatched.length && (
-        <details className="basis-full text-xs">
-          <summary className="cursor-pointer">{t(`${pk}.unmatched`, { count: last.unmatched.length })}</summary>
-          <div className="mt-1 flex flex-wrap gap-1">
+        <details className='basis-full text-xs'>
+          <summary className='cursor-pointer'>
+            {t(`${pk}.unmatched`, { count: last.unmatched.length })}
+          </summary>
+          <div className='mt-1 flex flex-wrap gap-1'>
             {last.unmatched.map((u) => (
-              <span key={`${u.row}:${u.phrase}`} className="rounded border border-line px-1">
+              <span
+                key={`${u.row}:${u.phrase}`}
+                className='rounded border border-line px-1'
+              >
                 {u.phrase}
               </span>
             ))}
           </div>
-          <small className="text-ink-muted">{t(`${pk}.unmatchedNote`)}</small>
+          <small className='text-ink-muted'>{t(`${pk}.unmatchedNote`)}</small>
         </details>
       )}
     </>

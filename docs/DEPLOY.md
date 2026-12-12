@@ -1,16 +1,18 @@
 # Deployment
 
-Production runs on one VPS (`13.140.172.130`, Ubuntu 24.04) that also hosts other apps (nika-bank: nginx, pm2, PostgreSQL 16). GURU adds only its own pieces and never edits theirs.
+Production runs on one VPS (`13.140.172.130`, Ubuntu 24.04) that also hosts
+other apps (nika-bank: nginx, pm2, PostgreSQL 16). GURU adds only its own pieces
+and never edits theirs.
 
-| Piece | Where |
-|---|---|
-| Web | `https://guru.shamiladze.com` → nginx serves `/var/www/guru` (SPA fallback to `index.html`) |
-| API | `https://guru-api.shamiladze.com` → nginx → `127.0.0.1:8081` → systemd `guru-api` (user `guru`) |
-| Binary | `/opt/guru/bin/guru-api`, built on the server from `/opt/guru/src` |
-| Config | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=true`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS` |
-| Database | native PostgreSQL 16, role and database `guru` (password only in `guru.env`) |
-| nginx | `/etc/nginx/sites-available/guru` (from `deploy/nginx-guru.conf`; certbot edits the live file) |
-| TLS | certbot `--nginx` for both domains |
+| Piece    | Where                                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web      | `https://guru.shamiladze.com` → nginx serves `/var/www/guru` (SPA fallback to `index.html`)                                                 |
+| API      | `https://guru-api.shamiladze.com` → nginx → `127.0.0.1:8081` → systemd `guru-api` (user `guru`)                                             |
+| Binary   | `/opt/guru/bin/guru-api`, built on the server from `/opt/guru/src`                                                                          |
+| Config   | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=true`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS` |
+| Database | native PostgreSQL 16, role and database `guru` (password only in `guru.env`)                                                                |
+| nginx    | `/etc/nginx/sites-available/guru` (from `deploy/nginx-guru.conf`; certbot edits the live file)                                              |
+| TLS      | certbot `--nginx` for both domains                                                                                                          |
 
 Migrations run automatically when the API starts.
 
@@ -20,19 +22,44 @@ Migrations run automatically when the API starts.
 just deploy
 ```
 
-Same as `./deploy/deploy.sh`: builds the web app locally with `VITE_API_URL=https://guru-api.shamiladze.com`, uploads the source, builds the API on the server (`cargo build --release --locked`), restarts `guru-api`, checks `/readyz`, then uploads the web build (always as `root:root`, directories `755`, files `644`, whatever the local umask, so nginx can read it). Needs SSH key access as root (`GURU_HOST` overrides the target). The server links the release binary with **mold** when it is installed (`apt install mold`; ~10s faster per deploy, measured) and falls back to the default linker otherwise — set server-side via `RUSTFLAGS` in `deploy.sh`, not committed to `.cargo/config`, so local/dev builds are untouched. Switching linker invalidates `target/` once (a full rebuild), so keep it consistent.
+Same as `./deploy/deploy.sh`: builds the web app locally with
+`VITE_API_URL=https://guru-api.shamiladze.com`, uploads the source, builds the
+API on the server (`cargo build --release --locked`), restarts `guru-api`,
+checks `/readyz`, then uploads the web build (always as `root:root`, directories
+`755`, files `644`, whatever the local umask, so nginx can read it). Needs SSH
+key access as root (`GURU_HOST` overrides the target). The server links the
+release binary with **mold** when it is installed (`apt install mold`; ~10s
+faster per deploy, measured) and falls back to the default linker otherwise —
+set server-side via `RUSTFLAGS` in `deploy.sh`, not committed to
+`.cargo/config`, so local/dev builds are untouched. Switching linker invalidates
+`target/` once (a full rebuild), so keep it consistent.
 
 ### Новая версия
 
-Every web build gets a unique id (`<commit>-<build time>`, or `GURU_BUILD_ID`), compiled into the bundle and written to `apps/web/dist/version.json` (`{"build": "<id>"}`). Two builds of the same commit still differ, so every deploy counts.
+Every web build gets a unique id (`<commit>-<build time>`, or `GURU_BUILD_ID`),
+compiled into the bundle and written to `apps/web/dist/version.json`
+(`{"build": "<id>"}`). Two builds of the same commit still differ, so every
+deploy counts.
 
-An open tab (production builds only, `components/new-version.tsx`) reads `/version.json?t=<now>` with `cache: "no-store"` right away, every 30 s while visible, on return to the tab, on focus and when the network is back. A readable, different id (or a failed lazy chunk, `vite:preloadError`) shows the dialog «Доступна новая версия GURU». The dialog cannot be closed (no Escape, no backdrop click; the app under it is `inert`). «Обновить» waits ~0.7 s for debounced autosaves to start, then for every save in flight (`useIsMutating`), then reloads; `index.html` is `no-cache`, so the reload gets the new build. A network error, an HTTP error or a body that is not the JSON above (e.g. the SPA fallback before the first deploy with this file) never shows the dialog.
+An open tab (production builds only, `components/new-version.tsx`) reads
+`/version.json?t=<now>` with `cache: "no-store"` right away, every 30 s while
+visible, on return to the tab, on focus and when the network is back. A
+readable, different id (or a failed lazy chunk, `vite:preloadError`) shows the
+dialog «Доступна новая версия GURU». The dialog cannot be closed (no Escape, no
+backdrop click; the app under it is `inert`). «Обновить» waits ~0.7 s for
+debounced autosaves to start, then for every save in flight (`useIsMutating`),
+then reloads; `index.html` is `no-cache`, so the reload gets the new build. A
+network error, an HTTP error or a body that is not the JSON above (e.g. the SPA
+fallback before the first deploy with this file) never shows the dialog.
 
-`deploy.sh` uploads `version.json` after `index.html` and the assets, so a tab never sees the new id before the new files are served.
+`deploy.sh` uploads `version.json` after `index.html` and the assets, so a tab
+never sees the new id before the new files are served.
 
 ## First-time setup
 
-`deploy/setup-server.sh` (idempotent; run once as root on the server): build tools, rustup, `guru` system user, directories, Postgres role/database with a generated password, `/etc/guru/guru.env`. Then `just deploy`, then HTTPS:
+`deploy/setup-server.sh` (idempotent; run once as root on the server): build
+tools, rustup, `guru` system user, directories, Postgres role/database with a
+generated password, `/etc/guru/guru.env`. Then `just deploy`, then HTTPS:
 
 ```bash
 ssh root@13.140.172.130 certbot --nginx -d guru.shamiladze.com -d guru-api.shamiladze.com
@@ -40,7 +67,10 @@ ssh root@13.140.172.130 certbot --nginx -d guru.shamiladze.com -d guru-api.shami
 
 ## Accounts
 
-Open signup is enabled in production (decision 2026-12-05): anyone can register at the site. No email verification and no rate limiting yet. To turn signup off, set `GURU_ALLOW_SIGNUP=false` in `/etc/guru/guru.env` and `systemctl restart guru-api`.
+Open signup is enabled in production (decision 2026-12-05): anyone can register
+at the site. No email verification and no rate limiting yet. To turn signup off,
+set `GURU_ALLOW_SIGNUP=false` in `/etc/guru/guru.env` and
+`systemctl restart guru-api`.
 
 A user can also be created on the server (prompts for the password):
 
@@ -51,8 +81,19 @@ ssh -t root@13.140.172.130 'set -a; . /etc/guru/guru.env; set +a; /opt/guru/bin/
 ## Operations
 
 - Logs: `journalctl -u guru-api -f` (JSON).
-- Log store: Loki + Grafana Alloy (Grafana apt repo), installed by `deploy/setup-logging.sh` (idempotent, run from your machine). Alloy reads the `guru-api` journal and pushes to Loki with labels `job="guru-api"`, `host`, `level`; Loki keeps 30 days in `/var/lib/loki`. Configs: `deploy/loki.yaml` → `/etc/loki/config.yml`, `deploy/alloy.config` → `/etc/alloy/config.alloy`. All listen on 127.0.0.1 only (Loki `:3100`/`:9096`, Alloy UI `:12345`).
-- Grafana (same script): `127.0.0.1:3001` (`:3000` is nika-bank's), settings in the systemd drop-in `deploy/grafana.conf`, Loki datasource provisioned from `deploy/grafana-datasources.yaml`. User `admin`; the password is generated once into `/etc/grafana/admin-password` (root:grafana 640) and re-applied on every run of the script. Sign-up and anonymous access are off. Open it through an SSH tunnel, then go to `http://localhost:3001` → Explore → `{job="guru-api"}`:
+- Log store: Loki + Grafana Alloy (Grafana apt repo), installed by
+  `deploy/setup-logging.sh` (idempotent, run from your machine). Alloy reads the
+  `guru-api` journal and pushes to Loki with labels `job="guru-api"`, `host`,
+  `level`; Loki keeps 30 days in `/var/lib/loki`. Configs: `deploy/loki.yaml` →
+  `/etc/loki/config.yml`, `deploy/alloy.config` → `/etc/alloy/config.alloy`. All
+  listen on 127.0.0.1 only (Loki `:3100`/`:9096`, Alloy UI `:12345`).
+- Grafana (same script): `127.0.0.1:3001` (`:3000` is nika-bank's), settings in
+  the systemd drop-in `deploy/grafana.conf`, Loki datasource provisioned from
+  `deploy/grafana-datasources.yaml`. User `admin`; the password is generated
+  once into `/etc/grafana/admin-password` (root:grafana 640) and re-applied on
+  every run of the script. Sign-up and anonymous access are off. Open it through
+  an SSH tunnel, then go to `http://localhost:3001` → Explore →
+  `{job="guru-api"}`:
 
   ```bash
   ssh -N -L 3001:127.0.0.1:3001 -L 3100:127.0.0.1:3100 root@13.140.172.130
@@ -61,7 +102,42 @@ ssh -t root@13.140.172.130 'set -a; . /etc/guru/guru.env; set +a; /opt/guru/bin/
   ```bash
   ssh root@13.140.172.130 cat /etc/grafana/admin-password
   ```
-- Metrics & alerts: Prometheus (local store, `127.0.0.1:9090`, remote-write receiver, 30-day retention) + `postgres_exporter` (`127.0.0.1:9187`, read-only `metrics` role with `pg_monitor`, credential in `/etc/default/postgres_exporter`), installed by `deploy/setup-metrics.sh` (idempotent). Alloy also collects host metrics (built-in node exporter + systemd collector) and scrapes the exporter, remote-writing to Prometheus — see the metrics block appended to `deploy/alloy.config`. Grafana (same tunnel as above) has a **Prometheus** datasource, the **GURU → Server overview** dashboard (folder `GURU`), and 6 alert rules in folder `GURU`: disk >85%, memory <10%, swap >512MB, `guru-api` down, Postgres down, Postgres connections >80. Files: `deploy/prometheus.{yml,service}`, `deploy/postgres_exporter.service`, `deploy/grafana-prometheus-datasource.yaml`, `deploy/grafana-dashboards.yaml` + `deploy/dashboards/guru-overview.json`, `deploy/grafana-alerting.yaml`. **Alert delivery is not wired yet** — rules fire into Grafana's default policy with no contact point; add a Telegram or email contact point + notification policy (in `deploy/grafana-alerting.yaml` or the Grafana UI) to actually get notified.
-- Status: `systemctl status guru-api`; health `curl http://127.0.0.1:8081/readyz`.
-- SSH (server-wide, 2026-12-05): key-only. `/etc/ssh/sshd_config.d/00-hardening.conf` sets `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin prohibit-password`; it is first in the include order, so it wins over `50-cloud-init.conf`. One key in `/root/.ssh/authorized_keys`: add a second (backup) key there; without SSH, use the hosting provider's VNC console. fail2ban jail `sshd` (`/etc/fail2ban/jail.d/sshd.local`): 5 failures in 10 min → 1 h ban, growing for repeat offenders; `fail2ban-client status sshd`, unban with `fail2ban-client set sshd unbanip <ip>`.
-- Backups: nightly `pg_dump -Fc` via systemd timer `guru-backup.timer` (03:30 Asia/Tbilisi, `Persistent=true`), installed by `deploy/setup-backups.sh` (script `deploy/backup-db.sh` → `/usr/local/bin/guru-backup-db`, units `deploy/guru-backup.{service,timer}`). Dumps go to `/var/backups/guru/guru-<UTC-timestamp>.dump` (root:root 640), verified with `pg_restore -l`, kept 30 days. Logs: `journalctl -u guru-backup`; run on demand `systemctl start guru-backup.service`; schedule `systemctl list-timers guru-backup.timer`. Copy a dump off the server with `scp`; no off-site rotation yet.
+
+- Metrics & alerts: Prometheus (local store, `127.0.0.1:9090`, remote-write
+  receiver, 30-day retention) + `postgres_exporter` (`127.0.0.1:9187`, read-only
+  `metrics` role with `pg_monitor`, credential in
+  `/etc/default/postgres_exporter`), installed by `deploy/setup-metrics.sh`
+  (idempotent). Alloy also collects host metrics (built-in node exporter +
+  systemd collector) and scrapes the exporter, remote-writing to Prometheus —
+  see the metrics block appended to `deploy/alloy.config`. Grafana (same tunnel
+  as above) has a **Prometheus** datasource, the **GURU → Server overview**
+  dashboard (folder `GURU`), and 6 alert rules in folder `GURU`: disk >85%,
+  memory <10%, swap >512MB, `guru-api` down, Postgres down, Postgres
+  connections >80. Files: `deploy/prometheus.{yml,service}`,
+  `deploy/postgres_exporter.service`,
+  `deploy/grafana-prometheus-datasource.yaml`,
+  `deploy/grafana-dashboards.yaml` + `deploy/dashboards/guru-overview.json`,
+  `deploy/grafana-alerting.yaml`. **Alert delivery is not wired yet** — rules
+  fire into Grafana's default policy with no contact point; add a Telegram or
+  email contact point + notification policy (in `deploy/grafana-alerting.yaml`
+  or the Grafana UI) to actually get notified.
+- Status: `systemctl status guru-api`; health
+  `curl http://127.0.0.1:8081/readyz`.
+- SSH (server-wide, 2026-12-05): key-only.
+  `/etc/ssh/sshd_config.d/00-hardening.conf` sets `PasswordAuthentication no`,
+  `KbdInteractiveAuthentication no`, `PermitRootLogin prohibit-password`; it is
+  first in the include order, so it wins over `50-cloud-init.conf`. One key in
+  `/root/.ssh/authorized_keys`: add a second (backup) key there; without SSH,
+  use the hosting provider's VNC console. fail2ban jail `sshd`
+  (`/etc/fail2ban/jail.d/sshd.local`): 5 failures in 10 min → 1 h ban, growing
+  for repeat offenders; `fail2ban-client status sshd`, unban with
+  `fail2ban-client set sshd unbanip <ip>`.
+- Backups: nightly `pg_dump -Fc` via systemd timer `guru-backup.timer` (03:30
+  Asia/Tbilisi, `Persistent=true`), installed by `deploy/setup-backups.sh`
+  (script `deploy/backup-db.sh` → `/usr/local/bin/guru-backup-db`, units
+  `deploy/guru-backup.{service,timer}`). Dumps go to
+  `/var/backups/guru/guru-<UTC-timestamp>.dump` (root:root 640), verified with
+  `pg_restore -l`, kept 30 days. Logs: `journalctl -u guru-backup`; run on
+  demand `systemctl start guru-backup.service`; schedule
+  `systemctl list-timers guru-backup.timer`. Copy a dump off the server with
+  `scp`; no off-site rotation yet.
