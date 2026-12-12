@@ -15,6 +15,7 @@ export type ListItem = { text: Inline[]; children: Block[] };
 
 export type Block =
   | { kind: 'heading'; level: number; text: Inline[] }
+  | { kind: 'code'; text: string }
   | { kind: 'paragraph'; lines: Inline[][] }
   | { kind: 'list'; ordered: boolean; start: number; items: ListItem[] }
   | { kind: 'table'; head: Inline[][]; rows: Inline[][][] }
@@ -54,6 +55,7 @@ export function parseInline(source: string): Inline[] {
   return out;
 }
 
+const FENCE = /^(`{3,})([^`]*)$/;
 const HEADING = /^(#{1,4})\s+(.+)$/;
 const PROJECT = /^\[\[project\]\]\s*(.*)$/;
 const isTableRow = (l: string | undefined) => !!l && /^\|.*\|$/.test(l);
@@ -110,6 +112,7 @@ export function parseMarkdown(source: string): Block[] {
     return (
       !!line?.trim() &&
       !HEADING.test(line) &&
+      !FENCE.test(line) &&
       !PROJECT.test(line) &&
       !listItem(line) &&
       !(isTableRow(line) && isTableRule(lines[at + 1]))
@@ -184,6 +187,19 @@ export function parseMarkdown(source: string): Block[] {
     const line = lines[i]!;
     if (!line.trim()) {
       i += 1;
+      continue;
+    }
+    const fence = FENCE.exec(line);
+    if (fence) {
+      const closes = (candidate: string) => {
+        const marker = FENCE.exec(candidate.trimEnd());
+        return marker?.[2] === '' && marker[1]!.length >= fence[1]!.length;
+      };
+      const code: string[] = [];
+      i += 1;
+      while (i < lines.length && !closes(lines[i]!)) code.push(lines[i++]!);
+      i += 1;
+      blocks.push({ kind: 'code', text: code.join('\n') });
       continue;
     }
     const heading = HEADING.exec(line);

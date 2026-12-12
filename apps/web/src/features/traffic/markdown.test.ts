@@ -67,6 +67,19 @@ describe('step guide markdown', () => {
     ]);
   });
 
+  it('preserves line breaks and indentation in fenced examples', () => {
+    const sample = '  <a href="https://ya.ru">Example</a>';
+    const blocks = parseMarkdown(
+      ['Пример:', '```html', sample, '```', 'Дальше.'].join('\n'),
+    );
+    expect(blocks.map((block) => block.kind)).toEqual([
+      'paragraph',
+      'code',
+      'paragraph',
+    ]);
+    expect(blocks[1]).toEqual({ kind: 'code', text: sample });
+  });
+
   it('builds headings, lists, tables, paragraphs and the project box', () => {
     const blocks = parseMarkdown(
       [

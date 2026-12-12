@@ -114,6 +114,15 @@ function Blocks({
                 <Lines lines={b.lines} />
               </p>
             );
+          case 'code':
+            return (
+              <pre
+                key={i}
+                className='overflow-x-auto rounded bg-canvas p-3 text-xs'
+              >
+                <code>{b.text}</code>
+              </pre>
+            );
           case 'project':
             return (
               <ProjectBox
