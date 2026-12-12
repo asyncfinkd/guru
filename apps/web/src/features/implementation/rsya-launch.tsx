@@ -184,11 +184,13 @@ export function RsyaLaunchStep({ data, mutations }: { data: ProductPaidTools; mu
 }
 
 /** «Шаг 2 · Группа N» and its «Шаг 3 · Объявление N». */
-function LaunchGroup({ data, group: g }: { data: ProductPaidTools; group: RsyaLaunchGroup }) {
+export function LaunchGroup({ data, group: g }: { data: ProductPaidTools; group: RsyaLaunchGroup }) {
   const { t } = useTranslation();
   const k = `${rk}.launch`;
   const r = `${k}.groupRows`;
   const l = data.rsya.launch;
+  const interests = data.rsya.groups.find((group) => group.id === g.id)?.interests.trim() ?? "";
+  const interestCount = interests.split(/[,;\r\n]+/).filter((value) => value.trim()).length;
   const none = t(`${k}.none`);
   const dontFill = <span className="text-ink-muted">{t(`${r}.dontFill`)}</span>;
   const list = (values: string[]) => (values.length ? values.join(", ") : none);
@@ -218,13 +220,13 @@ function LaunchGroup({ data, group: g }: { data: ProductPaidTools; group: RsyaLa
           {dontFill}
         </Row>
         <Row n="6" title={t(`${r}.interests`)}>
-          {l.competitor_domains.length ? (
+          {interestCount > 0 ? (
             <>
-              <span>{t(`${r}.interestsCount`, { count: l.competitor_domains.length })}</span>
-              <span className="whitespace-pre-line break-all">{l.competitor_domains.join("\n")}</span>
+              <span>{t(`${r}.interestsCount`, { count: interestCount })}</span>
+              <span className="whitespace-pre-line break-all">{interests}</span>
             </>
           ) : (
-            <span className="text-ink-muted">{t(`${r}.interestsNone`)}</span>
+            dontFill
           )}
         </Row>
         <Row n="7" title={t(`${r}.segments`)}>
