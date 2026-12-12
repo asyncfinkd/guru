@@ -115,6 +115,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::product_vk::router())
                 .merge(routes::implementation_tools::router())
                 .merge(routes::evaluation::router())
+                .merge(routes::evaluation_approved::router())
                 .merge(routes::evaluation_import::router())
                 .merge(routes::evaluation_data::router())
                 .merge(routes::evaluation_landings::router())

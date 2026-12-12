@@ -531,6 +531,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/evaluation/approved-comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the same confirmed plan and comparison from Gate 3 (version) and Gate 4 (report or scope). */
+        get: operations["get_approved_comparisons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/evaluation/data": {
         parameters: {
             query?: never;
@@ -6748,6 +6765,46 @@ export interface components {
          * @enum {string}
          */
         EvalAdStatus: "ready" | "needs_review" | "in_progress";
+        EvalApprovedChoice: {
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+        };
+        EvalApprovedComparison: {
+            account_id: string;
+            /** Format: uuid */
+            campaign_id: string;
+            campaign_name: string;
+            currency: string;
+            external_id: string;
+            landing_url: string;
+            /** Format: uuid */
+            linked_version_id?: string | null;
+            metrics: components["schemas"]["EvalApprovedMetric"][];
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            /** Format: uuid */
+            product_id: string;
+            source?: string | null;
+            versions: components["schemas"]["EvalApprovedChoice"][];
+        };
+        EvalApprovedMetric: {
+            absolute?: string | null;
+            fact?: string | null;
+            metric: components["schemas"]["EvalImportMetric"];
+            plan?: string | null;
+            reason?: components["schemas"]["EvalApprovedReason"] | null;
+            relative?: string | null;
+        };
+        /** @enum {string} */
+        EvalApprovedReason: "no_link" | "no_fact" | "coverage" | "time_zone" | "currency" | "vat" | "attribution" | "conversion_definition" | "goal" | "missing_metric";
         /** @description «4. Связка с бизнесом» row. */
         EvalBridgeRow: {
             cac?: string | null;
@@ -7467,6 +7524,8 @@ export interface components {
             period_start: string;
             /** Format: uuid */
             product_id?: string | null;
+            /** Format: uuid */
+            report_id: string;
             source: string;
             spend?: string | null;
         };
@@ -7568,8 +7627,11 @@ export interface components {
          */
         EvalPlanLinkInput: {
             /** Format: uuid */
+            approved_version_id?: string | null;
+            /** Format: uuid */
             campaign_id: string;
             plan_key?: string | null;
+            remove_approved?: boolean | null;
             tool: components["schemas"]["EvaluationTool"];
         };
         /**
@@ -16479,6 +16541,48 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_approved_comparisons: {
+        parameters: {
+            query: {
+                placement: components["schemas"]["EvaluationTool"];
+                product_id?: string | null;
+                version_id?: string | null;
+                report_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalApprovedComparison"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

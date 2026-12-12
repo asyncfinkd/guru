@@ -1,3 +1,4 @@
+import { ApprovedComparisons } from "./approved-comparison";
 import type {
   EvalImportPreview,
   EvalImportSearchKind,
@@ -229,6 +230,8 @@ function Panel({
         <Loaded
           key={current.import.id}
           panel={data as EvalSearchPanel}
+          projectId={projectId}
+          productId={productId}
           current={current}
           opening={older !== null && report.isFetching}
           onOpen={setOpened}
@@ -249,11 +252,15 @@ function Panel({
 /** The loaded report: its source, «Уровень анализа», the key metrics and the disclosures. */
 function Loaded({
   panel,
+  projectId,
+  productId,
   current,
   opening,
   onOpen,
 }: {
   panel: EvalSearchPanel;
+  projectId: string;
+  productId: string | null;
   current: EvalSearchCurrent;
   opening: boolean;
   onOpen: (importId: string) => void;
@@ -435,6 +442,9 @@ function Loaded({
       {section(
         "analysis",
         <>
+          {panel.kind === "search" && <ApprovedComparisons
+            projectId={projectId} productId={productId} placement="yandex_search" reportId={imp.id}
+          />}
           <button type="button" className={btn} disabled title={t(`${s}.analysisUnavailable`)}>
             {t(`${s}.analyze`)}
           </button>

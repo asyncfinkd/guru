@@ -14967,6 +14967,220 @@ async fn eval_post(app: &Router, cookie: &str, uri: &str, body: Value) -> Res {
     call(app, "POST", uri, Some(cookie), Some(body), None).await
 }
 
+/// #57: link the same eligible version in both gates without comparing another placement or all-goals conversions.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "approved-plan-comparison@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let project_id: uuid::Uuid = project.parse().unwrap();
+    let root = format!("/api/projects/{project}");
+    let base = format!("{root}/evaluation");
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Подарки"})),
+        None,
+    )
+    .await;
+    let product = call(
+        &app, "POST", &format!("{root}/products"), c,
+        Some(json!({"name":"Коза","continuum":"pure_product","primary_category_id":category.body["id"]})), None,
+    ).await;
+    let product = product.body["id"].as_str().unwrap();
+    let product_id: uuid::Uuid = product.parse().unwrap();
+    let landing = "https://shop.example/simvol-2027-koza";
+    let config = call(
+        &app,
+        "PUT",
+        &format!("{root}/marketing-system"),
+        c,
+        Some(json!({"platform":{"products":{product:landing}},"infra":[],"channels":[]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(config.status, StatusCode::OK, "{:?}", config.body);
+
+    let load_report = |tool: &'static str| {
+        let app = &app;
+        let cookie = &cookie;
+        let preview = format!("{base}/imports/preview");
+        let commit = format!("{base}/imports");
+        async move {
+            let mut sheets = eval_direct_search("3000");
+            let rows = sheets[0]["rows"].as_array_mut().unwrap();
+            rows[2][0] = json!("Период: 01.11.2026 - 07.11.2026");
+            rows[10][2] = json!("551");
+            if tool == "yandex_rsya" {
+                rows[0][0] = json!("Отчёт: API Директа · РСЯ · Эффективность");
+                rows[7][0] = json!("Фильтры отчёта: Тип площадки = РСЯ");
+                rows[9][4] = json!("РСЯ");
+                rows[10][4] = json!("РСЯ");
+                rows[9][6] = json!("50");
+                rows[10][6] = json!("20");
+            }
+            let entry = json!({"tool":tool,"product_id":null});
+            let p = eval_post(
+                app,
+                cookie,
+                &preview,
+                json!({"file_name":"report.xlsx","sheets":sheets,"entry":entry}),
+            )
+            .await;
+            let mut meta = p.body["report"]["meta"].clone();
+            assert!(meta.is_object(), "{:?}", p.body);
+            meta["confirmed"] = json!(true);
+            eval_post(
+                app,
+                cookie,
+                &commit,
+                json!({"file_name":"report.xlsx","sheets":sheets,
+                "entry":entry,"meta":meta,"mode":"skip"}),
+            )
+            .await
+        }
+    };
+    let search = load_report("yandex_search").await;
+    assert_eq!(
+        search.body["outcome"]["kind"], "imported",
+        "{:?}",
+        search.body
+    );
+    let search_report = search.body["import_id"].as_str().unwrap();
+    let network = load_report("yandex_rsya").await;
+    assert_eq!(
+        network.body["outcome"]["kind"], "imported",
+        "{:?}",
+        network.body
+    );
+
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    let campaign = data.body["registry"][0]["id"].as_str().unwrap();
+    for placement in ["yandex_search", "yandex_rsya"] {
+        let linked = call(
+            &app,
+            "PUT",
+            &format!("{base}/registry/{campaign}/landings?placement={placement}"),
+            c,
+            Some(
+                json!({"level":"group","entity_id":"551","page_key":format!("product:{product}"),
+                "checked_url":landing,"same_destination":true}),
+            ),
+            None,
+        )
+        .await;
+        assert_eq!(linked.status, StatusCode::OK, "{:?}", linked.body);
+    }
+    let seed = |id: uuid::Uuid, url: &str, approved_at: &str| {
+        let pool = &pool;
+        let snapshot = json!({
+            "product_id":product,"landing_url":url,"placement":"yandex_search","groups":[],
+            "forecast":{"period_start":"2026-11-01","period_end":"2026-11-07","impressions":2000,"clicks":100,
+                "spend":5000,"conversions":5,"missing":[]},
+            "context":{"currency":"RUB","time_zone":"Europe/Moscow","conversion_definition":"Заявка",
+                "attribution_model":"Последний значимый переход","vat_mode":"без НДС","coverage":"Тип площадки = Поиск"},
+            "goal":{"id":"123","name":"Заявка","counter_id":"456","current_counter":true,"conversion_confirmed":true}
+        });
+        let approved_at = approved_at
+            .parse::<chrono::DateTime<chrono::Utc>>()
+            .unwrap();
+        async move {
+            sqlx::query("insert into product_paid_plan_versions (id, project_id, product_id, placement, approved_at, snapshot)
+                values ($1,$2,$3,'yandex_search',$4,$5)")
+                .bind(id).bind(project_id).bind(product_id).bind(approved_at).bind(snapshot)
+                .execute(pool).await.unwrap();
+        }
+    };
+    let approved = uuid::Uuid::new_v4();
+    let too_late = uuid::Uuid::new_v4();
+    let wrong_page = uuid::Uuid::new_v4();
+    seed(approved, landing, "2026-10-30T12:00:00Z").await;
+    seed(too_late, landing, "2026-11-05T12:00:00Z").await;
+    seed(
+        wrong_page,
+        "https://shop.example/other",
+        "2026-10-30T12:00:00Z",
+    )
+    .await;
+    let comparisons =
+        format!("{base}/approved-comparisons?placement=yandex_search&report_id={search_report}");
+    let before = call(&app, "GET", &comparisons, c, None, None).await;
+    assert_eq!(before.status, StatusCode::OK, "{:?}", before.body);
+    let metric = |data: &Value, metric: &str| {
+        data[0]["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["metric"] == metric)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(metric(&before.body, "clicks")["fact"], "80");
+    assert_eq!(metric(&before.body, "clicks")["relative"], Value::Null);
+    assert_eq!(before.body[0]["versions"].as_array().unwrap().len(), 1);
+    let link = |tool: &'static str, version: uuid::Uuid| {
+        let app = &app;
+        let url = format!("{base}/plan-links");
+        async move {
+            call(
+                app,
+                "PUT",
+                &url,
+                c,
+                Some(json!({"campaign_id":campaign,"tool":tool,"approved_version_id":version})),
+                None,
+            )
+            .await
+        }
+    };
+    for (tool, id) in [
+        ("yandex_search", too_late),
+        ("yandex_search", wrong_page),
+        ("yandex_rsya", approved),
+    ] {
+        assert_eq!(
+            link(tool, id).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    let saved = link("yandex_search", approved).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{:?}", saved.body);
+    let after = call(&app, "GET", &comparisons, c, None, None).await;
+    assert_eq!(after.status, StatusCode::OK, "{:?}", after.body);
+    let clicks = metric(&after.body, "clicks");
+    assert_eq!(clicks["plan"], "100");
+    assert_eq!(clicks["fact"], "80");
+    assert_eq!(clicks["absolute"], "-20");
+    assert_eq!(
+        clicks["relative"]
+            .as_str()
+            .unwrap()
+            .parse::<rust_decimal::Decimal>()
+            .unwrap(),
+        "-0.2".parse::<rust_decimal::Decimal>().unwrap(),
+    );
+    let conversions = metric(&after.body, "conversions");
+    assert_eq!(conversions["fact"], "3");
+    assert_eq!(conversions["relative"], Value::Null);
+    assert_eq!(conversions["reason"], "goal");
+    let gate3 = call(&app,"GET",&format!("{base}/approved-comparisons?placement=yandex_search&product_id={product}&version_id={approved}"),c,None,None).await;
+    assert_eq!(gate3.body[0]["linked_version_id"], approved.to_string());
+    let rsya = call(
+        &app,
+        "GET",
+        &format!("{base}/approved-comparisons?placement=yandex_rsya"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(metric(&rsya.body, "clicks")["fact"], "70");
+    assert_eq!(rsya.body[0]["linked_version_id"], Value::Null);
+}
+
 /// #52: publisher-confirmed landing links only attribute detail and are isolated by Direct account and network.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_registry_landing_attribution(pool: PgPool) {
