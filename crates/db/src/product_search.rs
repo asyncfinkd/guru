@@ -1,7 +1,7 @@
 //! Gate 3 «Платные инструменты продукта» → «Яндекс Директ / Поиск · Продукт/Услуга»: the product's campaign
 //! settings and its ad groups. Reads are scoped by membership; writes run after the route checked the product.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::types::Json;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
@@ -28,6 +28,8 @@ pub struct BuildRow {
     pub attribution_model: String,
     pub vat_mode: String,
     pub coverage: String,
+    pub period_start: Option<NaiveDate>,
+    pub period_end: Option<NaiveDate>,
     pub launch_checks: Vec<String>,
     pub excluded_phrases: Vec<String>,
 }
@@ -77,7 +79,7 @@ pub async fn build(
         "select b.segment_id, b.geography, b.age, b.gender, b.search_queries, b.interests, b.communities,
                 b.customer_bases, b.site_visitors, b.lookalikes, b.utm_template, b.currency, b.time_zone,
                 b.conversion_definition, b.attribution_model, b.vat_mode, b.coverage, b.launch_checks,
-                b.excluded_phrases
+                b.excluded_phrases, b.period_start, b.period_end
            from product_search_builds b
           where b.project_id = $1 and b.product_id = $2 and {}",
         project_access("b.project_id", "$3")
@@ -87,6 +89,102 @@ pub async fn build(
     .bind(user_id)
     .fetch_optional(pool)
     .await
+}
+
+pub async fn save_plan_period(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    start: Option<NaiveDate>,
+    end: Option<NaiveDate>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_search_builds (product_id, project_id, period_start, period_end)
+         values ($1, $2, $3, $4)
+         on conflict (product_id) do update set period_start = excluded.period_start,
+             period_end = excluded.period_end, updated_at = now()",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .bind(start)
+    .bind(end)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[derive(Debug, FromRow)]
+pub struct PlanVersion {
+    pub id: Uuid,
+    pub approved_at: DateTime<Utc>,
+    pub snapshot: Json<serde_json::Value>,
+}
+
+/// Read the latest version when no id is supplied, otherwise the specified version of this product.
+pub async fn plan_version(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+    version_id: Option<Uuid>,
+) -> Result<Option<PlanVersion>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select v.id, v.approved_at, v.snapshot from product_search_plan_versions v
+          where v.project_id = $1 and v.product_id = $2 and ($3::uuid is null or v.id = $3) and {}
+          order by v.approved_at desc, v.id desc limit 1",
+        project_access("v.project_id", "$4")
+    )))
+    .bind(project_id)
+    .bind(product_id)
+    .bind(version_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Append an immutable version. The product row serializes approvals even for a product with no versions yet.
+/// An identical retry is a success. A changed latest version requires the caller to reload before approving.
+pub async fn approve_plan(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    expected_latest: Option<Uuid>,
+    snapshot: &serde_json::Value,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query_scalar::<_, Uuid>(
+        "select id from products where id = $1 and project_id = $2 for update",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let latest: Option<PlanVersion> = sqlx::query_as(
+        "select id, approved_at, snapshot from product_search_plan_versions
+         where project_id = $1 and product_id = $2 order by approved_at desc, id desc limit 1",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if latest.as_ref().is_some_and(|p| p.snapshot.0 == *snapshot) {
+        return Ok(true);
+    }
+    if latest.as_ref().map(|p| p.id) != expected_latest {
+        return Ok(false);
+    }
+    sqlx::query(
+        "insert into product_search_plan_versions (id, project_id, product_id, snapshot)
+         values ($1, $2, $3, $4)",
+    )
+    .bind(crate::new_id())
+    .bind(project_id)
+    .bind(product_id)
+    .bind(Json(snapshot))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Saves one text column; `column` must be one of [`TEXT_COLUMNS`].

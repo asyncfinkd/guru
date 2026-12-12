@@ -1566,7 +1566,7 @@ fn observation_view(
         .find(|l| l.campaign_id == campaign_id && l.tool == tool)
         .map(|l| l.plan_key.as_str());
     let card_exists = link.is_some_and(|k| plan_lines(data, None).iter().any(|p| p.key == k));
-    // Gate 3 cards hold no approved plan for a period yet (the approval is not ported).
+    // Gate 4 does not yet select a Gate 3 approved plan version for a linked campaign and period.
     let check = plan::plan_check(link, card_exists, None, o);
     let rows = plan::plan_fact_rows(o, None, &check)
         .into_iter()

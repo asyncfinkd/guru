@@ -2811,6 +2811,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/search/plan-period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the campaign evaluation dates without changing existing approved versions. */
+        put: operations["set_search_plan_period"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/plan-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the exact proposal currently shown in the product Search card. */
+        post: operations["approve_search_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/search/plan-versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an approved version of this product's Search placement. */
+        get: operations["get_search_plan_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/implementation/search/segment": {
         parameters: {
             query?: never;
@@ -12423,6 +12474,8 @@ export interface components {
         };
         /** @enum {string} */
         SearchAdField: "title" | "extra_title" | "text";
+        /** @enum {string} */
+        SearchApprovalMissing: "landing" | "launch_checks" | "group_readiness" | "goal" | "goal_counter" | "attribution" | "vat";
         /** @description «4. Прогноз группы» (`g4sbV140ForecastAssessment`) over 30 days. */
         SearchAssessment: {
             /**
@@ -12930,6 +12983,11 @@ export interface components {
             /** Format: int32 */
             zero: number;
         };
+        SearchPlanApprovalInput: {
+            /** Format: uuid */
+            expected_latest?: string | null;
+            revision: string;
+        };
         /** @description The approved-plan context («Валюта ISO», «Часовой пояс IANA», «Определение конверсии», …). */
         SearchPlanContext: {
             attribution_model: string;
@@ -12939,11 +12997,33 @@ export interface components {
             time_zone: string;
             vat_mode: string;
         };
+        SearchPlanGoal: {
+            conversion_confirmed: boolean;
+            counter_id: string;
+            current_counter: boolean;
+            id: string;
+            name: string;
+        };
+        SearchPlanGroup: {
+            /** @description The group's 30-day forecast at approval. */
+            forecast: components["schemas"]["SearchTotals"];
+            /** Format: uuid */
+            id: string;
+            jtbd: string;
+            label: string;
+            phrases: string[];
+        };
         /**
          * @description What the plan still lacks.
          * @enum {string}
          */
         SearchPlanMissing: "dates" | "groups" | "clicks" | "budget" | "currency" | "time_zone" | "conversion_definition";
+        SearchPlanPeriod: {
+            /** Format: date */
+            end?: string | null;
+            /** Format: date */
+            start?: string | null;
+        };
         /** @description «Прогноз сейчас» of step 3 (`g4spProductProposal`): the forecast scaled from 30 days to the period. */
         SearchPlanProposal: {
             /** Format: double */
@@ -12961,10 +13041,34 @@ export interface components {
             /** Format: double */
             spend?: number | null;
         };
-        SearchPlanView: {
+        SearchPlanSnapshot: {
             context: components["schemas"]["SearchPlanContext"];
+            forecast: components["schemas"]["SearchPlanProposal"];
+            goal: components["schemas"]["SearchPlanGoal"];
+            groups: components["schemas"]["SearchPlanGroup"][];
+            landing_url: string;
+            placement: components["schemas"]["EvaluationTool"];
+            /** Format: uuid */
+            product_id: string;
+        };
+        SearchPlanVersion: {
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: uuid */
+            id: string;
+            snapshot: components["schemas"]["SearchPlanSnapshot"];
+        };
+        SearchPlanView: {
+            approval_missing: components["schemas"]["SearchApprovalMissing"][];
+            approved?: components["schemas"]["SearchPlanVersion"] | null;
+            context: components["schemas"]["SearchPlanContext"];
+            goal?: components["schemas"]["SearchPlanGoal"] | null;
+            period: components["schemas"]["SearchPlanPeriod"];
             proposal: components["schemas"]["SearchPlanProposal"];
+            /** @description Fingerprint of the server-calculated proposal shown to the user. Absent when approval is blocked. */
+            revision?: string | null;
             time_zones: string[];
+            up_to_date: boolean;
         };
         /** @description `g4sbGroupSaveReadiness`. */
         SearchReadiness: {
@@ -22629,6 +22733,153 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_search_plan_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchPlanPeriod"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_search_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchPlanApprovalInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPaidTools"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_search_plan_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPlanVersion"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
