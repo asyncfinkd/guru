@@ -17,7 +17,7 @@ import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { LazyDetails } from "../starting-point/lazy-details";
 import { DomainBlock } from "./domain-block";
-import { DirectPassportEvidence } from "./direct-passport-evidence";
+import { DirectPassportEvidence, DirectPersonalAccessGuide } from "./direct-passport-evidence";
 import { LegalBlock } from "./legal-block";
 import { MarkdownGuide } from "./markdown-guide";
 import { trafficReadinessQuery } from "./traffic-query";
@@ -523,7 +523,9 @@ function StepItem({
           <details open={open} className="text-sm" onToggle={(e) => e.currentTarget.open && setShown(true)}>
             <summary className="cursor-pointer text-xs font-medium text-ink-muted">{t(`${k}.how`)}</summary>
             <div className="mt-2 flex flex-col gap-2">
-              {step.markdown
+              {personalDirect && !notNeeded ? (
+                <DirectPersonalAccessGuide status={directPassport.personal} />
+              ) : step.markdown
                 ? (shown || open) && (
                     <MarkdownGuide serviceId={service.id} stepId={step.id} projectId={projectId} website={website} />
                   )
