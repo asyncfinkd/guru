@@ -109,6 +109,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::passport_metrics::router())
                 .merge(routes::metrika_goal::router())
                 .merge(routes::implementation::router())
+                .merge(routes::company_rsya::router())
                 .merge(routes::company_search::router())
                 .merge(routes::product_search::router())
                 .merge(routes::implementation_logic::router())

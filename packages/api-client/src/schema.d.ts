@@ -1180,6 +1180,54 @@ export interface paths {
         patch: operations["edit_blog_article"];
         trace?: never;
     };
+    "/api/projects/{id}/implementation/company-rsya": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_rsya"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/company-rsya/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_company_rsya_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/company-rsya/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_company_rsya_group"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/company-search": {
         parameters: {
             query?: never;
@@ -6303,6 +6351,52 @@ export interface components {
             pages: components["schemas"]["CompanyRecrawlPage"][];
             /** @description Published company URLs without a verified technical result. */
             unchecked: number;
+        };
+        CompanyRsya: {
+            competitor_domains: string[];
+            groups: components["schemas"]["CompanyRsyaGroup"][];
+            offers: components["schemas"]["CompanyRsyaOffer"][];
+            pages: components["schemas"]["CompanyRsyaPage"][];
+            segments: components["schemas"]["CompanyRsyaSegment"][];
+        };
+        CompanyRsyaDraft: {
+            interests: string;
+            name: string;
+            page_key?: string | null;
+            /** Format: uuid */
+            segment_id?: string | null;
+        };
+        CompanyRsyaGroup: {
+            /** Format: uuid */
+            id: string;
+            interests: string;
+            name: string;
+            page_key?: string | null;
+            /** Format: uuid */
+            segment_id?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        CompanyRsyaOffer: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            segment_id?: string | null;
+            text: string;
+        };
+        CompanyRsyaPage: {
+            key: string;
+            name: string;
+            url: string;
+        };
+        CompanyRsyaSegment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CompanyRsyaUpdate: components["schemas"]["CompanyRsyaDraft"] & {
+            /** Format: int64 */
+            version: number;
         };
         CompanySearch: {
             intents: components["schemas"]["CompanySearchIntent"][];
@@ -18330,6 +18424,150 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_rsya: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyRsya"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_company_rsya_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyRsyaDraft"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyRsya"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_company_rsya_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyRsyaUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyRsya"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

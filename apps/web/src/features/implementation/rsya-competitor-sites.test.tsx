@@ -35,4 +35,15 @@ describe("РСЯ competitor recommendations", () => {
       productId: "selected",
     });
   });
+
+  it("opens the company comparison without selecting a product", () => {
+    openTarget.mockClear();
+    render(<RsyaCompetitorSites scope={{ projectId: "p" }} domains={[]} />);
+
+    fireEvent.click(screen.getByRole("link", { name: "Открыть сравнение проектов компании" }));
+    expect(openTarget).toHaveBeenCalledExactlyOnceWith({
+      page: { gate: "analytics" },
+      selector: "#analytics-company-comparison",
+    });
+  });
 });
