@@ -31337,7 +31337,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/GoalMetric",
-                "description": "The goal's metric, or the one its description names; `null` → «Не определена»."
+                "description": "The goal's saved metric, or null until one is selected."
               },
               {
                 "type": "null"

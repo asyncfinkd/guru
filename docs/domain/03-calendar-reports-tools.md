@@ -89,7 +89,7 @@ Legacy `g7ReportBaselineHtml` / `g7ReportCapture` / `g7ReportSources` (`app.js`)
 
 **Body, top to bottom.**
 - No checkpoint: «**Исходное состояние не зафиксировано.** Можно зафиксировать первую доступную точку отсчёта сегодня.» Otherwise the first checkpoint (the baseline), shown as below.
-- «Текущая цель: <описание | Нет данных>[ · <цель> <показатель>]» — the primary active Gate 0 goal (legacy `g8StrictGoalV3`): the metric is the chosen one or the one the description names (02 «Цель и период · Исходные показатели», «Goal»); the target part only with a target value; ru-RU number, ≤ 2 decimals; metric label as Gate 0 «Основной показатель» («Результат» without a metric).
+- «Текущая цель» shows the primary active Gate 0 goal and its saved target and metric. With no saved metric, the company report shows «Основной показатель не выбран» and a link to the field in Gate 0. Existing checkpoints display their saved metric.
 - Under it the source line «Текущий источник · Gate 0 · Цель · <описание цели, else its id>» with «Открыть источник →» (opens Gate 0 «Цель проекта и ограничения»). No active primary goal → «Текущий источник · Источник не установлен», no link. (Live test project: «Текущая цель: Нет данных», «Gate 0 · Цель · company-goal-…»: legacy creates an empty goal with every project; ours has none until one is added.)
 - «Показатели в Паспорте проекта →» (opens the passport «Показатели проекта»).
 - With more than one checkpoint: «Последующие версии · N», the later ones newest first.

@@ -10032,7 +10032,7 @@ async fn forecasting_company_goal_and_period(pool: PgPool) {
     assert_eq!(r.body["goal"]["missing"], json!(["metric", "target"]));
     assert_eq!(
         r.body["inputs"],
-        json!({"budget": null, "desired_cpl": null, "campaigns": 0, "calendar": null})
+        json!({"budget": null, "desired_cpl": null, "campaigns": 0, "calendar": null, "search_groups": null})
     );
 
     // A week from a change date ten days ahead.
@@ -10065,20 +10065,41 @@ async fn forecasting_company_goal_and_period(pool: PgPool) {
     assert_eq!(r.body["settings"]["custom"], "14");
     assert_eq!(r.body["timing"]["n"], 7);
 
-    // The primary goal: a lead goal named in the description, its allowed cost is the desired CPL.
+    // The description cannot confirm the metric or enable CPL calculations.
+    let description = "155 заявок, включая запросы на заказ";
     let goal = call(
         &app,
         "POST",
         &format!("/api/projects/{project}/goals"),
         c,
         Some(
-            json!({"description": "155 заявок", "target_value": "155", "deadline": day(30),
+            json!({"description": description, "target_value": "155", "deadline": day(30),
             "allowed_cost": "900"}),
         ),
         None,
     )
     .await;
     assert_eq!(goal.status, StatusCode::CREATED, "{:?}", goal.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["goal"]["metric"], Value::Null);
+    assert_eq!(r.body["goal"]["target"], "155");
+    assert_eq!(r.body["goal"]["valid"], false);
+    assert_eq!(r.body["goal"]["target_readout"], Value::Null);
+    assert_eq!(r.body["inputs"]["desired_cpl"], Value::Null);
+    let goal_id = goal.body["id"].as_str().unwrap();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("/api/projects/{project}/goals/{goal_id}"),
+        c,
+        Some(
+            json!({"description": description, "metric": "leads", "target_value": "155",
+                    "deadline": day(30), "allowed_cost": "900"}),
+        ),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(r.body["goal"]["metric"], "leads");
     assert_eq!(r.body["goal"]["valid"], true);
@@ -10666,7 +10687,7 @@ async fn report_baseline_checkpoints(pool: PgPool) {
         json!({"state": "unset", "label": ""})
     );
 
-    // The primary goal; its metric comes from the description when none is chosen.
+    // The primary goal keeps its target while the metric is unselected.
     let goals = format!("/api/projects/{project}/goals");
     let g = call(
         &app,
@@ -10681,7 +10702,7 @@ async fn report_baseline_checkpoints(pool: PgPool) {
     let goal_id = g.body["id"].as_str().unwrap().to_owned();
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(r.body["goal"]["description"], "155 заявок");
-    assert_eq!(r.body["goal"]["metric"], "leads");
+    assert_eq!(r.body["goal"]["metric"], Value::Null);
     assert_eq!(r.body["goal"]["target"], "155");
     assert_eq!(r.body["goal"]["budget"], "300000");
     assert_eq!(
@@ -10718,7 +10739,7 @@ async fn report_baseline_checkpoints(pool: PgPool) {
         "PATCH",
         &format!("{goals}/{goal_id}"),
         c,
-        Some(json!({"description": "200 заявок", "target_value": "200", "budget": "300000"})),
+        Some(json!({"description": "200 заявок", "metric": "leads", "target_value": "200", "budget": "300000"})),
         Some("1"),
     )
     .await;
@@ -10729,7 +10750,10 @@ async fn report_baseline_checkpoints(pool: PgPool) {
     assert_eq!(list.len(), 2);
     assert_eq!(list[0]["goal"]["description"], "155 заявок");
     assert_eq!(list[0]["goal"]["target"], "155");
+    assert_eq!(list[0]["goal"]["metric"], Value::Null);
     assert_eq!(list[1]["goal"]["target"], "200");
+    assert_eq!(list[1]["goal"]["metric"], "leads");
+    assert_eq!(r.body["baseline"]["goal"]["metric"], "leads");
     // The source reads the goal as it is now.
     assert_eq!(list[0]["goal"]["source"]["label"], "200 заявок");
 
@@ -11156,7 +11180,7 @@ async fn forecasting_company_aladdin(pool: PgPool) {
             .to_string()
     };
     set("change", day(0)).await;
-    let goal = json!({"description": "155 заявок", "target_value": "155", "deadline": day(30)});
+    let goal = json!({"description": "155 заявок", "metric": "leads", "target_value": "155", "deadline": day(30)});
     let r = call(&app, "POST", &format!("{p}/goals"), c, Some(goal), None).await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
     let product = json!({"name": "Пицца"});

@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Button, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { reveal, stepAnchor, stepTitle } from "../gates/sidebar-anchors";
+import { CompanyGoalMetricLink } from "../starting-point/company-goal-metric-link";
 import { StatusPill } from "../starting-point/status-pill";
 
 const k = "reports.baseline";
@@ -81,6 +82,7 @@ export function ReportBaseline({ projectId, productId }: { projectId: string; pr
   if (query.isError) return <Alert>{errorMessage(query.error, t("errors.generic"))}</Alert>;
   const data: Baseline = query.data;
   const [first, ...later] = data.checkpoints;
+  const companyMetricMissing = !productId && !data.goal.metric;
   return (
     <details id={baselineAnchor(productId)} open className="rounded-xl border border-line bg-surface">
       <summary className="cursor-pointer px-5 py-4">
@@ -105,8 +107,13 @@ export function ReportBaseline({ projectId, productId }: { projectId: string; pr
         )}
         <div className="flex flex-col gap-1">
           <p>
-            {t(`${k}.currentGoal`)} {goalLine(t, data.goal)}
+            {t(`${k}.currentGoal`)} {goalLine(t, data.goal, companyMetricMissing)}
           </p>
+          {companyMetricMissing && (
+            <p>
+              {t("startingPoint.goal.metricNotSelected")}. <CompanyGoalMetricLink projectId={projectId} />
+            </p>
+          )}
           <GoalSource projectId={projectId} productId={productId} goal={data.goal} mode={t(`${k}.mode.current`)} />
         </div>
         <Link
@@ -140,9 +147,10 @@ export function ReportBaseline({ projectId, productId }: { projectId: string; pr
 }
 
 /** «<описание> · <цель> <показатель>» (legacy «Текущая цель» / «Цель» line). */
-function goalLine(t: TFunction, goal: ReportGoal) {
+function goalLine(t: TFunction, goal: ReportGoal, companyMetricMissing = false) {
   const text = goal.description || t(`${k}.noData`);
   if (goal.target == null) return text;
+  if (companyMetricMissing) return `${text} · ${amount(goal.target)}`;
   const metric = goal.metric ? t(`startingPoint.goal.metrics.${goal.metric}`) : t(`${k}.result`);
   return `${text} · ${amount(goal.target)} ${metric}`;
 }
