@@ -508,7 +508,8 @@ function ProductGoal({
   const notConnected = list.error instanceof ApiError && list.error.status === 409;
   const goals = list.data?.goals ?? [];
   const counter = list.data?.counter ?? "";
-  const listed = goal !== null && goal.counter === counter && goals.some((g) => g.id === goal.id);
+  const selectedGoal = goal?.counter === counter ? goals.find((g) => g.id === goal.id) : undefined;
+  const configuredCounter = data.yandex.counter_id.trim();
   const usable = list.isSuccess && goals.length > 0;
   const link = "font-medium text-ink underline underline-offset-2";
 
@@ -519,7 +520,7 @@ function ProductGoal({
         <select
           id="g2-product-yandex-goal"
           className={className}
-          value={listed ? goal.id : ""}
+          value={selectedGoal?.id ?? ""}
           disabled={!usable || save.isPending}
           onChange={(e) => save.mutate(e.target.value)}
         >
@@ -531,8 +532,8 @@ function ProductGoal({
           ))}
         </select>
       </label>
-      {goal && !list.isPending && (
-        <ProductMetrikaGoalDetails goal={goal} list={list.isSuccess ? list.data : undefined} configuredCounter={data.yandex.counter_id} />
+      {list.isSuccess && selectedGoal && (!configuredCounter || counter === configuredCounter) && (
+        <ProductMetrikaGoalDetails goal={selectedGoal} counter={counter} />
       )}
       {list.isPending && <p className="text-ink-muted">{t(`${k}.goal.loading`)}</p>}
       {notConnected && (
@@ -569,7 +570,7 @@ function ProductGoal({
           </button>
         </p>
       )}
-      {usable && goal !== null && !listed && (
+      {usable && goal !== null && !selectedGoal && (
         <p className="text-status-work">
           {t(`${k}.goal.gone`, {
             name: goal.name || "—",

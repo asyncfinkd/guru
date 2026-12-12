@@ -1,4 +1,4 @@
-import type { MetrikaGoalList, ProductYandexGoal } from "@guru/api-client";
+import type { MetrikaGoalList } from "@guru/api-client";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,29 +45,23 @@ function renderCriterion(t: TFunction, value: unknown, field: string): ReactNode
   return t(`${k}.notReturned`);
 }
 
-/** Provider details are read-only and belong to the saved goal on the currently connected counter. */
+/** Read-only details for a goal already found on the active counter. */
 export function ProductMetrikaGoalDetails({
   goal,
-  list,
-  configuredCounter,
+  counter,
 }: {
-  goal: ProductYandexGoal;
-  list: MetrikaGoalList | undefined;
-  configuredCounter: string;
+  goal: MetrikaGoalList["goals"][number];
+  counter: string;
 }) {
   const { t } = useTranslation();
-  const currentCounter = configuredCounter.trim();
-  const option = list?.counter === goal.counter && (!currentCounter || list.counter === currentCounter)
-    ? list.goals.find((item) => item.id === goal.id)
-    : undefined;
-  const criteria = option?.criteria;
+  const criteria = goal.criteria;
   const hasCriteria = criteria && Object.keys(criteria).length > 0;
   return (
     <div className="flex flex-col gap-1 rounded-lg border border-line p-2 text-xs">
       <dl className="flex flex-col gap-1">
         <div>
           <dt className="font-medium">{t(`${k}.type`)}</dt>
-          <dd>{option?.kind ? goalType(t, option.kind) : t(`${k}.notReturned`)}</dd>
+          <dd>{goal.kind ? goalType(t, goal.kind) : t(`${k}.notReturned`)}</dd>
         </div>
         <div>
           <dt className="font-medium">{t(`${k}.condition`)}</dt>
@@ -75,7 +69,7 @@ export function ProductMetrikaGoalDetails({
         </div>
       </dl>
       <a
-        href={`https://metrika.yandex.ru/goals?id=${encodeURIComponent(goal.counter)}`}
+        href={`https://metrika.yandex.ru/goals?id=${encodeURIComponent(counter)}`}
         target="_blank"
         rel="noopener noreferrer"
         className="self-start font-medium underline underline-offset-2"
