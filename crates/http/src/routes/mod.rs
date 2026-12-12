@@ -42,6 +42,7 @@ pub mod product_foundation;
 pub mod product_goal;
 pub mod product_offers;
 pub mod product_rsya;
+pub(crate) mod product_rsya_plan;
 pub mod product_search;
 pub mod product_search_plan;
 pub mod product_selection;
