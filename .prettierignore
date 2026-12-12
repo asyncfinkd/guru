@@ -1,3 +1,6 @@
 /packages/api-client/openapi.json
 /packages/api-client/src/schema.d.ts
 /pnpm-lock.yaml
+
+# Release Please generates the changelog.
+/CHANGELOG.md
