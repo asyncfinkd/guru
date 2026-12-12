@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { StatusPill } from "../starting-point/status-pill";
 import { smallBtn } from "./blog-parts";
 import { type SearchMutations, ddmmyyyy, kt, num, rub } from "./paid-tools-query";
+import { CopySearchPhrases } from "./search-copy-phrases";
 
 const ke = `${kt}.editor`;
 const kg = `${kt}.groups`;
@@ -260,7 +261,6 @@ function GroupEditor({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
   const locked = g.fixed;
   const edit = (e: Parameters<SearchMutations["edit"]["mutate"]>[0]["edit"]) =>
     mutations.edit.mutate({ group: g.id, edit: e });
@@ -268,10 +268,7 @@ function GroupEditor({
   const overpaid = own.filter((p) => p.cost.status === "overpay");
   const excluded = data.search.excluded;
   const r = g.readiness;
-  const copy = () => {
-    void navigator.clipboard?.writeText(own.map((p) => p.text).join("\n"));
-    setCopied(true);
-  };
+  const copyPhrases = own.map((phrase) => phrase.text);
   const missing = r.missing.map((m: SearchMissing) => t(`${ke}.missing.${m.kind}`, m));
   if (g.assessment.phrase_limit_exceeded) missing.push(t(`${ke}.phraseLimit`));
   return (
@@ -378,9 +375,7 @@ function GroupEditor({
             ))}
           </div>
         </details>
-        <button type="button" className={`${smallBtn} self-start`} disabled={own.length === 0} onClick={copy}>
-          {copied ? t(`${ke}.copied`) : t(`${ke}.copyPhrases`, { count: own.length })}
-        </button>
+        <CopySearchPhrases key={JSON.stringify(copyPhrases)} phrases={copyPhrases} />
       </Section>
       <Forecast assessment={g.assessment} group={g} locked={locked} onEdit={edit} />
       <Section title={t(`${ke}.minusTitle`)}>
