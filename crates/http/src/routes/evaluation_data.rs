@@ -485,6 +485,10 @@ pub struct EvalSearchImport {
     pub account_id: String,
     pub period_start: Option<NaiveDate>,
     pub period_end: Option<NaiveDate>,
+    /// The registry entry identifies one campaign inside a multi-campaign API report.
+    pub registry_campaign_id: Option<Uuid>,
+    pub from_api: bool,
+    pub requested_period_end: Option<NaiveDate>,
     /// «историческая редакция».
     pub superseded: bool,
 }
@@ -1042,46 +1046,108 @@ fn search_panels(s: &Scoped) -> Vec<EvalSearchPanel> {
         .collect()
 }
 
-/// A Search panel with the report `open` (opened from «История загрузок»), else the newest active one.
-pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> EvalSearchPanel {
-    let names: BTreeMap<&str, &str> = s
-        .data
-        .campaigns
-        .iter()
-        .map(|c| (c.external_id.as_str(), c.name.as_str()))
-        .collect();
+pub(super) fn search_import_kind(i: &ImportRow) -> Option<SearchKind> {
+    if i.kind != "report" || i.status == "unchanged" {
+        return None;
+    }
+    if let Some(kind) = i.search_kind.as_deref().and_then(parse) {
+        return Some(kind);
+    }
+    if i.source == "api" && i.tool.as_deref() == Some("yandex_search") {
+        return match i.report_type.as_deref() {
+            Some("perf") => Some(SearchKind::Search),
+            Some("query") => Some(SearchKind::Queries),
+            _ => None,
+        };
+    }
+    None
+}
+
+struct SearchEntry<'a> {
+    import: &'a ImportRow,
+    external: String,
+    campaign: Option<Uuid>,
+}
+
+impl SearchEntry<'_> {
+    fn key(&self) -> String {
+        match self.campaign {
+            Some(campaign) => format!("{}:{campaign}", self.import.id),
+            None => self.import.id.to_string(),
+        }
+    }
+}
+
+/// A Search panel with a selected report revision and campaign, or its newest active report.
+pub(crate) fn search_panel(
+    s: &Scoped,
+    kind: SearchKind,
+    open: Option<(Uuid, Option<Uuid>)>,
+) -> EvalSearchPanel {
     let imports: Vec<&ImportRow> = s
         .data
         .imports
         .iter()
-        .filter(|i| {
-            i.kind == "report"
-                && i.status != "unchanged"
-                && i.search_kind.as_deref().and_then(parse::<SearchKind>) == Some(kind)
-        })
+        .filter(|i| search_import_kind(i) == Some(kind))
         .collect();
-    let item = |i: &ImportRow| {
-        let (meta, _) = stored_meta(&i.meta.0);
-        let campaign_id = i.entity_ids.first().cloned().unwrap_or_default();
+    let mut entries = Vec::new();
+    for import in imports {
+        if import.source == "api" {
+            let (meta, _) = stored_meta(&import.meta.0);
+            for campaign in s.data.campaigns.iter().filter(|c| {
+                c.family == "yandex_direct"
+                    && c.account_id == meta.account_id
+                    && import.entity_ids.contains(&c.external_id)
+                    && s.product
+                        .is_none_or(|product| c.product_id == Some(product))
+            }) {
+                entries.push(SearchEntry {
+                    import,
+                    external: campaign.external_id.clone(),
+                    campaign: Some(campaign.id),
+                });
+            }
+        } else {
+            entries.push(SearchEntry {
+                import,
+                external: import.entity_ids.first().cloned().unwrap_or_default(),
+                campaign: None,
+            });
+        }
+    }
+    let item = |entry: &SearchEntry<'_>| {
+        let i = entry.import;
+        let (meta, evidence) = stored_meta(&i.meta.0);
+        let campaign_name = s
+            .data
+            .campaigns
+            .iter()
+            .find(|c| {
+                c.external_id == entry.external
+                    && c.account_id == meta.account_id
+                    && entry.campaign.is_none_or(|id| id == c.id)
+            })
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
         EvalSearchImport {
             id: i.id,
             file_name: i.file_name.clone(),
             created_at: i.created_at,
-            campaign_name: names
-                .get(campaign_id.as_str())
-                .map(|n| (*n).to_owned())
-                .unwrap_or_default(),
-            campaign_id,
+            campaign_name,
+            campaign_id: entry.external.clone(),
             account_id: meta.account_id,
             period_start: meta.period_start,
             period_end: meta.period_end,
+            registry_campaign_id: entry.campaign,
+            from_api: i.source == "api",
+            requested_period_end: evidence.direct_requested_end,
             superseded: i.status == "superseded",
         }
     };
-    let records_of = |id: Uuid| -> Vec<&Record> {
+    let records_of = |entry: &SearchEntry<'_>| -> Vec<&Record> {
         s.records
             .iter()
-            .filter(|(i, _, _)| *i == id)
+            .filter(|(i, c, _)| *i == entry.import.id && entry.campaign.is_none_or(|id| *c == id))
             .map(|(_, _, r)| r)
             .collect()
     };
@@ -1090,24 +1156,32 @@ pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> 
             .as_ref()
             .and_then(|d| serde_json::from_value::<DirectReport>(d.0.clone()).ok())
     };
-    let docs: Vec<SearchDoc> = imports
+    let total_of = |entry: &SearchEntry<'_>| {
+        if entry.campaign.is_some() && entry.import.entity_ids.len() > 1 {
+            return None;
+        }
+        direct_of(entry.import).and_then(|d| d.totals.into_iter().next())
+    };
+    let docs: Vec<SearchDoc> = entries
         .iter()
-        .filter_map(|i| {
-            let (meta, _) = stored_meta(&i.meta.0);
+        .filter_map(|entry| {
+            let i = entry.import;
+            let (meta, evidence) = stored_meta(&i.meta.0);
             let proof = i
                 .meta
                 .0
                 .get("search_proof")
                 .and_then(|p| serde_json::from_value::<SearchProof>(p.clone()).ok());
             Some(SearchDoc {
-                id: i.id.to_string(),
-                campaign_id: i.entity_ids.first()?.clone(),
+                id: entry.key(),
+                campaign_id: entry.external.clone(),
                 period_start: meta.period_start?,
                 period_end: meta.period_end?,
                 comparison_key: format!("{}|{}", meta.account_id, i.import_axis),
-                comparable: proof == Some(SearchProof::Xlsx),
+                comparable: evidence.direct_requested_end.is_none()
+                    && (proof == Some(SearchProof::Xlsx) || (i.source == "api" && meta.confirmed)),
                 dimensions: direct_of(i).map(|d| d.dimensions).unwrap_or_default(),
-                groups: records_of(i.id)
+                groups: records_of(entry)
                     .iter()
                     .map(|r| r.group_id.clone())
                     .filter(|g| !g.is_empty())
@@ -1118,14 +1192,18 @@ pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> 
             })
         })
         .collect();
-    let current = imports
+    let current = entries
         .iter()
-        .find(|i| open.map_or(i.status != "superseded", |o| i.id == o))
-        .map(|i| {
-            let rows = records_of(i.id);
-            let direct = direct_of(i);
-            let total = direct.as_ref().and_then(|d| d.totals.first().cloned());
-            let doc = docs.iter().find(|d| d.id == i.id.to_string());
+        .find(|entry| {
+            open.map_or(entry.import.status != "superseded", |(id, campaign)| {
+                entry.import.id == id && campaign.is_none_or(|c| entry.campaign == Some(c))
+            })
+        })
+        .map(|entry| {
+            let i = entry.import;
+            let rows = records_of(entry);
+            let total = total_of(entry);
+            let doc = docs.iter().find(|d| d.id == entry.key());
             let mut groups: Vec<Option<String>> = vec![None];
             groups.extend(
                 rows.iter()
@@ -1154,17 +1232,15 @@ pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> 
                     let prev = doc.map(|d| view::previous(d, &docs, group.as_deref()));
                     let (previous, trend_reason, trend) = match prev {
                         Some(Ok(p)) => {
-                            let id: Uuid = p.id.parse().unwrap_or_default();
-                            let prev_rows: Vec<&Record> = records_of(id)
+                            let previous = entries.iter().find(|entry| entry.key() == p.id);
+                            let id = previous.map(|entry| entry.import.id);
+                            let prev_rows: Vec<&Record> = previous
                                 .into_iter()
+                                .flat_map(&records_of)
                                 .filter(|r| group.as_ref().is_none_or(|g| &r.group_id == g))
                                 .collect();
                             let prev_total = if group.is_none() {
-                                imports
-                                    .iter()
-                                    .find(|x| x.id == id)
-                                    .and_then(|x| direct_of(x))
-                                    .and_then(|d| d.totals.first().cloned())
+                                previous.and_then(&total_of)
                             } else {
                                 None
                             };
@@ -1186,7 +1262,7 @@ pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> 
                                     }
                                 })
                                 .collect();
-                            (Some(id), None, trend)
+                            (id, None, trend)
                         }
                         Some(Err(reason)) => (None, Some(reason), Vec::new()),
                         None => (None, Some(TrendReason::NotConfirmed), Vec::new()),
@@ -1204,7 +1280,7 @@ pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> 
                 })
                 .collect();
             EvalSearchCurrent {
-                import: item(i),
+                import: item(entry),
                 proof: i
                     .meta
                     .0
@@ -1223,7 +1299,7 @@ pub(crate) fn search_panel(s: &Scoped, kind: SearchKind, open: Option<Uuid>) -> 
         });
     EvalSearchPanel {
         kind,
-        imports: imports.iter().map(|i| item(i)).collect(),
+        imports: entries.iter().map(item).collect(),
         current,
     }
 }

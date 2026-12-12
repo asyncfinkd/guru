@@ -394,8 +394,17 @@ async fn pages(
         .await?
         .and_then(|row| serde_json::from_value(row.platform).ok())
         .unwrap_or_default();
-    let site = crate::routes::traffic_readiness::company_site(&state.pool, user, project).await?;
-    let origin = destination(&site).and_then(|site| Url::parse(&site).ok());
+    // Gate 0 shows the profile's website for the home page.
+    let website = guru_db::profiles::get(&state.pool, user.id, project)
+        .await?
+        .and_then(|profile| profile.website)
+        .unwrap_or_default();
+    let homepage = destination(&website);
+    let site = guru_domain::metrika_company::site(
+        platform.fixed.get("home").map_or("", String::as_str),
+        &website,
+    );
+    let origin = destination(site).and_then(|site| Url::parse(&site).ok());
     let mut pages = Vec::new();
     let mut add = |key: String, name: String, url: &str, product_id: Option<Uuid>| {
         let url = url.trim();
@@ -417,7 +426,18 @@ async fn pages(
             });
         }
     };
+    if let Some(homepage) = &homepage {
+        add(
+            "fixed:home".to_owned(),
+            "Главная страница".to_owned(),
+            homepage,
+            None,
+        );
+    }
     for (id, url) in platform.fixed {
+        if id == "home" && homepage.is_some() {
+            continue;
+        }
         add(format!("fixed:{id}"), String::new(), &url, None);
     }
     for (id, url) in platform.categories {
@@ -430,6 +450,11 @@ async fn pages(
         if let Some(url) = platform.products.get(&row.id) {
             add(format!("product:{}", row.id), row.name, url, Some(row.id));
         }
+    }
+    if let Some(homepage) = homepage {
+        pages.retain(|page| {
+            page.key == "fixed:home" || page.product_id.is_some() || page.url != homepage
+        });
     }
     Ok(pages)
 }

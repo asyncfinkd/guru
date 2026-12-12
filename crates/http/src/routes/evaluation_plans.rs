@@ -9,21 +9,20 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::NaiveDate;
 use serde::Deserialize;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use guru_db::evaluation_plans::{IterationInput, IterationRow};
 use guru_domain::evaluation_iteration::{
     self as domain, Iteration, IterationError, Level, Status, TargetMetric,
 };
-use guru_domain::evaluation_ledger::SearchKind;
 use guru_domain::evaluation_tools::Tool;
 
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::evaluation_data::{
-    EvalIterationView, EvalSearchCurrent, EvaluationScopeQuery, Scoped, plan_lines, search_panel,
+    EvalIterationView, EvalSearchCurrent, Scoped, plan_lines, search_import_kind, search_panel,
     tool_name,
 };
 use crate::routes::product_strategy::require_product;
@@ -265,40 +264,42 @@ pub async fn delete_evaluation_iteration(
     }
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct EvalSearchReportQuery {
+    pub product_id: Option<Uuid>,
+    pub campaign_id: Option<Uuid>,
+}
+
 /// A Search report of the scope opened from «История загрузок», current or an older revision, with its levels,
 /// metrics and «Динамика».
 #[utoipa::path(get, path = "/api/projects/{id}/evaluation/search/{import_id}", tag = "evaluation",
-    params(("id" = Uuid, Path), ("import_id" = Uuid, Path), EvaluationScopeQuery),
+    params(("id" = Uuid, Path), ("import_id" = Uuid, Path), EvalSearchReportQuery),
     responses((status = 200, body = EvalSearchCurrent), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn get_evaluation_search_report(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((id, import_id)): Path<(Uuid, Uuid)>,
-    Query(q): Query<EvaluationScopeQuery>,
+    Query(q): Query<EvalSearchReportQuery>,
 ) -> ApiResult<Json<EvalSearchCurrent>> {
     require_project(&state, &user, id).await?;
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
     let kind = data
         .imports
         .iter()
-        .find(|i| i.id == import_id && i.kind == "report")
-        .and_then(|i| i.search_kind.as_deref())
-        .and_then(|k| {
-            serde_json::from_value::<SearchKind>(serde_json::Value::String(k.to_owned())).ok()
-        })
+        .find(|i| i.id == import_id)
+        .and_then(search_import_kind)
         .ok_or(ApiError::NotFound)?;
-    // The rows of every revision of the panel: an older one and the one it is compared with may be superseded.
     let revisions: Vec<Uuid> = data
         .imports
         .iter()
-        .filter(|i| i.status == "superseded" && i.search_kind.is_some())
+        .filter(|i| i.status == "superseded" && search_import_kind(i) == Some(kind))
         .map(|i| i.id)
         .collect();
     let older =
         guru_db::evaluation_plans::import_records(&state.pool, user.id, id, &revisions).await?;
     let mut scoped = Scoped::new(&data, q.product_id);
     scoped.add_records(older);
-    search_panel(&scoped, kind, Some(import_id))
+    search_panel(&scoped, kind, Some((import_id, q.campaign_id)))
         .current
         .map(Json)
         .ok_or(ApiError::NotFound)

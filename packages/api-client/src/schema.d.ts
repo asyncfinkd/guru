@@ -7652,12 +7652,20 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             file_name: string;
+            from_api: boolean;
             /** Format: uuid */
             id: string;
             /** Format: date */
             period_end?: string | null;
             /** Format: date */
             period_start?: string | null;
+            /**
+             * Format: uuid
+             * @description The registry entry identifies one campaign inside a multi-campaign API report.
+             */
+            registry_campaign_id?: string | null;
+            /** Format: date */
+            requested_period_end?: string | null;
             /** @description «историческая редакция». */
             superseded: boolean;
         };
@@ -17064,8 +17072,8 @@ export interface operations {
     get_evaluation_search_report: {
         parameters: {
             query?: {
-                /** @description The product subsection; absent = the company. */
                 product_id?: string | null;
+                campaign_id?: string | null;
             };
             header?: never;
             path: {
