@@ -158,12 +158,39 @@ fn decision_rule_per_campaign() {
         dimensions: BTreeMap::new(),
     };
     weak.metrics.insert(Metric::Spend, dec("50"));
+    assert_eq!(verdict(&weak), Verdict::Check);
+    assert_eq!(
+        decide(&[&s], &[&good], &[&weak]).unwrap().recommendation,
+        Recommendation::Scale
+    );
+    weak.metrics.insert(Metric::Conversions, Decimal::ONE);
+    assert_eq!(verdict(&weak), Verdict::Keep);
+    assert_eq!(
+        decide(&[&s], &[&good], &[&weak]).unwrap().recommendation,
+        Recommendation::Scale
+    );
+    weak.metrics.insert(Metric::Conversions, Decimal::ZERO);
     assert_eq!(
         decide(&[&s], &[&good], &[&weak]).unwrap().recommendation,
         Recommendation::NegativeWeakQueries
     );
     assert_eq!(verdict(&weak), Verdict::Negative);
     assert!(decide(&[], &[], &[]).is_none());
+}
+
+#[test]
+fn decision_rule_uses_nine_blocks_margin() {
+    let s = snap("s", 1, 7, ReportType::Perf, "1000", "10", 1);
+    for (margin, roi, expected) in [
+        (None, None, Recommendation::Check),
+        (Some("0"), Some("-1"), Recommendation::Stop),
+        (Some("34"), Some("-0.15"), Recommendation::Stop),
+        (Some("60"), Some("0.5"), Recommendation::Scale),
+    ] {
+        let l = link(7, "1", "2500", margin);
+        assert_eq!(finance(dec("1000"), dec("10"), Some(&l)).roi, roi.map(dec));
+        assert_eq!(decide(&[&s], &[&l], &[]).unwrap().recommendation, expected);
+    }
 }
 
 /// «Nine blocks» 5: CPA = spend / leads; CAC = spend / orders; ROAS = revenue / spend; ДРР = spend / revenue; ROI =

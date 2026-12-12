@@ -1961,8 +1961,10 @@ pub fn initial_phrases(
     jtbd: &[String],
     excluded: &[String],
     taken: &HashSet<String>,
+    not_relevant: &HashSet<String>,
 ) -> Vec<String> {
     jtbd.iter()
+        .filter(|k| !not_relevant.contains(*k))
         .filter(|k| !excluded.contains(k) && !taken.contains(*k))
         .take(MAX_PHRASES)
         .cloned()
@@ -2439,7 +2441,16 @@ mod tests {
         let jtbd: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
         let excluded = vec!["b".to_owned()];
         let taken: HashSet<String> = ["c".to_owned()].into();
-        assert_eq!(initial_phrases(&jtbd, &excluded, &taken), vec!["a", "d"]);
+        assert_eq!(
+            initial_phrases(&jtbd, &excluded, &taken, &HashSet::new()),
+            vec!["a", "d"]
+        );
+        let flagged = HashSet::from(["d".to_owned()]);
+        assert_eq!(
+            initial_phrases(&jtbd, &excluded, &taken, &flagged),
+            vec!["a"]
+        );
+        assert_eq!(add_phrase(&[], "d", &excluded, &taken).unwrap(), vec!["d"]);
         let own = vec!["a".to_owned()];
         assert_eq!(
             add_phrase(&own, "b", &excluded, &taken),

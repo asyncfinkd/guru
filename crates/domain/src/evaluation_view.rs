@@ -282,7 +282,7 @@ pub struct Decision {
 
 /// No spend or no leads → Проверить; query rows with spend and no conversions → Минусовать слабые запросы;
 /// ROI > 0 → Масштабировать; ROI < 0 → Остановить / проверить; else Продолжить. The link is the newest one with the
-/// latest snapshot's period end; ROI = (revenue · margin (or revenue) − spend) / spend when orders, revenue and
+/// latest snapshot's period end; ROI = (revenue · margin − spend) / spend when orders, revenue, margin and
 /// spend are known.
 pub fn decide(
     snapshots: &[&Snapshot],
@@ -297,26 +297,24 @@ pub fn decide(
         .filter(|l| l.period_end == latest.period_end)
         .max_by_key(|l| l.created_at);
     let positive = |v: Option<Decimal>| v.filter(|v| *v > Decimal::ZERO);
-    let roi = link.and_then(|l| {
-        let (orders, revenue, spend) = (positive(l.orders), positive(l.revenue), positive(spend));
-        let (_, revenue, spend) = (orders?, revenue?, spend?);
-        let gross = match l.margin.filter(|m| *m > Decimal::ZERO) {
-            Some(m) => revenue * m / Decimal::ONE_HUNDRED,
-            None => revenue,
-        };
-        Some((gross - spend) / spend)
-    });
+    let roi = finance(
+        spend.unwrap_or_default(),
+        leads.unwrap_or_default(),
+        link.copied(),
+    )
+    .roi;
     let weak = query_rows.iter().any(|r| {
         r.date
             .is_none_or(|d| d >= latest.period_start && d <= latest.period_end)
             && r.metric(Metric::Spend).is_some_and(|s| s > Decimal::ZERO)
-            && r.metric(Metric::Conversions)
-                .is_none_or(|c| c == Decimal::ZERO)
+            && r.metric(Metric::Conversions) == Some(Decimal::ZERO)
     });
     let recommendation = if positive(spend).is_none() || positive(leads).is_none() {
         Recommendation::Check
     } else if weak {
         Recommendation::NegativeWeakQueries
+    } else if link.is_some_and(|l| l.margin.is_none()) {
+        Recommendation::Check
     } else if roi.is_some_and(|r| r > Decimal::ZERO) {
         Recommendation::Scale
     } else if roi.is_some_and(|r| r < Decimal::ZERO) {
@@ -438,7 +436,9 @@ pub enum Verdict {
 pub fn verdict(r: &Record) -> Verdict {
     let zero = Decimal::ZERO;
     let spend = r.metric(Metric::Spend).unwrap_or(zero);
-    let conv = r.metric(Metric::Conversions).unwrap_or(zero);
+    let Some(conv) = r.metric(Metric::Conversions) else {
+        return Verdict::Check;
+    };
     let ctr = r.ctr.filter(|c| *c > zero).unwrap_or_else(|| {
         ratio(r.metric(Metric::Clicks), r.metric(Metric::Impressions))
             .map(|v| v * Decimal::ONE_HUNDRED)

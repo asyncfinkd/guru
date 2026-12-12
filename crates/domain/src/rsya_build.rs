@@ -711,12 +711,12 @@ pub fn cta_category(target_action: &str) -> CtaCategory {
 
 /// «Ключевые фразы / тематические сигналы» when the group has none of its own (`g4RsyaGroupGate1DefaultsV456`):
 /// the JTBD's Search phrases with the cost status «Норма» against their group CPC, unique, at most 8.
-pub fn default_keywords(phrases: &[Phrase]) -> Vec<String> {
+pub fn default_keywords(phrases: &[Phrase], not_relevant: &HashSet<String>) -> Vec<String> {
     let cpc = search_build::group_cpc(&search_build::forecast(phrases));
     let mut seen = HashSet::new();
     phrases
         .iter()
-        .filter(|p| !p.key.is_empty())
+        .filter(|p| !p.key.is_empty() && !not_relevant.contains(&p.key))
         .filter(|p| search_build::phrase_cost(p, cpc).status == CostStatus::Normal)
         .filter(|p| seen.insert(p.key.clone()))
         .map(|p| p.text.trim().to_owned())
@@ -2012,7 +2012,17 @@ mod tests {
             p("пицца дорого", 100.0, 10.0, 800.0),
             p("пицца", 1000.0, 50.0, 1000.0),
         ];
-        assert_eq!(default_keywords(&phrases), vec!["пицца", "пицца маргарита"]);
+        assert_eq!(
+            default_keywords(&phrases, &HashSet::new()),
+            vec!["пицца", "пицца маргарита"]
+        );
+        let mut flagged = HashSet::from([phrases[0].key.clone()]);
+        assert_eq!(
+            default_keywords(&phrases, &flagged),
+            vec!["пицца маргарита"]
+        );
+        flagged.insert(phrases[1].key.clone());
+        assert!(default_keywords(&phrases, &flagged).is_empty());
     }
 
     #[test]

@@ -397,7 +397,7 @@ fn rule_group(l: &Loaded, g: &RsyaGroupRow) -> (domain::Group, Vec<String>, Stri
             .unwrap_or_default(),
     };
     let phrases: Vec<_> = keys.iter().map(|k| l.phrase(k)).collect();
-    let defaults = domain::default_keywords(&phrases);
+    let defaults = domain::default_keywords(&phrases, &l.not_relevant);
     let name = if g.name.trim().is_empty() {
         jtbd.clone()
     } else {
