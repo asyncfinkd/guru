@@ -34,6 +34,7 @@ pub struct Snapshot {
     pub coverage: String,
     pub attribution: String,
     pub direct_summary: bool,
+    pub confirmed: bool,
     /// A Search workspace analysis: shown in its panel only.
     pub company_analysis: bool,
     pub source: String,
@@ -56,6 +57,7 @@ pub struct Link {
     pub margin: Option<Decimal>,
     pub leads: Option<Decimal>,
     pub sales_definition: SalesDefinition,
+    pub campaign_total: bool,
     pub created_at: DateTime<Utc>,
     pub tool: Tool,
     pub currency: String,
@@ -526,10 +528,9 @@ pub fn observations(
 ) -> Vec<Observation> {
     let matches = |t: Tool| t == selected;
     let mut streams: BTreeMap<String, Vec<&Snapshot>> = BTreeMap::new();
-    for s in snapshots
-        .iter()
-        .filter(|s| !s.company_analysis && s.campaign_id == campaign_id && matches(s.tool))
-    {
+    for s in snapshots.iter().filter(|s| {
+        !s.company_analysis && !s.direct_summary && s.campaign_id == campaign_id && matches(s.tool)
+    }) {
         let key = serde_json::json!([
             family(s.tool),
             s.tool,

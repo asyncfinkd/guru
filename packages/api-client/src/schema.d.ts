@@ -6525,13 +6525,20 @@ export interface components {
         /** @description «3. Рекламная оценка» campaign row. */
         EvalAdRow: {
             campaign: string;
-            clicks: string;
+            clicks?: string | null;
             cpa?: string | null;
             cr?: string | null;
             ctr?: string | null;
-            impressions: string;
-            leads: string;
-            spend: string;
+            impressions?: string | null;
+            leads?: string | null;
+            network_spend?: string | null;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            search_spend?: string | null;
+            spend?: string | null;
+            spend_difference?: string | null;
             status: components["schemas"]["EvalAdStatus"];
         };
         /**
@@ -6551,6 +6558,10 @@ export interface components {
             revenue?: string | null;
             source: string;
             spend?: string | null;
+        };
+        EvalCampaignFinance: {
+            campaign: string;
+            value: components["schemas"]["EvalFinanceValues"];
         };
         /**
          * @description «Лучше / Хуже / Без изменений / Недостаточно данных».
@@ -6595,18 +6606,32 @@ export interface components {
             /** Format: date */
             period_start: string;
         };
-        /** @description «5. Финансовая оценка». */
-        EvalFinanceView: {
+        /** @enum {string} */
+        EvalFinanceGap: "missing_advertising" | "unconfirmed_spend" | "missing_business" | "incompatible_money";
+        EvalFinancePeriod: {
+            campaigns: components["schemas"]["EvalCampaignFinance"][];
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            start: string;
+            total: components["schemas"]["EvalFinanceValues"];
+        };
+        /** @description Financial facts and ratios for one exact period. */
+        EvalFinanceValues: {
             cac?: string | null;
             cpa?: string | null;
             drr?: string | null;
-            leads: string;
-            orders: string;
-            ready: boolean;
-            revenue: string;
+            gap?: components["schemas"]["EvalFinanceGap"] | null;
+            orders?: string | null;
+            revenue?: string | null;
             roas?: string | null;
             roi?: string | null;
-            spend: string;
+            spend?: string | null;
+        };
+        /** @description «5. Финансовая оценка». The latest complete period is the automatic selection. */
+        EvalFinanceView: {
+            automatic?: number | null;
+            periods: components["schemas"]["EvalFinancePeriod"][];
         };
         EvalHistoryItem: {
             /** Format: int64 */
@@ -11996,7 +12021,7 @@ export interface components {
             competitor_domains: string[];
             /** @description «Готово N из M». */
             count: components["schemas"]["RsyaLaunchCount"];
-            /** @description «Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry). */
+            /** @description Current company counter and the product goal selected in Gate 2. */
             counter: string;
             /** @description «5. Кнопка · Рекомендация для целевого действия». */
             cta_category: components["schemas"]["RsyaCtaCategory"];
@@ -12009,6 +12034,8 @@ export interface components {
             final_url: string;
             geography: string;
             goal: string;
+            goal_counter_mismatch: boolean;
+            goal_name?: string | null;
             groups: components["schemas"]["RsyaLaunchGroup"][];
             has_competitors: boolean;
             /** @description «1. Страница сайта»: the product URL from the Gate 0 platform. */

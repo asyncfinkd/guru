@@ -16,6 +16,7 @@ use uuid::Uuid;
 use guru_db::evaluation::{EvaluationData, ImportRow};
 use guru_db::evaluation_plans::IterationRow;
 use guru_domain::evaluation_card::Facts;
+use guru_domain::evaluation_finance::{self as finance, CampaignPeriod, FinanceResult, Gap};
 use guru_domain::evaluation_import::{
     DirectReport, Metric, Metrics, Record, ReportType, StructureRow,
 };
@@ -285,11 +286,16 @@ pub struct EvalInput {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalAdRow {
     pub campaign: String,
-    pub spend: Decimal,
-    pub impressions: Decimal,
-    pub clicks: Decimal,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub spend: Option<Decimal>,
+    pub search_spend: Option<Decimal>,
+    pub network_spend: Option<Decimal>,
+    pub spend_difference: Option<Decimal>,
+    pub impressions: Option<Decimal>,
+    pub clicks: Option<Decimal>,
     pub ctr: Option<Decimal>,
-    pub leads: Decimal,
+    pub leads: Option<Decimal>,
     pub cr: Option<Decimal>,
     pub cpa: Option<Decimal>,
     pub status: AdStatus,
@@ -327,19 +333,55 @@ pub struct EvalBridgeRow {
     pub source: String,
 }
 
-/// «5. Финансовая оценка».
+/// Financial facts and ratios for one exact period.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct EvalFinanceView {
-    pub ready: bool,
-    pub spend: Decimal,
-    pub leads: Decimal,
-    pub orders: Decimal,
-    pub revenue: Decimal,
+pub struct EvalFinanceValues {
+    pub spend: Option<Decimal>,
+    pub orders: Option<Decimal>,
+    pub revenue: Option<Decimal>,
     pub cpa: Option<Decimal>,
     pub cac: Option<Decimal>,
     pub roas: Option<Decimal>,
     pub drr: Option<Decimal>,
     pub roi: Option<Decimal>,
+    pub gap: Option<Gap>,
+}
+
+impl From<&FinanceResult> for EvalFinanceValues {
+    fn from(f: &FinanceResult) -> Self {
+        Self {
+            spend: f.spend,
+            orders: f.orders,
+            revenue: f.revenue,
+            cpa: f.cpa(),
+            cac: f.cac(),
+            roas: f.roas(),
+            drr: f.drr(),
+            roi: f.roi(),
+            gap: f.gap,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalCampaignFinance {
+    pub campaign: String,
+    pub value: EvalFinanceValues,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalFinancePeriod {
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    pub total: EvalFinanceValues,
+    pub campaigns: Vec<EvalCampaignFinance>,
+}
+
+/// «5. Финансовая оценка». The latest complete period is the automatic selection.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalFinanceView {
+    pub automatic: Option<usize>,
+    pub periods: Vec<EvalFinancePeriod>,
 }
 
 /// «6. Журнал изменений» row: a structure event of an import, or a recorded change (`iteration`).
@@ -581,6 +623,7 @@ impl<'a> Scoped<'a> {
                         .and_then(|direct| direct.0.get("kind"))
                         .and_then(|kind| kind.as_str())
                         == Some("summary"),
+                    confirmed: meta.confirmed,
                     company_analysis: evidence.company_analysis,
                     source: i.file_name.clone(),
                 })
@@ -603,6 +646,11 @@ impl<'a> Scoped<'a> {
                         margin: l.margin,
                         leads: l.leads,
                         sales_definition: meta.sales_definition,
+                        campaign_total: meta.confirmed
+                            && meta.tool.is_some_and(|tool| {
+                                guru_domain::evaluation_ledger::family(tool) == "yandex_direct"
+                            })
+                            && finance::whole_campaign_coverage(&meta.coverage),
                         created_at: l.created_at,
                         tool: meta.tool?,
                         currency: meta.currency,
@@ -704,7 +752,12 @@ impl<'a> Scoped<'a> {
     /// The card facts of the scope (02 «Navigator block statuses»).
     pub fn facts(&self) -> Facts {
         let canonical = self.canonical();
-        let fin = self.finance();
+        let all: Vec<_> = self.snapshots.iter().collect();
+        let reports = finance::campaign_periods(&all);
+        let links: Vec<_> = self.links.iter().map(|(l, _)| l).collect();
+        let financial_complete = finance::finance_periods(&reports, &links)
+            .iter()
+            .any(|period| period.total.gap.is_none());
         let per = self.campaign_snapshots();
         Facts {
             campaigns: self.registry().len(),
@@ -717,8 +770,8 @@ impl<'a> Scoped<'a> {
                 .count(),
             business_link: !self.links.is_empty(),
             leads_known: canonical.iter().any(|s| view::leads(s).is_some()),
-            spend_known: fin.spend > Decimal::ZERO,
-            financial_complete: fin.ready,
+            spend_known: reports.iter().any(|r| r.spend.is_some()),
+            financial_complete,
             iterations: self.journal().len(),
             comparable_campaign: per.values().any(|s| view::compare(s).is_some()),
             decided_campaign: per.values().any(|s| view::decide(s, &[], &[]).is_some()),
@@ -732,17 +785,6 @@ impl<'a> Scoped<'a> {
             .filter(|i| i.kind != "failed")
             .filter_map(|i| i.tool.as_deref().and_then(tool_of))
             .collect()
-    }
-
-    fn finance(&self) -> view::Finance {
-        let canonical = self.canonical();
-        let spend = canonical
-            .iter()
-            .filter_map(|s| s.metric(Metric::Spend))
-            .sum::<Decimal>();
-        let leads = canonical.iter().filter_map(view::leads).sum::<Decimal>();
-        let latest = self.links.iter().max_by_key(|(_, at)| *at).map(|(l, _)| l);
-        view::finance(spend, leads, latest)
     }
 
     fn journal(&self) -> Vec<EvalJournalRow> {
@@ -1320,45 +1362,75 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
             .collect(),
     };
 
-    // «3. Рекламная оценка»: per campaign its canonical snapshots, else its Search analyses.
-    let ad_rows = per
+    let reports = finance::campaign_periods(&all);
+    let mut latest: BTreeMap<&str, &CampaignPeriod<'_>> = BTreeMap::new();
+    for report in &reports {
+        let key = |p: &CampaignPeriod<'_>| (p.period.1, p.period.0);
+        let current = latest.entry(report.campaign).or_insert(report);
+        if key(report) > key(current) {
+            *current = report;
+        }
+    }
+    let mut ad_rows: Vec<_> = reports
         .iter()
-        .map(|(campaign, snaps)| {
-            let regular: Vec<&Snapshot> = snaps
-                .iter()
-                .copied()
-                .filter(|x| !x.company_analysis)
-                .collect();
-            let chosen = if regular.is_empty() {
-                let search: Vec<&Snapshot> = snaps.to_vec();
-                search
-                    .iter()
-                    .max_by_key(|x| x.created_at)
-                    .map(|x| vec![(*x).clone()])
-                    .unwrap_or_default()
-            } else {
-                view::canonical(&regular)
-            };
-            let sum = |m: Metric| chosen.iter().filter_map(|x| x.metric(m)).sum::<Decimal>();
-            let (spend, impressions, clicks, leads) = (
-                sum(Metric::Spend),
-                sum(Metric::Impressions),
-                sum(Metric::Clicks),
-                sum(Metric::Conversions),
-            );
+        .map(|report| {
+            let impressions = report.metric(Metric::Impressions);
+            let clicks = report.metric(Metric::Clicks);
+            let leads = report.metric(Metric::Conversions);
             EvalAdRow {
-                campaign: s.name(campaign),
-                spend,
+                campaign: s.name(report.campaign),
+                period_start: report.period.0,
+                period_end: report.period.1,
+                spend: report.spend,
+                search_spend: report.search,
+                network_spend: report.network,
+                spend_difference: report.difference,
                 impressions,
                 clicks,
-                ctr: view::ratio(Some(clicks), Some(impressions)).map(|v| v * Decimal::ONE_HUNDRED),
+                ctr: view::ratio(clicks, impressions).map(|v| v * Decimal::ONE_HUNDRED),
                 leads,
-                cr: view::ratio(Some(leads), Some(clicks)).map(|v| v * Decimal::ONE_HUNDRED),
-                cpa: view::ratio(Some(spend), Some(leads)),
-                status: view::ad_status(spend, leads),
+                cr: view::ratio(leads, clicks).map(|v| v * Decimal::ONE_HUNDRED),
+                cpa: view::ratio(report.spend, leads),
+                status: view::ad_status(
+                    report.spend.unwrap_or_default(),
+                    leads.unwrap_or_default(),
+                ),
             }
         })
         .collect();
+
+    // Search workspace reports remain visible when the campaign has no regular reports.
+    for (campaign, snapshots) in &per {
+        if latest.contains_key(campaign.as_str()) {
+            continue;
+        }
+        let Some(report) = snapshots
+            .iter()
+            .max_by_key(|s| (s.created_at, s.id.as_str()))
+        else {
+            continue;
+        };
+        let spend = report.metric(Metric::Spend);
+        let clicks = report.metric(Metric::Clicks);
+        let impressions = report.metric(Metric::Impressions);
+        let leads = view::leads(report);
+        ad_rows.push(EvalAdRow {
+            campaign: s.name(campaign),
+            period_start: report.period_start,
+            period_end: report.period_end,
+            spend: None,
+            search_spend: spend,
+            network_spend: None,
+            spend_difference: None,
+            impressions,
+            clicks,
+            ctr: view::ratio(clicks, impressions).map(|v| v * Decimal::ONE_HUNDRED),
+            leads,
+            cr: view::ratio(leads, clicks).map(|v| v * Decimal::ONE_HUNDRED),
+            cpa: view::ratio(spend, leads),
+            status: view::ad_status(spend.unwrap_or_default(), leads.unwrap_or_default()),
+        });
+    }
 
     let by_import: BTreeMap<Uuid, &ImportRow> = data.imports.iter().map(|i| (i.id, i)).collect();
     let problems = s
@@ -1409,18 +1481,17 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
         .take(200)
         .collect();
 
-    let candidates = view::canonical_by_placement(&all);
+    let report_periods: BTreeMap<_, _> = reports
+        .iter()
+        .map(|report| ((report.campaign, report.period), report))
+        .collect();
     let bridge = s
         .links
         .iter()
         .map(|(l, at)| {
-            let mut matching = candidates.iter().filter(|c| {
-                l.matches_snapshot(c) && !c.direct_summary && c.report_type != ReportType::Query
-            });
-            let spend = match (matching.next(), matching.next()) {
-                (Some(report), None) => report.metric(Metric::Spend),
-                _ => None,
-            };
+            let spend = report_periods
+                .get(&(l.campaign_id.as_str(), (l.period_start, l.period_end)))
+                .and_then(|report| report.business_spend(l));
             let cac = (l.sales_definition
                 == guru_domain::evaluation_import::SalesDefinition::PaidSales)
                 .then(|| view::ratio(spend, l.orders))
@@ -1439,18 +1510,29 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
         })
         .collect();
 
-    let f = s.finance();
+    let periods = finance::finance_periods(&reports, &links);
+    let automatic = periods
+        .iter()
+        .position(|p| p.total.gap.is_none())
+        .or_else(|| (!periods.is_empty()).then_some(0));
     let finance = EvalFinanceView {
-        ready: f.ready,
-        spend: f.spend,
-        leads: f.leads,
-        orders: f.orders,
-        revenue: f.revenue,
-        cpa: f.cpa,
-        cac: f.cac,
-        roas: f.roas,
-        drr: f.drr,
-        roi: f.roi,
+        automatic,
+        periods: periods
+            .iter()
+            .map(|p| EvalFinancePeriod {
+                start: p.period.0,
+                end: p.period.1,
+                total: (&p.total).into(),
+                campaigns: p
+                    .campaigns
+                    .iter()
+                    .map(|(id, f)| EvalCampaignFinance {
+                        campaign: s.name(id),
+                        value: f.into(),
+                    })
+                    .collect(),
+            })
+            .collect(),
     };
 
     let compare = per
@@ -1493,14 +1575,38 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
                 })
                 .map(|(_, _, r)| r)
                 .collect();
-            let d = view::decide(snaps, &own_links, &queries)?;
+            let report = latest.get(campaign.as_str())?;
+            let financial = finance::campaign_finance(report, &own_links);
+            let period_snaps: Vec<_> = snaps
+                .iter()
+                .copied()
+                .filter(|s| (s.period_start, s.period_end) == report.period)
+                .collect();
+            let decision = view::decide(&period_snaps, &[], &queries)?;
+            let recommendation = if report.total.is_none()
+                || report.difference.is_some_and(|d| d != Decimal::ZERO)
+            {
+                Recommendation::Check
+            } else if decision.recommendation == Recommendation::NegativeWeakQueries {
+                Recommendation::NegativeWeakQueries
+            } else if let Some(roi) = financial.roi() {
+                if roi > Decimal::ZERO {
+                    Recommendation::Scale
+                } else if roi < Decimal::ZERO {
+                    Recommendation::Stop
+                } else {
+                    Recommendation::Continue
+                }
+            } else {
+                Recommendation::Check
+            };
             Some(EvalDecisionRow {
                 campaign: s.name(campaign),
-                period_start: d.latest.period_start,
-                period_end: d.latest.period_end,
-                spend: d.spend,
-                cpa: d.cpa,
-                recommendation: d.recommendation,
+                period_start: report.period.0,
+                period_end: report.period.1,
+                spend: report.spend,
+                cpa: financial.cpa(),
+                recommendation,
             })
         })
         .collect();

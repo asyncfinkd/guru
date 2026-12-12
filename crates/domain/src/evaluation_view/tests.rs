@@ -43,6 +43,7 @@ fn snap(
         coverage: "все кампании".into(),
         attribution: "last_click".into(),
         direct_summary: false,
+        confirmed: true,
         company_analysis: false,
         source: "f.xlsx".into(),
     }
@@ -58,6 +59,7 @@ fn link(end: u32, orders: &str, revenue: &str, margin: Option<&str>) -> Link {
         margin: margin.map(dec),
         leads: None,
         sales_definition: SalesDefinition::PaidSales,
+        campaign_total: false,
         created_at: at(0),
         tool: Tool::YandexRsya,
         currency: "RUB".into(),

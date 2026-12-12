@@ -62,6 +62,7 @@ fn link(campaign: &str, start: u32, end: u32, minute: u32) -> Link {
         margin: Some(dec("50")),
         leads: Some(dec("10")),
         sales_definition: SalesDefinition::PaidSales,
+        campaign_total: false,
         created_at: Utc.with_ymd_and_hms(2026, 12, 1, 10, minute, 0).unwrap(),
         tool: Tool::YandexRsya,
         currency: "RUB".into(),

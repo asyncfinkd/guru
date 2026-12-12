@@ -8,6 +8,7 @@ import type {
   RsyaVolumeTone,
 } from "@guru/api-client";
 import { useState } from "react";
+import { Link, useParams } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
@@ -65,6 +66,7 @@ const volumeText = (t: TFunction, m: RsyaVolumeMessage) => t(`${rk}.volume.messa
 export function RsyaStrategy({ data, mutations }: { data: ProductPaidTools; mutations: RsyaMutations }) {
   const { t } = useTranslation();
   const k = `${rk}.panel`;
+  const { projectId } = useParams({ from: "/authed/projects/$projectId/gates/$gateSlug" });
   const l = data.rsya.launch;
   const p = l.panel;
   const v = l.volume_check;
@@ -98,7 +100,19 @@ export function RsyaStrategy({ data, mutations }: { data: ProductPaidTools; muta
           {t(`${k}.counters`)}: {l.counter ? `${l.domain || "—"} · ${l.counter}` : t(`${k}.counterNone`)}
         </span>
         <span>
-          {t(`${k}.goals`)}: {l.goal || t(`${k}.goalNone`)}
+          {t(`${k}.goals`)}: {l.goal ? [l.goal_name, l.goal].filter(Boolean).join(" · ") : (
+            <>
+              {t(`${k}.${l.goal_counter_mismatch ? "goalCounterMismatch" : "goalNone"}`)}{" "}
+              <Link
+                to="/projects/$projectId/gates/$gateSlug"
+                params={{ projectId, gateSlug: "traffic-readiness" }}
+                hash="g2-product-yandex-metrika-goal"
+                className="underline"
+              >
+                {t(`${k}.goalStep`)}
+              </Link>
+            </>
+          )}
         </span>
       </div>
       <details className="rounded-lg border border-line">

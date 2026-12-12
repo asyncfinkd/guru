@@ -238,7 +238,11 @@ function BlockBody({
           {table(
             view?.ad_rows.map((r) => [
               r.campaign,
-              fmt(r.spend),
+              period(r.period_start, r.period_end),
+              r.spend == null ? t(`${k}.unconfirmed`) : fmt(r.spend),
+              fmt(r.search_spend),
+              fmt(r.network_spend),
+              fmt(r.spend_difference),
               fmt(r.impressions),
               fmt(r.clicks),
               fmt(r.ctr),
@@ -289,7 +293,7 @@ function BlockBody({
         </>
       );
     case "finance":
-      return <FinanceBody checks={checks} view={view} />;
+      return <FinanceBody key={productId ?? "company"} checks={checks} view={view} />;
     case "journal":
       return <JournalBody view={view} projectId={projectId} productId={productId} />;
     case "compare":
@@ -407,26 +411,67 @@ function RegistryBody({ view }: { view: EvaluationDataView | undefined }) {
 
 const KPI = ["cpa", "cac", "roas", "drr"] as const;
 
-/** «5. Финансовая оценка»: the four ratios and ROI from the scope's spend, leads and latest business link. */
+/** «5. Финансовая оценка» of the automatic or manually selected exact period. */
 function FinanceBody({ checks, view }: { checks: EvaluationFinanceCheckView[]; view: EvaluationDataView | undefined }) {
   const { t } = useTranslation();
   const k = `${b}.finance`;
-  const f = view?.finance;
+  const [selected, setSelected] = useState("");
+  const periods = view?.finance.periods ?? [];
+  const key = (p: (typeof periods)[number]) => `${p.start}/${p.end}`;
+  const automatic = view?.finance.automatic;
+  const current = selected ? periods.find((p) => key(p) === selected) : periods[automatic ?? 0];
+  const latest = periods[0];
+  const f = current?.total;
+  const renderCampaigns = (p: (typeof periods)[number]) => (
+    <DataTable
+      columns={`${k}.campaignColumns`}
+      empty={`${k}.periodMissing`}
+      rows={p.campaigns.map(({ campaign, value: v }) => [
+        campaign, fmt(v.spend), fmt(v.orders), fmt(v.revenue), fmt(v.cac), fmt(v.roas), fmt(v.roi),
+        v.gap ? t(`${k}.gaps.${v.gap}`) : "—",
+      ])}
+    />
+  );
   return (
     <>
+      {(periods.length > 0 || selected) && (
+        <label className="flex flex-col gap-1">
+          <span>{t(`${k}.period`)}</span>
+          <select
+            className="self-start rounded-md border border-line bg-surface px-2 py-1.5"
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            <option value="">{t(`${k}.automatic`)}</option>
+            {selected && !current && <option value={selected}>{selected.replace("/", " — ")}</option>}
+            {periods.map((p) => <option key={key(p)} value={key(p)}>{period(p.start, p.end)}</option>)}
+          </select>
+        </label>
+      )}
+      {current && <p>{t(`${k}.periodValue`, { period: period(current.start, current.end) })}</p>}
       <div className="grid gap-2 sm:grid-cols-4">
         {KPI.map((m) => (
           <div key={m} className={card}>
             <span className="text-xs text-ink-muted">{t(`${k}.kpi.${m}.label`)}</span>
-            <strong className="text-sm font-medium">{f?.[m] ? fmt(f[m]) : t(`${k}.unknown`)}</strong>
+            <strong className="text-sm font-medium">{f?.[m] != null ? fmt(f[m]) : t(`${k}.unknown`)}</strong>
             <small className={note}>{t(`${k}.kpi.${m}.formula`)}</small>
           </div>
         ))}
       </div>
       <div className={card}>
-        <strong className="text-sm font-medium">{f?.ready ? t(`${k}.ready`) : t(`${k}.decision`)}</strong>
-        <p className={note}>{f?.roi ? t(`${k}.roiValue`, { value: fmt(f.roi) }) : t(`${k}.roi`)}</p>
+        {f?.spend != null && <span>{t(`${k}.availableSpend`, { value: fmt(f.spend) })}</span>}
+        <strong className="text-sm font-medium">
+          {selected && !current ? t(`${k}.periodMissing`) : f?.gap ? t(`${k}.gaps.${f.gap}`) : f ? t(`${k}.ready`) : t(`${k}.decision`)}
+        </strong>
+        <p className={note}>{f?.roi != null ? t(`${k}.roiValue`, { value: fmt(f.roi) }) : t(`${k}.roi`)}</p>
       </div>
+      {current && renderCampaigns(current)}
+      {!selected && latest && latest !== current && (
+        <details className={card}>
+          <summary className="cursor-pointer">{t(`${k}.latest`, { period: period(latest.start, latest.end) })}</summary>
+          {renderCampaigns(latest)}
+        </details>
+      )}
       <ul className="flex flex-col gap-1">
         {checks.map((c) => (
           <li key={c.check} className="flex flex-wrap items-center gap-2 text-xs">

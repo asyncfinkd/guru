@@ -26240,10 +26240,8 @@
         "description": "«3. Рекламная оценка» campaign row.",
         "required": [
           "campaign",
-          "spend",
-          "impressions",
-          "clicks",
-          "leads",
+          "period_start",
+          "period_end",
           "status"
         ],
         "properties": {
@@ -26251,7 +26249,10 @@
             "type": "string"
           },
           "clicks": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "cpa": {
             "type": [
@@ -26272,13 +26273,48 @@
             ]
           },
           "impressions": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "leads": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "network_spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "search_spend": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "spend": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spend_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/EvalAdStatus"
@@ -26348,6 +26384,21 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "EvalCampaignFinance": {
+        "type": "object",
+        "required": [
+          "campaign",
+          "value"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/EvalFinanceValues"
           }
         }
       },
@@ -26501,16 +26552,46 @@
           }
         }
       },
-      "EvalFinanceView": {
+      "EvalFinanceGap": {
+        "type": "string",
+        "enum": [
+          "missing_advertising",
+          "unconfirmed_spend",
+          "missing_business",
+          "incompatible_money"
+        ]
+      },
+      "EvalFinancePeriod": {
         "type": "object",
-        "description": "«5. Финансовая оценка».",
         "required": [
-          "ready",
-          "spend",
-          "leads",
-          "orders",
-          "revenue"
+          "start",
+          "end",
+          "total",
+          "campaigns"
         ],
+        "properties": {
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalCampaignFinance"
+            }
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "$ref": "#/components/schemas/EvalFinanceValues"
+          }
+        }
+      },
+      "EvalFinanceValues": {
+        "type": "object",
+        "description": "Financial facts and ratios for one exact period.",
         "properties": {
           "cac": {
             "type": [
@@ -26530,17 +26611,27 @@
               "null"
             ]
           },
-          "leads": {
-            "type": "string"
+          "gap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalFinanceGap"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "orders": {
-            "type": "string"
-          },
-          "ready": {
-            "type": "boolean"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "revenue": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "roas": {
             "type": [
@@ -26555,7 +26646,32 @@
             ]
           },
           "spend": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalFinanceView": {
+        "type": "object",
+        "description": "«5. Финансовая оценка». The latest complete period is the automatic selection.",
+        "required": [
+          "periods"
+        ],
+        "properties": {
+          "automatic": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalFinancePeriod"
+            }
           }
         }
       },
@@ -44655,6 +44771,7 @@
           "volume_check",
           "counter",
           "goal",
+          "goal_counter_mismatch",
           "domain",
           "checks",
           "starter_placements",
@@ -44696,7 +44813,7 @@
           },
           "counter": {
             "type": "string",
-            "description": "«Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry)."
+            "description": "Current company counter and the product goal selected in Gate 2."
           },
           "cta_category": {
             "$ref": "#/components/schemas/RsyaCtaCategory",
@@ -44722,6 +44839,15 @@
           },
           "goal": {
             "type": "string"
+          },
+          "goal_counter_mismatch": {
+            "type": "boolean"
+          },
+          "goal_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "groups": {
             "type": "array",

@@ -79,7 +79,7 @@ pub async fn rsya_build(
 
 /// Saves one text column; `column` must be one of [`RSYA_TEXT_COLUMNS`].
 pub async fn save_rsya_text(
-    pool: &PgPool,
+    executor: impl sqlx::PgExecutor<'_>,
     project_id: Uuid,
     product_id: Uuid,
     column: &str,
@@ -96,14 +96,14 @@ pub async fn save_rsya_text(
     .bind(product_id)
     .bind(project_id)
     .bind(value)
-    .execute(pool)
+    .execute(executor)
     .await?;
     Ok(())
 }
 
 /// The volume check's stamp: when it was entered and for which goal and counter.
 pub async fn save_rsya_volume_stamp(
-    pool: &PgPool,
+    executor: impl sqlx::PgExecutor<'_>,
     project_id: Uuid,
     product_id: Uuid,
     checked_at: Option<DateTime<Utc>>,
@@ -122,7 +122,7 @@ pub async fn save_rsya_volume_stamp(
     .bind(checked_at)
     .bind(goal_id)
     .bind(counter_id)
-    .execute(pool)
+    .execute(executor)
     .await?;
     Ok(())
 }

@@ -914,6 +914,21 @@ fn iso_date(value: &str) -> Option<NaiveDate> {
         .flatten()
 }
 
+/// A stored product goal can be used only for the current counter and its active binding.
+pub fn current_product_goal<'a>(
+    id: Option<&'a str>,
+    goal_counter: Option<&str>,
+    current_counter: &str,
+    bound_counter: Option<&str>,
+) -> Option<&'a str> {
+    (goal_counter == Some(current_counter)
+        && bound_counter == Some(current_counter)
+        && crate::metrika_company::goal_id_valid(current_counter))
+    .then_some(id)
+    .flatten()
+    .filter(|id| crate::metrika_company::goal_id_valid(id))
+}
+
 /// docs «Проверка объёма конверсий»: seven finished days ending yesterday or the day before, entered within a
 /// week, for the campaign's goal and counter, with a report link.
 pub fn volume(
@@ -2073,6 +2088,32 @@ mod tests {
         assert_eq!((e.goal_id.as_str(), e.counter_id.as_str()), ("g", "c"));
         let e = volume_entry(&e, Field::VolumeFrom, "2026-11-30", "g", "c", now);
         assert!(e.goal_id.is_empty());
+    }
+
+    #[test]
+    fn product_goal_and_volume_require_the_current_counter() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+        let now = today.and_hms_opt(12, 0, 0).unwrap().and_utc();
+        let goal = current_product_goal(Some("123"), Some("456"), "456", Some("456")).unwrap();
+        let check = VolumeCheck {
+            from: "2026-11-30".into(),
+            to: "2026-12-06".into(),
+            evidence_url: "https://metrika.yandex.ru/".into(),
+            ..Default::default()
+        };
+        let saved = volume_entry(&check, Field::VolumeCount, "30", goal, "456", now);
+        assert!(volume(&saved, goal, "456", today, now).complete);
+        assert!(!volume(&saved, "999", "456", today, now).complete);
+        assert!(!volume(&saved, goal, "789", today, now).complete);
+        assert_eq!(
+            current_product_goal(Some("123"), Some("456"), "456", Some("789")),
+            None
+        );
+        assert_eq!(
+            current_product_goal(Some("123"), Some("456"), "789", Some("789")),
+            None
+        );
+        assert_eq!(current_product_goal(None, None, "456", Some("456")), None);
     }
 
     #[test]

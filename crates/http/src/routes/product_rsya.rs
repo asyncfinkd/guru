@@ -68,6 +68,8 @@ pub(crate) struct Extra {
     cta: String,
     /// Gate 2 «Яндекс Метрика · Компания» counter ID.
     counter: String,
+    goal: Option<guru_db::product_yandex::Values>,
+    bound_counter: Option<String>,
     competitor_sites: Vec<String>,
     has_competitors: bool,
 }
@@ -100,6 +102,18 @@ impl Extra {
             .into_iter()
             .filter(|c| c.product_id == product)
             .collect();
+        let goal = guru_db::product_yandex::values(pool, user.id, pid, product).await?;
+        let bound_counter = if goal.as_ref().is_some_and(|g| g.goal_id.is_some()) {
+            crate::routes::yandex::connected_sources(state, user, pid)
+                .await?
+                .into_iter()
+                .find_map(|(source, id)| {
+                    (source == guru_domain::yandex::Source::Metrika).then_some(id)
+                })
+                .flatten()
+        } else {
+            None
+        };
         Ok(Extra {
             rsya: guru_db::product_rsya::rsya_build(pool, user.id, pid, product)
                 .await?
@@ -121,10 +135,27 @@ impl Extra {
                 .await?
                 .and_then(|v| v.counter_id)
                 .map(|c| c.trim().to_owned())
+                .filter(|c| !c.is_empty())
+                .or_else(|| bound_counter.clone())
                 .unwrap_or_default(),
+            goal,
+            bound_counter,
             has_competitors: !competitors.is_empty(),
             competitor_sites: competitors.into_iter().map(|c| c.site_domain).collect(),
         })
+    }
+    fn goal_id(&self) -> &str {
+        self.goal
+            .as_ref()
+            .and_then(|goal| {
+                domain::current_product_goal(
+                    goal.goal_id.as_deref(),
+                    goal.goal_counter.as_deref(),
+                    &self.counter,
+                    self.bound_counter.as_deref(),
+                )
+            })
+            .unwrap_or_default()
     }
 }
 
@@ -253,9 +284,11 @@ pub struct RsyaLaunch {
     pub expected_cpa: String,
     pub volume: Volume,
     pub volume_check: VolumeCheck,
-    /// «Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry).
+    /// Current company counter and the product goal selected in Gate 2.
     pub counter: String,
     pub goal: String,
+    pub goal_name: Option<String>,
+    pub goal_counter_mismatch: bool,
     /// The landing's host for «<домен> · <счётчик>».
     pub domain: String,
     /// «Проверки перед запуском»: `goal_green`, `balance_ready`.
@@ -539,7 +572,7 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
         });
     }
     let check = volume_check(b);
-    let goal = String::new();
+    let goal = e.goal_id().to_owned();
     let volume = domain::volume(&check, &goal, &e.counter, today(now), now);
     let search_groups: Vec<Vec<_>> = l
         .ordered()
@@ -642,6 +675,9 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
             volume,
             volume_check: check,
             counter: e.counter.clone(),
+            goal_name: e.goal.as_ref().and_then(|g| g.goal_name.clone()),
+            goal_counter_mismatch: goal.is_empty()
+                && e.goal.as_ref().is_some_and(|g| g.goal_id.is_some()),
             goal,
             domain: host(&l.landing),
             checks: b.prelaunch_checks.clone(),
@@ -853,23 +889,23 @@ pub async fn set_rsya_field(
         EditError::TooLong => ApiError::validation("value", "Слишком длинный текст."),
         _ => ApiError::validation("value", "Недопустимое значение."),
     })?;
-    let pool = &state.pool;
-    guru_db::product_rsya::save_rsya_text(pool, id, product_id, column(input.field), &value)
+    let mut tx = state.pool.begin().await?;
+    guru_db::product_rsya::save_rsya_text(&mut *tx, id, product_id, column(input.field), &value)
         .await?;
     if matches!(
         input.field,
-        Field::VolumeFrom | Field::VolumeTo | Field::VolumeCount | Field::VolumeEvidence
+        Field::VolumeFrom | Field::VolumeTo | Field::VolumeCount
     ) {
         let next = domain::volume_entry(
             &volume_check(&l.paid.rsya),
             input.field,
             &value,
-            "",
+            l.paid.goal_id(),
             &l.paid.counter,
             Utc::now(),
         );
         guru_db::product_rsya::save_rsya_volume_stamp(
-            pool,
+            &mut *tx,
             id,
             product_id,
             next.checked_at,
@@ -878,6 +914,7 @@ pub async fn set_rsya_field(
         )
         .await?;
     }
+    tx.commit().await?;
     respond(&state, &user, id, product_id).await
 }
 
