@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { StatusPill } from "../starting-point/status-pill";
 import { fmt, fmtDate, fmtDateTime } from "./import-api";
 import { JournalBody } from "./journal";
+import { RegistryLandings } from "./registry-landings";
 
 const b = "evaluation.blocks";
 const card = "flex flex-col gap-1 rounded-md border border-line px-3 py-2";
@@ -149,7 +150,7 @@ function BlockBody({
   );
   switch (block) {
     case "registry":
-      return <RegistryBody view={view} />;
+      return <RegistryBody view={view} projectId={projectId} />;
     case "setup": {
       const s = view?.setup;
       return (
@@ -329,7 +330,7 @@ const FILTERS = ["campaign", "period", "type", "platform"] as const;
 type Filter = (typeof FILTERS)[number];
 
 /** «0. Реестр кампаний» with «Кампания / Период / Тип кампании / Платформа» filters over the registered campaigns. */
-function RegistryBody({ view }: { view: EvaluationDataView | undefined }) {
+function RegistryBody({ view, projectId }: { view: EvaluationDataView | undefined; projectId: string }) {
   const { t } = useTranslation();
   const k = `${b}.registry`;
   const [filters, setFilters] = useState<Record<Filter, string>>({ campaign: "", period: "", type: "", platform: "" });
@@ -389,6 +390,8 @@ function RegistryBody({ view }: { view: EvaluationDataView | undefined }) {
           <span key="n" className="flex flex-col">
             {r.name || "—"}
             <small className="text-ink-muted">{t(`${k}.ids`, { id: r.external_id })}</small>
+            {r.account_id && <small className="text-ink-muted">{t(`${k}.landings.account`, { account: r.account_id })}</small>}
+            <RegistryLandings key={r.id ?? r.external_id} projectId={projectId} campaign={r} />
           </span>,
           r.tool ? t(`evaluation.tools.${r.tool}.label`) : "—",
           r.campaign_type || "—",

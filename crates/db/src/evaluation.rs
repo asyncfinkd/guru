@@ -729,7 +729,8 @@ pub async fn delete_import(
         "delete from evaluation_campaigns c where c.project_id = $1
             and not exists (select 1 from evaluation_rows r where r.campaign_id = c.id)
             and not exists (select 1 from evaluation_snapshots s where s.campaign_id = c.id)
-            and not exists (select 1 from evaluation_links l where l.campaign_id = c.id)",
+            and not exists (select 1 from evaluation_links l where l.campaign_id = c.id)
+            and not exists (select 1 from evaluation_campaign_landings l where l.campaign_id = c.id)",
     )
     .bind(project_id)
     .execute(&mut *tx)

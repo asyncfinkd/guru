@@ -311,6 +311,8 @@ Ported 2026-12-06 (`crates/domain/src/evaluation_tools.rs`, `GET /api/projects/{
 
 **Granularity:** 1 day = day; ≤7 = week; ≤31 = month; else period.
 
+**Direct landing confirmation in the registry:** the existing campaign stores separate confirmations for Search and the ad network, scoped to its Direct account. Use a matching Gate 0 URL from the report or connected advertiser, or verify and enter the actual Direct URL. Campaign and group links require confirmation of a shared destination. Row attribution uses only campaign performance detail with confirmed group or ad links. Campaign totals, query rows and duplicate group subtotals stay out of page results. First independent confirmations can use existing detailed reports. Reassignments become effective on the next full Moscow reporting day and retain the earlier mapping. Reports spanning a change need dated rows to attribute the affected detail.
+
 **Before/after (block 7):** snapshots of one campaign filtered by selected period; latest per (reportType, start, end); bucketed by (reportType, granularity); greedy chain of non-overlapping snapshots within bucket; needs ≥2; prefer finest granularity, then more snapshots, then latest end. Compare last two on CPA → «Лучше / Хуже / Без изменений»; <2 → «Недостаточно данных для сравнения».
 
 **Decision rule (block 8)** on latest canonical snapshot + link with same periodEnd: no spend or no leads → Проверить; weak queries (spend>0, explicitly zero conversions) → Минусовать слабые запросы; a linked sale without margin → Проверить; ROI as in block 5 (0% margin gives −100% ROI). Unknown conversions give a row verdict of Проверить and never trigger query exclusion. ROI>0 → Масштабировать; ROI<0 → Остановить / проверить; else Продолжить.

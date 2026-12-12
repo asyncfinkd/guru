@@ -218,6 +218,7 @@ pub struct EvalRegistryRow {
     pub external_id: String,
     pub name: String,
     pub tool: Option<Tool>,
+    pub direct_placements: Vec<Tool>,
     pub account_id: String,
     pub campaign_type: String,
     pub conversion_definition: String,
@@ -876,12 +877,20 @@ impl<'a> Scoped<'a> {
                 .filter(|(_, id, _)| *id == c.id)
                 .filter_map(|(i, _, _)| by_import.get(i))
                 .max_by_key(|i| i.created_at);
+            let direct_placements = tool_of(&c.tool)
+                .into_iter()
+                .chain(snaps.iter().map(|s| s.tool))
+                .filter(|tool| matches!(tool, Tool::YandexSearch | Tool::YandexRsya))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
             seen.insert(c.external_id.clone());
             rows.push(EvalRegistryRow {
                 id: Some(c.id),
                 external_id: c.external_id.clone(),
                 name: c.name.clone(),
                 tool: tool_of(&c.tool),
+                direct_placements,
                 account_id: c.account_id.clone(),
                 campaign_type: c.campaign_type.clone(),
                 conversion_definition: latest
@@ -926,6 +935,7 @@ impl<'a> Scoped<'a> {
                 external_id: external.clone(),
                 name: text("name"),
                 tool: i.tool.as_deref().and_then(tool_of),
+                direct_placements: Vec::new(),
                 account_id: String::new(),
                 campaign_type: text("campaign_type"),
                 conversion_definition: String::new(),
