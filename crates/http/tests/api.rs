@@ -3128,6 +3128,199 @@ async fn company_demand_metrics(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_rsya_groups(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "company-rsya-groups@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let project_id: uuid::Uuid = project.parse().unwrap();
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}");
+    let workspace = format!("{root}/implementation/company-rsya");
+    let groups = format!("{workspace}/groups");
+    let platform = format!("{root}/marketing-system");
+    let read = || call(&app, "GET", &workspace, c, None, None);
+    assert_eq!(read().await.body["competitor_domains"], json!([]));
+
+    let segment = call(
+        &app,
+        "POST",
+        &format!("{root}/segments"),
+        c,
+        Some(json!({"name":"Частные покупатели"})),
+        None,
+    )
+    .await;
+    assert_eq!(segment.status, StatusCode::CREATED, "{:?}", segment.body);
+    let segment = &segment.body["id"];
+    let offer = call(&app, "POST", &format!("{root}/offers"), c, None, None).await;
+    let offer_id = offer.body["id"].as_str().unwrap();
+    let saved_offer = call(
+        &app,
+        "PATCH",
+        &format!("{root}/offers/{offer_id}"),
+        c,
+        Some(json!({"segment_id":segment,"unified":"Авторские подарки ручной работы"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(saved_offer.status, StatusCode::OK, "{:?}", saved_offer.body);
+
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Коллекции"})),
+        None,
+    )
+    .await;
+    let category = category.body["id"].as_str().unwrap();
+    let product = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name":"Коза","continuum":"pure_product","primary_category_id":category})),
+        None,
+    )
+    .await;
+    let product = product.body["id"].as_str().unwrap();
+    let profile = call(
+        &app,
+        "PUT",
+        &format!("{root}/profile"),
+        c,
+        Some(json!({"website":"https://k-apple.ru/"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(profile.status, StatusCode::OK, "{:?}", profile.body);
+    let page_key = format!("category:{category}");
+    let platform_body = |category_url: &str| {
+        json!({"platform":{
+        "categories":{category:category_url},
+        "products":{product:"https://k-apple.ru/simvol-2027-koza"},
+        "pages":[{"id":uuid::Uuid::new_v4(),"group":"commercial","page_type":"product",
+                    "name":"Страница товара","url":"https://k-apple.ru/product-only"}]},
+        "infra":[],"channels":[]})
+    };
+    let saved_pages = call(
+        &app,
+        "PUT",
+        &platform,
+        c,
+        Some(platform_body("/kollekcii?set=1")),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(saved_pages.status, StatusCode::OK, "{:?}", saved_pages.body);
+
+    let phrase = "авторские подарки";
+    let demand = call(
+        &app,
+        "POST",
+        &format!("{root}/company-demand/keywords"),
+        c,
+        Some(json!({"value":phrase})),
+        None,
+    )
+    .await;
+    assert_eq!(demand.status, StatusCode::OK, "{:?}", demand.body);
+    for (domain, found) in [
+        ("chudesnoeryadom.ru", phrase),
+        ("https://www.chudesnoeryadom.ru/shop", phrase),
+        ("berryhills-shop.com", phrase),
+        ("barndecor.ru", phrase),
+        ("old.example", "устаревшая фраза"),
+    ] {
+        sqlx::query("insert into company_competitors (id, project_id, domain, found) values ($1,$2,$3,array[$4]::text[])")
+            .bind(guru_db::new_id()).bind(project_id).bind(domain).bind(found).execute(&pool).await.unwrap();
+    }
+
+    let sources = read().await;
+    assert_eq!(sources.status, StatusCode::OK, "{:?}", sources.body);
+    assert_eq!(
+        sources.body["segments"][0],
+        json!({"id":segment,"name":"Частные покупатели"})
+    );
+    assert_eq!(
+        sources.body["offers"][0]["text"],
+        "Авторские подарки ручной работы"
+    );
+    assert_eq!(
+        sources.body["pages"],
+        json!([
+            {"key":"fixed:home","name":"Главная страница","url":"https://k-apple.ru/"},
+            {"key":page_key,"name":"Коллекции","url":"https://k-apple.ru/kollekcii?set=1"}
+        ])
+    );
+    assert_eq!(
+        sources.body["competitor_domains"],
+        json!(["chudesnoeryadom.ru", "berryhills-shop.com", "barndecor.ru"])
+    );
+
+    let input = |page: &str, interests: &str| json!({"name":"Покупатели","segment_id":segment,"page_key":page,"interests":interests});
+    let create = |body: Value| call(&app, "POST", &groups, c, Some(body), None);
+    assert_eq!(
+        create(input(&format!("product:{product}"), ""))
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let saved = create(input(&page_key, "")).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["groups"][0]["segment_id"], *segment);
+    assert_eq!(saved.body["groups"][0]["page_key"], page_key);
+    assert_eq!(saved.body["groups"][0]["interests"], "");
+    let reopen = read().await;
+    assert_eq!(reopen.body["groups"], saved.body["groups"]);
+    let group = saved.body["groups"][0]["id"].as_str().unwrap();
+    let update_url = format!("{groups}/{group}");
+    let update = |version| {
+        let mut body = input(&page_key, "Ручной список\nДомашний декор");
+        body["version"] = json!(version);
+        call(&app, "PUT", &update_url, c, Some(body), None)
+    };
+    let updated = update(1).await;
+    assert_eq!(updated.status, StatusCode::OK, "{:?}", updated.body);
+    assert_eq!(update(1).await.status, StatusCode::CONFLICT);
+
+    let changed = call(
+        &app,
+        "PUT",
+        &platform,
+        c,
+        Some(platform_body("/new-collections")),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    sqlx::query("update company_competitors set deleted_at = now() where project_id = $1")
+        .bind(project_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let reread = read().await;
+    assert_eq!(
+        reread.body["pages"][1]["url"],
+        "https://k-apple.ru/new-collections"
+    );
+    assert_eq!(reread.body["competitor_domains"], json!([]));
+    assert_eq!(reread.body["groups"], updated.body["groups"]);
+    assert_eq!(
+        reread.body["groups"][0]["interests"],
+        "Ручной список\nДомашний декор"
+    );
+    let outsider = register(&app, "company-rsya-outsider@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &workspace, Some(&outsider), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn company_search_groups(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "company-search-groups@example.com").await;

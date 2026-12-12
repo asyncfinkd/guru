@@ -2,15 +2,16 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { useOpenTarget } from "../navigator/use-open-target";
-import type { ToolsScope } from "./paid-tools-query";
 import { rk } from "./rsya-query";
 
 const k = `${rk}.groups`;
-const comparison = "product-comparison-block";
-
-export function RsyaCompetitorSites({ scope, domains }: { scope: ToolsScope; domains: readonly string[] }) {
+export function RsyaCompetitorSites({ scope, domains }: {
+  scope: { projectId: string; productId?: string };
+  domains: readonly string[];
+}) {
   const { t } = useTranslation();
   const openTarget = useOpenTarget(scope.projectId);
+  const comparison = scope.productId ? "product-comparison-block" : "analytics-company-comparison";
 
   return (
     <div className="flex flex-col gap-1 text-xs">
@@ -21,7 +22,7 @@ export function RsyaCompetitorSites({ scope, domains }: { scope: ToolsScope; dom
         </ul>
       ) : (
         <>
-          <p className="text-ink-muted">{t(`${k}.competitorSitesEmpty`)}</p>
+          <p className="text-ink-muted">{t(`${k}.${scope.productId ? "competitorSitesEmpty" : "companyCompetitorSitesEmpty"}`)}</p>
           <Link
             to="/projects/$projectId/gates/$gateSlug"
             params={{ projectId: scope.projectId, gateSlug: "analytics" }}
@@ -32,12 +33,12 @@ export function RsyaCompetitorSites({ scope, domains }: { scope: ToolsScope; dom
               event.preventDefault();
               void openTarget({
                 page: { gate: "analytics" },
-                selector: `#${comparison} > details`,
-                productId: scope.productId,
+                selector: scope.productId ? `#${comparison} > details` : `#${comparison}`,
+                ...(scope.productId ? { productId: scope.productId } : {}),
               });
             }}
           >
-            {t(`${k}.openCompetitorAnalysis`)}
+            {t(`${k}.${scope.productId ? "openCompetitorAnalysis" : "openCompanyCompetitorAnalysis"}`)}
           </Link>
         </>
       )}

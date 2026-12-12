@@ -88,6 +88,10 @@ Legacy `gate4-funnel-readiness.js` (`g4SmmStrategyHtmlV298` with `companyPlan`, 
 
 The company paid tools below the content plan group confirmed Gate 0 phrases by the existing search intent rules. A new draft starts with the unused phrases of the selected intent whose company Gate 1 relevance is high or medium. The editor saves only the checked phrases. The project keeps one assignment per company phrase key, and released phrases become available to another group.
 
+### Яндекс Директ / РСЯ · Компания
+
+The company paid tools include an РСЯ draft editor. It saves the selected company segment, platform page and manually entered interests. Current company offers and the visible Gate 1 competitor domains are read from their sources whenever the editor opens. Competitor domains are shown as separate recommendations beside the interests field.
+
 ### Визуализация идей контент-плана · Компания (live 2.3.526)
 Legacy `gate4-funnel-readiness.js` (`g4SmmVisualizationHtml` with `companyPlan`, `g4SmmActionSummaryHtmlV299`, `g4SmmWeekCalendarHtmlV322`) and `gate4-five-a.js` (`g4CompanyPromotionCalendar`, `…SummaryRows`, `…CoverageHtml`, `…CalendarCard`, `…WeekControl`, `…SetFilter`, `G4_PROMOTION_CONTROL`); storage: the content plan's ideas (`scheduledDate`), `gate1BlogV304.articles[].promotionScheduledDate`, `gate4SmmContentV299.calendarWeekStart`. Live places the block right after «Контент-план · Компания». Rewrite: reads the content plan (period, priority, base composition, activities) and «Блог · Компания»; storage `content_plan_article_dates` (an article's calendar day; a row with no day = the bank). Domain: `crates/domain::content_plan_calendar`. API: `GET /projects/{id}/implementation/plan/visualization?priority=&week=`, `PUT …/plan/articles/{article}`; activity days use `PATCH …/plan/activities/{activity}`.
 - **Header:** «Визуализация идей контент-плана · Компания» (closed by default, no status). Body: «Календарь показывает запланированные активности всех приоритетов.» and «N идей» (formulated format ideas — AI-made, not ported: always «0 идей»).

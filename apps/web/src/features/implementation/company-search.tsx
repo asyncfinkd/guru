@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Skeleton } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { smallBtn } from "./blog-parts";
+import { CompanyRsyaCard } from "./company-rsya";
 
 const k = "implementation.companySearch";
 const groupLabels = "implementation.paidTools.groups";
@@ -40,6 +41,7 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
           {search.data?.intents.map((intent) => <SearchIntentCard key={intent.intent} projectId={projectId} intent={intent} />)}
         </div>
       </details>
+      <CompanyRsyaCard projectId={projectId} />
     </section>
   );
 }
