@@ -445,6 +445,19 @@ pub fn normalized_webmaster_url(input: &str) -> Option<String> {
     Some(url.into())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ProductWebmasterRecrawlStatus)]
+pub enum RecrawlStatus {
+    #[serde(alias = "IN_PROGRESS")]
+    Queued,
+    #[serde(alias = "DONE")]
+    Done,
+    #[serde(alias = "FAILED")]
+    Failed,
+    Expired,
+}
+
 /// Only the exact Gate 0 URL may supply evidence. Allow HTTP→HTTPS, bare/www
 /// and a trailing slash, but never accept a different path or query as this product.
 pub fn webmaster_page(

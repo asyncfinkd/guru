@@ -13,11 +13,12 @@ use guru_domain::product_traffic::{
 };
 use guru_domain::product_utm::ProductUtmCheck;
 use guru_domain::product_yandex::{
-    self as yandex, Indexed, Review as YandexReview, Status as YandexStatus,
+    self as yandex, Indexed, RecrawlStatus, Review as YandexReview, Status as YandexStatus,
 };
 use guru_domain::site_check::{self, Verdict};
 use guru_domain::traffic_services::{self as company, ServiceStatus, StepState};
 use guru_domain::webmaster_audit as audit;
+use guru_integrations::yandex::YandexError;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -29,6 +30,7 @@ use crate::routes::marketing::entries;
 use crate::routes::metrika_goal;
 use crate::routes::product_strategy::require_product;
 use crate::routes::traffic_readiness::{Slot, build, company_site, metrika_fields};
+use crate::routes::yandex::{account, with_token, yerr};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -59,6 +61,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-check",
             post(run_product_webmaster_check),
+        )
+        .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-recrawl",
+            post(act_on_product_webmaster_recrawl),
         )
         .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check",
@@ -220,6 +226,7 @@ pub struct ProductYandexGroup {
     /// «Страница в индексе».
     pub indexed: Option<Indexed>,
     pub webmaster_technical: Option<audit::PageResult>,
+    pub webmaster_recrawl: Option<ProductWebmasterRecrawl>,
     /// «Когда и что проверялось».
     pub checked_note: String,
     /// «Тест заявки · сквозная проверка»: «Успешно подтверждён».
@@ -231,6 +238,34 @@ pub struct ProductYandexGroup {
     /// The product goal picked in Метрика step 2 (issue #4); none = «Не выбрана».
     pub goal: Option<ProductYandexGoal>,
     pub services: Vec<ProductYandexService>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ProductWebmasterRecrawl {
+    pub url: String,
+    pub task_id: Uuid,
+    pub status: RecrawlStatus,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredWebmasterRecrawl {
+    user_id: String,
+    host_id: String,
+    task: ProductWebmasterRecrawl,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProductWebmasterRecrawlAction {
+    Send,
+    Refresh,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ProductWebmasterRecrawlInput {
+    pub action: ProductWebmasterRecrawlAction,
+    /// The displayed Gate 0 URL, used to detect changes before taking action.
+    pub url: String,
 }
 
 /// A product goal: the Metrika goal ID, its name and the counter it belongs to.
@@ -291,6 +326,7 @@ struct Context {
     webmaster_applicable: bool,
     webmaster_technical: Option<audit::PageResult>,
     webmaster_site: String,
+    webmaster_connection: crate::routes::yandex::SourceView,
     direct_account: &'static str,
     direct_cabinet_id: Option<String>,
     pixel_id: String,
@@ -304,6 +340,20 @@ struct Context {
 }
 
 impl Context {
+    fn webmaster_recrawl(&self) -> Option<StoredWebmasterRecrawl> {
+        let url = yandex::normalized_webmaster_url(&self.url)?;
+        let row = self.yandex.webmaster_recrawl.as_ref()?;
+        let account = self.webmaster_connection.account.as_ref()?;
+        let resource = self.webmaster_connection.resource.as_ref()?;
+        StoredWebmasterRecrawl::deserialize(&row.0)
+            .ok()
+            .filter(|stored| {
+                stored.task.url == url
+                    && stored.user_id == account.id
+                    && stored.host_id == resource.id
+            })
+    }
+
     fn vk_event(&self) -> &str {
         self.states
             .iter()
@@ -467,6 +517,7 @@ async fn load(
         yandex: values,
         webmaster_technical: technical,
         webmaster_site: company_state.website,
+        webmaster_connection: company_state.webmaster.connection,
         reviews: guru_db::product_yandex::reviews(pool, user.id, pid, product_id).await?,
         direct_applicable: company::needed(&company::YANDEX_DIRECT, &infra, &channels),
         webmaster_applicable: !off("Яндекс Вебмастер") && !seo_off,
@@ -705,6 +756,7 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
         main_action: c.yandex.main_action.clone().unwrap_or_default(),
         indexed: c.yandex.indexed.as_deref().and_then(Indexed::from_key),
         webmaster_technical: c.webmaster_technical.clone(),
+        webmaster_recrawl: c.webmaster_recrawl().map(|stored| stored.task),
         checked_note: c.yandex.checked_note.clone().unwrap_or_default(),
         lead_passed,
         direct_account: c.direct_account.to_owned(),
@@ -1075,6 +1127,108 @@ pub async fn run_product_webmaster_check(
     };
     let json = serde_json::to_value(check).map_err(|e| ApiError::Internal(e.to_string()))?;
     guru_db::product_yandex::save_webmaster_check(&state.pool, project_id, product_id, &json)
+        .await?;
+    respond(&state, &user, project_id, product_id).await
+}
+
+/// Send the selected product's Gate 0 URL or refresh its saved task on the bound host.
+#[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-recrawl", tag = "traffic-readiness",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ProductWebmasterRecrawlInput,
+    responses((status = 200, body = ProductTrafficReadiness), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody),
+        (status = 502, body = ErrorBody), (status = 503, body = ErrorBody)))]
+pub async fn act_on_product_webmaster_recrawl(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<ProductWebmasterRecrawlInput>,
+) -> ApiResult<Json<ProductTrafficReadiness>> {
+    require_product(&state, &user, project_id, product_id).await?;
+    let _slot = Slot::take(project_id)?;
+    let c = load(&state, &user, project_id, product_id).await?;
+    if input.url != c.url {
+        return Err(ApiError::validation("url", "product_url_changed"));
+    }
+    let url = yandex::normalized_webmaster_url(&c.url)
+        .ok_or_else(|| ApiError::validation("url", "product_url_required"))?;
+    if !yandex::applicable(yandex::WEBMASTER_ID, &c.source("", false)) {
+        return Err(ApiError::validation("webmaster", "recrawl_not_applicable"));
+    }
+
+    let target = guru_domain::yandex::target(&c.webmaster_site)
+        .ok_or_else(|| yerr(YandexError::HostNotFound))?;
+    if !url.starts_with(&target) {
+        return Err(ApiError::validation("url", "recrawl_url_outside_host"));
+    }
+    let account = account(
+        &state,
+        &user,
+        project_id,
+        guru_domain::yandex::Source::Webmaster,
+    )
+    .await?;
+    if account.resource_target.as_deref() != Some(&target) {
+        return Err(yerr(YandexError::HostNotFound));
+    }
+    let host_id = account
+        .resource_id
+        .as_deref()
+        .ok_or_else(|| yerr(YandexError::HostNotFound))?;
+    let user_id = &account.account_id;
+    let saved = c.webmaster_recrawl();
+    let y = &state.integrations.yandex;
+    let task = match input.action {
+        ProductWebmasterRecrawlAction::Refresh => {
+            let mut task = saved
+                .filter(|saved| saved.host_id == host_id && saved.user_id == *user_id)
+                .ok_or_else(|| ApiError::validation("webmaster", "recrawl_task_not_bound"))?
+                .task;
+            task.status = with_token(&state, &account, |token| {
+                let task = &task;
+                async move {
+                    y.webmaster_recrawl_status(&token, user_id, host_id, task.task_id, &task.url)
+                        .await
+                }
+            })
+            .await?;
+            task
+        }
+        ProductWebmasterRecrawlAction::Send => {
+            if saved.is_some_and(|saved| {
+                saved.task.status == RecrawlStatus::Queued
+                    && saved.host_id == host_id
+                    && saved.user_id == *user_id
+            }) {
+                return Ok(Json(view(&c)));
+            }
+            let page = guru_integrations::webmaster_pages::check_product(&c.webmaster_site, &url)
+                .await
+                .map_err(|e| ApiError::validation("url", e.message()))?;
+            if page.result != Verdict::Passed {
+                return Err(ApiError::RecrawlPageBlocked(Box::new(page)));
+            }
+            let task_id = with_token(&state, &account, |token| {
+                let url = &url;
+                async move {
+                    y.webmaster_enqueue_recrawl(&token, user_id, host_id, url)
+                        .await
+                }
+            })
+            .await?;
+            ProductWebmasterRecrawl {
+                url,
+                task_id,
+                status: RecrawlStatus::Queued,
+            }
+        }
+    };
+    let stored = StoredWebmasterRecrawl {
+        user_id: user_id.clone(),
+        host_id: host_id.to_owned(),
+        task,
+    };
+    let json = serde_json::to_value(stored).map_err(|e| ApiError::Internal(e.to_string()))?;
+    guru_db::product_yandex::save_webmaster_recrawl(&state.pool, project_id, product_id, &json)
         .await?;
     respond(&state, &user, project_id, product_id).await
 }

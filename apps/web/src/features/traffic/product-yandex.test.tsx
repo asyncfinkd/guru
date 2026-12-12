@@ -1,10 +1,10 @@
 import { ApiError, type MetrikaGoalList, type ProductTrafficReadiness } from "@guru/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Sources } from "./product-yandex";
+import { Sources, WebmasterRecrawlControl } from "./product-yandex";
 
 const data = (url: string, indexed: "yes" | "no" | null) =>
   ({ url, yandex: { indexed, checked_note: "", counter_id: "105213127" } }) as unknown as ProductTrafficReadiness;
@@ -52,6 +52,45 @@ describe("Яндекс Вебмастер · Продукт/Услуга: the se
     expect(screen.queryByRole("button", { name: "Проверить URL продукта" })).not.toBeInTheDocument();
   });
 
+});
+
+describe("product Webmaster recrawl", () => {
+  const url = "https://k-apple.ru/simvol-2027-koza";
+
+  it("waits for an explicit send or refresh action", () => {
+    const onAction = vi.fn();
+    const props = { url, pending: false, disabled: false, error: null, onAction };
+    const { rerender } = render(<WebmasterRecrawlControl {...props} task={null} />);
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Отправить на переобход" }));
+    expect(onAction).toHaveBeenCalledWith("send");
+
+    rerender(<WebmasterRecrawlControl {...props} task={{ url, status: "queued", task_id: "task-1" }} />);
+    expect(screen.getByRole("status")).toHaveTextContent("В очереди");
+    expect(screen.queryByRole("button", { name: "Отправить на переобход" })).not.toBeInTheDocument();
+    expect(onAction).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Обновить статус переобхода" }));
+    expect(onAction).toHaveBeenLastCalledWith("refresh");
+
+    rerender(<WebmasterRecrawlControl {...props} url="https://k-apple.ru/shapka-koza" task={null} />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("disables sending without a URL and explains a blocked page", () => {
+    const props = { pending: false, disabled: false, task: null, onAction: vi.fn() };
+    const { rerender } = render(<WebmasterRecrawlControl {...props} url="" error={null} />);
+    expect(screen.getByText("Укажите URL продукта в Платформе Gate 0.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Отправить на переобход" })).toBeDisabled();
+
+    const error = new ApiError(422, { error: {
+      code: "recrawl_page_blocked",
+      message: "",
+      details: { page: { issues: ["robots_blocked"], code: 200, rule: "Disallow: /" } },
+    } });
+    rerender(<WebmasterRecrawlControl {...props} url={url} error={error} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("robots.txt запрещает обход: Disallow: /");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
 });
 
 vi.mock("@tanstack/react-router", () => ({

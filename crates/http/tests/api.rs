@@ -15306,6 +15306,188 @@ async fn evaluation_search_history_open(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: PgPool) {
+    use guru_db::{catalog, oauth_accounts, product_yandex, users};
+    use guru_integrations::secrets::{TokenCipher, aad};
+    use uuid::Uuid;
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let stub = MockServer::start().await;
+    let app = yandex_app(pool.clone(), &stub.uri());
+    let email = "wm-recrawl@example.com";
+    let (cookie, project) = yandex_project(&app, email, "https://pizza.test").await;
+    let c = Some(cookie.as_str());
+    let user_id = users::find_by_email(&pool, email)
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let project_id = Uuid::parse_str(&project).unwrap();
+    let p = format!("/api/projects/{project}");
+    let url = "https://pizza.test/koza";
+    let other_url = "https://pizza.test/hat";
+    let mut products = Vec::new();
+    for name in ["Коза", "Шапка Коза"] {
+        products.push(
+            catalog::create_product(
+                &pool,
+                user_id,
+                project_id,
+                catalog::ProductValues {
+                    name,
+                    continuum: None,
+                    description: None,
+                    primary_category_id: None,
+                    additional_category_ids: &[],
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        );
+    }
+    let [product_id, other_id] = products.try_into().unwrap();
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": {"products": {
+            (product_id.to_string()): url,
+            (other_id.to_string()): other_url
+        }}, "infra": [], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let grant_id = Uuid::new_v4();
+    let cipher = TokenCipher::from_base64(YANDEX_KEY).unwrap();
+    oauth_accounts::replace(
+        &pool,
+        &oauth_accounts::NewGrant {
+            id: grant_id,
+            project_id,
+            source: "webmaster",
+            connected_by: user_id,
+            client_id: "test-client",
+            account_id: "555",
+            login: "",
+            role: "",
+            representative: "",
+            scopes: "webmaster:hostinfo webmaster:verify",
+            access_token: &cipher.seal("wm-token", &aad(grant_id.as_bytes(), "access")),
+            refresh_token: &cipher.seal("wm-refresh", &aad(grant_id.as_bytes(), "refresh")),
+            expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+        },
+    )
+    .await
+    .unwrap();
+    let host = "https:pizza.test:443";
+    oauth_accounts::bind_resource(
+        &pool,
+        grant_id,
+        &oauth_accounts::Binding {
+            resource_id: host,
+            owner: "555",
+            target: "https://pizza.test/",
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let task_id = Uuid::new_v4();
+    product_yandex::save_webmaster_recrawl(
+        &pool,
+        project_id,
+        product_id,
+        &json!({
+            "user_id": "555",
+            "host_id": host,
+            "task": { "url": url, "task_id": task_id, "status": "queued" }
+        }),
+    )
+    .await
+    .unwrap();
+    product_yandex::save_values(
+        &pool,
+        project_id,
+        product_id,
+        &product_yandex::Values {
+            indexed: Some("no".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let base = format!("{p}/products/{product_id}/traffic-readiness");
+    let recrawl = format!("{base}/yandex/webmaster-recrawl");
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        r.body["yandex"]["webmaster_recrawl"]["status"], "queued",
+        "{:?}",
+        r.body
+    );
+    let other = call(
+        &app,
+        "GET",
+        &format!("{p}/products/{other_id}/traffic-readiness"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(other.body["url"], other_url);
+    assert_eq!(other.body["yandex"]["webmaster_recrawl"], Value::Null);
+
+    let r = call(
+        &app,
+        "POST",
+        &recrawl,
+        c,
+        Some(json!({"action": "send", "url": url})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["yandex"]["webmaster_recrawl"]["task_id"],
+        task_id.to_string()
+    );
+    assert!(stub.received_requests().await.unwrap().is_empty());
+
+    let queue = "/v4/user/555/hosts/https%3Apizza.test%3A443/recrawl/queue";
+    Mock::given(method("GET"))
+        .and(path(format!("{queue}/{task_id}")))
+        .and(header("Authorization", "OAuth wm-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "task_id": task_id, "url": url, "state": "DONE"
+        })))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let r = call(
+        &app,
+        "POST",
+        &recrawl,
+        c,
+        Some(json!({"action": "refresh", "url": url})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["yandex"]["webmaster_recrawl"]["status"], "done");
+    assert_eq!(r.body["yandex"]["indexed"], "no");
+    assert_eq!(stub.received_requests().await.unwrap().len(), 1);
+}
+
 /// docs/domain/01-gates-0-2.md «Яндекс Вебмастер · автоматические проверки»: «Проверить Вебмастер» reads the
 /// diagnostics and Sitemap of the bound host and decides 1.1 / 1.2 / 2.2 / 3.4; without a grant the read records
 /// `authorization_required` and the steps stay with the user's marks. The `.test` site is never crawled.

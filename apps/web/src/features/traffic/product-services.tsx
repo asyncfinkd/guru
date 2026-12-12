@@ -61,7 +61,7 @@ export function ProductServices({
       {landing && (
         <ProductService projectId={projectId} productId={productId} name={name} data={data} service={landing} />
       )}
-      <ProductYandexGroup projectId={projectId} productId={productId} data={data} />
+      <ProductYandexGroup key={productId} projectId={projectId} productId={productId} data={data} />
       {vk && <ProductService projectId={projectId} productId={productId} name={name} data={data} service={vk} />}
       {lead && <ProductService projectId={projectId} productId={productId} name={name} data={data} service={lead} />}
       <Card className="px-6 py-6">
