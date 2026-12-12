@@ -50,12 +50,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Prettier check for changed files
+        shell: bash
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "${DIFF_BASE}^{commit}" 2>/dev/null; then
+            DIFF_BASE=$(git rev-parse --verify HEAD^ 2>/dev/null || git hash-object -w -t tree --stdin </dev/null)
+          fi
+          git diff --name-only --diff-filter=ACMR -z "$DIFF_BASE" HEAD -- \
+            '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.css' '*.json' '*.yaml' '*.yml' \
+            | xargs -0 -r pnpm run format:check --
       - run: pnpm --filter @guru/web lint
       - run: pnpm --filter @guru/web typecheck
       - run: pnpm --filter @guru/web test

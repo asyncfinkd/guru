@@ -142,6 +142,8 @@ guru/
 
 CI runs on pull requests into `main`, pushes to `main`, and manual dispatch.
 
+The web job checks changed JS, TS, CSS, JSON, and YAML files with Prettier. The lockfile and generated API files are excluded. Run `pnpm format:check <files>` locally or `pnpm exec prettier --write <files>` to apply the format.
+
 1. `rust` runs fmt, Clippy, and workspace tests against PostgreSQL 16, matching production.
 2. `web` runs lint, typecheck, unit tests, and build. The Vite manifest identifies the initial JavaScript entry and its static imports for the 300 KiB gzip budget.
 3. `contract`: regenerate TS client and fail on diff.
