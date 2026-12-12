@@ -41,7 +41,7 @@ pub struct CompanyRsyaSegment {
     pub name: String,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CompanyRsyaPage {
     pub key: String,
     pub name: String,
@@ -114,7 +114,7 @@ fn landing_url(value: &str, origin: Option<&Url>) -> Option<Url> {
     (url.username().is_empty() && url.password().is_none()).then_some(url)
 }
 
-async fn company_pages(
+pub(super) async fn company_pages(
     state: &AppState,
     user: Uuid,
     project: Uuid,

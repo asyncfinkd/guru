@@ -1180,6 +1180,22 @@ export interface paths {
         patch: operations["edit_blog_article"];
         trace?: never;
     };
+    "/api/projects/{id}/implementation/company-launch/{placement}/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_launch"];
+        put: operations["save_company_launch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/company-rsya": {
         parameters: {
             query?: never;
@@ -6272,6 +6288,49 @@ export interface components {
             active: components["schemas"]["CompanyGoal"][];
             /** @description Archived goals by creation. */
             archived: components["schemas"]["CompanyGoal"][];
+        };
+        CompanyLaunch: {
+            counter_id?: string | null;
+            direct: components["schemas"]["DirectPassport"];
+            final_url?: string | null;
+            goal?: components["schemas"]["MetrikaPrimaryGoal"] | null;
+            goal_issue?: components["schemas"]["CompanyLaunchGoalIssue"] | null;
+            issues: components["schemas"]["CompanyLaunchIssue"][];
+            offers: components["schemas"]["CompanyRsyaOffer"][];
+            page?: components["schemas"]["CompanyRsyaPage"] | null;
+            /** @description Available for Search. РСЯ uses the source page on the group. */
+            pages: components["schemas"]["CompanyRsyaPage"][];
+            recommended_utm: string;
+            settings: components["schemas"]["CompanyLaunchSettings"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        CompanyLaunchGoalIssue: "counter_missing" | "goal_missing" | "wrong_counter" | "goal_unconfirmed";
+        CompanyLaunchInput: {
+            settings: components["schemas"]["CompanyLaunchSettings"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        CompanyLaunchIssue: "page_missing" | "page_unavailable" | "offer_missing" | "offer_unavailable" | "headline_missing" | "ad_text_missing" | "segment_missing" | "period_incomplete";
+        /** @enum {string} */
+        CompanyLaunchPlacement: "search" | "rsya";
+        CompanyLaunchSettings: {
+            ad_text: string;
+            budget: string;
+            headline: string;
+            /** Format: uuid */
+            offer_id?: string | null;
+            /** @description Search page selection. РСЯ reads the page from its group. */
+            page_key?: string | null;
+            /** Format: date */
+            period_end?: string | null;
+            /** Format: date */
+            period_start?: string | null;
+            strategy: string;
+            /** @description Omit for the placement template. An empty string keeps only the landing's existing parameters. */
+            utm_template?: string | null;
         };
         CompanyOffer: {
             /** @description «Альтернативный CTA». */
@@ -18451,6 +18510,104 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_launch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyLaunch"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_company_launch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyLaunchInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyLaunch"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

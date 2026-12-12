@@ -4615,6 +4615,162 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/company-launch/{placement}/{group}": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "get_company_launch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyLaunch"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "save_company_launch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyLaunchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyLaunch"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/company-rsya": {
       "get": {
         "tags": [
@@ -25871,6 +26027,197 @@
               "$ref": "#/components/schemas/CompanyGoal"
             },
             "description": "Archived goals by creation."
+          }
+        }
+      },
+      "CompanyLaunch": {
+        "type": "object",
+        "required": [
+          "version",
+          "settings",
+          "pages",
+          "offers",
+          "recommended_utm",
+          "direct",
+          "issues"
+        ],
+        "properties": {
+          "counter_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direct": {
+            "$ref": "#/components/schemas/DirectPassport"
+          },
+          "final_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetrikaPrimaryGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goal_issue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyLaunchGoalIssue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyLaunchIssue"
+            }
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyRsyaOffer"
+            }
+          },
+          "page": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyRsyaPage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyRsyaPage"
+            },
+            "description": "Available for Search. РСЯ uses the source page on the group."
+          },
+          "recommended_utm": {
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CompanyLaunchSettings"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CompanyLaunchGoalIssue": {
+        "type": "string",
+        "enum": [
+          "counter_missing",
+          "goal_missing",
+          "wrong_counter",
+          "goal_unconfirmed"
+        ]
+      },
+      "CompanyLaunchInput": {
+        "type": "object",
+        "required": [
+          "version",
+          "settings"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/CompanyLaunchSettings"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CompanyLaunchIssue": {
+        "type": "string",
+        "enum": [
+          "page_missing",
+          "page_unavailable",
+          "offer_missing",
+          "offer_unavailable",
+          "headline_missing",
+          "ad_text_missing",
+          "segment_missing",
+          "period_incomplete"
+        ]
+      },
+      "CompanyLaunchPlacement": {
+        "type": "string",
+        "enum": [
+          "search",
+          "rsya"
+        ]
+      },
+      "CompanyLaunchSettings": {
+        "type": "object",
+        "required": [
+          "headline",
+          "ad_text",
+          "strategy",
+          "budget"
+        ],
+        "properties": {
+          "ad_text": {
+            "type": "string"
+          },
+          "budget": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "offer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "page_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Search page selection. РСЯ reads the page from its group."
+          },
+          "period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "period_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "utm_template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omit for the placement template. An empty string keeps only the landing's existing parameters."
           }
         }
       },
