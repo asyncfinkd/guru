@@ -76,17 +76,18 @@ describe("product Webmaster recrawl", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("disables sending without a URL and explains a blocked page", () => {
+  it("disables sending without a URL and explains a blocked page", async () => {
     const props = { pending: false, disabled: false, task: null, onAction: vi.fn() };
     const { rerender } = render(<WebmasterRecrawlControl {...props} url="" error={null} />);
     expect(screen.getByText("Укажите URL продукта в Платформе Gate 0.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Отправить на переобход" })).toBeDisabled();
 
-    const error = new ApiError(422, { error: {
+    const response = Response.json({ error: {
       code: "recrawl_page_blocked",
       message: "",
       details: { page: { issues: ["robots_blocked"], code: 200, rule: "Disallow: /" } },
-    } });
+    } }, { status: 422 });
+    const error = new ApiError(response.status, await response.json());
     rerender(<WebmasterRecrawlControl {...props} url={url} error={error} />);
     expect(screen.getByRole("alert")).toHaveTextContent("robots.txt запрещает обход: Disallow: /");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
