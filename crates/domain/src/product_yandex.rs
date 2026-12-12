@@ -224,6 +224,8 @@ pub struct Source<'a> {
     pub webmaster_applicable: bool,
     /// The company «Яндекс Директ · кабинет» 1.1 status key (legacy `g2directStepStatus("account")`).
     pub direct_account: &'a str,
+    /// The Direct cabinet linked in the Passport. Older reviews recorded only the step status.
+    pub direct_cabinet_id: Option<&'a str>,
 }
 
 fn digits(s: &str) -> bool {
@@ -259,7 +261,8 @@ pub fn fingerprint(service: &str, step: &str, s: &Source) -> String {
             json!(s.goal_id),
             json!(s.goal_id),
             json!(s.direct_applicable),
-            json!(s.direct_account),
+            s.direct_cabinet_id
+                .map_or_else(|| json!(s.direct_account), |id| json!(["client", id])),
         ]),
     }
     serde_json::to_string(&base).expect("values serialize")
@@ -484,6 +487,7 @@ mod tests {
             direct_applicable: true,
             webmaster_applicable: true,
             direct_account: "not_started",
+            direct_cabinet_id: None,
         }
     }
 
@@ -506,6 +510,27 @@ mod tests {
             fingerprint(DIRECT_ID, "readiness", &s),
             r#"["p1","website","https://shop.example/p","123","","",true,"not_started"]"#
         );
+    }
+
+    #[test]
+    fn product_direct_review_stays_current_for_the_same_cabinet() {
+        let mut s = source();
+        s.goal_id = "42";
+        s.direct_account = "ready";
+        let legacy = fingerprint(DIRECT_ID, "readiness", &s);
+        s.direct_cabinet_id = Some("101");
+        let cabinet = fingerprint(DIRECT_ID, "readiness", &s);
+        let status = |s: &Source<'_>, fp: &str| {
+            step_status(DIRECT_ID, "readiness", s, Some((Review::Passed, fp)))
+        };
+        assert_eq!(status(&s, &legacy), Status::Recheck);
+        s.direct_account = "needs_check";
+        assert_eq!(status(&s, &cabinet), Status::Ready);
+        s.direct_cabinet_id = Some("202");
+        assert_eq!(status(&s, &cabinet), Status::Recheck);
+        s.direct_cabinet_id = Some("101");
+        s.goal_id = "43";
+        assert_eq!(status(&s, &cabinet), Status::Recheck);
     }
 
     /// 01 «Яндекс · Продукт/Услуга» step 2: the picked product goal and the main action unlock «Подтвердить сверку»;

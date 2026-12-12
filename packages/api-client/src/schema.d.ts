@@ -6495,6 +6495,16 @@ export interface components {
              */
             updated_at?: string | null;
         };
+        DirectPassport: {
+            cabinet: components["schemas"]["DirectPassportStatus"];
+            cabinet_id?: string | null;
+            /** Format: date-time */
+            checked_at?: string | null;
+            personal: components["schemas"]["DirectPassportStatus"];
+            personal_role?: string | null;
+        };
+        /** @enum {string} */
+        DirectPassportStatus: "missing" | "reauthorize" | "unconfirmed" | "denied" | "confirmed" | "other_user";
         /** @description «Домен и HTTPS · Компания»: the automatic check of the passport website. */
         DomainService: {
             /** @description «Адрес»: the host checked; empty → «Не указан в Паспорте проекта» and no check. */
@@ -13534,6 +13544,8 @@ export interface components {
         TrafficReadiness: {
             /** @description «CRM из Gate 0»: the receiving system (empty → «Не указана в Gate 0»). */
             crm: string;
+            /** @description Proof from the project's Passport for Direct steps 1.1 and 1.2. */
+            direct_passport: components["schemas"]["DirectPassport"];
             /** @description «Домен и HTTPS · Компания». */
             domain: components["schemas"]["DomainService"];
             google: components["schemas"]["ServiceGroup"];
