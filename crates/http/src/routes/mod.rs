@@ -43,6 +43,7 @@ pub mod product_goal;
 pub mod product_offers;
 pub mod product_rsya;
 pub mod product_search;
+pub mod product_search_plan;
 pub mod product_selection;
 pub mod product_strategy;
 pub mod product_traffic;

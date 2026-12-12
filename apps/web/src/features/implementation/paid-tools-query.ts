@@ -1,4 +1,4 @@
-import { type ProductPaidTools, type SearchContentEdit, type SearchField, unwrap } from "@guru/api-client";
+import { type ProductPaidTools, type Schemas, type SearchContentEdit, type SearchField, unwrap } from "@guru/api-client";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../../lib/api";
@@ -55,6 +55,21 @@ export function useSearchMutations(scope: ToolsScope) {
         api.PUT("/api/projects/{id}/products/{product_id}/implementation/search/checks", { params: path(scope), body }),
       ),
     onSuccess: done,
+  });
+  const planPeriod = useMutation({
+    mutationFn: (body: Schemas["SearchPlanPeriod"]) =>
+      unwrap(api.PUT("/api/projects/{id}/products/{product_id}/implementation/search/plan-period", {
+        params: path(scope), body,
+      })),
+    onSuccess: done,
+  });
+  const approvePlan = useMutation({
+    mutationFn: (body: Schemas["SearchPlanApprovalInput"]) =>
+      unwrap(api.POST("/api/projects/{id}/products/{product_id}/implementation/search/plan-versions", {
+        params: path(scope), body,
+      })),
+    onSuccess: done,
+    onError: () => client.invalidateQueries({ queryKey: key(scope) }),
   });
   const exclusion = useMutation({
     mutationFn: (body: { key: string; excluded: boolean }) =>
@@ -124,7 +139,7 @@ export function useSearchMutations(scope: ToolsScope) {
       ),
     onSuccess: done,
   });
-  return { field, segment, check, exclusion, addGroup, edit, phrase, fixed, duplicate, remove };
+  return { field, segment, check, exclusion, addGroup, edit, phrase, fixed, duplicate, remove, planPeriod, approvePlan };
 }
 
 export type SearchMutations = ReturnType<typeof useSearchMutations>;

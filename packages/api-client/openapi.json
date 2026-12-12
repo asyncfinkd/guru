@@ -11744,6 +11744,236 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/implementation/search/plan-period": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "Save the campaign evaluation dates without changing existing approved versions.",
+        "operationId": "set_search_plan_period",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchPlanPeriod"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/plan-versions": {
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "Approve the exact proposal currently shown in the product Search card.",
+        "operationId": "approve_search_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchPlanApprovalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPaidTools"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/search/plan-versions/{version_id}": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "Read an approved version of this product's Search placement.",
+        "operationId": "get_search_plan_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPlanVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/implementation/search/segment": {
       "put": {
         "tags": [
@@ -46464,6 +46694,18 @@
           "text"
         ]
       },
+      "SearchApprovalMissing": {
+        "type": "string",
+        "enum": [
+          "landing",
+          "launch_checks",
+          "group_readiness",
+          "goal",
+          "goal_counter",
+          "attribution",
+          "vat"
+        ]
+      },
       "SearchAssessment": {
         "type": "object",
         "description": "«4. Прогноз группы» (`g4sbV140ForecastAssessment`) over 30 days.",
@@ -48051,6 +48293,24 @@
           }
         }
       },
+      "SearchPlanApprovalInput": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "expected_latest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
       "SearchPlanContext": {
         "type": "object",
         "description": "The approved-plan context («Валюта ISO», «Часовой пояс IANA», «Определение конверсии», …).",
@@ -48083,6 +48343,65 @@
           }
         }
       },
+      "SearchPlanGoal": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "counter_id",
+          "current_counter",
+          "conversion_confirmed"
+        ],
+        "properties": {
+          "conversion_confirmed": {
+            "type": "boolean"
+          },
+          "counter_id": {
+            "type": "string"
+          },
+          "current_counter": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchPlanGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "jtbd",
+          "label",
+          "phrases",
+          "forecast"
+        ],
+        "properties": {
+          "forecast": {
+            "$ref": "#/components/schemas/SearchTotals",
+            "description": "The group's 30-day forecast at approval."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jtbd": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "phrases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SearchPlanMissing": {
         "type": "string",
         "description": "What the plan still lacks.",
@@ -48095,6 +48414,25 @@
           "time_zone",
           "conversion_definition"
         ]
+      },
+      "SearchPlanPeriod": {
+        "type": "object",
+        "properties": {
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
       },
       "SearchPlanProposal": {
         "type": "object",
@@ -48150,25 +48488,127 @@
           }
         }
       },
-      "SearchPlanView": {
+      "SearchPlanSnapshot": {
         "type": "object",
         "required": [
-          "proposal",
+          "product_id",
+          "landing_url",
+          "placement",
+          "groups",
+          "forecast",
           "context",
-          "time_zones"
+          "goal"
         ],
         "properties": {
           "context": {
             "$ref": "#/components/schemas/SearchPlanContext"
           },
+          "forecast": {
+            "$ref": "#/components/schemas/SearchPlanProposal"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/SearchPlanGoal"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchPlanGroup"
+            }
+          },
+          "landing_url": {
+            "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SearchPlanVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "approved_at",
+          "snapshot"
+        ],
+        "properties": {
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/SearchPlanSnapshot"
+          }
+        }
+      },
+      "SearchPlanView": {
+        "type": "object",
+        "required": [
+          "proposal",
+          "context",
+          "period",
+          "time_zones",
+          "approval_missing",
+          "up_to_date"
+        ],
+        "properties": {
+          "approval_missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchApprovalMissing"
+            }
+          },
+          "approved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchPlanVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "context": {
+            "$ref": "#/components/schemas/SearchPlanContext"
+          },
+          "goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchPlanGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/SearchPlanPeriod"
+          },
           "proposal": {
             "$ref": "#/components/schemas/SearchPlanProposal"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fingerprint of the server-calculated proposal shown to the user. Absent when approval is blocked."
           },
           "time_zones": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "up_to_date": {
+            "type": "boolean"
           }
         }
       },

@@ -15,8 +15,8 @@ use guru_domain::implementation_message::Scope;
 use guru_domain::marketing::{ToolStatus, channel_rows};
 use guru_domain::search_build::{
     self as domain, Ad, Assessment, CampaignStatus, Content, Control, DirectMetrics, Edit,
-    EditError, Field, LaunchCount, PhraseCost, PhraseError, PhraseState, PlanContext, PlanProposal,
-    Readiness, Scenario, Sitelink, Summary, TargetCpa,
+    EditError, Field, LaunchCount, PhraseCost, PhraseError, PhraseState, Readiness, Scenario,
+    Sitelink, Summary, TargetCpa,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json as DbJson;
@@ -27,6 +27,9 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::implementation::require_scope;
+use crate::routes::product_search_plan::{
+    self as plan, SearchPlanGoal, SearchPlanVersion, SearchPlanView,
+};
 use crate::routes::starting_point::BlockStatus;
 
 pub fn router() -> Router<AppState> {
@@ -36,6 +39,18 @@ pub fn router() -> Router<AppState> {
         .route(&format!("{base}/search/field"), put(set_search_field))
         .route(&format!("{base}/search/segment"), put(set_search_segment))
         .route(&format!("{base}/search/checks"), put(set_search_check))
+        .route(
+            &format!("{base}/search/plan-period"),
+            put(plan::set_search_plan_period),
+        )
+        .route(
+            &format!("{base}/search/plan-versions"),
+            post(plan::approve_search_plan),
+        )
+        .route(
+            &format!("{base}/search/plan-versions/{{version_id}}"),
+            get(plan::get_search_plan_version),
+        )
         .route(
             &format!("{base}/search/exclusions"),
             put(set_search_exclusion),
@@ -201,13 +216,6 @@ pub struct SearchLaunch {
     pub groups: Vec<SearchLaunchGroup>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
-pub struct SearchPlanView {
-    pub proposal: PlanProposal,
-    pub context: PlanContext,
-    pub time_zones: Vec<String>,
-}
-
 /// «Яндекс Директ / Поиск · Продукт/Услуга».
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SearchBuild {
@@ -286,6 +294,7 @@ const CHANNELS: [&str; 4] = ["direct-search", "direct-rsya", "direct-master", "v
 
 /// Everything the block reads.
 pub(crate) struct Loaded {
+    pub(crate) product_id: Uuid,
     pub(crate) name: String,
     pub(crate) landing: String,
     pub(crate) channels: Vec<PaidChannel>,
@@ -300,6 +309,8 @@ pub(crate) struct Loaded {
     pub(crate) phrases: HashMap<String, domain::Phrase>,
     pub(crate) build: BuildRow,
     pub(crate) groups: Vec<GroupRow>,
+    pub(crate) search_goal: Option<SearchPlanGoal>,
+    pub(crate) approved_search_plan: Option<SearchPlanVersion>,
     /// The РСЯ and Мастер кампаний sources.
     pub(crate) paid: crate::routes::product_rsya::Extra,
 }
@@ -379,6 +390,7 @@ impl Loaded {
         let paid =
             crate::routes::product_rsya::Extra::load(state, user, pid, product, &rows).await?;
         Ok(Loaded {
+            product_id: product,
             portraits: audience
                 .segments
                 .iter()
@@ -405,6 +417,8 @@ impl Loaded {
                 .await?
                 .unwrap_or_default(),
             groups: guru_db::product_search::groups(pool, user.id, pid, product).await?,
+            search_goal: plan::goal(state, user, pid, product).await?,
+            approved_search_plan: plan::version(pool, user.id, pid, product, None).await?,
         })
     }
 
@@ -462,9 +476,8 @@ impl Loaded {
         let fixed_duplicates = domain::duplicate_count(fixed.iter().map(|g| g.phrases.as_slice()));
         let summary = domain::summary(&fixed, fixed_duplicates);
         let totals = domain::totals(&fixed);
-        let period = domain::period(
-            None,
-            None,
+        let period = plan::period_of(
+            &self.build,
             guru_domain::passport_metrics::control_day(Utc::now()),
         );
         let checks: BTreeSet<String> = self.build.launch_checks.iter().cloned().collect();
@@ -686,11 +699,14 @@ impl Loaded {
                 fixed_duplicates,
                 groups: launch_groups,
             },
-            plan: SearchPlanView {
-                proposal: domain::plan_proposal(&summary, totals, period, &context),
+            plan: plan::view(
+                self,
+                &fixed_rows,
+                &fixed,
+                launch_count,
+                domain::plan_proposal(&summary, domain::plan_totals(&fixed), period, &context),
                 context,
-                time_zones: domain::TIME_ZONES.iter().map(|z| (*z).to_owned()).collect(),
-            },
+            ),
             summary,
         };
         ProductPaidTools {

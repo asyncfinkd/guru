@@ -1072,6 +1072,29 @@ pub fn totals(fixed: &[&Group]) -> Totals {
     }
 }
 
+/// A plan compares whole metrics. A partially reported phrase total is still unknown.
+pub fn plan_totals(fixed: &[&Group]) -> Totals {
+    let forecasts: Vec<_> = fixed.iter().map(|g| forecast(&g.phrases)).collect();
+    let sum = |metric: fn(&Forecast) -> (Option<f64>, u32)| {
+        if forecasts.is_empty() {
+            return None;
+        }
+        forecasts
+            .iter()
+            .map(|f| {
+                let (value, covered) = metric(f);
+                value.filter(|v| covered == f.count && v.is_finite())
+            })
+            .sum::<Option<f64>>()
+            .filter(|v| v.is_finite())
+    };
+    Totals {
+        impressions: sum(|f| (f.impressions, f.coverage.impressions)),
+        clicks: sum(|f| (f.clicks, f.coverage.clicks)),
+        budget: sum(|f| (f.budget, f.coverage.budget)),
+    }
+}
+
 /// Expected values at a checkpoint or for the period.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, utoipa::ToSchema)]
 #[schema(as = SearchExpected)]
@@ -1527,9 +1550,14 @@ pub struct PlanProposal {
 /// docs «Утверждённый план → Gate 4».
 pub fn plan_proposal(s: &Summary, t: Totals, p: Period, ctx: &PlanContext) -> PlanProposal {
     let scale = |v: f64| v * p.days as f64 / p.basis_days as f64;
-    let budget_known = s.groups > 0 && s.budget_known == s.groups;
-    let clicks = t.clicks.map(|c| round_to(scale(c), 1));
-    let spend = budget_known.then(|| round_to(scale(s.budget), 2));
+    let clicks = t
+        .clicks
+        .map(|c| round_to(scale(c), 1))
+        .filter(|n| n.is_finite());
+    let spend = t
+        .budget
+        .map(|b| round_to(scale(b), 2))
+        .filter(|n| n.is_finite());
     let mut missing = Vec::new();
     if p.source == PeriodSource::Basis {
         missing.push(PlanMissing::Dates);
@@ -1555,12 +1583,16 @@ pub fn plan_proposal(s: &Summary, t: Totals, p: Period, ctx: &PlanContext) -> Pl
     PlanProposal {
         period_start: p.start,
         period_end: p.end,
-        impressions: t.impressions.map(|i| scale(i).round()),
+        impressions: t
+            .impressions
+            .map(|i| scale(i).round())
+            .filter(|n| n.is_finite()),
         clicks,
         spend,
-        conversions: s
-            .has_complete_clicks
-            .then(|| round_to(s.weekly.base * p.days as f64 / 7.0, 2)),
+        conversions: clicks
+            .filter(|_| s.has_complete_clicks)
+            .map(|_| round_to(s.weekly.base * p.days as f64 / 7.0, 2))
+            .filter(|n| n.is_finite()),
         missing,
     }
 }
@@ -1702,6 +1734,15 @@ pub fn landing_url(url: &str) -> String {
     } else {
         format!("{scheme}{rest}/")
     }
+}
+
+pub fn valid_plan_landing(raw: &str) -> bool {
+    url::Url::parse(raw).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
 }
 
 /// «Итоговая ссылка с UTM»: the landing with the template's parameters (`?` or `&`); empty without both.
