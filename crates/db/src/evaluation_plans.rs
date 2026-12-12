@@ -59,7 +59,7 @@ pub async fn plan_links(
 ) -> Result<Vec<PlanLinkRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select campaign_id, tool, plan_key from evaluation_plan_links
-          where project_id = $1 and {} order by campaign_id, tool",
+          where project_id = $1 and period_slot = '' and {} order by campaign_id, tool",
         project_access("$1", "$2")
     )))
     .bind(project_id)
@@ -90,7 +90,7 @@ pub async fn set_plan_link(
         Some(key) => {
             sqlx::query(
                 "insert into evaluation_plan_links (campaign_id, project_id, tool, plan_key) values ($1, $2, $3, $4)
-                 on conflict (campaign_id, tool) do update set plan_key = excluded.plan_key, updated_at = now()",
+                 on conflict (campaign_id, tool, period_slot) do update set plan_key = excluded.plan_key, updated_at = now()",
             )
             .bind(campaign_id)
             .bind(project_id)
@@ -101,7 +101,7 @@ pub async fn set_plan_link(
         }
         None => {
             sqlx::query(
-                "delete from evaluation_plan_links where campaign_id = $1 and project_id = $2 and tool = $3",
+                "delete from evaluation_plan_links where campaign_id = $1 and project_id = $2 and tool = $3 and period_slot = ''",
             )
             .bind(campaign_id)
             .bind(project_id)
@@ -111,6 +111,85 @@ pub async fn set_plan_link(
         }
     }
     Ok(true)
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ApprovedLink {
+    pub campaign_id: Uuid,
+    pub period_slot: String,
+    pub approved_version_id: Uuid,
+}
+
+pub async fn approved_links(
+    pool: &PgPool,
+    project_id: Uuid,
+    placement: &str,
+) -> Result<Vec<ApprovedLink>, sqlx::Error> {
+    sqlx::query_as(
+        "select campaign_id, period_slot, approved_version_id from evaluation_plan_links
+          where project_id = $1 and tool = $2 and approved_version_id is not null",
+    )
+    .bind(project_id)
+    .bind(placement)
+    .fetch_all(pool)
+    .await
+}
+
+pub struct ApprovedLinkInput<'a> {
+    pub project_id: Uuid,
+    pub campaign_id: Uuid,
+    pub placement: &'a str,
+    pub period_slot: &'a str,
+    pub version_id: Uuid,
+    pub landing_id: Uuid,
+}
+
+pub async fn set_approved_link(
+    pool: &PgPool,
+    input: ApprovedLinkInput<'_>,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "insert into evaluation_plan_links
+          (campaign_id, project_id, tool, period_slot, plan_key, approved_version_id, landing_confirmation_id)
+         select c.id, c.project_id, l.placement, $4, 'approved:' || p.id::text, p.id, l.id
+           from evaluation_campaigns c
+           join evaluation_campaign_landings l on l.campaign_id = c.id and l.placement = $3 and l.id = $6
+           join product_paid_plan_versions p on p.project_id = c.project_id and p.id = $5
+                and p.product_id = l.product_id and p.placement = l.placement
+          where c.id = $2 and c.project_id = $1
+         on conflict (campaign_id, tool, period_slot) do update set
+           plan_key = excluded.plan_key, approved_version_id = excluded.approved_version_id,
+           landing_confirmation_id = excluded.landing_confirmation_id, updated_at = now()",
+    )
+    .bind(input.project_id)
+    .bind(input.campaign_id)
+    .bind(input.placement)
+    .bind(input.period_slot)
+    .bind(input.version_id)
+    .bind(input.landing_id)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn remove_approved_link(
+    pool: &PgPool,
+    project_id: Uuid,
+    campaign_id: Uuid,
+    placement: &str,
+    version_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "delete from evaluation_plan_links
+        where project_id = $1 and campaign_id = $2 and tool = $3 and approved_version_id = $4",
+    )
+    .bind(project_id)
+    .bind(campaign_id)
+    .bind(placement)
+    .bind(version_id)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// A recorded change of «6. Журнал изменений».

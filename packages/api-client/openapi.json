@@ -2048,6 +2048,102 @@
         }
       }
     },
+    "/api/projects/{id}/evaluation/approved-comparisons": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Read the same confirmed plan and comparison from Gate 3 (version) and Gate 4 (report or scope).",
+        "operationId": "get_approved_comparisons",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EvaluationTool"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvalApprovedComparison"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/evaluation/data": {
       "get": {
         "tags": [
@@ -27332,6 +27428,167 @@
           "in_progress"
         ]
       },
+      "EvalApprovedChoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "approved_at",
+          "period_start",
+          "period_end"
+        ],
+        "properties": {
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "EvalApprovedComparison": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "campaign_name",
+          "account_id",
+          "external_id",
+          "product_id",
+          "landing_url",
+          "period_start",
+          "period_end",
+          "currency",
+          "versions",
+          "metrics"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "landing_url": {
+            "type": "string"
+          },
+          "linked_version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalApprovedMetric"
+            }
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalApprovedChoice"
+            }
+          }
+        }
+      },
+      "EvalApprovedMetric": {
+        "type": "object",
+        "required": [
+          "metric"
+        ],
+        "properties": {
+          "absolute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metric": {
+            "$ref": "#/components/schemas/EvalImportMetric"
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalApprovedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relative": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalApprovedReason": {
+        "type": "string",
+        "enum": [
+          "no_link",
+          "no_fact",
+          "coverage",
+          "time_zone",
+          "currency",
+          "vat",
+          "attribution",
+          "conversion_definition",
+          "goal",
+          "missing_metric"
+        ]
+      },
       "EvalBridgeRow": {
         "type": "object",
         "description": "«4. Связка с бизнесом» row.",
@@ -30103,6 +30360,7 @@
       "EvalLandingResult": {
         "type": "object",
         "required": [
+          "report_id",
           "period_start",
           "period_end",
           "source",
@@ -30147,6 +30405,10 @@
               "string",
               "null"
             ],
+            "format": "uuid"
+          },
+          "report_id": {
+            "type": "string",
             "format": "uuid"
           },
           "source": {
@@ -30497,6 +30759,13 @@
           "tool"
         ],
         "properties": {
+          "approved_version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "campaign_id": {
             "type": "string",
             "format": "uuid"
@@ -30504,6 +30773,12 @@
           "plan_key": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "remove_approved": {
+            "type": [
+              "boolean",
               "null"
             ]
           },

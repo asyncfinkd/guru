@@ -10,6 +10,7 @@ import { GuidePanel } from "./guide-panel";
 import { deleteImport, evaluationDataQuery, evaluationKey, fmtDate, fmtDateTime } from "./import-api";
 import { ImportFlow } from "./import-dialog";
 import { AiButton, CompareSection, FactCard, PlanSection } from "./plan-fact";
+import { ApprovedComparisons } from "./approved-comparison";
 
 const a = "evaluation.active";
 const im = "evaluation.imports";
@@ -121,9 +122,12 @@ export function ActiveCard({
         )}
       </Step>
       <Step title={t(`${a}.plan.title`)}>
-        <PlanSection projectId={projectId} tool={tool} view={view.data} />
+        <PlanSection projectId={projectId} productId={productId} tool={tool} view={view.data} />
       </Step>
       <Step title={t(`${a}.compare.title`)}>
+        {tool === "yandex_rsya" && (
+          <ApprovedComparisons projectId={projectId} productId={productId} placement={tool} mode="compare" />
+        )}
         <CompareSection state={state} />
       </Step>
       <Step>

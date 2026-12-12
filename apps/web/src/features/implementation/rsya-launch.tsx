@@ -1,3 +1,4 @@
+import { ApprovedCampaignLink } from "../evaluation/approved-comparison";
 import type { ProductPaidTools, RsyaCampaignIssue, RsyaLaunchGroup } from "@guru/api-client";
 import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
@@ -28,7 +29,9 @@ const campaignIssue = (t: TFunction, i: RsyaCampaignIssue) =>
   i.kind === "placement" ? t(`${rk}.launch.issues.placement`, { number: i.index }) : t(`${rk}.launch.issues.${i.kind}`);
 
 /** «2 Запуск»: what to set in Direct, campaign then each group and ad. */
-export function RsyaLaunchStep({ data, mutations }: { data: ProductPaidTools; mutations: RsyaMutations }) {
+export function RsyaLaunchStep({ data, mutations, projectId }: {
+  data: ProductPaidTools; mutations: RsyaMutations; projectId?: string;
+}) {
   const { t } = useTranslation();
   const k = `${rk}.launch`;
   const l = data.rsya.launch;
@@ -94,6 +97,9 @@ export function RsyaLaunchStep({ data, mutations }: { data: ProductPaidTools; mu
             pending={Object.values(mutations).some((mutation) => mutation.isPending)}
             approve={mutations.approvePlan.mutate}
           />
+          {plan.approved && projectId && <ApprovedCampaignLink
+            projectId={projectId} productId={plan.source.product_id} placement="yandex_rsya" versionId={plan.approved.id}
+          />}
         </Row>
         <Row n="8" title={t(`${k}.schedule`)}>
           {skip}

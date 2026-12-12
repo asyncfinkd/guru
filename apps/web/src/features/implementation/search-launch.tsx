@@ -1,3 +1,4 @@
+import { ApprovedCampaignLink } from "../evaluation/approved-comparison";
 import type { ProductPaidTools, Schemas, SearchField, SearchGroupView, SearchLaunchGroup } from "@guru/api-client";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -339,7 +340,9 @@ const planRows = (p: Schemas["SearchPlanProposal"], currency: string) => ({
 });
 
 /** «3 Утверждённый план → Gate 4»: the proposal, what approval lacks and the plan context. */
-export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mutations: SearchMutations }) {
+export function SearchPlanStep({ data, mutations, projectId }: {
+  data: ProductPaidTools; mutations: SearchMutations; projectId?: string;
+}) {
   const { t } = useTranslation();
   const plan = data.search.plan;
   const p = plan.proposal;
@@ -473,12 +476,9 @@ export function SearchPlanStep({ data, mutations }: { data: ProductPaidTools; mu
         })}>
         {t(`${kp}.${plan.up_to_date ? "currentApproved" : "approve"}`)}
       </button>
-      <label className="flex flex-col gap-0.5">
-        <span className="text-ink-muted">{t(`${kp}.gate4`)}</span>
-        <select className={input} disabled>
-          <option>{t(`${kp}.gate4None`)}</option>
-        </select>
-      </label>
+      {approved && projectId && <ApprovedCampaignLink
+        projectId={projectId} productId={approved.snapshot.product_id} placement="yandex_search" versionId={approved.id}
+      />}
     </div>
   );
 }
