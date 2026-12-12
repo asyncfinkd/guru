@@ -124,7 +124,8 @@ stale.
 GURU is available under the [MIT License](LICENSE). Send vulnerability reports
 through the private channel described in [SECURITY.md](SECURITY.md).
 
-[Release Please](.github/workflows/release-please.yml) opens a release pull
-request from conventional commits on `main`. Merging that pull request publishes
-the next GitHub release and updates the [changelog](CHANGELOG.md). GitHub may
-ask a maintainer to approve CI runs on the bot-created pull request.
+Run [Release Please](.github/workflows/release-please.yml) manually in GitHub
+Actions. Select `prepare` to open a release pull request and update the
+[changelog](CHANGELOG.md). After you merge that pull request, select `publish`
+to create the next tag and GitHub release. GitHub may ask a maintainer to
+approve CI runs on the bot-created pull request.

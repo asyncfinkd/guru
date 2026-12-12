@@ -1,9 +1,16 @@
 name: Release Please
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare a release PR or publish a merged release PR
+        required: true
+        default: prepare
+        type: choice
+        options:
+          - prepare
+          - publish
 
 permissions: {}
 
@@ -24,3 +31,5 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          skip-github-release: ${{ inputs.operation != 'publish' }}
+          skip-github-pull-request: ${{ inputs.operation != 'prepare' }}
