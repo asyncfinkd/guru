@@ -435,7 +435,7 @@ async fn pages(
         );
     }
     for (id, url) in platform.fixed {
-        if id == "home" {
+        if id == "home" && homepage.is_some() {
             continue;
         }
         add(format!("fixed:{id}"), String::new(), &url, None);
