@@ -31246,8 +31246,8 @@
           },
           "campaigns": {
             "type": "integer",
-            "format": "int64",
-            "description": "«Кампании в реестре оценки: N»."
+            "description": "«Кампании в реестре оценки: N».",
+            "minimum": 0
           },
           "desired_cpl": {
             "type": [
@@ -31255,6 +31255,17 @@
               "null"
             ],
             "description": "«Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string."
+          },
+          "search_groups": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastSearchGroups",
+                "description": "Saved Search groups for the selected product."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -31307,6 +31318,23 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ForecastSearchGroups": {
+        "type": "object",
+        "required": [
+          "fixed",
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fixed": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

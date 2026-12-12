@@ -7826,13 +7826,11 @@ export interface components {
             /** @description «Бюджет на период, ₽», decimal string. */
             budget?: string | null;
             calendar?: components["schemas"]["ForecastCalendar"] | null;
-            /**
-             * Format: int64
-             * @description «Кампании в реестре оценки: N».
-             */
+            /** @description «Кампании в реестре оценки: N». */
             campaigns: number;
             /** @description «Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string. */
             desired_cpl?: string | null;
+            search_groups?: components["schemas"]["ForecastSearchGroups"] | null;
         };
         ForecastPeriodInput: {
             key: components["schemas"]["ForecastPeriodKey"];
@@ -7850,6 +7848,10 @@ export interface components {
             /** @description «Дней» of «Своя», as typed. */
             custom: string;
             duration?: components["schemas"]["PassportPeriodLength"] | null;
+        };
+        ForecastSearchGroups: {
+            draft: number;
+            fixed: number;
         };
         FoundInput: {
             /** Format: uuid */
