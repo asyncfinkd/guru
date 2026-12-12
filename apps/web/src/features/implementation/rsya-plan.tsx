@@ -22,6 +22,7 @@ export function RsyaPlanForm({
   const k = `${rk}.plan`;
   const approved = plan.approved;
   const snapshot = approved?.snapshot;
+  const comparison = plan.source.comparison;
   const [start, setStart] = useState(snapshot?.period.start ?? startDate);
   const [end, setEnd] = useState(snapshot?.period.end ?? "");
   const [budget, setBudget] = useState(snapshot?.budget ?? "");
@@ -40,6 +41,7 @@ export function RsyaPlanForm({
           budget: amount,
           revision: plan.revision,
           expected_latest: approved?.id ?? null,
+          comparison_confirmed: !!comparison,
         });
       }}
     >
@@ -56,11 +58,14 @@ export function RsyaPlanForm({
             value={end} disabled={pending} onChange={(e) => setEnd(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1">
-          <span>{t(`${k}.budget`)}</span>
+          <span>{comparison ? t(`${k}.budgetBasis`, { vat: comparison.vat_mode }) : t(`${k}.budget`)}</span>
           <input inputMode="decimal" maxLength={15} required className={input}
             value={budget} disabled={pending} onChange={(e) => setBudget(e.target.value)} />
         </label>
       </div>
+      {comparison && <p className="text-ink-muted">{t(`${k}.comparison`, {
+        coverage: comparison.coverage, zone: comparison.time_zone,
+      })}</p>}
       {(invalidPeriod || invalidBudget) && (
         <p role="alert" className="text-status-problem">{t(`${k}.${invalidPeriod ? "periodInvalid" : "budgetInvalid"}`)}</p>
       )}
@@ -84,6 +89,11 @@ export function RsyaPlanForm({
             })}
           </p>
           <p className="break-all">{snapshot.landing_url}</p>
+          {snapshot.comparison && <p className="text-ink-muted">{t(`${k}.approvedComparison`, {
+            coverage: snapshot.comparison.coverage,
+            zone: snapshot.comparison.time_zone,
+            vat: snapshot.comparison.vat_mode,
+          })}</p>}
           <p className="text-ink-muted">{t(`${k}.unknownForecast`)}</p>
         </div>
       )}

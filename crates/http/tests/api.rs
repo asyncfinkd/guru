@@ -13608,7 +13608,9 @@ async fn product_rsya_plan_versions(pool: PgPool) {
     let rsya = format!("{implementation}/rsya");
     let versions = format!("{rsya}/plan-versions");
     let tools = format!("{implementation}/paid-tools");
-    let period = json!({"start": "2026-12-07", "end": "2026-12-16"});
+    let start = chrono::Utc::now().date_naive() + chrono::Days::new(2);
+    let end = start + chrono::Days::new(9);
+    let period = json!({"start": start, "end": end});
     let input = |revision: &Value, budget: &str, expected_latest: &Value| json!({"revision": revision, "period": period, "budget": budget, "expected_latest": expected_latest});
 
     let r = call(&app, "GET", &tools, c, None, None).await;
@@ -13728,6 +13730,7 @@ async fn product_rsya_plan_versions(pool: PgPool) {
     assert_eq!(snapshot["groups"][0]["id"], group);
     assert_eq!(snapshot["goal"]["counter_id"], "105213127");
     assert_eq!(snapshot["goal"]["id"], "485607064");
+    assert!(snapshot.get("comparison").is_none());
     assert_eq!(snapshot.get("clicks"), Some(&Value::Null));
     assert_eq!(snapshot.get("conversions"), Some(&Value::Null));
     assert_eq!(r.body["search"]["plan"], search);
@@ -13760,16 +13763,24 @@ async fn product_rsya_plan_versions(pool: PgPool) {
         "POST",
         &versions,
         c,
-        Some(input(
-            &r.body["rsya"]["plan"]["revision"],
-            "4900",
-            &first["id"],
-        )),
+        Some({
+            let mut input = input(&r.body["rsya"]["plan"]["revision"], "4800", &first["id"]);
+            input["comparison_confirmed"] = json!(true);
+            input
+        }),
         None,
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    assert_ne!(r.body["rsya"]["plan"]["approved"]["id"], first["id"]);
+    let current = &r.body["rsya"]["plan"]["approved"];
+    assert_ne!(current["id"], first["id"]);
+    let comparison = &current["snapshot"]["comparison"];
+    assert_eq!(comparison["time_zone"], "Europe/Moscow");
+    assert_eq!(comparison["vat_mode"], "без НДС");
+    assert_eq!(
+        comparison["coverage"],
+        "API Директа, все кампании кабинета, Тип площадки = Сети"
+    );
     let id = first["id"].as_str().unwrap();
     let r = call(&app, "GET", &format!("{versions}/{id}"), c, None, None).await;
     assert_eq!(r.body, *first);
@@ -13790,6 +13801,104 @@ async fn product_rsya_plan_versions(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(count, 2);
+
+    let evaluation = format!("{base}/evaluation");
+    let mut sheets = eval_direct_search("3000");
+    let rows = sheets[0]["rows"].as_array_mut().unwrap();
+    rows[0][0] = json!("Отчёт: API Директа · РСЯ · Эффективность");
+    rows[2][0] = json!(format!("Период: {start} - {end}"));
+    rows[7][0] = json!(format!(
+        "Фильтры отчёта: {}",
+        comparison["coverage"].as_str().unwrap()
+    ));
+    rows[9][4] = json!("РСЯ");
+    rows[10][2] = json!("551");
+    rows[10][4] = json!("РСЯ");
+    rows[10][8] = json!("840");
+    rows.pop();
+    let entry = json!({"tool":"yandex_rsya","product_id":null});
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &format!("{evaluation}/imports/preview"),
+        json!({"file_name":"rsya.xlsx","sheets":sheets,"entry":entry}),
+    )
+    .await;
+    let mut meta = preview.body["report"]["meta"].clone();
+    assert!(meta.is_object(), "{:?}", preview.body);
+    meta["confirmed"] = json!(true);
+    let imported = eval_post(
+        &app,
+        &cookie,
+        &format!("{evaluation}/imports"),
+        json!({"file_name":"rsya.xlsx","sheets":sheets,"entry":entry,"meta":meta,"mode":"skip"}),
+    )
+    .await;
+    assert_eq!(
+        imported.body["outcome"]["kind"], "imported",
+        "{:?}",
+        imported.body
+    );
+    let view = call(&app, "GET", &format!("{evaluation}/data"), c, None, None).await;
+    let campaign = view.body["registry"][0]["id"].as_str().unwrap();
+    let landing = call(
+        &app,
+        "PUT",
+        &format!("{evaluation}/registry/{campaign}/landings?placement=yandex_rsya"),
+        c,
+        Some(
+            json!({"level":"group","entity_id":"551","page_key":format!("product:{product}"),
+                    "checked_url":"https://shop.example/simvol-2027-koza","same_destination":true}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(landing.status, StatusCode::OK, "{:?}", landing.body);
+
+    let link = |version: &Value, remove: bool| {
+        let app = &app;
+        let url = format!("{evaluation}/plan-links");
+        let body = json!({"campaign_id":campaign,"tool":"yandex_rsya",
+            "approved_version_id":version["id"],"remove_approved":remove});
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    let read = || {
+        let app = &app;
+        let url = format!("{evaluation}/approved-comparisons?placement=yandex_rsya");
+        async move {
+            let comparison = call(app, "GET", &url, c, None, None).await;
+            assert_eq!(comparison.status, StatusCode::OK, "{:?}", comparison.body);
+            comparison.body[0]["metrics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|metric| metric["metric"] == "spend")
+                .unwrap()
+                .clone()
+        }
+    };
+    assert_eq!(link(first, false).await.status, StatusCode::NO_CONTENT);
+    let legacy = read().await;
+    assert_eq!(legacy["plan"], "4800");
+    assert_eq!(legacy["fact"], "3840");
+    assert_eq!(legacy["reason"], "plan_comparison_missing");
+    assert_eq!(legacy["absolute"], Value::Null);
+    assert_eq!(link(first, true).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(link(current, false).await.status, StatusCode::NO_CONTENT);
+    let spend = read().await;
+    assert_eq!(spend["plan"], "4800");
+    assert_eq!(spend["fact"], "3840");
+    assert_eq!(spend["absolute"], "-960");
+    assert_eq!(
+        spend["relative"]
+            .as_str()
+            .unwrap()
+            .parse::<rust_decimal::Decimal>()
+            .unwrap(),
+        "-0.2".parse::<rust_decimal::Decimal>().unwrap()
+    );
+    assert_eq!(spend["reason"], Value::Null);
+    assert_eq!(read().await, spend);
 }
 
 /// docs/domain/02-gates-3-5.md «Яндекс Директ / РСЯ · Продукт/Услуга» and «Яндекс Директ / Мастер кампаний ·

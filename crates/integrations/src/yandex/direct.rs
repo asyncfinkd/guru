@@ -505,7 +505,7 @@ impl Yandex {
                 "ReportType": r.report_type,
                 "DateRangeType": "CUSTOM_DATE",
                 "Format": "TSV",
-                "IncludeVAT": "NO"
+                "IncludeVAT": guru_domain::evaluation_api::DIRECT_REPORT_INCLUDE_VAT
             }}));
         if let Some(l) = r.client_login.as_deref() {
             req = req.header("Client-Login", l);

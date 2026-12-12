@@ -6804,7 +6804,7 @@ export interface components {
             relative?: string | null;
         };
         /** @enum {string} */
-        EvalApprovedReason: "no_link" | "no_fact" | "coverage" | "time_zone" | "currency" | "vat" | "attribution" | "conversion_definition" | "goal" | "missing_metric";
+        EvalApprovedReason: "no_link" | "no_fact" | "plan_comparison_missing" | "coverage" | "time_zone" | "currency" | "vat" | "attribution" | "conversion_definition" | "goal" | "missing_metric";
         /** @description «4. Связка с бизнесом» row. */
         EvalBridgeRow: {
             cac?: string | null;
@@ -12476,6 +12476,8 @@ export interface components {
         RsyaPlanApprovalInput: {
             /** @description User-confirmed period budget, in rubles. */
             budget: string;
+            /** @description Confirms the budget uses the report settings in this draft, including the VAT basis. */
+            comparison_confirmed?: boolean;
             /** Format: uuid */
             expected_latest?: string | null;
             period: components["schemas"]["RsyaPlanDates"];
@@ -12488,6 +12490,11 @@ export interface components {
             name: string;
             strategy: components["schemas"]["RsyaStrategy"];
             utm_template: string;
+        };
+        RsyaPlanComparison: {
+            coverage: string;
+            time_zone: string;
+            vat_mode: string;
         };
         RsyaPlanDates: {
             /** Format: date */
@@ -12515,6 +12522,7 @@ export interface components {
         };
         RsyaPlanSource: {
             campaign: components["schemas"]["RsyaPlanCampaign"];
+            comparison?: components["schemas"]["RsyaPlanComparison"] | null;
             counter_id: string;
             goal?: components["schemas"]["SearchPlanGoal"] | null;
             groups: components["schemas"]["RsyaPlanGroup"][];

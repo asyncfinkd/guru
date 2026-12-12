@@ -16,6 +16,8 @@ use crate::evaluation_ledger::{Ledger, digest, family};
 
 /// Direct reports read their days in Moscow time (legacy `window30(now, 'Europe/Moscow')`).
 pub const DIRECT_TIME_ZONE: &str = "Europe/Moscow";
+pub const DIRECT_REPORT_INCLUDE_VAT: &str = "NO";
+pub const DIRECT_REPORT_VAT: &str = "без НДС";
 /// Legacy refuses a report with more lines (`directTsv`).
 pub const MAX_LINES: usize = 12_000;
 
@@ -286,7 +288,7 @@ impl DirectApiSlice {
         }
     }
 
-    fn coverage(self) -> &'static str {
+    pub fn coverage(self) -> &'static str {
         match self {
             Self::SearchPerf => "API Директа, все кампании кабинета, Тип площадки = Поиск",
             Self::RsyaPerf => "API Директа, все кампании кабинета, Тип площадки = Сети",
@@ -314,7 +316,7 @@ fn sheet(slice: DirectApiSlice, src: &DirectApiSource, rows: &[&DirectRow]) -> S
         one(format!("Часовой пояс: {DIRECT_TIME_ZONE}")),
         one("Атрибуция: модель по умолчанию API Директа".into()),
         one("Цель: все цели (API Директа, цели не заданы)".into()),
-        one("НДС: без НДС".into()),
+        one(format!("НДС: {DIRECT_REPORT_VAT}")),
         one(format!("Фильтры отчёта: {}", slice.coverage())),
     ];
     let mut header: Vec<String> = ["№ Кампании", "Кампания", "№ Группы"]
