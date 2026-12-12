@@ -14,6 +14,7 @@ it("mirrors the current РСЯ card status only when it is the sole card in the 
   const scope = { projectId: "project", productId: "product" };
   const query = paidToolsQuery(scope);
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  // The card bodies are stubbed, so the fixture only needs fields read by the row and its headers.
   const data = (status: PaidToolsData["rsya"]["status"], showMaster: boolean) => ({
     channels: [
       { key: "direct-rsya", materials: "" },
@@ -22,7 +23,7 @@ it("mirrors the current РСЯ card status only when it is the sole card in the 
       { key: "vk-target", materials: "", status: "not_needed" },
     ],
     rsya: { status, groups: [], ad_count: 0, launch: { count: { ready: 0, total: 0 } } },
-  }) as PaidToolsData;
+  }) as unknown as PaidToolsData;
   client.setQueryData(query.queryKey, data("in_progress", false));
   const { container } = render(
     <QueryClientProvider client={client}>
