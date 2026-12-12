@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "doctor": "react-doctor --no-telemetry --no-supply-chain",
     "lint": "eslint .",
     "test": "vitest run"
   },
@@ -35,6 +36,7 @@
     "eslint-plugin-react-hooks": "^5",
     "globals": "^15",
     "jsdom": "^25",
+    "react-doctor": "0.9.23",
     "tailwindcss": "^4",
     "typescript": "^5.7",
     "typescript-eslint": "^8",
