@@ -2,7 +2,9 @@
 //! verified host of the project, its verification and the indexing summary.
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
+use guru_domain::product_yandex::{RecrawlStatus, normalized_webmaster_url};
 use guru_domain::webmaster_audit::{self as audit, Reports};
 
 use super::{Provider, Raw, Yandex, YandexError, YandexResult};
@@ -36,6 +38,22 @@ struct HostRow {
     main_mirror: Option<Box<HostRow>>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct RecrawlTask {
+    pub task_id: Uuid,
+    pub url: String,
+    #[serde(rename = "state")]
+    pub status: RecrawlStatus,
+}
+
+fn recrawl_path(user_id: &str, host_id: &str) -> String {
+    format!(
+        "/v4/user/{}/hosts/{}/recrawl/queue",
+        encode(user_id),
+        encode(host_id)
+    )
+}
+
 /// Non-200 Webmaster answers (legacy `getApi`).
 pub fn map_error(raw: &Raw) -> YandexError {
     let code = raw.value()["error_code"]
@@ -57,16 +75,19 @@ pub fn map_error(raw: &Raw) -> YandexError {
 }
 
 impl Yandex {
+    async fn webmaster_get_raw(&self, token: &str, path: &str) -> YandexResult<Raw> {
+        self.send(
+            Provider::Webmaster,
+            self.http()
+                .get(self.url(Provider::Webmaster, path))
+                .header("Authorization", format!("OAuth {token}"))
+                .header("Accept", "application/json"),
+        )
+        .await
+    }
+
     async fn webmaster_get(&self, token: &str, path: &str) -> YandexResult<serde_json::Value> {
-        let raw = self
-            .send(
-                Provider::Webmaster,
-                self.http()
-                    .get(self.url(Provider::Webmaster, path))
-                    .header("Authorization", format!("OAuth {token}"))
-                    .header("Accept", "application/json"),
-            )
-            .await?;
+        let raw = self.webmaster_get_raw(token, path).await?;
         if raw.status != 200 {
             // Which call failed: `/v4/user`, or the last segment of a per-host call (no ids logged).
             let call = if path == "/v4/user" {
@@ -86,6 +107,105 @@ impl Yandex {
             return Err(map_error(&raw));
         }
         raw.json()
+    }
+
+    async fn queued_recrawl(
+        &self,
+        token: &str,
+        path: &str,
+        url: &str,
+    ) -> YandexResult<Option<Uuid>> {
+        const PAGE_SIZE: usize = 100;
+        // Bound the lookup. If we cannot read the whole queue, fail before sending.
+        for offset in (0..10_000).step_by(PAGE_SIZE) {
+            let page = self
+                .webmaster_get(token, &format!("{path}?limit={PAGE_SIZE}&offset={offset}"))
+                .await?;
+            let tasks = page["tasks"].as_array().ok_or(YandexError::ApiSchema)?;
+            for task in tasks {
+                if task["url"]
+                    .as_str()
+                    .and_then(normalized_webmaster_url)
+                    .as_deref()
+                    == Some(url)
+                {
+                    let task: RecrawlTask =
+                        serde_json::from_value(task.clone()).map_err(|_| YandexError::ApiSchema)?;
+                    if task.status == RecrawlStatus::Queued {
+                        return Ok(Some(task.task_id));
+                    }
+                }
+            }
+            if tasks.len() < PAGE_SIZE {
+                return Ok(None);
+            }
+        }
+        Err(YandexError::ApiUnavailable)
+    }
+
+    /// Find a pending request for the exact URL before using the host's recrawl quota.
+    pub async fn webmaster_enqueue_recrawl(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+        url: &str,
+    ) -> YandexResult<Uuid> {
+        let path = recrawl_path(user_id, host_id);
+        if let Some(task_id) = self.queued_recrawl(token, &path, url).await? {
+            return Ok(task_id);
+        }
+        let raw = self
+            .send(
+                Provider::Webmaster,
+                self.http()
+                    .post(self.url(Provider::Webmaster, &path))
+                    .header("Authorization", format!("OAuth {token}"))
+                    .header("Accept", "application/json")
+                    .json(&serde_json::json!({ "url": url })),
+            )
+            .await?;
+        if raw.status == 202 {
+            #[derive(Deserialize)]
+            struct Accepted {
+                task_id: Uuid,
+            }
+            return Ok(raw.json::<Accepted>()?.task_id);
+        }
+        match raw.value()["error_code"].as_str() {
+            Some("URL_ALREADY_ADDED") => self
+                .queued_recrawl(token, &path, url)
+                .await?
+                .ok_or(YandexError::RecrawlAlreadyQueued),
+            Some("QUOTA_EXCEEDED") => Err(YandexError::RecrawlQuotaExceeded),
+            Some("INVALID_URL") => Err(YandexError::RecrawlInvalidUrl),
+            _ => Err(map_error(&raw)),
+        }
+    }
+
+    pub async fn webmaster_recrawl_status(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+        task_id: Uuid,
+        url: &str,
+    ) -> YandexResult<RecrawlStatus> {
+        let path = format!("{}/{task_id}", recrawl_path(user_id, host_id));
+        let raw = self.webmaster_get_raw(token, &path).await?;
+        match raw.status {
+            200 => {
+                let task: RecrawlTask = raw.json()?;
+                if task.task_id != task_id
+                    || normalized_webmaster_url(&task.url).as_deref() != Some(url)
+                {
+                    return Err(YandexError::ApiSchema);
+                }
+                Ok(task.status)
+            }
+            404 if raw.value()["error_code"] == "TASK_NOT_FOUND" => Ok(RecrawlStatus::Expired),
+            _ => Err(map_error(&raw)),
+        }
     }
 
     /// `GET /v4/user` → the user id.
@@ -261,7 +381,7 @@ mod tests {
     use super::super::test_support::client;
     use super::*;
     use serde_json::json;
-    use wiremock::matchers::{header, method, path};
+    use wiremock::matchers::{body_json, header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     async fn mount(server: &MockServer, p: &str, status: u16, body: serde_json::Value) {
@@ -271,6 +391,121 @@ mod tests {
             .respond_with(ResponseTemplate::new(status).set_body_json(body))
             .mount(server)
             .await;
+    }
+
+    const QUEUE: &str = "/v4/user/77/hosts/https%3Ashop.ru%3A443/recrawl/queue";
+    const PRODUCT: &str = "https://shop.ru/koza?color=white";
+    const TASK: &str = "c7fe80c0-36e3-11e6-8b2d-df96aa592c0a";
+
+    #[tokio::test]
+    async fn recrawl_sends_only_the_requested_url_and_reads_its_status() {
+        let server = MockServer::start().await;
+        mount(
+            &server,
+            QUEUE,
+            200,
+            json!({"tasks": [{"url": "https://shop.ru/hat"}]}),
+        )
+        .await;
+        Mock::given(method("POST"))
+            .and(path(QUEUE))
+            .and(header("Authorization", "OAuth tok"))
+            .and(body_json(json!({ "url": PRODUCT })))
+            .respond_with(
+                ResponseTemplate::new(202)
+                    .set_body_json(json!({"task_id": TASK, "quota_remainder": 0})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        mount(
+            &server,
+            &format!("{QUEUE}/{TASK}"),
+            200,
+            json!({"url": PRODUCT, "task_id": TASK, "state": "DONE"}),
+        )
+        .await;
+        let y = client(&server.uri());
+        let task = y
+            .webmaster_enqueue_recrawl("tok", "77", "https:shop.ru:443", PRODUCT)
+            .await
+            .unwrap();
+        assert_eq!(task.to_string(), TASK);
+        assert_eq!(
+            y.webmaster_recrawl_status("tok", "77", "https:shop.ru:443", task, PRODUCT)
+                .await
+                .unwrap(),
+            RecrawlStatus::Done
+        );
+        assert_eq!(
+            y.webmaster_recrawl_status(
+                "tok",
+                "77",
+                "https:shop.ru:443",
+                task,
+                "https://shop.ru/hat"
+            )
+            .await,
+            Err(YandexError::ApiSchema)
+        );
+    }
+
+    #[tokio::test]
+    async fn recrawl_reuses_a_queued_url_beyond_the_first_page() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(QUEUE))
+            .and(query_param("offset", "0"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(
+                    json!({"tasks": vec![json!({"url": "https://shop.ru/hat"}); 100]}),
+                ),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET")).and(path(QUEUE)).and(query_param("offset", "100"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"tasks": [
+                {"url": PRODUCT, "state": "DONE", "task_id": "d7fe80c0-36e3-11e6-8b2d-df96aa592c0a"},
+                {"url": PRODUCT, "state": "IN_PROGRESS", "task_id": TASK}
+            ]})))
+            .mount(&server).await;
+        Mock::given(method("POST"))
+            .and(path(QUEUE))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let task = client(&server.uri())
+            .webmaster_enqueue_recrawl("tok", "77", "https:shop.ru:443", PRODUCT)
+            .await
+            .unwrap();
+        assert_eq!(task.to_string(), TASK);
+    }
+
+    #[tokio::test]
+    async fn recrawl_distinguishes_quota_and_permission_errors() {
+        for (status, code, error) in [
+            (429, "QUOTA_EXCEEDED", YandexError::RecrawlQuotaExceeded),
+            (403, "ACCESS_DENIED", YandexError::PermissionMissing),
+            (409, "URL_ALREADY_ADDED", YandexError::RecrawlAlreadyQueued),
+        ] {
+            let server = MockServer::start().await;
+            mount(&server, QUEUE, 200, json!({"tasks": []})).await;
+            Mock::given(method("POST"))
+                .and(path(QUEUE))
+                .respond_with(
+                    ResponseTemplate::new(status).set_body_json(json!({"error_code": code})),
+                )
+                .expect(1)
+                .mount(&server)
+                .await;
+            assert_eq!(
+                client(&server.uri())
+                    .webmaster_enqueue_recrawl("tok", "77", "https:shop.ru:443", PRODUCT)
+                    .await,
+                Err(error)
+            );
+        }
     }
 
     #[tokio::test]

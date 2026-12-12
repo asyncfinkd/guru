@@ -324,9 +324,9 @@ pub(crate) fn yerr(e: YandexError) -> ApiError {
         YandexError::NotConfigured | YandexError::CloudSetupRequired => {
             StatusCode::SERVICE_UNAVAILABLE
         }
-        YandexError::RateLimit { .. } | YandexError::ReportPending { .. } => {
-            StatusCode::TOO_MANY_REQUESTS
-        }
+        YandexError::RateLimit { .. }
+        | YandexError::ReportPending { .. }
+        | YandexError::RecrawlQuotaExceeded => StatusCode::TOO_MANY_REQUESTS,
         YandexError::ApiSchema | YandexError::ApiUnavailable | YandexError::NetworkUnavailable => {
             StatusCode::BAD_GATEWAY
         }

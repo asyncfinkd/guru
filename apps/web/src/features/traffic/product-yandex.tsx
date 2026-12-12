@@ -7,6 +7,7 @@ import {
   type ProductYandexStatus,
   type ProductYandexMissing,
   type ProductYandexStep,
+  type WebmasterPageResult,
   unwrap,
 } from "@guru/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -79,13 +80,22 @@ export function ProductYandexGroup({
     ),
     onSuccess: save,
   });
+  const recrawl = useMutation({
+    mutationFn: (body: { action: "send" | "refresh"; url: string }) => unwrap(
+      api.POST("/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/webmaster-recrawl", {
+        params: { path },
+        body,
+      }),
+    ),
+    onSuccess: save,
+  });
   const y = data.yandex;
   const current = {
     main_action: y.main_action || null,
     indexed: y.indexed ?? null,
     checked_note: y.checked_note || null,
   };
-  const busy = review.isPending || values.isPending || webmaster.isPending || directUtm.isPending;
+  const busy = review.isPending || values.isPending || webmaster.isPending || directUtm.isPending || recrawl.isPending;
   const error = review.error ?? values.error ?? webmaster.error ?? directUtm.error;
 
   return (
@@ -118,7 +128,17 @@ export function ProductYandexGroup({
                 data={data}
                 webmasterPending={webmaster.isPending}
                 onWebmasterCheck={() => webmaster.mutate()}
-                disabled={values.isPending || directUtm.isPending || s.status === "not_needed"}
+                recrawlControl={s.id === "product-yandex-webmaster" && s.status !== "not_needed" && (
+                  <WebmasterRecrawlControl
+                    url={data.url}
+                    task={y.webmaster_recrawl}
+                    pending={recrawl.isPending}
+                    disabled={busy}
+                    error={recrawl.variables?.url === data.url ? recrawl.error : null}
+                    onAction={(action) => recrawl.mutate({ action, url: data.url })}
+                  />
+                )}
+                disabled={values.isPending || directUtm.isPending || recrawl.isPending || s.status === "not_needed"}
                 directUrlCheck={s.status !== "not_needed" && (
                   <ProductUtmControl
                     url={data.url}
@@ -319,6 +339,61 @@ function Source({ label, value, href }: { label: string; value: string; href?: s
   );
 }
 
+function WebmasterIssues({ page }: { page: WebmasterPageResult }) {
+  const { t } = useTranslation();
+  if (!page.issues.length) return null;
+  return (
+    <ul className="list-disc pl-4 text-xs">
+      {page.issues.map((issue) => (
+        <li key={issue}>{t(`traffic.webmaster.issue.${issue}`, {
+          code: page.code,
+          rule: page.rule,
+          defaultValue: t(`${k}.technical.issues.${issue}`, { defaultValue: t(`${k}.technical.unknown`) }),
+        })}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function WebmasterRecrawlControl({ url, task, pending, disabled, error, onAction }: {
+  url: string;
+  task: ProductTrafficReadiness["yandex"]["webmaster_recrawl"];
+  pending: boolean;
+  disabled: boolean;
+  error: unknown;
+  onAction: (action: "send" | "refresh") => void;
+}) {
+  const { t } = useTranslation();
+  const key = `${k}.recrawl`;
+  const queued = task?.status === "queued";
+  const action = queued ? "refresh" : "send";
+  const apiError = error instanceof ApiError ? error : null;
+  const blockedPage = apiError?.code === "recrawl_page_blocked"
+    ? (apiError.body?.error.details as { page?: WebmasterPageResult } | undefined)?.page
+    : undefined;
+  const errorKey = apiError?.code === "validation_failed" ? apiError.message : apiError?.code;
+  return (
+    <div className="flex flex-col gap-1 py-1">
+      {task && <p role="status" className="text-xs">{t(`${key}.status.${task.status}`)}</p>}
+      {!url && <p className="text-xs text-ink-muted">{t(`${key}.error.product_url_required`)}</p>}
+      <button type="button" className="self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50"
+        disabled={disabled || pending || !url} onClick={() => onAction(action)}>
+        {t(`${key}.${pending ? "pending" : action}`)}
+      </button>
+      {!!error && (
+        <Alert>
+          {t(`${key}.error.${errorKey ?? "fallback"}`, {
+            defaultValue: apiError?.code === "validation_failed" || apiError?.code === "busy"
+              ? apiError.message
+              : t(`${key}.error.fallback`),
+          })}
+          {blockedPage && <WebmasterIssues page={blockedPage} />}
+        </Alert>
+      )}
+    </div>
+  );
+}
+
 /** The source lines and fields of a step (legacy `g2ypSourceHtml`). */
 export function Sources({
   projectId,
@@ -328,6 +403,7 @@ export function Sources({
   data,
   webmasterPending,
   onWebmasterCheck,
+  recrawlControl,
   directUrlCheck,
   disabled,
   onValues,
@@ -339,6 +415,7 @@ export function Sources({
   data: ProductTrafficReadiness;
   webmasterPending: boolean;
   onWebmasterCheck: () => void;
+  recrawlControl?: ReactNode;
   directUrlCheck?: ReactNode;
   disabled: boolean;
   onValues: (patch: {
@@ -381,23 +458,14 @@ export function Sources({
         <p className="text-xs text-ink-muted">
           {t(`${k}.technical.label`)} {t(`${k}.technical.${y.webmaster_technical?.result ?? "not_checked"}`)}
         </p>
-        {!!y.webmaster_technical?.issues.length && (
-          <ul className="list-disc pl-4 text-xs text-ink-muted">
-            {y.webmaster_technical.issues.map((issue) => (
-              <li key={issue}>{t(`traffic.webmaster.issue.${issue}`, {
-                code: y.webmaster_technical?.code,
-                rule: y.webmaster_technical?.rule,
-                defaultValue: t(`${k}.technical.issues.${issue}`, { defaultValue: t(`${k}.technical.unknown`) }),
-              })}</li>
-            ))}
-          </ul>
-        )}
+        {y.webmaster_technical && <div className="text-ink-muted"><WebmasterIssues page={y.webmaster_technical} /></div>}
         {data.url && !disabled && (!y.webmaster_technical || y.webmaster_technical.result === "unknown") && (
           <button type="button" className="self-start rounded-lg border border-line px-3 py-1.5 text-xs"
             onClick={onWebmasterCheck} disabled={webmasterPending}>
             {t(`${k}.technical.${webmasterPending ? "checking" : "check"}`)}
           </button>
         )}
+        {recrawlControl}
 
         <label className="flex flex-col gap-1 text-xs">
           <span className="text-ink-muted">{t(`${k}.indexed`)}</span>

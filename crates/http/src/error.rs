@@ -39,6 +39,8 @@ pub enum ApiError {
         field: &'static str,
         message: String,
     },
+    #[error("the product URL cannot be sent for recrawling")]
+    RecrawlPageBlocked(Box<guru_domain::webmaster_audit::PageResult>),
     #[error("precondition required")]
     PreconditionRequired,
     #[error("busy")]
@@ -103,6 +105,12 @@ impl ApiError {
                 "validation_failed",
                 message.clone(),
                 Some(serde_json::json!({ "field": field })),
+            ),
+            ApiError::RecrawlPageBlocked(page) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "recrawl_page_blocked",
+                "Страница недоступна для переобхода.".into(),
+                Some(serde_json::json!({ "page": page })),
             ),
             ApiError::PreconditionRequired => (
                 StatusCode::PRECONDITION_REQUIRED,

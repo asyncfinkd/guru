@@ -13,6 +13,7 @@ pub struct Values {
     pub indexed: Option<String>,
     pub checked_note: Option<String>,
     pub webmaster_check: Option<sqlx::types::Json<serde_json::Value>>,
+    pub webmaster_recrawl: Option<sqlx::types::Json<serde_json::Value>>,
     pub direct_utm_check: Option<sqlx::types::Json<serde_json::Value>>,
     /// The product goal of step 2 (all three set or none).
     pub goal_id: Option<String>,
@@ -45,7 +46,7 @@ pub async fn values(
 ) -> Result<Option<Values>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select y.main_action, y.indexed, y.checked_note, y.goal_id, y.goal_name, y.goal_counter,
-                y.webmaster_check, y.direct_utm_check from product_yandex y
+                y.webmaster_check, y.webmaster_recrawl, y.direct_utm_check from product_yandex y
           where y.project_id = $1 and y.product_id = $2 and {}",
         project_access("y.project_id", "$3")
     )))
@@ -178,6 +179,24 @@ pub async fn save_direct_utm_check(
     .bind(product_id)
     .bind(project_id)
     .bind(sqlx::types::Json(check))
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn save_webmaster_recrawl(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    task: &serde_json::Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_yandex (product_id, project_id, webmaster_recrawl) values ($1, $2, $3)
+         on conflict (product_id) do update set webmaster_recrawl = excluded.webmaster_recrawl",
+    )
+    .bind(product_id)
+    .bind(project_id)
+    .bind(sqlx::types::Json(task))
     .execute(pool)
     .await?;
     Ok(())
