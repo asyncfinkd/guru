@@ -4706,6 +4706,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/webmaster/recrawl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit or refresh specific eligible Gate 0 company URLs. Every URL has its own outcome. */
+        post: operations["act_on_company_webmaster_recrawl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}": {
         parameters: {
             query?: never;
@@ -6086,6 +6103,38 @@ export interface components {
              * @description 0 when never saved. Send it back in `If-Match`.
              */
             version: number;
+        };
+        /** @enum {string} */
+        CompanyRecrawlAction: "send" | "refresh";
+        CompanyRecrawlBatch: {
+            results: components["schemas"]["CompanyRecrawlResult"][];
+        };
+        CompanyRecrawlInput: {
+            action: components["schemas"]["CompanyRecrawlAction"];
+            urls: string[];
+        };
+        CompanyRecrawlPage: {
+            name: string;
+            task?: components["schemas"]["CompanyRecrawlTask"] | null;
+            url: string;
+        };
+        CompanyRecrawlResult: {
+            error?: string | null;
+            /** @description A send returned a task already in the queue. */
+            reused: boolean;
+            task?: components["schemas"]["CompanyRecrawlTask"] | null;
+            url: string;
+        };
+        CompanyRecrawlTask: {
+            status: components["schemas"]["ProductWebmasterRecrawlStatus"];
+            /** Format: uuid */
+            task_id: string;
+        };
+        CompanyRecrawlView: {
+            batch_size: number;
+            pages: components["schemas"]["CompanyRecrawlPage"][];
+            /** @description Published company URLs without a verified technical result. */
+            unchecked: number;
         };
         CompanySegment: {
             /** Format: date-time */
@@ -14571,6 +14620,7 @@ export interface components {
             pages?: components["schemas"]["WebmasterPageObservation"] | null;
             /** @description The crawl still describes the project (same site and pages, under 24 hours). */
             pages_current: boolean;
+            recrawl: components["schemas"]["CompanyRecrawlView"];
             sections: components["schemas"]["WebmasterSection"][];
             /** @description A usable passport website exists: 1.1 / 1.2 can be confirmed. */
             site_target: boolean;
@@ -28240,6 +28290,63 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    act_on_company_webmaster_recrawl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyRecrawlInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyRecrawlBatch"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

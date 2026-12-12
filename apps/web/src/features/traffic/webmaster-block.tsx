@@ -16,6 +16,7 @@ import { Alert } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { trafficReadinessQuery } from "./traffic-query";
 import { Pill } from "./traffic-ui";
+import { CompanyWebmasterRecrawl } from "./webmaster-company-recrawl";
 import {
   type Fact,
   METRIKA_CRAWL_HELP,
@@ -450,6 +451,14 @@ export function StepItem({
             </>
           )}
           {pages && <SuccessList pages={service.pages_current ? (service.pages?.pages ?? []) : []} />}
+          {step.id === "s34" && !notNeeded && (
+            <CompanyWebmasterRecrawl
+              key={`${projectId}:${service.connection.account?.id}:${service.connection.resource?.id}`}
+              projectId={projectId}
+              service={service}
+              busy={checking}
+            />
+          )}
           <Details projectId={projectId} service={service} step={step} pages={service.unpublished} />
         </div>
       </div>

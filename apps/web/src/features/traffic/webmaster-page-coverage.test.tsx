@@ -40,6 +40,7 @@ it("keeps all 52 pending URLs in the details of a 40-of-92 check, including afte
     https_confirmed: true,
     pages: observation,
     pages_current: true,
+    recrawl: { pages: [], unchecked: 0, batch_size: 3 },
     sections: [],
     site_target: true,
     status: "problem",

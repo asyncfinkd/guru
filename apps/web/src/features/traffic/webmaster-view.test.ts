@@ -175,9 +175,9 @@ describe("3.4 says what GURU checks", () => {
     expect(what).not.toMatch(/счётчик|Метрик/);
   });
 
-  it("«Готово» does not claim the Metrika crawl, the recrawl or search presence", () => {
+  it("«Готово» describes technical readiness and points to the separate recrawl statuses", () => {
     expect(t("fact.passed.s34")).toBe(
-      "Страницы и Sitemap технически готовы к индексации. Обход по счётчику, отправку на переобход и присутствие в поиске GURU не проверяет.",
+      "Страницы и Sitemap технически готовы к индексации. Статусы запросов на переобход показаны в списке страниц компании.",
     );
   });
 

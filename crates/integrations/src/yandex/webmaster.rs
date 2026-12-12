@@ -1,6 +1,8 @@
 //! Yandex Webmaster API v4 (legacy `discoverWebmaster`, `identify`, `searchPages` summary): the user, the exact
 //! verified host of the project, its verification and the indexing summary.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -44,6 +46,11 @@ pub struct RecrawlTask {
     pub url: String,
     #[serde(rename = "state")]
     pub status: RecrawlStatus,
+}
+
+pub struct RecrawlSubmission {
+    pub task_id: Uuid,
+    pub reused: bool,
 }
 
 fn recrawl_path(user_id: &str, host_id: &str) -> String {
@@ -109,13 +116,16 @@ impl Yandex {
         raw.json()
     }
 
-    async fn queued_recrawl(
+    pub async fn webmaster_queued_recrawls(
         &self,
         token: &str,
-        path: &str,
-        url: &str,
-    ) -> YandexResult<Option<Uuid>> {
+        user_id: &str,
+        host_id: &str,
+        urls: &[&str],
+    ) -> YandexResult<BTreeMap<String, Uuid>> {
         const PAGE_SIZE: usize = 100;
+        let path = recrawl_path(user_id, host_id);
+        let mut queued = BTreeMap::new();
         // Bound the lookup. If we cannot read the whole queue, fail before sending.
         for offset in (0..10_000).step_by(PAGE_SIZE) {
             let page = self
@@ -123,21 +133,18 @@ impl Yandex {
                 .await?;
             let tasks = page["tasks"].as_array().ok_or(YandexError::ApiSchema)?;
             for task in tasks {
-                if task["url"]
-                    .as_str()
-                    .and_then(normalized_webmaster_url)
-                    .as_deref()
-                    == Some(url)
+                if let Some(url) = task["url"].as_str().and_then(normalized_webmaster_url)
+                    && urls.contains(&url.as_str())
                 {
                     let task: RecrawlTask =
                         serde_json::from_value(task.clone()).map_err(|_| YandexError::ApiSchema)?;
                     if task.status == RecrawlStatus::Queued {
-                        return Ok(Some(task.task_id));
+                        queued.entry(url).or_insert(task.task_id);
                     }
                 }
             }
-            if tasks.len() < PAGE_SIZE {
-                return Ok(None);
+            if queued.len() == urls.len() || tasks.len() < PAGE_SIZE {
+                return Ok(queued);
             }
         }
         Err(YandexError::ApiUnavailable)
@@ -151,10 +158,28 @@ impl Yandex {
         host_id: &str,
         url: &str,
     ) -> YandexResult<Uuid> {
-        let path = recrawl_path(user_id, host_id);
-        if let Some(task_id) = self.queued_recrawl(token, &path, url).await? {
+        if let Some(task_id) = self
+            .webmaster_queued_recrawls(token, user_id, host_id, &[url])
+            .await?
+            .remove(url)
+        {
             return Ok(task_id);
         }
+        Ok(self
+            .webmaster_submit_recrawl(token, user_id, host_id, url)
+            .await?
+            .task_id)
+    }
+
+    /// Submit a URL after its queue was checked. Recover if another request queued it meanwhile.
+    pub async fn webmaster_submit_recrawl(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+        url: &str,
+    ) -> YandexResult<RecrawlSubmission> {
+        let path = recrawl_path(user_id, host_id);
         let raw = self
             .send(
                 Provider::Webmaster,
@@ -170,12 +195,20 @@ impl Yandex {
             struct Accepted {
                 task_id: Uuid,
             }
-            return Ok(raw.json::<Accepted>()?.task_id);
+            return Ok(RecrawlSubmission {
+                task_id: raw.json::<Accepted>()?.task_id,
+                reused: false,
+            });
         }
         match raw.value()["error_code"].as_str() {
             Some("URL_ALREADY_ADDED") => self
-                .queued_recrawl(token, &path, url)
+                .webmaster_queued_recrawls(token, user_id, host_id, &[url])
                 .await?
+                .remove(url)
+                .map(|task_id| RecrawlSubmission {
+                    task_id,
+                    reused: true,
+                })
                 .ok_or(YandexError::RecrawlAlreadyQueued),
             Some("QUOTA_EXCEEDED") => Err(YandexError::RecrawlQuotaExceeded),
             Some("INVALID_URL") => Err(YandexError::RecrawlInvalidUrl),

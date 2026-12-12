@@ -28,6 +28,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::company_webmaster_recrawl::{self as recrawl, CompanyRecrawlView};
 use crate::routes::legal_protection::{self, Inputs, LegalService, legal_service};
 use crate::routes::marketing::entries;
 use crate::routes::starting_point::require_project;
@@ -66,6 +67,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/traffic-readiness/webmaster/pages",
             post(run_webmaster_pages),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/webmaster/recrawl",
+            post(recrawl::act_on_company_webmaster_recrawl),
         )
         .route(
             "/projects/{id}/traffic-readiness/site-check",
@@ -334,6 +339,7 @@ pub struct WebmasterService {
     pub pages: Option<PageObservation>,
     /// The crawl still describes the project (same site and pages, under 24 hours).
     pub pages_current: bool,
+    pub recrawl: CompanyRecrawlView,
     /// The Sitemap problem the API read reports: `errors` or `undiscovered`.
     pub api_sitemap: Option<String>,
 }
@@ -856,6 +862,20 @@ async fn webmaster_service(
         .iter()
         .flat_map(|s| s.steps.iter().map(|x| x.state))
         .collect();
+    let connection = crate::routes::yandex::reload_view(
+        state,
+        user,
+        pid,
+        guru_domain::yandex::Source::Webmaster,
+    )
+    .await?;
+    let checked = pages
+        .as_ref()
+        .filter(|_| pages_current)
+        .map_or(&[][..], |o| o.pages.as_slice());
+    let (recrawl_pages, unchecked) =
+        webmaster::recrawl_pages(&site_pages, i.platform, &api_target, checked);
+    let recrawl = recrawl::view(&state.pool, pid, &connection, recrawl_pages, unchecked).await?;
     Ok(WebmasterService {
         status: webmaster::aggregate(&states),
         done: states.iter().filter(|s| **s == StepState::Ready).count(),
@@ -871,13 +891,7 @@ async fn webmaster_service(
                 name: p.name.clone(),
             })
             .collect(),
-        connection: crate::routes::yandex::reload_view(
-            state,
-            user,
-            pid,
-            guru_domain::yandex::Source::Webmaster,
-        )
-        .await?,
+        connection,
         api_sitemap: api.as_ref().and_then(audit::sitemap_issue).map(|x| {
             match x {
                 audit::SitemapIssue::Errors => "errors",
@@ -888,6 +902,7 @@ async fn webmaster_service(
         api,
         pages,
         pages_current,
+        recrawl,
     })
 }
 
