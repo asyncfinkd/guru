@@ -15634,7 +15634,7 @@ async fn company_webmaster_recrawl_keeps_accepted_tasks_when_quota_runs_out(pool
         project_id,
         "pages",
         at,
-        &serde_json::to_value(observation).unwrap(),
+        &serde_json::to_value(&observation).unwrap(),
     )
     .await
     .unwrap();
@@ -15758,7 +15758,7 @@ async fn company_webmaster_recrawl_keeps_accepted_tasks_when_quota_runs_out(pool
     assert_eq!(saved["task"]["status"], "done");
     assert_eq!(
         current.body["webmaster"]["pages"],
-        serde_json::to_value(observation).unwrap()
+        serde_json::to_value(&observation).unwrap()
     );
 }
 
