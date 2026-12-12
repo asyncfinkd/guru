@@ -15488,6 +15488,280 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     assert_eq!(stub.received_requests().await.unwrap().len(), 1);
 }
 
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_webmaster_recrawl_keeps_accepted_tasks_when_quota_runs_out(pool: PgPool) {
+    use guru_db::{oauth_accounts, users, webmaster_checks};
+    use guru_domain::site_check::{self, Verdict};
+    use guru_domain::webmaster_audit as audit;
+    use guru_integrations::secrets::{TokenCipher, aad};
+    use uuid::Uuid;
+    use wiremock::matchers::{body_json, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let stub = MockServer::start().await;
+    let app = yandex_app(pool.clone(), &stub.uri());
+    let email = "wm-company-recrawl@example.com";
+    let origin = "https://pizza.example.org/";
+    let catalog = "https://pizza.example.org/catalog";
+    let about = "https://pizza.example.org/about";
+    let blocked = "https://pizza.example.org/contacts";
+    let service = "https://pizza.example.org/404";
+    let (cookie, project) = yandex_project(&app, email, origin).await;
+    let c = Some(cookie.as_str());
+    let project_id = Uuid::parse_str(&project).unwrap();
+    let user_id = users::find_by_email(&pool, email)
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let p = format!("/api/projects/{project}");
+    let readiness = format!("{p}/traffic-readiness");
+    let uri = format!("{readiness}/webmaster/recrawl");
+
+    let grant_id = Uuid::new_v4();
+    let cipher = TokenCipher::from_base64(YANDEX_KEY).unwrap();
+    oauth_accounts::replace(
+        &pool,
+        &oauth_accounts::NewGrant {
+            id: grant_id,
+            project_id,
+            source: "webmaster",
+            connected_by: user_id,
+            client_id: "test-client",
+            account_id: "555",
+            login: "",
+            role: "",
+            representative: "",
+            scopes: "webmaster:hostinfo webmaster:verify",
+            access_token: &cipher.seal("wm-token", &aad(grant_id.as_bytes(), "access")),
+            refresh_token: &cipher.seal("wm-refresh", &aad(grant_id.as_bytes(), "refresh")),
+            expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+        },
+    )
+    .await
+    .unwrap();
+    oauth_accounts::bind_resource(
+        &pool,
+        grant_id,
+        &oauth_accounts::Binding {
+            resource_id: "https:pizza.example.org:443",
+            owner: "555",
+            target: origin,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/marketing-system"),
+        c,
+        Some(json!({"platform": {"fixed": {
+            "catalog": catalog, "about": about, "contacts": blocked, "not_found": service
+        }}, "infra": [], "channels": []})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &readiness, c, None, None).await;
+    assert_eq!(
+        r.body["webmaster"]["recrawl"]["unchecked"], 4,
+        "{:?}",
+        r.body["webmaster"]
+    );
+    assert_eq!(r.body["webmaster"]["recrawl"]["pages"], json!([]));
+    assert!(stub.received_requests().await.unwrap().is_empty());
+
+    let known: Vec<_> = [origin, catalog, about, blocked, service]
+        .into_iter()
+        .map(|url| audit::KnownPage {
+            url: url.into(),
+            name: String::new(),
+            indexable: url != service,
+            service_404: url == service,
+        })
+        .collect();
+    let checked: Vec<_> = [origin, catalog, about, blocked]
+        .into_iter()
+        .map(|url| {
+            (
+                true,
+                audit::PageResult {
+                    input: url.into(),
+                    url: url.into(),
+                    name: String::new(),
+                    code: Some(200),
+                    available: true,
+                    issues: if url == blocked {
+                        vec!["noindex".into()]
+                    } else {
+                        vec![]
+                    },
+                    rule: String::new(),
+                    canonical: String::new(),
+                    not_started: None,
+                    result: if url == blocked {
+                        Verdict::Failed
+                    } else {
+                        Verdict::Passed
+                    },
+                },
+            )
+        })
+        .collect();
+    let target = site_check::target(origin).unwrap();
+    let at = chrono::Utc::now();
+    let observation = audit::summarize(
+        audit::Crawl {
+            target: &target,
+            settings: audit::settings(origin, &known),
+            robots: None,
+            files: Vec::new(),
+            skipped: 0,
+            locations: &[],
+            pages: Vec::new(),
+            remaining: &[],
+            total: checked.len(),
+            at,
+        },
+        &checked,
+        None,
+    );
+    webmaster_checks::upsert(
+        &pool,
+        project_id,
+        "pages",
+        at,
+        &serde_json::to_value(&observation).unwrap(),
+    )
+    .await
+    .unwrap();
+
+    let r = call(&app, "GET", &readiness, c, None, None).await;
+    assert_eq!(
+        r.body["webmaster"]["recrawl"]["unchecked"], 0,
+        "{:?}",
+        r.body["webmaster"]
+    );
+    let pages = r.body["webmaster"]["recrawl"]["pages"].as_array().unwrap();
+    assert_eq!(
+        pages
+            .iter()
+            .map(|p| p["url"].as_str().unwrap())
+            .collect::<std::collections::BTreeSet<_>>(),
+        [origin, catalog, about].into()
+    );
+    let r = call(
+        &app,
+        "POST",
+        &uri,
+        c,
+        Some(json!({"action": "send", "urls": [blocked, service]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(
+        r.body["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["error"] == "recrawl_check_required")
+    );
+    assert!(stub.received_requests().await.unwrap().is_empty());
+
+    let queue = "/v4/user/555/hosts/https%3Apizza.example.org%3A443/recrawl/queue";
+    let accepted = Uuid::new_v4();
+    let already = Uuid::new_v4();
+    Mock::given(method("GET"))
+        .and(path(queue))
+        .and(header("Authorization", "OAuth wm-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "tasks": [{"url": catalog, "task_id": already, "state": "IN_PROGRESS"}]
+        })))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(queue))
+        .and(body_json(json!({"url": origin})))
+        .respond_with(ResponseTemplate::new(202).set_body_json(json!({"task_id": accepted})))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(queue))
+        .and(body_json(json!({"url": about})))
+        .respond_with(
+            ResponseTemplate::new(429).set_body_json(json!({"error_code": "QUOTA_EXCEEDED"})),
+        )
+        .expect(1)
+        .mount(&stub)
+        .await;
+    let r = call(
+        &app,
+        "POST",
+        &uri,
+        c,
+        Some(json!({"action": "send", "urls": [origin, catalog, about]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["results"][0]["task"]["task_id"],
+        accepted.to_string()
+    );
+    assert_eq!(r.body["results"][1]["task"]["task_id"], already.to_string());
+    assert_eq!(r.body["results"][1]["reused"], true);
+    assert_eq!(r.body["results"][2]["error"], "recrawl_quota_exceeded");
+    assert_eq!(r.body["results"][2]["task"], Value::Null);
+    let r = call(
+        &app,
+        "POST",
+        &uri,
+        c,
+        Some(json!({"action": "send", "urls": [origin]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["results"][0]["reused"], true);
+    assert_eq!(stub.received_requests().await.unwrap().len(), 3);
+
+    Mock::given(method("GET"))
+        .and(path(format!("{queue}/{accepted}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "url": origin, "task_id": accepted, "state": "DONE"
+        })))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    let r = call(
+        &app,
+        "POST",
+        &uri,
+        c,
+        Some(json!({"action": "refresh", "urls": [origin]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.body["results"][0]["task"]["status"], "done");
+    let current = call(&app, "GET", &readiness, c, None, None).await;
+    let saved = current.body["webmaster"]["recrawl"]["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["url"] == origin)
+        .unwrap();
+    assert_eq!(saved["task"]["status"], "done");
+    assert_eq!(
+        current.body["webmaster"]["pages"],
+        serde_json::to_value(&observation).unwrap()
+    );
+}
+
 /// docs/domain/01-gates-0-2.md «Яндекс Вебмастер · автоматические проверки»: «Проверить Вебмастер» reads the
 /// diagnostics and Sitemap of the bound host and decides 1.1 / 1.2 / 2.2 / 3.4; without a grant the read records
 /// `authorization_required` and the steps stay with the user's marks. The `.test` site is never crawled.

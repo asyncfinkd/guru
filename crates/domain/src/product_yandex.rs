@@ -458,6 +458,27 @@ pub enum RecrawlStatus {
     Expired,
 }
 
+impl RecrawlStatus {
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "queued" => Some(Self::Queued),
+            "done" => Some(Self::Done),
+            "failed" => Some(Self::Failed),
+            "expired" => Some(Self::Expired),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Expired => "expired",
+        }
+    }
+}
+
 /// Only the exact Gate 0 URL may supply evidence. Allow HTTP→HTTPS, bare/www
 /// and a trailing slash, but never accept a different path or query as this product.
 pub fn webmaster_page(
