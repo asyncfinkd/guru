@@ -280,6 +280,10 @@ function YandexGroup({
                   projectId={projectId}
                   data={data}
                   service={s}
+                  readinessOnRight={
+                    s.id === 'company-yandex-metrika' ||
+                    s.id === 'company-yandex-direct'
+                  }
                 />
               ))}
             </section>
@@ -380,10 +384,12 @@ function ServiceBlock({
   projectId,
   data,
   service,
+  readinessOnRight = false,
 }: {
   projectId: string;
   data: TrafficReadiness;
   service: TrafficService;
+  readinessOnRight?: boolean;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -415,23 +421,25 @@ function ServiceBlock({
   const title = t(`${k}.companyTitle`, { title: service.title });
   // «Изменить» → the step editor; «Готово» back (legacy `g2StepHeaderButton`).
   const [editing, setEditing] = useState(false);
-  const [open, setOpen] = useState(false);
+  const readiness = (
+    <Pill
+      status={service.status}
+      label={notNeeded ? service.not_needed_reason : undefined}
+    />
+  );
 
   return (
     <RememberedDetails
       id={`g2-${service.id}`}
       className={`rounded-xl border border-line bg-surface ${notNeeded ? 'opacity-70' : ''}`}
-      open={open}
-      onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
-        <span className='flex min-w-0 flex-1 flex-col gap-1'>
+        <span
+          className={`flex min-w-0 flex-1 flex-col gap-1 ${readinessOnRight ? 'basis-40' : ''}`}
+        >
           <span className='flex flex-wrap items-center gap-2'>
             <span className='text-sm font-medium'>{title}</span>
-            <Pill
-              status={service.status}
-              label={notNeeded ? service.not_needed_reason : undefined}
-            />
+            {!readinessOnRight && readiness}
           </span>
           <ServiceProgressText
             service={service}
@@ -439,7 +447,7 @@ function ServiceBlock({
             data={data}
           />
           <progress
-            className='h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
+            className='h-1 w-48 max-w-full overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
             value={
               service.count_sections ? service.sections_ready : service.done
             }
@@ -451,7 +459,7 @@ function ServiceBlock({
             aria-label={t(`${k}.progress`)}
           />
         </span>
-        <span className='flex flex-wrap items-center justify-end gap-5'>
+        <span className='ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-5 gap-y-2'>
           {service.service_url && (
             <a
               href={service.service_url}
@@ -469,12 +477,14 @@ function ServiceBlock({
               onClick={(e) => {
                 e.preventDefault();
                 setEditing((x) => !x);
-                setOpen(true);
+                const card = e.currentTarget.closest('details');
+                if (card) card.open = true;
               }}
             >
               {t(`${k}.editor.${editing ? 'done' : 'edit'}`)}
             </button>
           )}
+          {readinessOnRight && readiness}
         </span>
       </summary>
       <ServiceDetails

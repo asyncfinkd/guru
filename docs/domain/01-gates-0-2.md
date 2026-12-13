@@ -2958,7 +2958,12 @@ Product steps depend on company steps being ready.
     Директ record («Рабочий логин кабинета», payer country / currency / email /
     phone, «Главный представитель по ранее сохранённым данным»), the «Требует
     повторной проверки» state they fed (a mark made for another login or
-    address), the ✓ marker and «Прежние результаты и история».
+    address), the ✓ marker and «Прежние результаты и история». The company
+    headers for Метрика, Вебмастер and Директ use the same readiness placement
+    as the product headers. The name and progress are on the left, while service
+    links or connection information precede the single readiness status on the
+    right.
+
   - **«Яндекс Метрика · Компания»** (first in the «Яндекс» group, under the
     sub-heading «Метрика»; legacy `gate2-metrika-unified.js`, which replaces the
     older «счётчик» / «конверсионная цель» wizard cards on the page — live
