@@ -2,7 +2,11 @@
  * Screen-state projections for «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md
  * «Сравнение проектов · Компания» → «Behaviour»). Pure, no IO; the server owns stored data and the status.
  */
-import type { CompetitorKind, PhraseRelevance } from '@guru/api-client';
+import type {
+  ComparisonPhrase,
+  CompetitorKind,
+  PhraseRelevance,
+} from '@guru/api-client';
 import type { DemandSort } from './demand-view';
 
 export type Phrase = {
@@ -75,6 +79,11 @@ export function nextPhrase<T extends Phrase>(
 /** Search may move on only when the current phrase is finished and rated. */
 export const canLeave = (p: Phrase | null) =>
   !p || (p.finished && !!p.relevance);
+
+export const phraseProgress = (phrases: ComparisonPhrase[]) => ({
+  processed: phrases.filter((phrase) => phrase.processed).length,
+  total: phrases.length,
+});
 
 // ---- «Компании · N» ----
 

@@ -16,7 +16,6 @@ import { ProductFoundationPanel } from '../starting-point/product-foundation';
 import { ProductPicker } from '../starting-point/product-picker';
 import { StatusPill } from '../starting-point/status-pill';
 import { CompanyComparisonBlock } from './company-comparison';
-import { companyComparisonQuery } from './company-comparison-model';
 import { CompanyDemandBlock } from './company-demand';
 import { companyDemandQuery } from './company-demand-model';
 import { AuditPill, SiteAuditBlock } from './site-audit';
@@ -83,7 +82,7 @@ export function Gate1Page({
         <div className='flex flex-col gap-2'>
           <CompanyFoundationPanel projectId={projectId} />
           <DemandBlock projectId={projectId} />
-          <ComparisonBlock projectId={projectId} />
+          <CompanyComparisonBlock projectId={projectId} />
           <AudienceBlock projectId={projectId} />
           <AuditBlock projectId={projectId} />
         </div>
@@ -177,46 +176,6 @@ function DemandBlock({ projectId }: { projectId: string }) {
       }
     >
       <CompanyDemandBlock projectId={projectId} />
-    </LazyDetails>
-  );
-}
-
-function ComparisonBlock({ projectId }: { projectId: string }) {
-  const { t } = useTranslation();
-  const comparison = useQuery(companyComparisonQuery(projectId));
-  const data = comparison.data;
-  const k = 'analytics.comparison';
-  return (
-    <LazyDetails
-      id='analytics-company-comparison'
-      storageKey={`${projectId}:analytics:company-comparison`}
-      className='rounded-xl border border-line bg-surface'
-      bodyClassName='border-t border-line px-5 py-4'
-      summary={
-        <summary className='flex cursor-pointer items-center justify-between gap-4 px-5 py-4'>
-          <span className='flex flex-col gap-0.5'>
-            <span className='text-sm font-medium'>
-              {t('analytics.blocks.company-comparison')}
-            </span>
-            {data && (
-              <small className='text-xs text-ink-muted'>
-                {t(`${k}.scope`, { name: data.own.name })}
-              </small>
-            )}
-            <small className='text-xs text-ink-muted'>{t(`${k}.hint`)}</small>
-            {data && (
-              <small className='text-xs text-ink-muted'>
-                {data.total > 0 &&
-                  t(`${k}.answers`, { filled: data.filled, total: data.total })}
-                {t(`${k}.columnsCount`, { count: data.competitors.length })}
-              </small>
-            )}
-          </span>
-          {data && data.total > 0 && <StatusPill status={data.status} />}
-        </summary>
-      }
-    >
-      <CompanyComparisonBlock projectId={projectId} />
     </LazyDetails>
   );
 }
