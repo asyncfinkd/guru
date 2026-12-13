@@ -16,6 +16,8 @@ import { api, errorMessage } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
 import { jump } from '../starting-point/company-foundation-model';
 import { validationField } from '../starting-point/field-error';
+import { LazyDetails } from '../starting-point/lazy-details';
+import { StatusPill } from '../starting-point/status-pill';
 import {
   canLeave,
   cell,
@@ -27,6 +29,7 @@ import {
   guideOrder,
   nextPhrase,
   pageOptions,
+  phraseProgress,
   queries,
   type QueriesView,
   queriesDefault,
@@ -225,6 +228,63 @@ function guideNavigationBlocker(
 
 /** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
 export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const { data } = useQuery(companyComparisonQuery(projectId));
+  const k = 'analytics.comparison';
+  return (
+    <LazyDetails
+      id='analytics-company-comparison'
+      storageKey={`${projectId}:analytics:company-comparison`}
+      className='rounded-xl border border-line bg-surface'
+      bodyClassName='border-t border-line px-5 py-4'
+      summary={
+        <summary className='flex cursor-pointer flex-col gap-0.5 px-5 py-4'>
+          <span className='text-sm font-medium'>
+            {t('analytics.blocks.company-comparison')}
+          </span>
+          {data && (
+            <small className='text-xs text-ink-muted'>
+              {t(`${k}.scope`, { name: data.own.name })} ·{' '}
+              {t(`${k}.columnsCount`, { count: data.competitors.length })}
+            </small>
+          )}
+          <small className='text-xs text-ink-muted'>{t(`${k}.hint`)}</small>
+          {data && (
+            <>
+              <span className='flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted'>
+                {t(`${k}.summaryCompetitors`)}
+                {data.total > 0 && (
+                  <>
+                    <span>
+                      ·{' '}
+                      {t(`${k}.answers`, {
+                        filled: data.filled,
+                        total: data.total,
+                      })}
+                    </span>
+                    <StatusPill status={data.status} />
+                  </>
+                )}
+              </span>
+              <small className='text-xs text-ink-muted'>
+                {t(`${k}.summaryQueries`, {
+                  progress: t(
+                    `${k}.guide.processedText`,
+                    phraseProgress(data.phrases),
+                  ),
+                })}
+              </small>
+            </>
+          )}
+        </summary>
+      }
+    >
+      <CompanyComparisonEditor projectId={projectId} />
+    </LazyDetails>
+  );
+}
+
+function CompanyComparisonEditor({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const comparison = useQuery(companyComparisonQuery(projectId));
   const [chosen, setChosen] = useState<string | null>(null);
@@ -783,7 +843,7 @@ function QueryNavigator({
   const { t } = useTranslation();
   const k = 'analytics.comparison.guide';
   const [open, setOpen] = useState(false);
-  const processed = phrases.filter((p) => p.processed).length;
+  const { processed, total } = phraseProgress(phrases);
   const index = phrases.findIndex((p) => p.key === current.key) + 1;
   return (
     <div className='relative'>
@@ -797,12 +857,12 @@ function QueryNavigator({
         <span>
           <Trans
             i18nKey={`${k}.processed`}
-            values={{ processed, total: phrases.length }}
+            values={{ processed, total }}
             components={{ strong: <strong /> }}
           />
         </span>
         <span className='text-ink-muted'>
-          {t(`${k}.position`, { index, total: phrases.length })}
+          {t(`${k}.position`, { index, total })}
         </span>
         <span
           className='h-1.5 w-16 overflow-hidden rounded-full bg-canvas'
@@ -811,7 +871,7 @@ function QueryNavigator({
           <span
             className='block h-full bg-brand'
             style={{
-              width: `${phrases.length ? (processed / phrases.length) * 100 : 0}%`,
+              width: `${total ? (processed / total) * 100 : 0}%`,
             }}
           />
         </span>
