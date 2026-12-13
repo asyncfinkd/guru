@@ -12,6 +12,7 @@ import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { api, isSpreadsheet, spreadsheetRows } from '../../lib/api';
 import { csvRows } from '../starting-point/keyword-csv';
 import { demandCsv } from './demand-view';
@@ -158,7 +159,10 @@ export function PageSemanticsSection({
       .join(' · ');
 
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference={`semantics:${page}:${name}`}
+      className='rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer items-center gap-3 px-3 py-2'>
         <span className='font-medium'>{t(`${s}.title`)}</span>
         <span className='ml-auto rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted'>
@@ -311,7 +315,7 @@ export function PageSemanticsSection({
           />,
           document.body,
         )}
-    </details>
+    </RememberedDetails>
   );
 }
 

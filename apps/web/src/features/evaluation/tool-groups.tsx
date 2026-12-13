@@ -9,6 +9,10 @@ import {
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
+import {
+  Disclosure as RememberedDetails,
+  DisclosureScope,
+} from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { ActiveCard } from './active-card';
 import type { AnalysisData } from './analysis-blocks';
@@ -34,6 +38,7 @@ export type Ctx = {
   active: EvaluationTool | null;
   activeOpen: boolean;
   onSelect: (tool: EvaluationTool) => void;
+  onReveal: (tool: EvaluationTool) => void;
 };
 
 /** The tool groups of one scope (docs/domain/02-gates-3-5.md «Tool catalogue»), then the Yandex tools on their own. */
@@ -80,7 +85,8 @@ function PlatformGroup({
   const { t } = useTranslation();
   const platform = t(`${k}.platforms.${group.platform}`);
   return (
-    <details
+    <RememberedDetails
+      preference={`platform:${group.platform}`}
       className='rounded-xl border border-line bg-surface'
       data-evaluation-platform={group.platform}
     >
@@ -102,7 +108,8 @@ function PlatformGroup({
                 {t(`${k}.categories.${c.category}`)}
               </h3>
               {c.direct.length > 0 && (
-                <details
+                <RememberedDetails
+                  preference={`direct-family:${c.category}`}
                   className='rounded-lg border border-line'
                   data-evaluation-family='yandex_direct'
                 >
@@ -120,7 +127,7 @@ function PlatformGroup({
                       />
                     ))}
                   </div>
-                </details>
+                </RememberedDetails>
               )}
               {c.tools.map((tool) => (
                 <ToolCard
@@ -135,7 +142,7 @@ function PlatformGroup({
           );
         })}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -164,6 +171,10 @@ function ToolCard({
       data-evaluation-tool={tool.tool}
       data-active={ctx.active === tool.tool || undefined}
       open={open}
+      onToggle={(e) => {
+        if (e.target === e.currentTarget && e.currentTarget.open && !open)
+          ctx.onReveal(tool.tool);
+      }}
     >
       <summary
         className='cursor-pointer px-4 py-3'
@@ -188,28 +199,30 @@ function ToolCard({
         </span>
       </summary>
       {open && (
-        <div className='flex flex-col gap-4 border-t border-line px-4 py-3'>
-          {tool.tool === 'yandex_search' ? (
-            <SearchWorkspace
-              projectId={ctx.projectId}
-              productId={ctx.scope.kind === 'product' ? ctx.scope.id : null}
-            />
-          ) : (
-            <>
-              {tool.tool === 'yandex_organic' &&
-                ctx.scope.kind === 'company' && (
-                  <WebmasterMonitoring projectId={ctx.projectId} />
-                )}
-              <ActiveCard
+        <DisclosureScope name={`tool:${tool.tool}`}>
+          <div className='flex flex-col gap-4 border-t border-line px-4 py-3'>
+            {tool.tool === 'yandex_search' ? (
+              <SearchWorkspace
                 projectId={ctx.projectId}
-                tool={tool.tool}
-                place={place}
-                scope={ctx.scope}
-                data={data}
+                productId={ctx.scope.kind === 'product' ? ctx.scope.id : null}
               />
-            </>
-          )}
-        </div>
+            ) : (
+              <>
+                {tool.tool === 'yandex_organic' &&
+                  ctx.scope.kind === 'company' && (
+                    <WebmasterMonitoring projectId={ctx.projectId} />
+                  )}
+                <ActiveCard
+                  projectId={ctx.projectId}
+                  tool={tool.tool}
+                  place={place}
+                  scope={ctx.scope}
+                  data={data}
+                />
+              </>
+            )}
+          </div>
+        </DisclosureScope>
       )}
     </details>
   );
@@ -256,12 +269,12 @@ function WebmasterMonitoring({ projectId }: { projectId: string }) {
             <p className='text-xs text-ink-muted'>
               {t(`${w}.steps.${s}.lead`)}
             </p>
-            <details>
+            <RememberedDetails preference='tool-groups:WebmasterMonitoring'>
               <summary className='cursor-pointer text-xs font-medium'>
                 {t(`${w}.how`)}
               </summary>
               <p className='mt-1 text-xs'>{t(`${w}.steps.${s}.how`)}</p>
-            </details>
+            </RememberedDetails>
             <p className='text-xs'>{t(`${w}.press`)}</p>
             <p className='text-xs text-ink-muted'>{t(`${w}.notChecked`)}</p>
             <span className='flex flex-wrap items-center gap-3'>

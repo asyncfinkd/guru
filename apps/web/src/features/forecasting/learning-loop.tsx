@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type {
   LearningDecision,
@@ -152,7 +153,8 @@ function LockForm({
     ? `${date(data.period.start, t(`${k}.undefined`))} – ${date(data.period.end, t(`${k}.undefined`))}`
     : t(`${k}.undefined`);
   return (
-    <details
+    <RememberedDetails
+      preference='learning-loop:LockForm'
       open={data.locks.length === 0}
       className='rounded-lg border border-line px-4 py-3'
     >
@@ -248,7 +250,7 @@ function LockForm({
         </p>
         <Outcome mutation={lock} success={t(`${k}.locked`)} />
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -305,7 +307,10 @@ function LockView({
   const period = `${date(lock.period.start, t(`${k}.undefined`))} – ${date(lock.period.end, t(`${k}.undefined`))}`;
   const state = view.closed ? 'closed' : view.ended ? 'ended' : 'waiting';
   return (
-    <details className='rounded-lg border border-line px-4 py-3'>
+    <RememberedDetails
+      preference={`forecast-lock:${view.id}`}
+      className='rounded-lg border border-line px-4 py-3'
+    >
       <summary className='cursor-pointer text-sm'>
         <b>{t(`${k}.lockTitle`, { date: date(view.locked_at, none) })}</b>
         {t(`${k}.lockSummary`, {
@@ -399,7 +404,7 @@ function LockView({
           </p>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -774,7 +779,10 @@ function Knowledge({ rows }: { rows: LearningKnowledgeRow[] }) {
   const none = t(`${k}.nodata`);
   const h = `${k}.knowledge`;
   return (
-    <details className='rounded-lg border border-line px-4 py-3'>
+    <RememberedDetails
+      preference='learning-loop:Knowledge'
+      className='rounded-lg border border-line px-4 py-3'
+    >
       <summary className='cursor-pointer text-sm font-semibold'>
         {t(`${h}.title`)}
       </summary>
@@ -847,6 +855,6 @@ function Knowledge({ rows }: { rows: LearningKnowledgeRow[] }) {
           <p className={methodCls}>{t(`${h}.note`)}</p>
         </div>
       )}
-    </details>
+    </RememberedDetails>
   );
 }

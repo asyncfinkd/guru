@@ -3,6 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
+import {
+  Disclosure as RememberedDetails,
+  DisclosureScope,
+} from '../../components/disclosure';
 import { catalogQuery, navigatorQuery } from '../../lib/api';
 import {
   canOpen,
@@ -28,6 +32,14 @@ function productFor(s: NavigatorState): string | null {
   return null;
 }
 
+function navigatorDisclosureScope(
+  state: NavigatorState,
+  productId: string | null,
+) {
+  const goal = state.view === 'route' ? (state.active?.goal ?? '') : '';
+  return `navigator:${state.view}:${productId ?? 'company'}:${goal}`;
+}
+
 /** «Навигатор» in the left panel (docs/domain/05-navigator.md): the route form «Направление → Цель → Уровень →
  * Продукт или услуга → Открыть маршрут», the active goal route, and «Быстрые маршруты». */
 export function NavigatorPanel({ projectId }: { projectId: string }) {
@@ -50,27 +62,37 @@ export function NavigatorPanel({ projectId }: { projectId: string }) {
       <h2 id='navigator-title' className='text-sm font-semibold'>
         {t(`${k}.title`)}
       </h2>
-      {state.view === 'form' || (state.view === 'route' && !state.active) ? (
-        <GoalForm state={state} data={nav.data} products={products} set={set} />
-      ) : state.view === 'route' && state.active ? (
-        <GoalRoute
-          projectId={projectId}
-          state={state}
-          data={nav.data}
-          products={products}
-          set={set}
-        />
-      ) : (
-        <QuickRoute
-          projectId={projectId}
-          scope={state.view === 'product' ? 'product' : 'company'}
-          state={state}
-          data={nav.data}
-          products={products}
-          set={set}
-        />
-      )}
-      <details className='rounded-lg border border-line bg-surface px-3 py-2 text-xs'>
+      <DisclosureScope name={navigatorDisclosureScope(state, valid)}>
+        {state.view === 'form' || (state.view === 'route' && !state.active) ? (
+          <GoalForm
+            state={state}
+            data={nav.data}
+            products={products}
+            set={set}
+          />
+        ) : state.view === 'route' && state.active ? (
+          <GoalRoute
+            projectId={projectId}
+            state={state}
+            data={nav.data}
+            products={products}
+            set={set}
+          />
+        ) : (
+          <QuickRoute
+            projectId={projectId}
+            scope={state.view === 'product' ? 'product' : 'company'}
+            state={state}
+            data={nav.data}
+            products={products}
+            set={set}
+          />
+        )}
+      </DisclosureScope>
+      <RememberedDetails
+        preference='navigator-panel:NavigatorPanel'
+        className='rounded-lg border border-line bg-surface px-3 py-2 text-xs'
+      >
         <summary className='cursor-pointer font-medium'>
           {t(`${k}.quick.title`)}
         </summary>
@@ -130,7 +152,7 @@ export function NavigatorPanel({ projectId }: { projectId: string }) {
             {t(`${k}.quick.search`)}
           </button>
         </div>
-      </details>
+      </RememberedDetails>
     </section>
   );
 }

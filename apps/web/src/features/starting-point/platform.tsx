@@ -1,3 +1,7 @@
+import {
+  Disclosure as RememberedDetails,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type {
   CustomPage,
@@ -9,7 +13,7 @@ import type {
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '../../components/ui';
@@ -818,13 +822,19 @@ function LegalSection({
   audit: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [help, setHelp] = useState<string | null>(null);
+  const [help, setHelp] = useRememberedDisclosure<string | null>(
+    'platform-legal-help',
+    null,
+  );
   const groups = [
     ...new Set(model.questions.map((q) => QUESTIONS[q.question].group)),
   ];
   return (
     <div className='flex flex-col gap-2'>
-      <details className='rounded-lg border border-line px-3 py-2'>
+      <RememberedDetails
+        preference='platform:LegalSection'
+        className='rounded-lg border border-line px-3 py-2'
+      >
         <summary className='flex cursor-pointer flex-wrap gap-x-4 text-sm'>
           <span aria-live='polite'>
             {t('startingPoint.platform.legalSummary', {
@@ -893,7 +903,7 @@ function LegalSection({
               })}
           </fieldset>
         ))}
-      </details>
+      </RememberedDetails>
       <PageTable
         columns={[
           t('startingPoint.platform.legalPageColumn'),

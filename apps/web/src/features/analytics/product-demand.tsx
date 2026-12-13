@@ -10,6 +10,10 @@ import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  Disclosure as RememberedDetails,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { Alert, Card, Popover, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useInvalidateProject, useSerial } from '../../lib/autosave';
@@ -245,7 +249,11 @@ export function ProductDemandBlock({
 
   return (
     <Card className='p-0' id='product-demand-block'>
-      <details open className='group'>
+      <RememberedDetails
+        preference='product-demand:ProductDemandBlock'
+        open
+        className='group'
+      >
         <summary className='flex cursor-pointer items-center justify-between gap-4 px-5 py-4'>
           <span>
             <span className='block font-semibold'>{t(`${pk}.title`)}</span>
@@ -338,7 +346,7 @@ export function ProductDemandBlock({
             />
           )}
         </div>
-      </details>
+      </RememberedDetails>
     </Card>
   );
 }
@@ -950,7 +958,10 @@ function SourceCell({
 }) {
   const { t } = useTranslation();
   const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRememberedDisclosure(
+    `demand-phrase:${phrase.key}`,
+    false,
+  );
   const jtbd =
     phrase.bucket === 'primary' || phrase.bucket.startsWith('additional:')
       ? phrase.bucket

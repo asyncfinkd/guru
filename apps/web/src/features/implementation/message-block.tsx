@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type {
   ImplementationMessage,
@@ -56,7 +57,7 @@ export function MessageBlock({
   const product = productId !== undefined;
 
   return (
-    <details
+    <RememberedDetails
       open
       id={scope.anchor}
       className='rounded-xl border border-line bg-surface'
@@ -126,7 +127,7 @@ export function MessageBlock({
           </>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

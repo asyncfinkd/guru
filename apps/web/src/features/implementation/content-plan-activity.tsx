@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import type {
   ImplementationToolGroupView,
   PlanActivityView,
@@ -45,7 +46,10 @@ export function PlanActivityCard({
       className='flex flex-col gap-2'
       data-plan-activity={activity.id}
     >
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference={`activity:${activity.id}`}
+        className='rounded-lg border border-line'
+      >
         <summary className='flex cursor-pointer flex-wrap items-start gap-2 px-4 py-3'>
           <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
             <strong>{t(`${kp}.ideaTitle`, { n: activity.number })}</strong>
@@ -108,7 +112,7 @@ export function PlanActivityCard({
             </>
           )}
         </div>
-      </details>
+      </RememberedDetails>
       {group && (
         <div className='flex flex-col gap-2'>
           <button

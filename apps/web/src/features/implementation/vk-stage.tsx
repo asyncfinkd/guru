@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import type { ReactNode } from 'react';
 import type {
   VkAdsCreativeView,
@@ -42,7 +43,10 @@ export function VkStage({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='vk-stage:VkStage'
+      className='rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer items-center gap-3 px-3 py-2'>
         <span className='flex size-6 items-center justify-center rounded-full border border-line text-xs'>
           {stage.number}
@@ -127,7 +131,7 @@ export function VkStage({
           </>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

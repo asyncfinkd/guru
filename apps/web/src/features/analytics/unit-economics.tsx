@@ -1,3 +1,7 @@
+import {
+  Disclosure as RememberedDetails,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   type ProductUnitEconomics,
@@ -81,12 +85,10 @@ export function UnitEconomicsBlock({
   const { t } = useTranslation();
   const list = useQuery(unitEconomicsQuery(projectId));
   const [showAll, setShowAll] = useState(false);
-  const [expanded, setExpanded] = useState<{
-    selected: string;
-    id: string;
-  } | null>(null);
-  const open = expanded?.selected === productId ? expanded.id : productId;
-  const setOpen = (id: string) => setExpanded({ selected: productId, id });
+  const [open, setOpen] = useRememberedDisclosure(
+    'unit-economics-open-product',
+    productId,
+  );
 
   if (list.isError)
     return <Alert>{errorMessage(list.error, t('errors.generic'))}</Alert>;
@@ -100,7 +102,11 @@ export function UnitEconomicsBlock({
 
   return (
     <Card className='p-0' id='unit-economics-block'>
-      <details className='group' open>
+      <RememberedDetails
+        preference='unit-economics:UnitEconomicsBlock'
+        className='group'
+        open
+      >
         <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
           <span>
             <span className='block font-semibold'>{t(`${pk}.title`)}</span>
@@ -149,7 +155,7 @@ export function UnitEconomicsBlock({
             )
           )}
         </div>
-      </details>
+      </RememberedDetails>
     </Card>
   );
 }
@@ -1470,7 +1476,10 @@ function Sub({
   children: ReactNode;
 }) {
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='unit-economics:Sub'
+      className='rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm font-semibold'>
         <span>{title}</span>
         {summary && (
@@ -1480,7 +1489,7 @@ function Sub({
       <div className='flex flex-col gap-3 border-t border-line px-3 py-3'>
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

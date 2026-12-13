@@ -19,6 +19,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { apiUrl } from '../../lib/api';
 import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
@@ -150,7 +151,8 @@ export function SectionFrame({
       : t(`${k}.tildaEditor.none`)
     : tilda;
   return (
-    <details
+    <RememberedDetails
+      preference={`site-section:${block ?? title}`}
       open={open}
       className={
         site
@@ -188,7 +190,7 @@ export function SectionFrame({
       >
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -792,14 +794,17 @@ export function Image({
           {file}
         </label>
         {failed}
-        <details className='absolute right-2 bottom-2'>
+        <RememberedDetails
+          preference={`image:${summary}`}
+          className='absolute right-2 bottom-2'
+        >
           <summary className='cursor-pointer list-none rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-bold text-ink [&::-webkit-details-marker]:hidden'>
             {summary}
           </summary>
           <div className='absolute right-0 bottom-full z-10 mb-1 w-72 max-w-[80vw] rounded-lg border border-line bg-surface p-2 shadow-lg'>
             {url}
           </div>
-        </details>
+        </RememberedDetails>
       </div>
     );
   return (
@@ -818,12 +823,12 @@ export function Image({
         {file}
       </label>
       {failed}
-      <details>
+      <RememberedDetails preference={`image:${summary}`}>
         <summary className='cursor-pointer text-xs text-ink-muted'>
           {summary}
         </summary>
         <div className='pt-1'>{url}</div>
-      </details>
+      </RememberedDetails>
     </div>
   );
 }

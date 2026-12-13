@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, TextAreaField, TextField } from '../../components/ui';
 import { api, errorMessage, offersQuery, segmentsQuery } from '../../lib/api';
 import {
@@ -198,7 +199,11 @@ function OfferEntry({
   const title = t('startingPoint.offers.offer', { n: index + 1 });
 
   return (
-    <details className='rounded-lg border border-line' open={index === 0}>
+    <RememberedDetails
+      preference={`offer:${offer.id}`}
+      className='rounded-lg border border-line'
+      open={index === 0}
+    >
       <summary className='flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3'>
         <strong className='text-sm'>{title}</strong>
         {segmentUnavailable && (
@@ -280,6 +285,6 @@ function OfferEntry({
               : t('startingPoint.passport.autosave')}
         </p>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

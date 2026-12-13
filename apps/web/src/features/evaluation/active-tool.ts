@@ -1,5 +1,4 @@
 import type { EvaluationCatalog, EvaluationTool } from '@guru/api-client';
-import { useSyncExternalStore } from 'react';
 
 /**
  * The active tool of Gate 4 (docs/domain/02-gates-3-5.md «Active tool»): one tool at a time shows its full card.
@@ -68,57 +67,3 @@ export const sameView = (a: ActiveView | null, b: ActiveView) =>
   a.scope === b.scope &&
   a.productId === b.productId &&
   a.tool === b.tool;
-
-const storageKey = (projectId: string) => `guru.evaluation.active.${projectId}`;
-const listeners = new Set<() => void>();
-/** This tab's choices; also what keeps a choice when storage is unavailable. */
-const memory = new Map<string, string>();
-
-function read(projectId: string): string {
-  const key = storageKey(projectId);
-  const kept = memory.get(key);
-  if (kept !== undefined) return kept;
-  try {
-    return localStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function parse(raw: string): ActiveView | null {
-  try {
-    const v = JSON.parse(raw) as Partial<ActiveView>;
-    if (
-      (v.scope === 'company' || v.scope === 'product') &&
-      typeof v.productId === 'string' &&
-      v.tool
-    )
-      return { scope: v.scope, productId: v.productId, tool: v.tool };
-  } catch {
-    // Nothing saved or unreadable: the default applies.
-  }
-  return null;
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-
-/** The saved active tool of a project and a setter. */
-export function useSavedActive(
-  projectId: string,
-): [ActiveView | null, (view: ActiveView) => void] {
-  const raw = useSyncExternalStore(subscribe, () => read(projectId));
-  const set = (view: ActiveView) => {
-    const value = JSON.stringify(view);
-    memory.set(storageKey(projectId), value);
-    try {
-      localStorage.setItem(storageKey(projectId), value);
-    } catch {
-      // Storage unavailable: the choice lives until reload.
-    }
-    for (const l of listeners) l();
-  };
-  return [parse(raw), set];
-}

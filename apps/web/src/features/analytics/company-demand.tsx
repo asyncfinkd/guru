@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, Skeleton, useAutoGrow } from '../../components/ui';
 import {
   api,
@@ -230,7 +231,10 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
       )}
 
       {last && last.unmatched.length > 0 && (
-        <details className='rounded-lg border border-line px-3 py-2 text-xs'>
+        <RememberedDetails
+          preference='company-demand:CompanyDemandBlock'
+          className='rounded-lg border border-line px-3 py-2 text-xs'
+        >
           <summary className='cursor-pointer'>
             {t('analytics.demand.unmatched', { count: last.unmatched.length })}
           </summary>
@@ -245,7 +249,7 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
           <p className='mt-2 text-ink-muted'>
             {t('analytics.demand.unmatchedNote')}
           </p>
-        </details>
+        </RememberedDetails>
       )}
 
       {data.duplicates.length > 0 && (
@@ -327,7 +331,10 @@ function CompanyDemandRows({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='company-demand:CompanyDemandRows'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 font-medium'>
         {t('analytics.demand.showRows', { count: rowCount })}
       </summary>
@@ -390,7 +397,7 @@ function CompanyDemandRows({
           </div>
         </div>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

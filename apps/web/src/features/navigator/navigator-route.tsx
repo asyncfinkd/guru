@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type { GateSlug, Navigator, Product } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
@@ -147,7 +148,10 @@ export function GoalRoute({
         nextDisabled={nextDisabled}
         route={route}
       />
-      <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
+      <RememberedDetails
+        preference='route-steps'
+        className='rounded-md border border-line bg-surface px-2 py-1.5'
+      >
         <summary className='cursor-pointer font-medium'>
           {t(`${k}.steps`)}
         </summary>
@@ -170,9 +174,12 @@ export function GoalRoute({
             );
           })}
         </ol>
-      </details>
+      </RememberedDetails>
       {route.gaps.length > 0 && (
-        <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
+        <RememberedDetails
+          preference='route-gaps'
+          className='rounded-md border border-line bg-surface px-2 py-1.5'
+        >
           <summary className='cursor-pointer font-medium'>
             {t(`${k}.gaps`)}
           </summary>
@@ -181,14 +188,17 @@ export function GoalRoute({
               <li key={g}>{g}</li>
             ))}
           </ul>
-        </details>
+        </RememberedDetails>
       )}
-      <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
+      <RememberedDetails
+        preference='route-calculation'
+        className='rounded-md border border-line bg-surface px-2 py-1.5'
+      >
         <summary className='cursor-pointer font-medium'>
           {t(`${k}.howCounted`)}
         </summary>
         <p className='mt-1.5 text-ink-muted'>{t(`${k}.howCountedText`)}</p>
-      </details>
+      </RememberedDetails>
       <button type='button' className={btn} onClick={change}>
         {t(`${k}.change`)}
       </button>

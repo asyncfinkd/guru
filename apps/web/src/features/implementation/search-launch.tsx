@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import { ApprovedCampaignLink } from '../evaluation/approved-comparison';
 import type {
@@ -308,14 +309,17 @@ function LaunchGroup({
   });
   if (!lg.fixed)
     return (
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference={`search-launch-group:${lg.id}`}
+        className='rounded-lg border border-line'
+      >
         <summary className='cursor-pointer px-3 py-2 font-medium'>
           {title}
         </summary>
         <p className='border-t border-line px-3 py-2 text-ink-muted'>
           {t(`${kl}.editingNote`)}
         </p>
-      </details>
+      </RememberedDetails>
     );
   const ps = lg.phrase_state;
   const phraseLine =
@@ -370,7 +374,10 @@ function LaunchGroup({
     return null;
   };
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference={`search-launch-ads:${lg.id}`}
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 font-medium'>
         {title}
       </summary>
@@ -418,7 +425,7 @@ function LaunchGroup({
         </ol>
         <p className='text-ink-muted'>{t(`${kl}.adFinal`)}</p>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -553,7 +560,10 @@ function ApprovedSearchPlan({
   return (
     <>
       {approved && (
-        <details className='rounded border border-line p-2'>
+        <RememberedDetails
+          preference='search-launch:ApprovedSearchPlan'
+          className='rounded border border-line p-2'
+        >
           <summary className='cursor-pointer'>
             {t(`${kp}.versionDate`, {
               date: new Date(approved.approved_at).toLocaleString('ru-RU'),
@@ -587,7 +597,7 @@ function ApprovedSearchPlan({
               </div>
             </dl>
           </div>
-        </details>
+        </RememberedDetails>
       )}
       <button
         type='button'

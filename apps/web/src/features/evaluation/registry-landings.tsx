@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { evaluationKey, fmt, fmtDate } from './import-api';
@@ -44,7 +45,8 @@ export function RegistryLandings({
     ? placement
     : (placements[0] ?? placement);
   return (
-    <details
+    <RememberedDetails
+      preference='registry-landings:RegistryLandings'
       className='mt-1 min-w-56'
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
@@ -75,7 +77,7 @@ export function RegistryLandings({
           />
         </div>
       )}
-    </details>
+    </RememberedDetails>
   );
 }
 

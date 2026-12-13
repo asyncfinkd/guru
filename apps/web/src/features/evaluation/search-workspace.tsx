@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { errorMessage } from '../../lib/api';
 import {
   commitImport,
@@ -445,14 +446,18 @@ function Panel({
         !report.isError &&
         (['history', 'metrics', 'trend', 'analysis'] as const).map(
           (section) => (
-            <details key={section} className={disclosure}>
+            <RememberedDetails
+              preference={`search-section:${section}`}
+              key={section}
+              className={disclosure}
+            >
               <summary className={disclosureSummary}>
                 {t(`${s}.sections.${section}`)}
               </summary>
               <p className={`border-t border-line px-3 py-2 ${note}`}>
                 {t(`${s}.${hasTarget ? 'opening' : 'empty'}`)}
               </p>
-            </details>
+            </RememberedDetails>
           ),
         )
       )}
@@ -526,14 +531,17 @@ function Loaded({
     item.registry_campaign_id === imp.registry_campaign_id;
 
   const section = (key: string, children: ReactNode) => (
-    <details className={disclosure}>
+    <RememberedDetails
+      preference='search-workspace:Loaded'
+      className={disclosure}
+    >
       <summary className={disclosureSummary}>
         {t(`${s}.sections.${key}`)}
       </summary>
       <div className='flex flex-col gap-2 border-t border-line px-3 py-2 text-xs'>
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
   const rows = current.rows.slice(page * PAGE, page * PAGE + PAGE);
   return (
@@ -823,17 +831,23 @@ function SearchGuide({ panel }: { panel: EvalImportSearchKind }) {
   const { t } = useTranslation();
   const g = `${s}.guide`;
   const part = (title: string, children: ReactNode) => (
-    <details className='rounded-md border border-line'>
+    <RememberedDetails
+      preference='search-workspace:SearchGuide'
+      className='rounded-md border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 text-xs font-medium'>
         {t(title)}
       </summary>
       <div className='flex flex-col gap-2 border-t border-line px-3 py-2 text-xs'>
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
   return (
-    <details className={disclosure}>
+    <RememberedDetails
+      preference='search-workspace:SearchGuide:2'
+      className={disclosure}
+    >
       <summary className={disclosureSummary}>{t(`${g}.title`)}</summary>
       <div className='flex flex-col gap-2 border-t border-line px-3 py-2'>
         {part(
@@ -873,6 +887,6 @@ function SearchGuide({ panel }: { panel: EvalImportSearchKind }) {
         )}
         {part(`${g}.check`, <p>{t(`${g}.reconcile`)}</p>)}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

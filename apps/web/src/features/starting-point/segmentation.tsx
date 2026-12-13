@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useRef, useState, useLayoutEffect } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, TextAreaField, TextField } from '../../components/ui';
 import { api, errorMessage, segmentsQuery } from '../../lib/api';
 import {
@@ -183,7 +184,10 @@ export function SegmentationBlock({ projectId }: { projectId: string }) {
         </Button>
       </div>
       {archived.length > 0 && (
-        <details className='rounded-lg border border-line'>
+        <RememberedDetails
+          preference='segmentation:SegmentationBlock'
+          className='rounded-lg border border-line'
+        >
           <summary className='cursor-pointer px-4 py-2 text-sm font-medium'>
             {t('startingPoint.segments.archived', { count: archived.length })}
           </summary>
@@ -226,7 +230,7 @@ export function SegmentationBlock({ projectId }: { projectId: string }) {
               );
             })}
           </ul>
-        </details>
+        </RememberedDetails>
       )}
     </div>
   );

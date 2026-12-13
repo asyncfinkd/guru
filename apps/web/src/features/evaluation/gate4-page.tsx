@@ -1,3 +1,4 @@
+import { useDisclosurePreference } from '../../components/disclosure';
 import type { EvaluationTool, GateDefinition } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -10,12 +11,7 @@ import {
   productSelectionQuery,
   projectQuery,
 } from '../../lib/api';
-import {
-  type ActiveView,
-  resolveActive,
-  sameView,
-  useSavedActive,
-} from './active-tool';
+import { type ActiveView, resolveActive, sameView } from './active-tool';
 import { EvaluationPicker } from './evaluation-picker';
 import { evaluationToolsQuery } from './import-api';
 import { type Ctx, ToolGroups } from './tool-groups';
@@ -41,15 +37,39 @@ export function Gate4Page({
     catalog.data?.products.find((p) => p.id === selection.data?.product_id)
       ?.id ?? null;
   const tools = useQuery(evaluationToolsQuery(projectId, selectedProduct));
-  const [saved, setSaved] = useSavedActive(projectId);
-  // The active card is open until its header is clicked again (a click on another tool opens that one).
-  const [closed, setClosed] = useState(false);
-  const selectedId = selectedProduct;
+  type ToolChoice = { view: ActiveView; closed: boolean };
+  const [company, saveCompany] = useDisclosurePreference<ToolChoice>(
+    'company-active-tool',
+  );
+  const [product, saveProduct] = useDisclosurePreference<ToolChoice>(
+    `product-active-tool:${selectedProduct ?? 'none'}`,
+  );
+  const [scopeChoice, saveScope] =
+    useDisclosurePreference<ActiveView['scope']>('active-tool-scope');
+  const [temporary, setTemporary] = useState<ActiveView | null>(null);
+  const choice =
+    scopeChoice === 'product' && selectedProduct ? product : company;
+  const target =
+    temporary?.scope === 'product' && temporary.productId !== selectedProduct
+      ? null
+      : temporary;
   const active = tools.data
-    ? resolveActive(saved, selectedId, tools.data.company, tools.data.product)
+    ? resolveActive(
+        target ?? choice?.view ?? null,
+        selectedProduct,
+        tools.data.company,
+        tools.data.product,
+      )
     : null;
+  const closed =
+    target === null && !!choice?.closed && sameView(active, choice.view);
   const ctxOf = (scope: Ctx['scope']): Ctx => {
     const productId = scope.kind === 'product' ? scope.id : '';
+    const viewOf = (tool: EvaluationTool): ActiveView => ({
+      scope: scope.kind,
+      productId,
+      tool,
+    });
     const mine =
       active && active.scope === scope.kind && active.productId === productId
         ? active.tool
@@ -60,11 +80,14 @@ export function Gate4Page({
       active: mine,
       activeOpen: !closed,
       onSelect: (tool: EvaluationTool) => {
-        const view: ActiveView = { scope: scope.kind, productId, tool };
-        if (sameView(active, view) && !closed) return setClosed(true);
-        setSaved(view);
-        setClosed(false);
+        const view = viewOf(tool);
+        const next = { view, closed: sameView(active, view) && !closed };
+        setTemporary(null);
+        saveScope(scope.kind);
+        if (scope.kind === 'company') saveCompany(next);
+        else saveProduct(next);
       },
+      onReveal: (tool: EvaluationTool) => setTemporary(viewOf(tool)),
     };
   };
   const body = (render: (data: NonNullable<typeof tools.data>) => ReactNode) =>

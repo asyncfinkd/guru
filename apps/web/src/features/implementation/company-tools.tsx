@@ -12,6 +12,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton, TextField } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { orNull } from '../../lib/autosave';
@@ -54,7 +55,8 @@ export function ToolGroup({
 }) {
   const { t } = useTranslation();
   return (
-    <details
+    <RememberedDetails
+      preference={`tool-group:${group.group}`}
       open={open}
       className='rounded-lg border border-line'
       data-tool-group={group.group}
@@ -68,7 +70,7 @@ export function ToolGroup({
         ))}
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -80,7 +82,7 @@ export function CompanyToolsGuide({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const query = useQuery(companyToolsQuery(projectId));
   return (
-    <details
+    <RememberedDetails
       id='g4-company-tools'
       className='rounded-xl border border-line bg-surface'
     >
@@ -103,7 +105,7 @@ export function CompanyToolsGuide({ projectId }: { projectId: string }) {
           </p>
         ))}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

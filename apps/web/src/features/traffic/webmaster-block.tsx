@@ -12,6 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { trafficReadinessQuery } from './traffic-query';
@@ -123,7 +124,7 @@ export function WebmasterBlock({
   });
 
   return (
-    <details
+    <RememberedDetails
       id='g2-company-webmaster'
       className={`rounded-xl border border-line bg-surface ${notNeeded ? 'opacity-70' : ''}`}
     >
@@ -175,7 +176,8 @@ export function WebmasterBlock({
             ),
         )}
         {service.sections.map((section) => (
-          <details
+          <RememberedDetails
+            preference={`webmaster-section:${section.number}`}
             key={section.number}
             open={section.number === '1'}
             className='rounded-lg border border-line'
@@ -208,7 +210,7 @@ export function WebmasterBlock({
                 />
               ))}
             </ol>
-          </details>
+          </RememberedDetails>
         ))}
         {!notNeeded && (
           <div>
@@ -222,7 +224,7 @@ export function WebmasterBlock({
           </div>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -564,7 +566,10 @@ function WebmasterStepActions({
         </div>
       )}
       {step.manual && (
-        <details className='text-sm'>
+        <RememberedDetails
+          preference={`webmaster-action:${step.id}`}
+          className='text-sm'
+        >
           <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
             {t(`${k}.observation.title`)}
           </summary>
@@ -585,7 +590,7 @@ function WebmasterStepActions({
               </button>
             ))}
           </div>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );
@@ -604,7 +609,10 @@ function WebmasterStepInstructions({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='text-sm'>
+    <RememberedDetails
+      preference={`webmaster-instructions:${step.id}`}
+      className='text-sm'
+    >
       <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
         {t('traffic.how')}
       </summary>
@@ -662,7 +670,7 @@ function WebmasterStepInstructions({
           <p>{t(`${s}.instruction`)}</p>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -687,7 +695,7 @@ function Details({
     </pre>
   );
   return (
-    <details className='text-sm'>
+    <RememberedDetails preference='webmaster-block:Details' className='text-sm'>
       <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
         {t(`${d}.title`)}
       </summary>
@@ -731,7 +739,7 @@ function Details({
             <CrawlFacts service={service} sitemap={step.id !== 's21'} />
           )}
           {pages.length > 0 && (
-            <details>
+            <RememberedDetails preference='webmaster-block:Details:2'>
               <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
                 {t(`${d}.unpublished`, { count: pages.length })}
               </summary>
@@ -750,7 +758,7 @@ function Details({
                 ))}
                 <p>{t(`${d}.unpublishedNote`)}</p>
               </div>
-            </details>
+            </RememberedDetails>
           )}
           <p>
             <a
@@ -775,7 +783,7 @@ function Details({
           {pre}
         </div>
       )}
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -785,7 +793,7 @@ function ApiDiagnostics({ service }: { service: WebmasterService }) {
   const diagnostic = service.api?.reports?.diagnostics;
   if (!diagnostic) return null;
   return (
-    <details>
+    <RememberedDetails preference='webmaster-block:ApiDiagnostics'>
       <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
         {t(`${a}.diagnosticsTitle`)}
       </summary>
@@ -812,7 +820,7 @@ function ApiDiagnostics({ service }: { service: WebmasterService }) {
           <p>{t(`${a}.diagnosticsUnavailable`)}</p>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -822,7 +830,7 @@ function ApiSitemaps({ service }: { service: WebmasterService }) {
   const maps = service.api?.reports?.sitemaps;
   if (!maps) return null;
   return (
-    <details>
+    <RememberedDetails preference='webmaster-block:ApiSitemaps'>
       <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
         {t(`${a}.sitemapsTitle`)}
       </summary>
@@ -857,7 +865,7 @@ function ApiSitemaps({ service }: { service: WebmasterService }) {
           <p>{t(`${a}.sitemapsUnavailable`)}</p>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -994,7 +1002,10 @@ function UncheckedPages({
 function PageProblem({ page }: { page: WebmasterPageResult }) {
   const { t } = useTranslation();
   return (
-    <details className='text-sm'>
+    <RememberedDetails
+      preference={`page-problem:${page.input}`}
+      className='text-sm'
+    >
       <summary className='cursor-pointer'>
         <strong>{page.input}</strong> — HTTP{' '}
         {page.code ?? t(`${k}.pages.noCode`)}
@@ -1004,7 +1015,7 @@ function PageProblem({ page }: { page: WebmasterPageResult }) {
           <li key={code}>{factText(t, issueFact(page, code))}</li>
         ))}
       </ul>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -1013,7 +1024,10 @@ function SuccessList({ pages }: { pages: WebmasterPageResult[] }) {
   const { t } = useTranslation();
   const ok = pages.filter((p) => p.result === 'passed');
   return (
-    <details className='text-sm'>
+    <RememberedDetails
+      preference='webmaster-block:SuccessList'
+      className='text-sm'
+    >
       <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
         {t(`${k}.success`, { count: ok.length })}
       </summary>
@@ -1022,7 +1036,7 @@ function SuccessList({ pages }: { pages: WebmasterPageResult[] }) {
           {t(`${k}.pages.row`, { url: p.input, code: p.code ?? '' })}
         </p>
       ))}
-    </details>
+    </RememberedDetails>
   );
 }
 

@@ -1,6 +1,7 @@
 import type { ProductPaidTools } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
@@ -33,7 +34,7 @@ export function RsyaCard({
       mutations.addGroup.mutate(r.available_jtbd[0]?.key ?? '');
   };
   return (
-    <details
+    <RememberedDetails
       id='g4-product-direct-rsya'
       className='rounded-lg border border-line'
       onToggle={(e) => seed(e.currentTarget.open)}
@@ -75,6 +76,6 @@ export function RsyaCard({
           />
         </Step>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   type LegalJurisdiction,
@@ -148,7 +149,7 @@ export function LegalBlock({
   };
 
   return (
-    <details
+    <RememberedDetails
       id='g2-company-safety'
       className='rounded-xl border border-line bg-surface'
     >
@@ -201,7 +202,11 @@ export function LegalBlock({
           projectId={projectId}
         />
         <AiReview projectId={projectId} data={data} />
-        <details open className='flex flex-col gap-4'>
+        <RememberedDetails
+          preference='legal-block:LegalBlock:2'
+          open
+          className='flex flex-col gap-4'
+        >
           <summary className='cursor-pointer text-sm font-medium'>
             {t(`${k}.allItems`, { done: legal.done, total: legal.total })}
           </summary>
@@ -243,13 +248,13 @@ export function LegalBlock({
               </section>
             ))}
           </div>
-        </details>
+        </RememberedDetails>
         <RelatedSettings
           projectId={projectId}
           rows={data.related['company-safety']}
         />
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -395,7 +400,7 @@ function AiReview({
           </Link>
         </div>
       )}
-      <details className='text-sm'>
+      <RememberedDetails preference='legal-block:AiReview' className='text-sm'>
         <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
           {t(`${k}.ai.what`)}
         </summary>
@@ -405,7 +410,7 @@ function AiReview({
           ))}
         </ul>
         <p className='mt-2 text-xs text-ink-muted'>{t(`${k}.ai.note`)}</p>
-      </details>
+      </RememberedDetails>
     </section>
   );
 }
@@ -710,7 +715,10 @@ function LegalStepGuide({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='text-sm'>
+    <RememberedDetails
+      preference='legal-block:LegalStepGuide'
+      className='text-sm'
+    >
       <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
         {t('traffic.how')}
       </summary>
@@ -739,7 +747,7 @@ function LegalStepGuide({
           {t('traffic.help')}
         </a>
       )}
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -847,7 +855,10 @@ function LegalRequirements({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='text-sm'>
+    <RememberedDetails
+      preference='legal-block:LegalRequirements'
+      className='text-sm'
+    >
       <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
         {t(`${k}.details`)}
       </summary>
@@ -922,6 +933,6 @@ function LegalRequirements({
           </>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

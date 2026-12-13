@@ -8,6 +8,10 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  Disclosure as RememberedDetails,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { companyFoundationQuery, errorMessage } from '../../lib/api';
 import { history } from '../analytics/audience-view';
@@ -41,7 +45,10 @@ function FoundationDetails({
         </div>
       )}
       {more && more.items.length > 0 && (
-        <details className='text-xs'>
+        <RememberedDetails
+          preference='company-foundation:FoundationDetails'
+          className='text-xs'
+        >
           <summary className='cursor-pointer text-ink-muted'>
             {more.title}
           </summary>
@@ -53,7 +60,7 @@ function FoundationDetails({
               </span>
             ))}
           </div>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );
@@ -77,7 +84,10 @@ export function Row(props: {
 }) {
   const { t } = useTranslation();
   const k = 'startingPoint.foundation';
-  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerOpen, setOfferOpen] = useRememberedDisclosure(
+    'company-offer-history',
+    false,
+  );
   const [ctaOpen, setCtaOpen] = useState<OfferWording | null>(null);
   const versions = props.history;
   const offerHistory = versions && history(versions, 'unified').length > 0;
@@ -227,7 +237,7 @@ export function CompanyFoundationPanel({ projectId }: { projectId: string }) {
 
 function Panel({ data }: { data: CompanyFoundation }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRememberedDisclosure('company-foundation', false);
   const k = 'startingPoint.foundation';
   const goal = data.goals.find((g) => g.primary) ?? data.goals[0];
   const segment = data.segments.find((s) => s.primary) ?? data.segments[0];
@@ -403,7 +413,10 @@ function Panel({ data }: { data: CompanyFoundation }) {
             )}
           </Step>
           <Step n={7} title={t('startingPoint.blocks.keyword-foundation')}>
-            <details className='rounded-lg border border-line px-3 py-2'>
+            <RememberedDetails
+              preference='company-foundation:Panel'
+              className='rounded-lg border border-line px-3 py-2'
+            >
               <summary className='flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1'>
                 <span className='text-xs uppercase tracking-wide text-ink-muted'>
                   {t(`${k}.keywords`)}
@@ -436,7 +449,7 @@ function Panel({ data }: { data: CompanyFoundation }) {
                   {t(`${k}.noConfirmedLong`)}
                 </p>
               )}
-            </details>
+            </RememberedDetails>
             <button
               type='button'
               className='self-start text-xs font-medium text-brand hover:underline'

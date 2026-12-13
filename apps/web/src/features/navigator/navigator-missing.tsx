@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type { NavigatorMissing } from '@guru/api-client';
 
@@ -22,7 +23,8 @@ export function MissingDetails({
   const { t } = useTranslation();
   const note = missing.note;
   return (
-    <details
+    <RememberedDetails
+      preference={`missing:${missing.gate}:${missing.key}`}
       className='rounded-md border border-line bg-surface px-2 py-1.5'
       open={missing.blocking}
     >
@@ -77,6 +79,6 @@ export function MissingDetails({
           </>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

@@ -12,6 +12,7 @@ import { useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { RSYA_GOAL_STEP_HASH } from '../traffic/rsya-goal-step';
 import { smallBtn } from './blog-parts';
@@ -148,7 +149,10 @@ export function RsyaStrategy({
           )}
         </span>
       </div>
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference='rsya-strategy:RsyaStrategy'
+        className='rounded-lg border border-line'
+      >
         <summary className='cursor-pointer px-3 py-2 font-medium'>
           {t(`${k}.how`)}
         </summary>
@@ -172,7 +176,7 @@ export function RsyaStrategy({
             </>
           )}
         </div>
-      </details>
+      </RememberedDetails>
       {!p.has_search && (
         <label className='flex flex-col gap-1'>
           <span className='text-ink-muted'>{t(`${k}.manual`)}</span>
@@ -184,7 +188,10 @@ export function RsyaStrategy({
           <span className='text-ink-muted'>{t(`${k}.manualHint`)}</span>
         </label>
       )}
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference='rsya-strategy:RsyaStrategy:2'
+        className='rounded-lg border border-line'
+      >
         <summary className='flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2'>
           <span className='font-medium'>
             {t(`${rk}.volume.title`, {
@@ -223,7 +230,7 @@ export function RsyaStrategy({
             {volumeText(t, l.volume.message)}
           </span>
         </div>
-      </details>
+      </RememberedDetails>
       <div className='flex flex-col gap-1'>
         <span className='font-medium'>{t(`${rk}.checks.title`)}</span>
         <Check

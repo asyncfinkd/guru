@@ -1,3 +1,8 @@
+import {
+  Disclosure as RememberedDetails,
+  DisclosureScope,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { useClipboard } from '../../lib/clipboard';
 import {
   type BlockStatus,
@@ -140,7 +145,10 @@ function CategoryPage({
   save: Save;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRememberedDisclosure(
+    `category-page:${page.id}`,
+    false,
+  );
   const { copy, status } = useClipboard(1500);
   const path = { params: { path: { id: projectId, page: page.id } } };
   const isCategory = page.category_id != null;
@@ -193,176 +201,182 @@ function CategoryPage({
   const name = page.name || t(`${ct}.namePlaceholder`);
 
   return (
-    <section className='rounded-lg border border-line'>
-      <CategoryPageHeader
-        isCategory={isCategory}
-        page={page}
-        copy={copy}
-        status={status}
-        save={save}
-        path={path}
-        open={open}
-        name={name}
-        setOpen={setOpen}
-      />
-      {open && (
-        <div className='flex flex-col gap-4 border-t border-line p-3'>
-          <div className='flex flex-col gap-1'>
-            <span className='text-xs text-ink-muted'>{t(`${k}.url`)}</span>
-            <span className='flex flex-wrap items-baseline gap-2'>
-              {page.url ? (
-                <span className='break-all'>{page.url}</span>
-              ) : (
-                <span className='text-ink-faint'>{t(`${k}.noUrl`)}</span>
-              )}
-              <button
-                type='button'
-                className='text-xs text-ink-muted hover:underline'
-                onClick={() => jump('marketing-system')}
-              >
-                {t(`${k}.fromPlatform`)}
-              </button>
-            </span>
-          </div>
-          {page.page_needed === 'needed' && (
-            <>
-              <h3 className='font-semibold'>{t(`${ct}.head`)}</h3>
-              <Group title={t(`${k}.home.first`)}>
-                {section(
-                  'hero',
-                  <SiteFrame>
-                    {field('breadcrumbs_path', 'path')}
-                    {field('h1', 'h1')}
-                    {isCategory ? (
-                      <SiteText
-                        label={t(`${ct}.fields.intro.label`)}
-                        hint={t(`${ct}.fields.intro.hint`)}
-                        value={page.description}
-                        placeholder={t(`${ct}.fields.intro.placeholder`)}
-                        look='area'
-                        className='@2xl:max-w-[66%]'
-                        onSave={(value) =>
-                          void save(() =>
-                            unwrap(
-                              api.PUT(
-                                '/api/projects/{id}/site-audit/categories/{category_id}/description',
-                                {
-                                  params: {
-                                    path: {
-                                      id: projectId,
-                                      category_id: page.category_id!,
-                                    },
-                                  },
-                                  body: { value },
-                                },
-                              ),
-                            ),
-                          )
-                        }
-                      />
-                    ) : (
-                      field('intro', 'area', { className: '@2xl:max-w-[66%]' })
-                    )}
-                  </SiteFrame>,
+    <DisclosureScope name={`category-page:${page.id}`}>
+      <section className='rounded-lg border border-line'>
+        <CategoryPageHeader
+          isCategory={isCategory}
+          page={page}
+          copy={copy}
+          status={status}
+          save={save}
+          path={path}
+          open={open}
+          name={name}
+          setOpen={setOpen}
+        />
+        {open && (
+          <div className='flex flex-col gap-4 border-t border-line p-3'>
+            <div className='flex flex-col gap-1'>
+              <span className='text-xs text-ink-muted'>{t(`${k}.url`)}</span>
+              <span className='flex flex-wrap items-baseline gap-2'>
+                {page.url ? (
+                  <span className='break-all'>{page.url}</span>
+                ) : (
+                  <span className='text-ink-faint'>{t(`${k}.noUrl`)}</span>
                 )}
-              </Group>
-              <Group title={t(`${k}.home.below`)}>
-                {section(
-                  'products',
-                  <SiteFrame>
-                    <Products
-                      projectId={projectId}
+                <button
+                  type='button'
+                  className='text-xs text-ink-muted hover:underline'
+                  onClick={() => jump('marketing-system')}
+                >
+                  {t(`${k}.fromPlatform`)}
+                </button>
+              </span>
+            </div>
+            {page.page_needed === 'needed' && (
+              <>
+                <h3 className='font-semibold'>{t(`${ct}.head`)}</h3>
+                <Group title={t(`${k}.home.first`)}>
+                  {section(
+                    'hero',
+                    <SiteFrame>
+                      {field('breadcrumbs_path', 'path')}
+                      {field('h1', 'h1')}
+                      {isCategory ? (
+                        <SiteText
+                          label={t(`${ct}.fields.intro.label`)}
+                          hint={t(`${ct}.fields.intro.hint`)}
+                          value={page.description}
+                          placeholder={t(`${ct}.fields.intro.placeholder`)}
+                          look='area'
+                          className='@2xl:max-w-[66%]'
+                          onSave={(value) =>
+                            void save(() =>
+                              unwrap(
+                                api.PUT(
+                                  '/api/projects/{id}/site-audit/categories/{category_id}/description',
+                                  {
+                                    params: {
+                                      path: {
+                                        id: projectId,
+                                        category_id: page.category_id!,
+                                      },
+                                    },
+                                    body: { value },
+                                  },
+                                ),
+                              ),
+                            )
+                          }
+                        />
+                      ) : (
+                        field('intro', 'area', {
+                          className: '@2xl:max-w-[66%]',
+                        })
+                      )}
+                    </SiteFrame>,
+                  )}
+                </Group>
+                <Group title={t(`${k}.home.below`)}>
+                  {section(
+                    'products',
+                    <SiteFrame>
+                      <Products
+                        projectId={projectId}
+                        page={page}
+                        setField={setField}
+                        save={save}
+                      />
+                    </SiteFrame>,
+                  )}
+                  {section(
+                    'lead_magnet',
+                    <SiteFrame>
+                      <small className={siteKicker}>
+                        {t(`${ct}.leadKicker`)}
+                      </small>
+                      {field('lead_title', 'h2')}
+                      {field('lead_body', 'area', {
+                        className: '@2xl:max-w-[66%]',
+                      })}
+                      <div className='flex flex-wrap gap-3'>
+                        {field('lead_button', 'text', { cta: true })}
+                        <span className='flex'>
+                          <SiteCtaField
+                            label={t(`${ct}.fields.lead_call.label`)}
+                            caption={t(`${k}.cta`)}
+                            title={`${t(`${ct}.fields.lead_call.label`)} · ${t(`${ct}.fields.lead_call.hint`)}`}
+                            value={page.lead_call}
+                            placeholder={t(
+                              `${ct}.fields.lead_call.placeholder`,
+                            )}
+                            variant='secondary'
+                            onSave={(v) => setField('lead_call', v)}
+                          />
+                        </span>
+                      </div>
+                    </SiteFrame>,
+                  )}
+                  {section(
+                    'trust',
+                    <CategoryTrustSection
+                      field={field}
                       page={page}
                       setField={setField}
+                      reviews={reviews}
+                    />,
+                  )}
+                  {section(
+                    'links',
+                    <Links
+                      projectId={projectId}
+                      page={page}
+                      sources={sources}
+                      setField={setField}
                       save={save}
-                    />
-                  </SiteFrame>,
-                )}
-                {section(
-                  'lead_magnet',
-                  <SiteFrame>
-                    <small className={siteKicker}>
-                      {t(`${ct}.leadKicker`)}
-                    </small>
-                    {field('lead_title', 'h2')}
-                    {field('lead_body', 'area', {
-                      className: '@2xl:max-w-[66%]',
-                    })}
-                    <div className='flex flex-wrap gap-3'>
-                      {field('lead_button', 'text', { cta: true })}
-                      <span className='flex'>
-                        <SiteCtaField
-                          label={t(`${ct}.fields.lead_call.label`)}
-                          caption={t(`${k}.cta`)}
-                          title={`${t(`${ct}.fields.lead_call.label`)} · ${t(`${ct}.fields.lead_call.hint`)}`}
-                          value={page.lead_call}
-                          placeholder={t(`${ct}.fields.lead_call.placeholder`)}
-                          variant='secondary'
-                          onSave={(v) => setField('lead_call', v)}
-                        />
-                      </span>
-                    </div>
-                  </SiteFrame>,
-                )}
-                {section(
-                  'trust',
-                  <CategoryTrustSection
-                    field={field}
-                    page={page}
-                    setField={setField}
-                    reviews={reviews}
-                  />,
-                )}
-                {section(
-                  'links',
-                  <Links
-                    projectId={projectId}
-                    page={page}
-                    sources={sources}
-                    setField={setField}
-                    save={save}
-                  />,
-                  statusOf('links') === 'not_required'
-                    ? t(`${k}.notNeededSection`)
-                    : undefined,
-                )}
-                {section(
-                  'final_cta',
-                  <SiteFrame>
-                    {field('final_title', 'h2')}
-                    {field('final_cta', 'text', { cta: true })}
-                    {field('final_target', 'area', {
-                      className: '@2xl:max-w-[40%]',
-                    })}
-                  </SiteFrame>,
-                )}
-                <PageSemanticsSection
-                  page={`categories:${page.id}`}
-                  name={name}
-                />
-                <SectionFrame
-                  title={t(`${k}.home.sections.page_heading`)}
-                  tilda={t(`${k}.home.tilda.page_heading`)}
-                  status={statusOf('page_heading')}
-                >
-                  {settings('page_title')}
-                  {settings('page_description')}
-                </SectionFrame>
-                <SectionFrame
-                  title={t(`${k}.home.sections.seo`)}
-                  tilda={t(`${k}.home.tilda.seo`)}
-                  status={statusOf('seo')}
-                >
-                  {settings('seo_title')}
-                  {settings('seo_description')}
-                  {settings('seo_keywords')}
-                </SectionFrame>
-              </Group>
-            </>
-          )}
-        </div>
-      )}
-    </section>
+                    />,
+                    statusOf('links') === 'not_required'
+                      ? t(`${k}.notNeededSection`)
+                      : undefined,
+                  )}
+                  {section(
+                    'final_cta',
+                    <SiteFrame>
+                      {field('final_title', 'h2')}
+                      {field('final_cta', 'text', { cta: true })}
+                      {field('final_target', 'area', {
+                        className: '@2xl:max-w-[40%]',
+                      })}
+                    </SiteFrame>,
+                  )}
+                  <PageSemanticsSection
+                    page={`categories:${page.id}`}
+                    name={name}
+                  />
+                  <SectionFrame
+                    title={t(`${k}.home.sections.page_heading`)}
+                    tilda={t(`${k}.home.tilda.page_heading`)}
+                    status={statusOf('page_heading')}
+                  >
+                    {settings('page_title')}
+                    {settings('page_description')}
+                  </SectionFrame>
+                  <SectionFrame
+                    title={t(`${k}.home.sections.seo`)}
+                    tilda={t(`${k}.home.tilda.seo`)}
+                    status={statusOf('seo')}
+                  >
+                    {settings('seo_title')}
+                    {settings('seo_description')}
+                    {settings('seo_keywords')}
+                  </SectionFrame>
+                </Group>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+    </DisclosureScope>
   );
 }
 
@@ -780,7 +794,7 @@ function ProductCard({
           {x.details}
         </span>
       </div>
-      <details>
+      <RememberedDetails preference='site-audit-categories:ProductCard'>
         <summary className='cursor-pointer text-xs text-ink-muted'>
           {t(`${p}.customize`)}
         </summary>
@@ -806,7 +820,7 @@ function ProductCard({
             onSave={(v) => setField(key('details'), v)}
           />
         </div>
-      </details>
+      </RememberedDetails>
     </article>
   );
 }

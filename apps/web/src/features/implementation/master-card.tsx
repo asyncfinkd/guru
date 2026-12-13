@@ -2,6 +2,7 @@ import type { MasterCampaignField, ProductPaidTools } from '@guru/api-client';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { AUDIENCE_ANCHOR } from '../analytics/target-audience';
@@ -63,7 +64,7 @@ export function MasterCard({
   const summaryPrompt = (key: 'who' | 'need' | 'jtbd' | 'value') =>
     t(`${k}.summaryPrompt.${key === 'jtbd' ? 'jtbd' : 'segment'}`);
   return (
-    <details
+    <RememberedDetails
       id='g4-product-direct-master'
       open
       className='rounded-lg border border-line'
@@ -218,7 +219,11 @@ export function MasterCard({
               {t(`${kt}.search.segmentEmpty`)}
             </Link>
           )}
-          <details open className='rounded-lg border border-line'>
+          <RememberedDetails
+            preference='master-card:MasterCard:2'
+            open
+            className='rounded-lg border border-line'
+          >
             <summary className='cursor-pointer px-3 py-2 text-xs font-medium'>
               {t(`${kt}.search.targetingTitle`)}
             </summary>
@@ -244,9 +249,9 @@ export function MasterCard({
                 </label>
               ))}
             </div>
-          </details>
+          </RememberedDetails>
         </section>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

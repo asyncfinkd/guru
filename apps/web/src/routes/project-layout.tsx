@@ -4,10 +4,14 @@ import {
   type SidebarStep,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet, useParams } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Link, Outlet, useLocation, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
+import {
+  DisclosureScope,
+  ProjectDisclosureScope,
+  useDisclosurePreference,
+} from '../components/disclosure';
 import { Alert } from '../components/ui';
 import {
   reveal,
@@ -25,6 +29,7 @@ import { QuickTask } from '../features/reports/quick-task';
 import {
   errorMessage,
   gatesQuery,
+  meQuery,
   projectQuery,
   sidebarQuery,
 } from '../lib/api';
@@ -41,72 +46,69 @@ export function ProjectLayout() {
   const navGates = gates.data?.filter((g) => g.in_navigation) ?? [];
   const sidebar = useQuery(sidebarQuery(projectId));
   const productSidebar = useProductSidebar(projectId, SHOW_NAVIGATOR);
-  // Which gates show their block list; collapsed by default, not remembered (as on live).
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (slug: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(slug)) next.add(slug);
-      return next;
-    });
-
+  const me = useQuery(meQuery);
+  const pathname = useLocation({ select: (location) => location.pathname });
   return (
-    <div className='flex min-h-screen flex-col'>
-      <AppHeader />
-      <div className='flex flex-1'>
-        <aside className='w-72 shrink-0 border-r border-line bg-surface'>
-          <div className='sticky top-0 max-h-screen overflow-y-auto px-4 py-6'>
-            <Link
-              to='/'
-              className='mb-4 block px-2 text-xs text-ink-muted hover:text-ink'
-            >
-              ← {t('projects.back')}
-            </Link>
-            <p className='mb-4 truncate px-2 text-lg font-semibold'>
-              {project.data?.name ?? ' '}
-            </p>
-            <QuickTask projectId={projectId} />
-            <Link
-              to='/projects/$projectId/passport'
-              params={{ projectId }}
-              className='mb-6 block rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink'
-              activeProps={{
-                className: 'bg-brand-soft !text-brand font-medium',
-                'aria-current': 'page',
-              }}
-            >
-              {t('startingPoint.passport.nav')}
-            </Link>
-            {SHOW_NAVIGATOR && <NavigatorPanel projectId={projectId} />}
-            <p className='mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase'>
-              {t('gates.navTitle')}
-            </p>
-            <nav aria-label={t('gates.navTitle')}>
-              <ul className='flex flex-col gap-0.5'>
-                {navGates.map((g) => (
-                  <GateLink
-                    key={g.slug}
-                    gate={g}
-                    projectId={projectId}
-                    list={sidebar.data?.find((x) => x.slug === g.slug)}
-                    expanded={expanded.has(g.slug)}
-                    onToggle={() => toggle(g.slug)}
-                    product={productSidebar}
-                  />
-                ))}
-              </ul>
-            </nav>
-          </div>
-        </aside>
-        <main className='min-w-0 flex-1 px-10 py-8'>
-          {project.isError ? (
-            <Alert>{errorMessage(project.error, t('errors.notFound'))}</Alert>
-          ) : (
-            <Outlet />
-          )}
-        </main>
+    <ProjectDisclosureScope userId={me.data?.id} projectId={projectId}>
+      <div className='flex min-h-screen flex-col'>
+        <AppHeader />
+        <div className='flex flex-1'>
+          <DisclosureScope name='sidebar'>
+            <aside className='w-72 shrink-0 border-r border-line bg-surface'>
+              <div className='sticky top-0 max-h-screen overflow-y-auto px-4 py-6'>
+                <Link
+                  to='/'
+                  className='mb-4 block px-2 text-xs text-ink-muted hover:text-ink'
+                >
+                  ← {t('projects.back')}
+                </Link>
+                <p className='mb-4 truncate px-2 text-lg font-semibold'>
+                  {project.data?.name ?? ' '}
+                </p>
+                <QuickTask projectId={projectId} />
+                <Link
+                  to='/projects/$projectId/passport'
+                  params={{ projectId }}
+                  className='mb-6 block rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink'
+                  activeProps={{
+                    className: 'bg-brand-soft !text-brand font-medium',
+                    'aria-current': 'page',
+                  }}
+                >
+                  {t('startingPoint.passport.nav')}
+                </Link>
+                {SHOW_NAVIGATOR && <NavigatorPanel projectId={projectId} />}
+                <p className='mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase'>
+                  {t('gates.navTitle')}
+                </p>
+                <nav aria-label={t('gates.navTitle')}>
+                  <ul className='flex flex-col gap-0.5'>
+                    {navGates.map((g) => (
+                      <GateLink
+                        key={g.slug}
+                        gate={g}
+                        projectId={projectId}
+                        list={sidebar.data?.find((x) => x.slug === g.slug)}
+                        product={productSidebar}
+                      />
+                    ))}
+                  </ul>
+                </nav>
+              </div>
+            </aside>
+          </DisclosureScope>
+          <main className='min-w-0 flex-1 px-10 py-8'>
+            {project.isError ? (
+              <Alert>{errorMessage(project.error, t('errors.notFound'))}</Alert>
+            ) : (
+              <DisclosureScope name={pathname}>
+                <Outlet />
+              </DisclosureScope>
+            )}
+          </main>
+        </div>
       </div>
-    </div>
+    </ProjectDisclosureScope>
   );
 }
 
@@ -124,15 +126,11 @@ function GateLink({
   gate,
   projectId,
   list,
-  expanded,
-  onToggle,
   product,
 }: {
   gate: GateDefinition;
   projectId: string;
   list: SidebarGate | undefined;
-  expanded: boolean;
-  onToggle: () => void;
   product: ProductSidebar | null;
 }) {
   const { t, i18n } = useTranslation();
@@ -158,6 +156,9 @@ function GateLink({
       status: null,
       onClick: () => reveal({ id: 'g4-company-visualization' }),
     });
+  const [expanded, setExpanded] = useDisclosurePreference<boolean>(
+    `gate:${gate.slug}:${product?.productId ?? 'company'}`,
+  );
   const steps: SidebarItem[] = product
     ? product.steps
         .filter((s) => s.gate === gate.slug)
@@ -211,11 +212,11 @@ function GateLink({
           <button
             type='button'
             className='absolute inset-y-0 right-1 my-auto flex h-8 w-8 items-center justify-center rounded-md text-ink-faint hover:bg-canvas hover:text-ink'
-            aria-expanded={expanded}
+            aria-expanded={!!expanded}
             aria-controls={listId}
             aria-label={toggleLabel}
             title={toggleLabel}
-            onClick={onToggle}
+            onClick={() => setExpanded(!expanded)}
           >
             <svg
               viewBox='0 0 24 24'

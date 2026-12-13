@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { useClipboard } from '../../lib/clipboard';
 import {
   type BlockStatus,
@@ -369,7 +370,10 @@ function GenericPageNextSteps({
         </SectionFrame>
       )}
       {legal && (
-        <details className='rounded-lg border border-line'>
+        <RememberedDetails
+          preference='site-audit-generic:GenericPageNextSteps'
+          className='rounded-lg border border-line'
+        >
           <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
             {t(`${lg}.related`)}
           </summary>
@@ -383,7 +387,7 @@ function GenericPageNextSteps({
               .map(([, name]) => name)
               .join(' · ')}
           </p>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );
@@ -483,7 +487,10 @@ function GenericPagePurpose({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='site-audit-generic:GenericPagePurpose'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
         {t(`${lg}.purpose`)}
       </summary>
@@ -527,7 +534,7 @@ function GenericPagePurpose({
           false,
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -592,7 +599,10 @@ function FormsCheck({
     </select>
   );
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='site-audit-generic:FormsCheck'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
         {t(`${fm}.title`)}
       </summary>
@@ -681,7 +691,7 @@ function FormsCheck({
           </table>
         </div>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

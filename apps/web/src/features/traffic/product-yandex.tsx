@@ -15,6 +15,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { ProductDirectTracking } from './product-direct-tracking';
@@ -133,7 +134,11 @@ export function ProductYandexGroup({
     review.error ?? values.error ?? webmaster.error ?? directUtm.error;
 
   return (
-    <details open className='rounded-xl border border-line bg-surface'>
+    <RememberedDetails
+      preference='product-yandex'
+      open
+      className='rounded-xl border border-line bg-surface'
+    >
       <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4'>
         <span className='flex flex-col gap-0.5'>
           <span className='text-sm font-semibold'>{t(`${k}.title`)}</span>
@@ -206,7 +211,7 @@ export function ProductYandexGroup({
           />
         ))}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -235,7 +240,7 @@ function ServiceBlock({
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <details
+    <RememberedDetails
       id={`g2-${service.id}`}
       open
       className='rounded-lg border border-line'
@@ -274,7 +279,7 @@ function ServiceBlock({
           />
         ))}
       </ol>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -315,7 +320,10 @@ function Step({
         </div>
         <Pill status={step.status} label={statusLabel(t, step.status, false)} />
       </div>
-      <details className='text-sm'>
+      <RememberedDetails
+        preference={`instructions:${step.id}`}
+        className='text-sm'
+      >
         <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
           {t('traffic.how')}
         </summary>
@@ -360,7 +368,7 @@ function Step({
             )}
           </p>
         </div>
-      </details>
+      </RememberedDetails>
       {sources}
       {!notNeeded && (
         <>

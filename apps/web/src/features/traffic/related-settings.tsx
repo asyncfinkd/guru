@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import type { TrafficRelatedRow } from '@guru/api-client';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +19,10 @@ export function RelatedSettings({
   const { t } = useTranslation();
   if (!rows?.length) return null;
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='related-settings:RelatedSettings'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-4 py-2 text-sm font-medium'>
         {t(`${k}.title`)}
       </summary>
@@ -51,6 +55,6 @@ export function RelatedSettings({
           </li>
         ))}
       </ul>
-    </details>
+    </RememberedDetails>
   );
 }

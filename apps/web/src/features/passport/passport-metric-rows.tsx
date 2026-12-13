@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import type {
   PassportFact,
   PassportMetricKind,
@@ -239,13 +240,16 @@ export function Rows({ scope }: { scope: PassportScope }) {
                 {known ? source : t(`${k}.expected`, { source })}
               </span>
               {known && (
-                <details className='mt-1 text-xs text-ink-muted'>
+                <RememberedDetails
+                  preference='passport-metric-rows:Rows'
+                  className='mt-1 text-xs text-ink-muted'
+                >
                   <summary className='cursor-pointer'>
                     {t(`${k}.sourceDetails`)}
                   </summary>
                   <Detail label={`${k}.baselineSlice`} fact={r.left} row={r} />
                   <Detail label={`${k}.currentSlice`} fact={r.right} row={r} />
-                </details>
+                </RememberedDetails>
               )}
             </div>
             <Value

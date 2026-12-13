@@ -9,6 +9,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { type NavTarget } from '../navigator/navigator-anchors';
@@ -67,7 +68,8 @@ export function CompanyLaunchPanel({
     (groups.length === 1 ? groups[0] : undefined);
   if (!groups.length) return null;
   return (
-    <details
+    <RememberedDetails
+      preference='company-launch:CompanyLaunchPanel'
       className='rounded-lg border border-line'
       onToggle={(event) => {
         if (event.currentTarget.open) setOpened(true);
@@ -134,7 +136,7 @@ export function CompanyLaunchPanel({
           )}
         </div>
       )}
-    </details>
+    </RememberedDetails>
   );
 }
 

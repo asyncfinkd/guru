@@ -1,5 +1,6 @@
 import type { JournalSection } from '@guru/api-client';
 import { useCallback, useSyncExternalStore } from 'react';
+import { useProjectDisclosureIdentity } from '../../components/disclosure';
 
 /**
  * Which journal sections are open, per project; closed by default and remembered (as on live, where the open
@@ -39,12 +40,13 @@ function subscribe(listener: () => void) {
 
 /** The open sections of a project and a setter. */
 export function useOpenSections(projectId: string) {
-  const raw = useSyncExternalStore(subscribe, () => read(projectId));
+  const identity = useProjectDisclosureIdentity() ?? projectId;
+  const raw = useSyncExternalStore(subscribe, () => read(identity));
   const open = new Set(raw.split(',').filter(Boolean));
   const set = useCallback(
     (section: JournalSection, value: boolean) =>
-      setSectionOpen(projectId, section, value),
-    [projectId],
+      setSectionOpen(identity, section, value),
+    [identity],
   );
   return [open, set] as const;
 }

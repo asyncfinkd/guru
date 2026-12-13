@@ -11,6 +11,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { reveal } from '../gates/sidebar-anchors';
@@ -177,7 +178,7 @@ function ProductService({
   const numbers = productNumbers(service);
 
   return (
-    <details
+    <RememberedDetails
       id={`g2-${service.id}`}
       className={`rounded-xl border border-line bg-surface ${notNeeded ? 'opacity-70' : ''}`}
     >
@@ -236,7 +237,7 @@ function ProductService({
           <p className='text-xs text-ink-muted'>{t(`${k}.statusNote`)}</p>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -374,7 +375,10 @@ function ProductStep({
             setDraft={setDraft}
             onEvent={onEvent}
           />
-          <details className='text-sm'>
+          <RememberedDetails
+            preference={`instructions:${step.id}`}
+            className='text-sm'
+          >
             <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
               {t('traffic.how')}
             </summary>
@@ -409,7 +413,7 @@ function ProductStep({
                 </>
               )}
             </div>
-          </details>
+          </RememberedDetails>
         </div>
       </div>
     </li>
@@ -589,7 +593,10 @@ function Outcome({
           url: data.url || t(`${k}.outcome.noUrl`),
         })}
       </p>
-      <details className='text-sm'>
+      <RememberedDetails
+        preference='product-services:Outcome'
+        className='text-sm'
+      >
         <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
           {t(`${k}.outcome.instructions`)}
         </summary>
@@ -617,7 +624,7 @@ function Outcome({
             <p className='text-xs text-ink-muted'>{t(`${k}.outcome.safety`)}</p>
           </div>
         )}
-      </details>
+      </RememberedDetails>
       <div className='flex flex-wrap gap-2'>
         {(['passed', 'failed'] as const).map((o) => {
           const pressed = saved?.outcome === o && saved.current;

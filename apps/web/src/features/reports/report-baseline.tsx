@@ -16,6 +16,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { reveal, stepAnchor, stepTitle } from '../gates/sidebar-anchors';
@@ -102,7 +103,7 @@ export function ReportBaseline({
   const [first, ...later] = data.checkpoints;
   const companyMetricMissing = !productId && !data.goal.metric;
   return (
-    <details
+    <RememberedDetails
       id={baselineAnchor(productId)}
       open
       className='rounded-xl border border-line bg-surface'
@@ -159,7 +160,10 @@ export function ReportBaseline({
           {t(`${k}.passport`)}
         </Link>
         {later.length > 0 && (
-          <details className='w-full'>
+          <RememberedDetails
+            preference='report-baseline:ReportBaseline:2'
+            className='w-full'
+          >
             <summary className='cursor-pointer font-medium'>
               {t(`${k}.versions`, { count: later.length })}
             </summary>
@@ -173,7 +177,7 @@ export function ReportBaseline({
                 />
               ))}
             </div>
-          </details>
+          </RememberedDetails>
         )}
         <Button
           variant='secondary'
@@ -186,7 +190,7 @@ export function ReportBaseline({
           {message}
         </p>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -254,7 +258,7 @@ function Checkpoint({
         <p>{t(`${k}.budget`, { budget: amount(goal.budget) })}</p>
       )}
       <p>{t(`${k}.composition`)}</p>
-      <details>
+      <RememberedDetails preference='report-baseline:Checkpoint'>
         <summary className='cursor-pointer font-medium'>
           {t(`${k}.details`)}
         </summary>
@@ -263,12 +267,12 @@ function Checkpoint({
           {sources === 1 ? (
             list
           ) : (
-            <details>
+            <RememberedDetails preference='report-baseline:Checkpoint:2'>
               <summary className='cursor-pointer'>
                 {t(`${k}.sources`, { count: sources })}
               </summary>
               <div className='mt-1 flex flex-col gap-1'>{list}</div>
-            </details>
+            </RememberedDetails>
           )}
           {item.readiness.map((r) => (
             <p key={r.key}>
@@ -280,7 +284,7 @@ function Checkpoint({
           ))}
           <p>{t(`${k}.facts`)}</p>
         </div>
-      </details>
+      </RememberedDetails>
     </div>
   );
 }

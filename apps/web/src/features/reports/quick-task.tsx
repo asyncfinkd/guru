@@ -1,3 +1,4 @@
+import { useProjectDisclosureIdentity } from '../../components/disclosure';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,6 +15,7 @@ const k = 'reports.quick';
  */
 export function QuickTask({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  const identity = useProjectDisclosureIdentity() ?? projectId;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -34,7 +36,7 @@ export function QuickTask({ projectId }: { projectId: string }) {
       { section: 'new', task: title },
       {
         onSuccess: () => {
-          setSectionOpen(projectId, 'new', true);
+          setSectionOpen(identity, 'new', true);
           close();
         },
       },

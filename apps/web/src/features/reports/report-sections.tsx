@@ -11,6 +11,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
@@ -65,7 +66,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <details
+    <RememberedDetails
       id={id}
       open={open}
       className='rounded-xl border border-line bg-surface'
@@ -85,7 +86,7 @@ function Section({
       <div className='flex flex-col items-start gap-3 border-t border-line px-5 py-4 text-sm'>
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -93,14 +94,17 @@ function Section({
 function NoSources({ mode }: { mode: string }) {
   const { t } = useTranslation();
   return (
-    <details className='w-full'>
+    <RememberedDetails
+      preference='report-sections:NoSources'
+      className='w-full'
+    >
       <summary className='cursor-pointer font-medium'>
         {t(`${k}.sources`, { count: 0 })}
       </summary>
       <p className='mt-1 text-ink-muted'>
         {mode} · {t('reports.baseline.source.unset')}
       </p>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -168,7 +172,10 @@ export function ReportSections({
               events={history.slice(0, SHOWN)}
             />
             {history.length > SHOWN && (
-              <details className='w-full'>
+              <RememberedDetails
+                preference='report-sections:ReportSections'
+                className='w-full'
+              >
                 <summary className='cursor-pointer font-medium'>
                   {t(`${k}.history.earlier`, { count: history.length - SHOWN })}
                 </summary>
@@ -178,7 +185,7 @@ export function ReportSections({
                   events={history.slice(SHOWN)}
                   start={11}
                 />
-              </details>
+              </RememberedDetails>
             )}
           </>
         )}

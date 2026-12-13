@@ -19,6 +19,7 @@ import {
   TextAreaField,
   TextField,
 } from '../../components/ui';
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { taskAnchor } from '../reports/task-journal-model';
 import { smallBtn } from './blog-parts';
 import { formatStamp, templateDateLabel } from './marketing-calendar-format';
@@ -52,6 +53,10 @@ const pill = (status: string) =>
         ? 'border-status-work/40 text-status-work'
         : 'border-line text-ink-muted'
   }`;
+
+function calendarDisclosureKey({ event, template, date }: CalendarCard) {
+  return `calendar-card:${event?.id ?? template?.key}:${date ?? ''}`;
+}
 
 /** One occurrence of an event or a catalogue occasion (legacy `g6CalendarRow`). */
 export function CalendarCardView({
@@ -88,7 +93,8 @@ export function CalendarCardView({
       ]
     : [dateLabel];
   return (
-    <details
+    <RememberedDetails
+      preference={calendarDisclosureKey(card)}
       className='rounded-lg border border-line bg-surface'
       open={open}
       data-calendar-event={event?.id}
@@ -124,7 +130,7 @@ export function CalendarCardView({
           />
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -270,7 +276,7 @@ function PlanBlock({
     <div className='flex flex-col gap-1 rounded-md bg-canvas px-3 py-2'>
       <strong>{owner}</strong>
       <PlanSummary plan={plan} />
-      <details>
+      <RememberedDetails preference='marketing-calendar-cards:PlanBlock'>
         <summary className='cursor-pointer text-sm'>
           {t(`${kc}.plan.${planned ? 'change' : 'schedule'}`)}
         </summary>
@@ -307,7 +313,7 @@ function PlanBlock({
             </Button>
           </div>
         </form>
-      </details>
+      </RememberedDetails>
     </div>
   );
 }
@@ -403,7 +409,7 @@ function EventBody({
         )}
       </div>
       {event.editable && (
-        <details>
+        <RememberedDetails preference='marketing-calendar-cards:EventBody'>
           <summary className='cursor-pointer text-sm'>
             {t(`${kc}.card.edit`)}
           </summary>
@@ -415,7 +421,7 @@ function EventBody({
               onFeedback={onFeedback}
             />
           </div>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );
@@ -584,7 +590,8 @@ export function EventForm({
         value={draft.details}
         onChange={(e) => set({ details: e.target.value })}
       />
-      <details
+      <RememberedDetails
+        preference='marketing-calendar-cards:EventForm'
         open={draft.type === 'external' && !draft.source ? true : undefined}
       >
         <summary className='cursor-pointer text-sm'>
@@ -610,7 +617,7 @@ export function EventForm({
             onChange={(e) => set({ geography: e.target.value })}
           />
         </div>
-      </details>
+      </RememberedDetails>
       <div>
         <Button type='submit' disabled={pending}>
           {t(`${kc}.form.${event ? 'save' : 'create'}`)}

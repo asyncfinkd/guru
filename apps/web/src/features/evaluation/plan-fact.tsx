@@ -10,6 +10,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { errorMessage } from '../../lib/api';
 import { evaluationKey, fmt, fmtDate } from './import-api';
 import { percent, setPlanLink } from './plan-api';
@@ -153,7 +154,11 @@ function PlanDetails({
     }
   };
   return (
-    <details className={disclosure} data-evaluation-plan={o.campaign_id}>
+    <RememberedDetails
+      preference={`plan:${o.campaign_id}:${o.period_start}:${o.period_end}`}
+      className={disclosure}
+      data-evaluation-plan={o.campaign_id}
+    >
       <summary className={summary}>{t(`${p}.details`)}</summary>
       <div className='flex flex-col gap-2 border-t border-line px-3 py-2 text-xs'>
         <p>
@@ -203,7 +208,7 @@ function PlanDetails({
           ))}
         </p>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -363,7 +368,10 @@ function CompareCard({ o }: { o: EvalObservationView }) {
     <div className={card} data-evaluation-observation={o.campaign_id}>
       <PartialPeriod observation={o} />
       <MetricTable o={o} plan />
-      <details className={disclosure}>
+      <RememberedDetails
+        preference={`plan-fact:${o.campaign_id}:${o.period_start}:${o.period_end}`}
+        className={disclosure}
+      >
         <summary className={summary}>{t(`${c}.dynamics`)}</summary>
         <div className='flex flex-col gap-1 border-t border-line px-3 py-2'>
           {o.dynamics ? (
@@ -386,8 +394,11 @@ function CompareCard({ o }: { o: EvalObservationView }) {
             <p>{t(`${c}.dynamicsNone`)}</p>
           )}
         </div>
-      </details>
-      <details className={disclosure}>
+      </RememberedDetails>
+      <RememberedDetails
+        preference={`finance:${o.campaign_id}:${o.period_start}:${o.period_end}`}
+        className={disclosure}
+      >
         <summary className={summary}>{t(`${c}.finance`)}</summary>
         <div className='flex flex-col gap-1 border-t border-line px-3 py-2'>
           <p>
@@ -409,7 +420,7 @@ function CompareCard({ o }: { o: EvalObservationView }) {
           </p>
           <p className={note}>{t(`${c}.financeNote`)}</p>
         </div>
-      </details>
+      </RememberedDetails>
     </div>
   );
 }

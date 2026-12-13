@@ -1,3 +1,7 @@
+import {
+  Disclosure as RememberedDetails,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { useClipboard } from '../../lib/clipboard';
 import {
   type ProductComparison,
@@ -95,7 +99,10 @@ export function ProductComparisonBlock({
   const [error, setError] = useState<unknown>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const [expanded, setExpanded] = useState('');
+  const [expanded, setExpanded] = useRememberedDisclosure(
+    'product-expanded-competitor',
+    '',
+  );
   const [formOpen, setFormOpen] = useState(false);
   const [undo, setUndo] = useState<{
     id: string;
@@ -180,7 +187,10 @@ export function ProductComparisonBlock({
 
   return (
     <Card className='p-0' id='product-comparison-block'>
-      <details className='group'>
+      <RememberedDetails
+        preference='product-comparison:ProductComparisonBlock'
+        className='group'
+      >
         <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
           <span>
             <span className='block font-semibold'>{t(`${pk}.title`)}</span>
@@ -336,7 +346,7 @@ export function ProductComparisonBlock({
             />
           </div>
         </div>
-      </details>
+      </RememberedDetails>
     </Card>
   );
 }
@@ -389,7 +399,10 @@ function Guide(props: {
   const k = `${pk}.guide`;
   const { data, current } = props;
   const { copy, status } = useClipboard(1600);
-  const [matchesOpen, setMatchesOpen] = useState(true);
+  const [matchesOpen, setMatchesOpen] = useRememberedDisclosure(
+    'product-matches',
+    true,
+  );
   const phrases = data.phrases;
   const counts = current.counts;
   return (
@@ -1422,9 +1435,12 @@ function Queries({
 }) {
   const { t } = useTranslation();
   const k = `${pk}.queries`;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRememberedDisclosure('product-queries', false);
   const [view, setView] = useState<QueriesView>(queriesDefault);
-  const [expanded, setExpanded] = useState('');
+  const [expanded, setExpanded] = useRememberedDisclosure(
+    'product-expanded-query',
+    '',
+  );
   const phrases = data.phrases;
   const { rows, shown } = queryRows(phrases, view);
   const relevanceLabel = (r: string | null | undefined) =>
@@ -1601,7 +1617,11 @@ function Grid({
   const c2 = `${pk}.criteria`;
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
-  const [details, setDetails] = useState<Set<string>>(new Set());
+  const [storedDetails, setDetails] = useRememberedDisclosure<string[]>(
+    'product-criteria',
+    [],
+  );
+  const details = new Set(storedDetails);
   const narrow = useNarrow();
   const view = columnsPage(data.competitors, filter, page, pageSize(narrow));
   const columns = view.rows;
@@ -1896,9 +1916,7 @@ function ComparisonCriteria({
     cell: (c: ProductCompetitor) => ReactNode,
     key: string,
   ) => import('react').JSX.Element;
-  setDetails: import('react').Dispatch<
-    import('react').SetStateAction<Set<string>>
-  >;
+  setDetails: (change: (current: string[]) => string[]) => void;
   segments: (
     value: ProductCriterionAnswer,
     onPick: (v: string) => void,
@@ -1955,7 +1973,7 @@ function ComparisonCriteria({
                         const next = new Set(d);
                         if (next.has(criterion.id)) next.delete(criterion.id);
                         else next.add(criterion.id);
-                        return next;
+                        return [...next];
                       })
                     }
                   >

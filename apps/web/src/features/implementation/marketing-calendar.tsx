@@ -17,6 +17,7 @@ import {
   Skeleton,
   TextField,
 } from '../../components/ui';
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
 import {
@@ -280,7 +281,10 @@ function Disclosure({
   children: React.ReactNode;
 }) {
   return (
-    <details className='rounded-xl border border-line bg-surface'>
+    <RememberedDetails
+      preference='marketing-calendar:Disclosure'
+      className='rounded-xl border border-line bg-surface'
+    >
       <summary className='flex cursor-pointer flex-col px-4 py-3'>
         <strong>{title}</strong>
         <span className='text-xs text-ink-muted'>{hint}</span>
@@ -288,7 +292,7 @@ function Disclosure({
       <div className='flex flex-col gap-2 border-t border-line px-4 py-3'>
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -513,7 +517,8 @@ function DayPanel({
           {t(`${kc}.addPublication`)}
         </Button>
       </div>
-      <details
+      <RememberedDetails
+        preference='marketing-calendar:DayPanel'
         ref={addRef}
         className='rounded-xl border border-line bg-surface'
       >
@@ -535,7 +540,7 @@ function DayPanel({
             onFeedback={onFeedback}
           />
         </div>
-      </details>
+      </RememberedDetails>
     </section>
   );
 }

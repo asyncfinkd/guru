@@ -1,3 +1,4 @@
+import { DisclosureScope } from '../../components/disclosure';
 import type { Product } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -91,7 +92,9 @@ export function EvaluationPicker({
           </optgroup>
         ))}
       </SelectField>
-      {children(selected)}
+      <DisclosureScope name={selected ? `product:${selected.id}` : null}>
+        {children(selected)}
+      </DisclosureScope>
     </>
   );
 }

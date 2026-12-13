@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
@@ -24,7 +25,8 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
   return (
     <section className='flex flex-col gap-2'>
       <h4 className='font-semibold'>{t(`${k}.title`)}</h4>
-      <details
+      <RememberedDetails
+        preference='company-paid-tools'
         className='rounded-lg border border-line'
         onToggle={(e) => setOpen(e.currentTarget.open)}
       >
@@ -63,7 +65,7 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
             />
           )}
         </div>
-      </details>
+      </RememberedDetails>
       <CompanyRsyaCard projectId={projectId} />
     </section>
   );
@@ -104,7 +106,10 @@ function SearchIntentCard({
   const [editing, setEditing] = useState<Group | 'new' | null>(null);
   const active = editing === 'new' ? null : editing;
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference={`search-intent:${intent.intent}`}
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 font-medium'>
         {t(`startingPoint.intent.names.${intent.intent}`)}
       </summary>
@@ -173,7 +178,7 @@ function SearchIntentCard({
           </p>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

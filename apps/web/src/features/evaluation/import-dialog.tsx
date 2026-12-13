@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { catalogQuery, errorMessage } from '../../lib/api';
 import {
@@ -395,7 +396,10 @@ function ReportForm({
       <p className={note}>
         {t(`${k}.duplicates`, { count: report.duplicates })}
       </p>
-      <details className='rounded-md border border-line'>
+      <RememberedDetails
+        preference='import-dialog:ReportForm'
+        className='rounded-md border border-line'
+      >
         <summary className='cursor-pointer px-3 py-2 text-xs font-medium'>
           {t(`${k}.firstRows`)}
         </summary>
@@ -423,7 +427,7 @@ function ReportForm({
             </tbody>
           </table>
         </div>
-      </details>
+      </RememberedDetails>
       <span className='flex flex-wrap gap-2'>
         <button
           type='button'

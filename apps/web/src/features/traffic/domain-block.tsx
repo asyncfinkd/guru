@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   type DomainService,
@@ -67,7 +68,7 @@ export function DomainBlock({
   const days = daysLeft(o?.certificate, Date.now());
 
   return (
-    <details
+    <RememberedDetails
       id='g2-company-domain'
       className='rounded-xl border border-line bg-surface'
     >
@@ -134,7 +135,7 @@ export function DomainBlock({
             </>
           )}
         </div>
-        <details>
+        <RememberedDetails preference='domain-block:DomainBlock:2'>
           <summary className='cursor-pointer font-medium'>
             {t(`${k}.details`)}
           </summary>
@@ -144,7 +145,7 @@ export function DomainBlock({
               {t(`${k}.history`, { n: domain.history_count })}
             </p>
             {domain.history.map((h) => (
-              <details key={h.id}>
+              <RememberedDetails preference={`domain-check:${h.id}`} key={h.id}>
                 <summary className='cursor-pointer text-xs'>
                   {at(h.observation.checked_at)} ·{' '}
                   {t(
@@ -154,7 +155,7 @@ export function DomainBlock({
                 <pre className={pre}>
                   {JSON.stringify(h.observation, null, 2)}
                 </pre>
-              </details>
+              </RememberedDetails>
             ))}
             <a
               href='https://www.ssllabs.com/ssltest/'
@@ -166,10 +167,10 @@ export function DomainBlock({
             </a>
             <p className='text-xs text-ink-muted'>{t(`${k}.sslNote`)}</p>
           </div>
-        </details>
+        </RememberedDetails>
         <RelatedSettings projectId={projectId} rows={related} />
       </section>
-    </details>
+    </RememberedDetails>
   );
 }
 

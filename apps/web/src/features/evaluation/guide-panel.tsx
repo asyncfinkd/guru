@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import type { EvaluationTool } from '@guru/api-client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +23,8 @@ export function GuidePanel({
   const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
   return (
-    <details
+    <RememberedDetails
+      preference={`export-guide:${tool}`}
       className='rounded-lg border border-line'
       data-export-guide={tool}
       onToggle={(e) => e.currentTarget.open && setOpened(true)}
@@ -31,7 +33,7 @@ export function GuidePanel({
         {t(`${g}.title`)}
       </summary>
       {opened && <GuideBody tool={tool} place={place} scope={scope} />}
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -50,18 +52,29 @@ function GuideBody({
     <div className='flex flex-col gap-2 border-t border-line px-3 py-3 text-sm'>
       <p className='text-xs text-ink-muted'>{guide.context}</p>
       {guide.reports.map((r) => (
-        <details key={r.id} className={sub} data-export-report={r.id}>
+        <RememberedDetails
+          preference={`export-report:${r.id}`}
+          key={r.id}
+          className={sub}
+          data-export-report={r.id}
+        >
           <summary className={subSummary}>{r.title}</summary>
           <div className='flex flex-col gap-2 border-t border-line px-3 py-2'>
-            <details className={sub}>
+            <RememberedDetails
+              preference='guide-panel:GuideBody:2'
+              className={sub}
+            >
               <summary className={subSummary}>{t(`${g}.what`)}</summary>
               <div className='flex flex-col gap-1 border-t border-line px-3 py-2'>
                 {r.what.map((p) => (
                   <p key={p}>{p}</p>
                 ))}
               </div>
-            </details>
-            <details className={sub}>
+            </RememberedDetails>
+            <RememberedDetails
+              preference='guide-panel:GuideBody:3'
+              className={sub}
+            >
               <summary className={subSummary}>{t(`${g}.where`)}</summary>
               <div className='flex flex-col gap-2 border-t border-line px-3 py-2'>
                 {r.service ? (
@@ -96,17 +109,20 @@ function GuideBody({
                   {t(`${g}.helpChecked`)}
                 </p>
               </div>
-            </details>
-            <details className={sub}>
+            </RememberedDetails>
+            <RememberedDetails
+              preference='guide-panel:GuideBody:4'
+              className={sub}
+            >
               <summary className={subSummary}>{t(`${g}.check`)}</summary>
               <ol className='list-decimal border-t border-line py-2 pr-3 pl-8'>
                 {r.checks.map((c) => (
                   <li key={c}>{c}</li>
                 ))}
               </ol>
-            </details>
+            </RememberedDetails>
           </div>
-        </details>
+        </RememberedDetails>
       ))}
     </div>
   );

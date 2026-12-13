@@ -1,3 +1,4 @@
+import { DisclosureScope } from '../../components/disclosure';
 import type { GateDefinition, Product } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -132,20 +133,22 @@ export function Gate5Page({
       {catalog.isError && (
         <Alert>{errorMessage(catalog.error, t('errors.generic'))}</Alert>
       )}
-      <section key={product?.id ?? 'company'}>
-        <h2 className='mb-4 text-lg font-semibold'>
-          {product
-            ? t(`${k}.productTitle`, { name: product.name })
-            : t(`${k}.company`)}
-        </h2>
-        <div className='flex flex-col gap-2'>
-          <CompanyCommand scope={scope} />
-          <CompanyFunnel scope={scope} />
-          <LearningLoop scope={scope} />
-          <ForecastHistory />
-          <ForecastSources scope={scope} />
-        </div>
-      </section>
+      <DisclosureScope name={product ? `product:${product.id}` : null}>
+        <section key={product?.id ?? 'company'}>
+          <h2 className='mb-4 text-lg font-semibold'>
+            {product
+              ? t(`${k}.productTitle`, { name: product.name })
+              : t(`${k}.company`)}
+          </h2>
+          <div className='flex flex-col gap-2'>
+            <CompanyCommand scope={scope} />
+            <CompanyFunnel scope={scope} />
+            <LearningLoop scope={scope} />
+            <ForecastHistory />
+            <ForecastSources scope={scope} />
+          </div>
+        </section>
+      </DisclosureScope>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
@@ -20,7 +21,7 @@ export function CompanyBlogBlock({ projectId }: { projectId: string }) {
   const error = add.error ?? edit.error;
 
   return (
-    <details
+    <RememberedDetails
       open
       id='g4-company-blog'
       className='rounded-xl border border-line bg-surface'
@@ -81,6 +82,6 @@ export function CompanyBlogBlock({ projectId }: { projectId: string }) {
           </section>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

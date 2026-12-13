@@ -8,6 +8,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { api } from '../../lib/api';
 import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
@@ -288,7 +289,10 @@ export function CookieCard({
             docName={docName}
           />
           {cookie.mode !== 'none' && (
-            <details className='rounded-lg border border-line'>
+            <RememberedDetails
+              preference='site-audit-cookie:CookieCard'
+              className='rounded-lg border border-line'
+            >
               <summary className='cursor-pointer px-3 py-2 text-sm'>
                 {cookie.tilda
                   ? t(`${ck}.setup.noticeTitle`)
@@ -308,7 +312,7 @@ export function CookieCard({
                 <Ext href={TILDA.cookie}>{t(`${ck}.helpCookie`)}</Ext>
                 <Ext href={TILDA.chrome}>{t(`${ck}.helpChrome`)}</Ext>
               </div>
-            </details>
+            </RememberedDetails>
           )}
           <CookieSources
             planFields={planFields}
@@ -471,7 +475,10 @@ function CookieSources({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='site-audit-cookie:CookieSources'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 text-sm'>
         {t(`${ck}.sources`)}
       </summary>
@@ -539,7 +546,7 @@ function CookieSources({
         </Ext>
         {prior}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -578,7 +585,10 @@ function SimpleEditor({
   );
   const label = (key: string) => t(`${ck}.fields.${key}`);
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='site-audit-cookie:SimpleEditor'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 text-sm'>
         {t(`${ck}.${none ? 'savedTexts' : 'layout'}`)}
       </summary>
@@ -597,14 +607,17 @@ function SimpleEditor({
           </div>
         )}
         {policy && (
-          <details className='rounded-lg border border-line'>
+          <RememberedDetails
+            preference='site-audit-cookie:SimpleEditor:2'
+            className='rounded-lg border border-line'
+          >
             <summary className='cursor-pointer px-3 py-2 text-xs'>
               {label('policy')}
             </summary>
             <div className='border-t border-line p-3'>
               {field('policy', label('policy'))}
             </div>
-          </details>
+          </RememberedDetails>
         )}
         <button type='button' className={button} onClick={copy}>
           {t(`${ck}.copy`)}
@@ -614,7 +627,10 @@ function SimpleEditor({
             {copied}
           </span>
         )}
-        <details className='rounded-lg border border-line'>
+        <RememberedDetails
+          preference='site-audit-cookie:SimpleEditor:3'
+          className='rounded-lg border border-line'
+        >
           <summary className='cursor-pointer px-3 py-2 text-xs'>
             {t(`${ck}.options`)}
           </summary>
@@ -654,19 +670,22 @@ function SimpleEditor({
               </fieldset>
             ))}
             {archived.length > 0 && (
-              <details className='rounded-lg border border-line'>
+              <RememberedDetails
+                preference='site-audit-cookie:SimpleEditor:4'
+                className='rounded-lg border border-line'
+              >
                 <summary className='cursor-pointer px-3 py-2 text-xs'>
                   {t(`${ck}.archived`)}
                 </summary>
                 <div className='flex flex-col gap-2 border-t border-line p-3'>
                   {archived.map((key) => field(key, label(key)))}
                 </div>
-              </details>
+              </RememberedDetails>
             )}
           </div>
-        </details>
+        </RememberedDetails>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -690,7 +709,10 @@ function Notes({
   );
   if (!sections.length) return null;
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='site-audit-cookie:Notes'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 text-xs'>
         {t(`${ck}.t972.notes.title`)}
       </summary>
@@ -728,7 +750,7 @@ function Notes({
           </div>
         ))}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

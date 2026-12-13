@@ -10,6 +10,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
@@ -64,7 +65,7 @@ export function ContentPlanBlock({
   const error = Object.values(mutations).find((m) => m.error)?.error;
 
   return (
-    <details
+    <RememberedDetails
       id={`${anchor}-plan`}
       className='rounded-xl border border-line bg-surface'
     >
@@ -143,7 +144,7 @@ export function ContentPlanBlock({
           <ProductPaidTools projectId={projectId} productId={productId} />
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -263,7 +264,10 @@ function Priorities({
           {t(`${kp}.toCalendar`)}
         </button>
       </div>
-      <details className='rounded-lg border border-line px-3 py-2'>
+      <RememberedDetails
+        preference='content-plan:Priorities'
+        className='rounded-lg border border-line px-3 py-2'
+      >
         <summary className='cursor-pointer'>{t(`${kp}.baseTitle`)}</summary>
         <div className='mt-2 flex flex-wrap gap-3'>
           <label className='flex flex-col gap-1'>
@@ -317,7 +321,7 @@ function Priorities({
             {t(`${kp}.readiness`)}
           </Link>
         </p>
-      </details>
+      </RememberedDetails>
     </div>
   );
 }
