@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { ProductDirectTracking } from './product-direct-tracking';
 import { ProductMetrikaGoalDetails } from './product-metrika-goal-details';
 import { ProductUtmControl } from './product-utm';
 import { productTrafficQuery } from './product-services-model';
@@ -618,6 +619,22 @@ export function Sources({
           }
           href='#g2-product-yandex-metrika-goal'
         />
+        {y.services.some(
+          (item) => item.id === service && item.status !== 'not_needed',
+        ) && (
+          <ProductDirectTracking
+            contextKey={JSON.stringify([
+              data.url,
+              y.counter_id,
+              y.goal?.id,
+              y.goal?.counter,
+              y.direct_account,
+            ])}
+            projectId={projectId}
+            productId={productId}
+            disabled={disabled}
+          />
+        )}
       </div>
     );
   if (step === 'counter')

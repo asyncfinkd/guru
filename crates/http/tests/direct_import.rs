@@ -715,6 +715,112 @@ async fn delegated_direct_import_uses_advertiser_identity_and_currency(pool: PgP
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn product_tracking_reads_only_linked_campaigns_from_the_bound_account(pool: PgPool) {
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    let app = guru_http::router(state(pool.clone(), &stub.uri()));
+    let (cookie, project) = connected_project(&app, "direct-tracking@example.com").await;
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}");
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Пицца"})),
+    )
+    .await;
+    let products_path = format!("{root}/products");
+    let add_product = |name: &str| {
+        call(
+            &app,
+            "POST",
+            &products_path,
+            c,
+            Some(json!({"name":name,"primary_category_id":category.body["id"]})),
+        )
+    };
+    let first = add_product("Маргарита").await;
+    let second = add_product("Пепперони").await;
+    let product = first.body["id"].as_str().unwrap();
+    let other = second.body["id"].as_str().unwrap();
+    let project_id = project.parse::<uuid::Uuid>().unwrap();
+    let product_id = product.parse::<uuid::Uuid>().unwrap();
+    guru_db::metrika_company::save(
+        &pool,
+        project_id,
+        &guru_db::metrika_company::Values {
+            counter_id: Some("125".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    guru_db::product_yandex::save_goal(
+        &pool,
+        project_id,
+        product_id,
+        Some(&guru_db::product_yandex::Goal {
+            id: "1200".into(),
+            name: "Заказ".into(),
+            counter: "125".into(),
+        }),
+    )
+    .await
+    .unwrap();
+
+    for (account, id) in [
+        ("pizza-ads", "72057594037927937"),
+        ("another-account", "3200"),
+    ] {
+        sqlx::query(
+            "insert into evaluation_campaigns
+            (id, project_id, tool, family, account_id, external_id, name, product_id)
+            values ($1,$2,'yandex_search','yandex_direct',$3,$4,'Поиск',$5)",
+        )
+        .bind(uuid::Uuid::new_v4())
+        .bind(project_id)
+        .bind(account)
+        .bind(id)
+        .bind(product_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    stub.reset().await;
+    Mock::given(method("POST"))
+        .and(path("/json/v501/campaigns"))
+        .and(h("Authorization", "Bearer dr-token"))
+        .and(body_partial_json(json!({
+            "method":"get", "params":{"SelectionCriteria":{"Ids":[72057594037927937_u64]}}
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Campaigns":[{
+            "Id":72057594037927937_u64, "Type":"UNIFIED_CAMPAIGN",
+            "UnifiedCampaign":{"CounterIds":{"Items":[125]},
+               "BiddingStrategy":{"Search":{"BiddingStrategyType":"AVERAGE_CPA","AverageCpa":{"GoalId":900}},
+                                  "Network":{"BiddingStrategyType":"SERVING_OFF"}}}
+        }]}})))
+        .expect(1)
+        .mount(&stub).await;
+
+    let path = |id| format!("{root}/products/{id}/traffic-readiness/yandex/direct-tracking");
+    let result = call(&app, "GET", &path(product), c, None).await;
+    assert_eq!(result.status, StatusCode::OK, "{:?}", result.body);
+    assert_eq!(result.body["state"], "checked");
+    assert_eq!(result.body["skipped"], 1);
+    assert_eq!(
+        result.body["campaigns"],
+        json!([{
+            "campaign_id":"72057594037927937",
+            "counter":{"expected":"125","actual":["125"],"state":"match"},
+            "goal":{"expected":"1200","actual":["900"],"state":"mismatch"}
+        }])
+    );
+    let other = call(&app, "GET", &path(other), c, None).await;
+    assert_eq!(other.body["state"], "no_campaign");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn direct_import_refusals_and_provider_failures(pool: PgPool) {
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;
