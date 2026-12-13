@@ -128,8 +128,10 @@ ssh -t root@13.140.172.130 'set -a; . /etc/guru/guru.env; set +a; /opt/guru/bin/
   `deploy/board-notify.mjs` (→ `/usr/local/lib/guru/board-notify.mjs`, Node from
   the system) every 30 seconds as user `guru`; it diffs the board with the last
   snapshot in `/var/lib/guru-board-notify/snapshot.json` and sends status,
-  field, title, open/closed, assignee, label, archive and add/remove changes.
-  The first run only saves the snapshot; a failed Telegram send keeps the old
+  field, title, open/closed, assignee, label, archive and add/remove changes,
+  plus new comments on board issues and PRs (author and the first 300
+  characters; edits are not sent; up to 10 new comments per item per run). The
+  first run only saves the snapshot; a failed Telegram send keeps the old
   snapshot, so the change is sent again on the next run. Installed by
   `deploy/setup-board-notify.sh` (idempotent, run from your machine). Secrets
   only in `/etc/guru/board-notify.env` (root:guru 640): `PROJECT_TOKEN` (classic

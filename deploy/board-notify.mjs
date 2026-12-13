@@ -55,11 +55,13 @@ query($owner: String!, $number: Int!, $cursor: String) {
               title number url state
               assignees(first: 10) { nodes { login } }
               labels(first: 20) { nodes { name } }
+              comments(last: 10) { nodes { id url body author { login } } }
             }
             ... on PullRequest {
               title number url state
               assignees(first: 10) { nodes { login } }
               labels(first: 20) { nodes { name } }
+              comments(last: 10) { nodes { id url body author { login } } }
             }
           }
         }
@@ -113,6 +115,13 @@ async function fetchBoard() {
         assignees: (c.assignees?.nodes ?? []).map((a) => a.login).sort(),
         labels: (c.labels?.nodes ?? []).map((l) => l.name).sort(),
         fields,
+        // Latest comments only; a comment is reported once, when its id is new.
+        comments: (c.comments?.nodes ?? []).map((m) => ({
+          id: m.id,
+          url: m.url,
+          author: m.author?.login ?? 'ghost',
+          body: m.body,
+        })),
       };
     }
     cursor = project.items.pageInfo.hasNextPage
@@ -133,6 +142,18 @@ function heading(item) {
   return item.url
     ? `<a href="${esc(item.url)}">${label}</a>`
     : `<b>${label}</b>`;
+}
+
+const COMMENT_PREVIEW = 300;
+
+function commentPreview(body) {
+  const text = String(body ?? '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > COMMENT_PREVIEW
+    ? `${text.slice(0, COMMENT_PREVIEW)}…`
+    : text;
 }
 
 const listDiff = (before, after) => {
@@ -178,6 +199,16 @@ export function diffBoards(prev, next) {
     const labels = listDiff(old.labels, item.labels);
     if (labels) lines.push(`Labels: ${esc(labels)}`);
     if (lines.length) messages.push(`✏️ ${heading(item)}\n${lines.join('\n')}`);
+    // Snapshots saved before comments were tracked have none: report nothing then.
+    if (old.comments) {
+      const seen = new Set(old.comments.map((m) => m.id));
+      for (const m of item.comments ?? []) {
+        if (seen.has(m.id)) continue;
+        messages.push(
+          `💬 ${heading(item)}\n<b>${esc(m.author)}</b>: ${esc(commentPreview(m.body))}\n<a href="${esc(m.url)}">კომენტარის ნახვა</a>`,
+        );
+      }
+    }
   }
   for (const [id, item] of Object.entries(prev.items)) {
     if (!next.items[id]) messages.push(`🗑 ${heading(item)}\nამოიშალა ბორდიდან`);
