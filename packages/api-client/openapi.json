@@ -26144,6 +26144,16 @@
               }
             ]
           },
+          "image_checks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RsyaImageView"
+            },
+            "description": "One validation result per saved РСЯ image."
+          },
           "issues": {
             "type": "array",
             "items": {
@@ -26194,6 +26204,24 @@
           "goal_unconfirmed"
         ]
       },
+      "CompanyLaunchImages": {
+        "type": "object",
+        "required": [
+          "images",
+          "preview_image"
+        ],
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaImage"
+            }
+          },
+          "preview_image": {
+            "type": "string"
+          }
+        }
+      },
       "CompanyLaunchInput": {
         "type": "object",
         "required": [
@@ -26219,6 +26247,8 @@
           "offer_unavailable",
           "headline_missing",
           "ad_text_missing",
+          "image_missing",
+          "images_need_review",
           "segment_missing",
           "period_incomplete"
         ]
@@ -26239,6 +26269,17 @@
           "budget"
         ],
         "properties": {
+          "ad_images": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyLaunchImages",
+                "description": "Omit to keep the group's saved images. An empty list clears them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ad_text": {
             "type": "string"
           },

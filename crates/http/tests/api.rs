@@ -3365,6 +3365,89 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
         read(&search_workspace).await.body["intents"],
         search.body["intents"]
     );
+
+    // #113: the draft can hold images with warnings, and only its own launch reads them.
+    assert!(
+        saved_rsya.body["issues"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("image_missing"))
+    );
+    let save_images = |version, settings: Value| {
+        call(
+            &app,
+            "PUT",
+            &rsya_url,
+            c,
+            Some(json!({"version":version,"settings":settings})),
+            None,
+        )
+    };
+    let image_id = uuid::Uuid::new_v4();
+    let mut creative = saved_rsya.body["settings"].clone();
+    creative["ad_images"] = json!({
+        "images":[{"id":image_id,"url":"https://shop.example/collection.png",
+            "name":"Коллекция", "width":200, "height":200, "link":true}],
+        "preview_image":image_id
+    });
+    let invalid = save_images(1, creative.clone()).await;
+    assert_eq!(invalid.status, StatusCode::OK, "{:?}", invalid.body);
+    assert_eq!(
+        invalid.body["image_checks"][0]["issues"],
+        json!(["too_small"])
+    );
+    assert!(
+        invalid.body["issues"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("images_need_review"))
+    );
+
+    creative["ad_images"]["images"][0]["width"] = json!(800);
+    creative["ad_images"]["images"][0]["height"] = json!(800);
+    let valid = save_images(2, creative.clone()).await;
+    assert_eq!(valid.status, StatusCode::OK, "{:?}", valid.body);
+    assert_eq!(valid.body["image_checks"][0]["issues"], json!([]));
+    assert_eq!(valid.body["issues"], json!([]));
+    assert_eq!(valid.body["settings"]["headline"], "РСЯ");
+    assert_eq!(valid.body["settings"]["ad_text"], "Наши коллекции");
+    assert_eq!(valid.body["final_url"], saved_rsya.body["final_url"]);
+
+    let mut legacy_edit = saved_rsya.body["settings"].clone();
+    legacy_edit["strategy"] = json!("Ручная");
+    let old_client = save_images(3, legacy_edit).await;
+    assert_eq!(old_client.status, StatusCode::OK, "{:?}", old_client.body);
+    assert_eq!(
+        old_client.body["settings"]["ad_images"],
+        valid.body["settings"]["ad_images"]
+    );
+    assert_eq!(read(&rsya_url).await.body, old_client.body);
+    assert_eq!(
+        save_images(2, creative.clone()).await.status,
+        StatusCode::CONFLICT
+    );
+
+    let mut search_with_image = setup.clone();
+    search_with_image["ad_images"] = creative["ad_images"].clone();
+    assert_eq!(
+        save_search(1, search_with_image).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(read(&search_url).await.body["settings"], setup);
+    let second = call(&app, "POST", &format!("{root}/implementation/company-rsya/groups"), c,
+        Some(json!({"name":"Вторая группа","segment_id":segment,"page_key":"fixed:catalog","interests":"Другие интересы"})), None).await;
+    assert_eq!(second.status, StatusCode::OK, "{:?}", second.body);
+    let second_id = second.body["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|group| group["id"] != rsya_id)
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    let other = read(&format!("{launch}/rsya/{second_id}")).await;
+    assert!(other.body["settings"].get("ad_images").is_none());
+    assert_eq!(other.body["image_checks"], json!([]));
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

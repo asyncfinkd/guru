@@ -1484,11 +1484,11 @@ fn bounded(value: &str) -> Result<String, EditError> {
     }
 }
 
-fn valid_image(image: &Image) -> Result<Image, EditError> {
+pub fn validate_image_fields(image: &Image) -> Result<(), EditError> {
     if chars(&image.url) > LINK_CHARS * 4 || chars(&image.name) > 500 || chars(&image.mime) > 64 {
         return Err(EditError::TooLong);
     }
-    Ok(image.clone())
+    Ok(())
 }
 
 /// Drops the empty callouts and sitelinks at the end (an empty slot is a page state, not data).
@@ -1669,7 +1669,8 @@ pub fn apply(
             if a.images.len() >= MAX_IMAGES {
                 return Err(EditError::Limit);
             }
-            let mut im = valid_image(image)?;
+            validate_image_fields(image)?;
+            let mut im = image.clone();
             im.id = new_id();
             if a.preview_image.is_empty() && !im.url.trim().is_empty() {
                 a.preview_image = im.id.clone();
@@ -1681,7 +1682,8 @@ pub fn apply(
             let a = &mut c.ads[i];
             let idx = *index as usize;
             let old = a.images.get(idx).ok_or(EditError::NoItem)?.id.clone();
-            let mut im = valid_image(image)?;
+            validate_image_fields(image)?;
+            let mut im = image.clone();
             im.id = old;
             a.images[idx] = im;
         }

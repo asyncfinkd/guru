@@ -6312,6 +6312,8 @@ export interface components {
             final_url?: string | null;
             goal?: components["schemas"]["MetrikaPrimaryGoal"] | null;
             goal_issue?: components["schemas"]["CompanyLaunchGoalIssue"] | null;
+            /** @description One validation result per saved РСЯ image. */
+            image_checks?: components["schemas"]["RsyaImageView"][] | null;
             issues: components["schemas"]["CompanyLaunchIssue"][];
             offers: components["schemas"]["CompanyRsyaOffer"][];
             page?: components["schemas"]["CompanyRsyaPage"] | null;
@@ -6324,16 +6326,21 @@ export interface components {
         };
         /** @enum {string} */
         CompanyLaunchGoalIssue: "counter_missing" | "goal_missing" | "wrong_counter" | "goal_unconfirmed";
+        CompanyLaunchImages: {
+            images: components["schemas"]["RsyaImage"][];
+            preview_image: string;
+        };
         CompanyLaunchInput: {
             settings: components["schemas"]["CompanyLaunchSettings"];
             /** Format: int64 */
             version: number;
         };
         /** @enum {string} */
-        CompanyLaunchIssue: "page_missing" | "page_unavailable" | "offer_missing" | "offer_unavailable" | "headline_missing" | "ad_text_missing" | "segment_missing" | "period_incomplete";
+        CompanyLaunchIssue: "page_missing" | "page_unavailable" | "offer_missing" | "offer_unavailable" | "headline_missing" | "ad_text_missing" | "image_missing" | "images_need_review" | "segment_missing" | "period_incomplete";
         /** @enum {string} */
         CompanyLaunchPlacement: "search" | "rsya";
         CompanyLaunchSettings: {
+            ad_images?: components["schemas"]["CompanyLaunchImages"] | null;
             ad_text: string;
             budget: string;
             headline: string;
