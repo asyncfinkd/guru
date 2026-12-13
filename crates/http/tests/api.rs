@@ -15804,14 +15804,17 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
 
     let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
     let campaign = data.body["registry"][0]["id"].as_str().unwrap();
-    for placement in ["yandex_search", "yandex_rsya"] {
+    for (placement, level, entity) in [
+        ("yandex_search", "group", "551"),
+        ("yandex_rsya", "campaign", ""),
+    ] {
         let linked = call(
             &app,
             "PUT",
             &format!("{base}/registry/{campaign}/landings?placement={placement}"),
             c,
             Some(
-                json!({"level":"group","entity_id":"551","page_key":format!("product:{product}"),
+                json!({"level":level,"entity_id":entity,"page_key":format!("product:{product}"),
                 "checked_url":landing,"same_destination":true}),
             ),
             None,
