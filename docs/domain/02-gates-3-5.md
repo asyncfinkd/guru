@@ -544,12 +544,13 @@ recommendations beside the interests field.
 ### Подготовка запуска · Компания
 
 The Search and РСЯ cards prepare one saved company group at a time for manual
-transfer to Direct. Search selects a company platform page in launch settings
-and РСЯ uses the page saved on its group. The resulting URL keeps the source
-page, existing query parameters and fragment, and adds missing tracking
-parameters. Headline, ad text, offer and optional campaign values are versioned
-for each group. The cabinet, counter and confirmed company goal come from the
-current Gate 2 evidence.
+transfer to Direct. «2 Запуск» is present before the first group is created,
+with «Сначала создайте группу» inside the disclosure. Search selects a company
+platform page in launch settings and РСЯ uses the page saved on its group. The
+resulting URL keeps the source page, existing query parameters and fragment, and
+adds missing tracking parameters. Headline, ad text, offer and optional campaign
+values are versioned for each group. The cabinet, counter and confirmed company
+goal come from the current Gate 2 evidence.
 
 ### Визуализация идей контент-плана · Компания (live 2.3.526)
 

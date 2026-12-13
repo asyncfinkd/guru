@@ -2,7 +2,7 @@ import type { Schemas } from '@guru/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 import { CompanyLaunchPanel } from './company-launch';
 
@@ -19,6 +19,59 @@ vi.mock('@tanstack/react-router', () => ({
     <a href={`#${hash}`}>{children}</a>
   ),
 }));
+
+beforeEach(() => {
+  get.mockReset();
+  put.mockReset();
+});
+
+it.each(['search', 'rsya'] as const)(
+  'keeps one %s launch stage when the company has no groups',
+  async (placement) => {
+    get.mockImplementation(() => new Promise(() => {}));
+    const client = new QueryClient();
+    const panel = (groups: { id: string; name: string }[]) => (
+      <QueryClientProvider client={client}>
+        <CompanyLaunchPanel
+          projectId='project'
+          placement={placement}
+          groups={groups}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(panel([]));
+    fireEvent.click(screen.getByText('2 Запуск'));
+    expect(await screen.findByText('Сначала создайте группу')).toBeVisible();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+
+    rerender(
+      panel([
+        { id: 'group-one', name: 'Первая группа' },
+        { id: 'group-two', name: 'Вторая группа' },
+      ]),
+    );
+    expect(screen.getAllByText('2 Запуск')).toHaveLength(1);
+    expect(screen.getByRole('combobox')).toHaveValue('');
+    expect(get).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'group-two' },
+    });
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledExactlyOnceWith(
+        '/api/projects/{id}/implementation/company-launch/{placement}/{group}',
+        { params: { path: { id: 'project', placement, group: 'group-two' } } },
+      ),
+    );
+
+    rerender(panel([]));
+    expect(screen.getByText('Сначала создайте группу')).toBeVisible();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(put).not.toHaveBeenCalled();
+  },
+);
 
 it("opens only the selected company's launch settings and keeps ad text when the tracking link changes", async () => {
   const page = {
