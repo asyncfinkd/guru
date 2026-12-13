@@ -642,11 +642,11 @@ async fn delegated_direct_import_uses_advertiser_identity_and_currency(pool: PgP
     Mock::given(method("POST"))
         .and(path("/json/v5/clients"))
         .and(h("Client-Login", "advertiser"))
-        .with_priority(1)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "result": {"Clients": [{"ClientId": 42, "Login": "advertiser",
                 "Currency": "KZT", "Type": "CLIENT"}]}
         })))
+        .with_priority(1)
         .expect(2..)
         .mount(&stub)
         .await;
