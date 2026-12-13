@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api, errorMessage } from '../../lib/api';
+import { MetrikaControlView } from './metrika-control-view';
 import { trafficReadinessQuery } from './traffic-query';
 
 const k = 'traffic.metrikaField';
@@ -52,12 +53,20 @@ export function MetrikaField({
   const label = t(`${k}.${field}`);
   if (field === 'counter_check')
     return (
-      <p className='text-xs text-ink-muted'>
-        {label}:{' '}
-        <strong className='text-ink'>
-          {t(`${k}.check.${values.counter_check ?? 'none'}`)}
-        </strong>
-      </p>
+      <>
+        <p className='text-xs text-ink-muted'>
+          {label}:{' '}
+          <strong className='text-ink'>
+            {t(`${k}.check.${values.counter_check ?? 'none'}`)}
+          </strong>
+        </p>
+        {!disabled && (
+          <MetrikaControlView
+            projectId={projectId}
+            counterId={values.counter_id}
+          />
+        )}
+      </>
     );
   const cls = 'w-64 rounded-lg border border-line bg-surface px-2 py-1 text-sm';
 

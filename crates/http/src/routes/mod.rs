@@ -34,6 +34,7 @@ pub mod jtbd;
 pub mod keywords;
 pub mod legal_protection;
 pub mod marketing;
+pub mod metrika_control;
 pub mod metrika_goal;
 pub mod navigator;
 pub mod offers;

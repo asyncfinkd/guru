@@ -20882,6 +20882,121 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/metrika/control-view": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Read the project's current control view, scoped to the current site and linked counter.",
+        "operationId": "get_metrika_control_view",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetrikaControlView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Create a unique link or read evidence about its pageview from the linked counter.",
+        "operationId": "act_on_metrika_control_view",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetrikaControlInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetrikaControlView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/metrika/goals": {
       "get": {
         "tags": [
@@ -39412,6 +39527,103 @@
           "bid",
           "forecast_budget"
         ]
+      },
+      "MetrikaControlInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "test_id",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              },
+              "test_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "MetrikaControlStatus": {
+        "type": "string",
+        "enum": [
+          "site_missing",
+          "counter_missing",
+          "access_missing",
+          "counter_mismatch",
+          "idle",
+          "waiting",
+          "missing",
+          "unavailable",
+          "confirmed",
+          "expired"
+        ]
+      },
+      "MetrikaControlView": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "counter_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hit_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Hit time in the counter's timezone."
+          },
+          "status": {
+            "$ref": "#/components/schemas/MetrikaControlStatus"
+          },
+          "test_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "test_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "MetrikaCounterCheck": {
         "type": "string",

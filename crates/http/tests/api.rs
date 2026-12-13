@@ -15311,6 +15311,177 @@ async fn product_rsya_master(pool: PgPool) {
 
 const YANDEX_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_metrika_control_view_proves_only_the_current_test(pool: PgPool) {
+    use guru_db::{metrika_company, oauth_accounts, users};
+    use guru_integrations::secrets::{TokenCipher, aad};
+    use uuid::Uuid;
+    use wiremock::matchers::{header, method, path, query_param};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let stub = MockServer::start().await;
+    let app = yandex_app(pool.clone(), &stub.uri());
+    let email = "metrika-control-view@example.com";
+    let (cookie, project) = yandex_project(&app, email, "shop.example/catalog?set=1").await;
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}");
+    let endpoint = format!("{root}/traffic-readiness/metrika/control-view");
+    let project_id = Uuid::parse_str(&project).unwrap();
+    let read = || call(&app, "GET", &endpoint, c, None, None);
+    let act = |action| call(&app, "POST", &endpoint, c, Some(action), None);
+    assert_eq!(read().await.body["status"], "counter_missing");
+
+    let mut fields = metrika_company::Values {
+        counter_id: Some("105213127".to_owned()),
+        ..Default::default()
+    };
+    metrika_company::save(&pool, project_id, &fields)
+        .await
+        .unwrap();
+    assert_eq!(read().await.body["status"], "access_missing");
+    let user = users::find_by_email(&pool, email)
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let grant = Uuid::new_v4();
+    let cipher = TokenCipher::from_base64(YANDEX_KEY).unwrap();
+    oauth_accounts::replace(
+        &pool,
+        &oauth_accounts::NewGrant {
+            id: grant,
+            project_id,
+            source: "metrika",
+            connected_by: user,
+            client_id: "test-client",
+            account_id: "555",
+            login: "",
+            role: "",
+            representative: "",
+            scopes: "metrika:read",
+            access_token: &cipher.seal("metrika-token", &aad(grant.as_bytes(), "access")),
+            refresh_token: &cipher.seal("metrika-refresh", &aad(grant.as_bytes(), "refresh")),
+            expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+        },
+    )
+    .await
+    .unwrap();
+    oauth_accounts::bind_resource(
+        &pool,
+        grant,
+        &oauth_accounts::Binding {
+            resource_id: "105213127",
+            target: "https://shop.example/",
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(read().await.body["status"], "idle");
+
+    let first = act(json!({"action":"start"})).await;
+    assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+    assert_eq!(first.body["status"], "waiting");
+    let current = act(json!({"action":"start"})).await;
+    let test_id = &current.body["test_id"];
+    let url = current.body["test_url"].as_str().unwrap();
+    assert!(
+        url.starts_with("https://shop.example/catalog?set=1&guru_control_view="),
+        "{url}"
+    );
+    assert_ne!(first.body["test_id"], *test_id);
+    assert_eq!(
+        act(json!({"action":"check","test_id":first.body["test_id"]}))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+    assert!(stub.received_requests().await.unwrap().is_empty());
+
+    let report = |data: Value, lag, sampled| {
+        Mock::given(method("GET"))
+            .and(path("/stat/v1/data"))
+            .and(header("Authorization", "OAuth metrika-token"))
+            .and(query_param("ids", "105213127"))
+            .and(query_param("metrics", "ym:pv:pageviews"))
+            .and(query_param("dimensions", "ym:pv:URL,ym:pv:dateTime"))
+            .and(query_param("filters", format!("ym:pv:URL=='{url}'")))
+            .and(query_param("accuracy", "full"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "query":{"ids":[105213127]}, "sampled":sampled, "data":data, "data_lag":lag
+            })))
+            .expect(1)
+    };
+    let check = || act(json!({"action":"check", "test_id":test_id}));
+    for (data, lag, sampled, status) in [
+        (json!([]), 30, false, "waiting"),
+        (json!([]), 0, false, "missing"),
+        (
+            json!([{"dimensions":[{"name":"https://shop.example/catalog?set=1"},
+            {"name":"2026-12-13 12:00:00"}],"metrics":[20]}]),
+            0,
+            false,
+            "unavailable",
+        ),
+        (
+            json!([{"dimensions":[{"name":url},{"name":"2026-12-13 12:34:56"}],"metrics":[1]}]),
+            0,
+            true,
+            "unavailable",
+        ),
+        (
+            json!([{"dimensions":[{"name":url},{"name":"2026-12-13 12:34:56"}],"metrics":[1]}]),
+            0,
+            false,
+            "confirmed",
+        ),
+    ] {
+        let report = report(data, lag, sampled).mount_as_scoped(&stub).await;
+        let result = check().await;
+        assert_eq!(result.status, StatusCode::OK, "{:?}", result.body);
+        assert_eq!(result.body["status"], status, "{:?}", result.body);
+        assert!(result.body["checked_at"].is_string());
+        assert_eq!(
+            result.body["hit_at"].as_str(),
+            (status == "confirmed").then_some("2026-12-13T12:34:56")
+        );
+        drop(report);
+    }
+    let saved = read().await;
+    assert_eq!(saved.body["status"], "confirmed");
+    assert_eq!(saved.body["counter_id"], "105213127");
+    assert_eq!(saved.body["test_url"], url);
+    assert_eq!(check().await.body, saved.body);
+    assert_eq!(stub.received_requests().await.unwrap().len(), 5);
+
+    fields.counter_id = Some("105213128".to_owned());
+    metrika_company::save(&pool, project_id, &fields)
+        .await
+        .unwrap();
+    let different_counter = read().await;
+    assert_eq!(different_counter.body["status"], "counter_mismatch");
+    assert_eq!(different_counter.body["hit_at"], Value::Null);
+
+    fields.counter_id = Some("105213127".to_owned());
+    metrika_company::save(&pool, project_id, &fields)
+        .await
+        .unwrap();
+    let profile = call(&app, "GET", &format!("{root}/profile"), c, None, None).await;
+    let version = profile.body["version"].to_string();
+    let changed = call(
+        &app,
+        "PUT",
+        &format!("{root}/profile"),
+        c,
+        Some(json!({"website":"https://shop.example/another-page"})),
+        Some(&version),
+    )
+    .await;
+    assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    assert_eq!(read().await.body["status"], "idle");
+    assert_eq!(check().await.status, StatusCode::CONFLICT);
+}
+
 fn yandex_app(pool: PgPool, stub: &str) -> Router {
     use guru_integrations::yandex::{Endpoints, OAuthApp, Yandex, YandexConfig};
     guru_http::router(guru_http::AppState {

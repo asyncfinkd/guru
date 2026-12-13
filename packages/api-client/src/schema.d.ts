@@ -4788,6 +4788,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/metrika/control-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the project's current control view, scoped to the current site and linked counter. */
+        get: operations["get_metrika_control_view"];
+        put?: never;
+        /** Create a unique link or read evidence about its pageview from the linked counter. */
+        post: operations["act_on_metrika_control_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/metrika/goals": {
         parameters: {
             query?: never;
@@ -10034,6 +10052,31 @@ export interface components {
          * @enum {string}
          */
         Metric: "vol" | "query_count" | "forecast_clicks" | "click_price" | "bid" | "forecast_budget";
+        MetrikaControlInput: {
+            /** @enum {string} */
+            action: "start";
+        } | {
+            /** @enum {string} */
+            action: "check";
+            /** Format: uuid */
+            test_id: string;
+        };
+        /** @enum {string} */
+        MetrikaControlStatus: "site_missing" | "counter_missing" | "access_missing" | "counter_mismatch" | "idle" | "waiting" | "missing" | "unavailable" | "confirmed" | "expired";
+        MetrikaControlView: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            counter_id?: string | null;
+            /**
+             * Format: date-time
+             * @description Hit time in the counter's timezone.
+             */
+            hit_at?: string | null;
+            status: components["schemas"]["MetrikaControlStatus"];
+            /** Format: uuid */
+            test_id?: string | null;
+            test_url?: string | null;
+        };
         /**
          * @description «Результат проверки счётчика» (legacy `counterCheck`), set by step 1.4.
          * @enum {string}
@@ -29314,6 +29357,92 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_metrika_control_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetrikaControlView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    act_on_metrika_control_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetrikaControlInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetrikaControlView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,6 +1,7 @@
 //! Gate 2 «Яндекс Метрика · Компания»: the values saved with the steps. Reads are scoped by membership; writes run
 //! after the route checked access (`require_project`).
 
+use chrono::{DateTime, NaiveDateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -59,6 +60,76 @@ pub async fn save(pool: &PgPool, project_id: Uuid, v: &Values) -> Result<(), sql
     .bind(&v.primary_goal_name)
     .bind(&v.primary_goal_counter)
     .bind(&v.primary_goal_state)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[derive(Debug, FromRow)]
+pub struct ControlView {
+    pub test_id: Uuid,
+    pub site: String,
+    pub counter_id: String,
+    pub started_at: DateTime<Utc>,
+    pub checked_at: Option<DateTime<Utc>>,
+    pub hit_at: Option<NaiveDateTime>,
+    pub status: String,
+}
+
+pub async fn control_view(
+    pool: &PgPool,
+    user: Uuid,
+    project: Uuid,
+) -> Result<Option<ControlView>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select v.test_id, v.site, v.counter_id, v.started_at, v.checked_at, v.hit_at, v.status
+         from company_metrika_control_views v where v.project_id = $1 and {}",
+        project_access("v.project_id", "$2")
+    )))
+    .bind(project)
+    .bind(user)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn start_control_view(
+    pool: &PgPool,
+    project: Uuid,
+    test: Uuid,
+    site: &str,
+    counter: &str,
+) -> Result<ControlView, sqlx::Error> {
+    sqlx::query_as(
+        "insert into company_metrika_control_views (project_id, test_id, site, counter_id)
+         values ($1, $2, $3, $4)
+         on conflict (project_id) do update set test_id = excluded.test_id, site = excluded.site,
+             counter_id = excluded.counter_id, started_at = excluded.started_at,
+             checked_at = null, hit_at = null, status = 'waiting'
+         returning test_id, site, counter_id, started_at, checked_at, hit_at, status",
+    )
+    .bind(project)
+    .bind(test)
+    .bind(site)
+    .bind(counter)
+    .fetch_one(pool)
+    .await
+}
+
+pub async fn finish_control_view_check(
+    pool: &PgPool,
+    project: Uuid,
+    test: Uuid,
+    status: &str,
+    hit_at: Option<NaiveDateTime>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "update company_metrika_control_views set checked_at = now(), hit_at = $3, status = $4
+         where project_id = $1 and test_id = $2 and status <> 'confirmed'",
+    )
+    .bind(project)
+    .bind(test)
+    .bind(hit_at)
+    .bind(status)
     .execute(pool)
     .await?;
     Ok(())
