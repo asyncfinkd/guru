@@ -121,6 +121,23 @@ ssh -t root@13.140.172.130 'set -a; . /etc/guru/guru.env; set +a; /opt/guru/bin/
   fire into Grafana's default policy with no contact point; add a Telegram or
   email contact point + notification policy (in `deploy/grafana-alerting.yaml`
   or the Grafana UI) to actually get notified.
+- Board notifications (2026-12-13): changes on the GitHub project board "Guru"
+  (`users/asyncfinkd/projects/5`) go to the Telegram group «Guru Board ·
+  Notifications» via bot `@guru_board_notify_bot`. The board is user-owned, so
+  GitHub sends no webhook for it: systemd timer `guru-board-notify.timer` runs
+  `deploy/board-notify.mjs` (→ `/usr/local/lib/guru/board-notify.mjs`, Node from
+  the system) every minute as user `guru`; it diffs the board with the last
+  snapshot in `/var/lib/guru-board-notify/snapshot.json` and sends status,
+  field, title, open/closed, assignee, label, archive and add/remove changes.
+  The first run only saves the snapshot; a failed Telegram send keeps the old
+  snapshot, so the change is sent again next minute. Installed by
+  `deploy/setup-board-notify.sh` (idempotent, run from your machine). Secrets
+  only in `/etc/guru/board-notify.env` (root:guru 640): `PROJECT_TOKEN` (classic
+  PAT, `read:project`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; the script
+  creates the file empty and starts the timer only once all three are set, so
+  fill it in and run the script again. Logs `journalctl -u guru-board-notify`;
+  schedule `systemctl list-timers guru-board-notify.timer`; to stop,
+  `systemctl disable --now guru-board-notify.timer`.
 - Status: `systemctl status guru-api`; health
   `curl http://127.0.0.1:8081/readyz`.
 - SSH (server-wide, 2026-12-05): key-only.
