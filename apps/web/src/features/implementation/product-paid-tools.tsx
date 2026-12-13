@@ -77,46 +77,46 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
         ? t(`startingPoint.marketing.statuses.${c.status}`)
         : t(`${kt}.gate0None`),
     });
-  const vkHidden = hidden(ch, 'vk-target');
+  const showSearch = !hidden(ch, 'direct-search');
   const showRsya = !hidden(ch, 'direct-rsya');
   const showMaster = !hidden(ch, 'direct-master');
-  return (
-    <>
-      {(showRsya || showMaster) && (
-        <NavRow
-          parts={['rsya.platform', 'rsya.tool', 'rsya.formats']}
-          rsyaStatus={showRsya && !showMaster ? data.rsya.status : undefined}
-        >
-          {showRsya && (
-            <RsyaCard
-              scope={scope}
-              data={data}
-              subtitle={[
-                t(`${kt}.cards.rsya.kind`),
-                gate0(rsya),
-                rsya?.materials,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            />
-          )}
-          {showMaster && <MasterCard scope={scope} data={data} />}
-        </NavRow>
-      )}
-      {!vkHidden && <VkRow scope={scope} />}
-      {!hidden(ch, 'direct-search') && (
-        <SearchCard
+  const directRow = (showRsya || showMaster) && (
+    <NavRow
+      key='direct-networks'
+      parts={['rsya.platform', 'rsya.tool', 'rsya.formats']}
+      rsyaStatus={showRsya && !showMaster ? data.rsya.status : undefined}
+    >
+      {showRsya && (
+        <RsyaCard
           scope={scope}
           data={data}
-          subtitle={[
-            t(`${kt}.cards.search.kind`),
-            gate0(search),
-            search?.materials,
-          ]
+          subtitle={[t(`${kt}.cards.rsya.kind`), gate0(rsya), rsya?.materials]
             .filter(Boolean)
             .join(' · ')}
         />
       )}
+      {showMaster && <MasterCard scope={scope} data={data} />}
+    </NavRow>
+  );
+  const vkRow = !hidden(ch, 'vk-target') && <VkRow key='vk' scope={scope} />;
+  const searchCard = showSearch && (
+    <SearchCard
+      key='direct-search'
+      scope={scope}
+      data={data}
+      subtitle={[t(`${kt}.cards.search.kind`), gate0(search), search?.materials]
+        .filter(Boolean)
+        .join(' · ')}
+    />
+  );
+  // Swap the two Direct positions when both placements are available.
+  const rows =
+    showSearch && showRsya
+      ? [searchCard, vkRow, directRow]
+      : [directRow, vkRow, searchCard];
+  return (
+    <>
+      {rows}
       <div
         id='g4-product-vk-retargeting'
         className='flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2'
