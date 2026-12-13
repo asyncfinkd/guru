@@ -552,6 +552,12 @@ adds missing tracking parameters. Headline, ad text, offer and optional campaign
 values are versioned for each group. The cabinet, counter and confirmed company
 goal come from the current Gate 2 evidence.
 
+Each company placement header shows its local preparation status. A confirmed
+empty group list is «Не начато». All saved groups need complete launch settings,
+a final landing URL and confirmed measurement for «Готово». Incomplete groups
+show «В работе». If the group or launch data is unavailable, the header shows
+«Нет данных».
+
 ### Визуализация идей контент-плана · Компания (live 2.3.526)
 
 Legacy `gate4-funnel-readiness.js` (`g4SmmVisualizationHtml` with `companyPlan`,

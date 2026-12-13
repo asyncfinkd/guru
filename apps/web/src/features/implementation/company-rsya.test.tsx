@@ -50,7 +50,13 @@ it('keeps live company competitor recommendations separate from the saved audien
       'barndecor.ru',
     ],
   };
-  get.mockResolvedValue({ data: sources, response: new Response() });
+  let workspace = sources;
+  get.mockImplementation(async (endpoint: string) => ({
+    data: endpoint.includes('/company-launch/')
+      ? { issues: ['headline_missing'], final_url: null }
+      : workspace,
+    response: new Response(),
+  }));
   client.setQueryData(key, sources);
   render(
     <QueryClientProvider client={client}>
@@ -88,10 +94,7 @@ it('keeps live company competitor recommendations separate from the saved audien
       { params: { path: { id: projectId } }, body: draft },
     ),
   );
-  get.mockResolvedValue({
-    data: { ...saved, competitor_domains: [] },
-    response: new Response(),
-  });
+  workspace = { ...saved, competitor_domains: [] };
   fireEvent.click(await screen.findByRole('button', { name: 'Редактировать' }));
   expect(screen.getByLabelText('Сегмент аудитории компании')).toHaveValue(
     'segment',

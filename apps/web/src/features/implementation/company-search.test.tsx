@@ -13,10 +13,10 @@ import { expect, it, vi } from 'vitest';
 import { CompanyPaidTools } from './company-search';
 import { companySearchQuery } from './company-search-model';
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../lib/api', async (original) => ({
   ...(await original<typeof import('../../lib/api')>()),
-  api: { POST: post },
+  api: { GET: get, POST: post },
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ hash, children }: { hash: string; children: ReactNode }) => (
@@ -25,6 +25,18 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 it('offers the relevance source and saves only the phrases checked in the company draft', async () => {
+  get.mockImplementation(async (endpoint: string) => ({
+    data: endpoint.includes('/company-launch/')
+      ? { issues: ['headline_missing'], final_url: null }
+      : {
+          groups: [],
+          segments: [],
+          pages: [],
+          offers: [],
+          competitor_domains: [],
+        },
+    response: new Response(),
+  }));
   const projectId = 'project';
   const key = companySearchQuery(projectId).queryKey;
   const client = new QueryClient({

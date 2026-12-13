@@ -1,10 +1,17 @@
 import type { Schemas } from '@guru/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { CompanyLaunchPanel } from './company-launch';
+import { CompanyLaunchPanel, CompanyPreparationBadge } from './company-launch';
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 vi.mock('../../lib/api', async (original) => ({
@@ -72,6 +79,85 @@ it.each(['search', 'rsya'] as const)(
     expect(put).not.toHaveBeenCalled();
   },
 );
+
+it('derives each placement status from all of its groups and distinguishes failed data', async () => {
+  const complete = {
+    issues: [],
+    final_url: 'https://shop.example/',
+    goal_issue: null,
+  };
+  get.mockImplementation(async (_endpoint, options) => {
+    const group = options.params.path.group;
+    if (group === 'failed') throw new Error('No data');
+    return {
+      data:
+        group === 'incomplete'
+          ? { ...complete, issues: ['headline_missing'] }
+          : complete,
+      response: new Response(),
+    };
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const panel = (searchGroups: { id: string }[]) => (
+    <QueryClientProvider client={client}>
+      <section aria-label='Поиск'>
+        <CompanyPreparationBadge
+          projectId='project'
+          placement='search'
+          groups={searchGroups}
+        />
+      </section>
+      <section aria-label='РСЯ'>
+        <CompanyPreparationBadge
+          projectId='project'
+          placement='rsya'
+          groups={[]}
+        />
+      </section>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(
+    panel([{ id: 'group-one' }, { id: 'incomplete' }]),
+  );
+  const search = within(screen.getByRole('region', { name: 'Поиск' }));
+  const rsya = within(screen.getByRole('region', { name: 'РСЯ' }));
+  expect(await search.findByText('В работе')).toBeVisible();
+  expect(rsya.getByText('Не начато')).toBeVisible();
+
+  act(() =>
+    client.setQueryData(
+      [
+        'project',
+        'project',
+        'implementation',
+        'company-launch',
+        'search',
+        'incomplete',
+      ],
+      complete,
+    ),
+  );
+  expect(await search.findByText('Готово')).toBeVisible();
+  expect(rsya.getByText('Не начато')).toBeVisible();
+
+  rerender(panel([{ id: 'failed' }]));
+  await waitFor(() =>
+    expect(
+      client.getQueryState([
+        'project',
+        'project',
+        'implementation',
+        'company-launch',
+        'search',
+        'failed',
+      ])?.status,
+    ).toBe('error'),
+  );
+  expect(search.getByText('Нет данных')).toBeVisible();
+  expect(rsya.getByText('Не начато')).toBeVisible();
+});
 
 it("opens only the selected company's launch settings and keeps ad text when the tracking link changes", async () => {
   const page = {

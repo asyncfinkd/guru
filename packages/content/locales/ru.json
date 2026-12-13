@@ -6435,6 +6435,7 @@
     },
     "companyLaunch": {
       "title": "2 Запуск",
+      "statusUnavailable": "Нет данных",
       "group": "Группа компании",
       "chooseGroup": "Выберите группу",
       "createGroupFirst": "Сначала создайте группу",

@@ -9,7 +9,7 @@ import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { AUDIENCE_ANCHOR } from '../analytics/target-audience';
 import { smallBtn } from './blog-parts';
-import { CompanyLaunchPanel } from './company-launch';
+import { CompanyLaunchPanel, CompanyPreparationBadge } from './company-launch';
 import { RsyaCompetitorSites } from './rsya-competitor-sites';
 import { rk } from './rsya-query';
 import { companyRsyaQuery } from './company-rsya-model';
@@ -20,10 +20,16 @@ const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
 type Workspace = Schemas['CompanyRsya'];
 type Group = Schemas['CompanyRsyaGroup'];
 
-export function CompanyRsyaCard({ projectId }: { projectId: string }) {
+export function CompanyRsyaCard({
+  projectId,
+  visible = true,
+}: {
+  projectId: string;
+  visible?: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const query = useQuery({ ...companyRsyaQuery(projectId), enabled: open });
+  const query = useQuery({ ...companyRsyaQuery(projectId), enabled: visible });
   const [editing, setEditing] = useState<Group | 'new' | null>(null);
   const active = editing === 'new' ? null : editing;
   const data = query.data;
@@ -37,8 +43,13 @@ export function CompanyRsyaCard({ projectId }: { projectId: string }) {
       className='rounded-lg border border-line'
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary className='cursor-pointer px-3 py-2 font-medium'>
-        {t(`${k}.title`)}
+      <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 font-medium'>
+        <span>{t(`${k}.title`)}</span>
+        <CompanyPreparationBadge
+          projectId={projectId}
+          placement='rsya'
+          groups={visible && query.isSuccess ? query.data.groups : undefined}
+        />
       </summary>
       <div className='flex flex-col gap-3 border-t border-line p-3'>
         <h5 className='font-semibold'>{t(`${fields}.editingTitle`)}</h5>

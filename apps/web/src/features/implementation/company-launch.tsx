@@ -3,6 +3,7 @@ import {
   queryOptions,
   useMutation,
   useQuery,
+  useQueries,
   useQueryClient,
 } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -13,6 +14,7 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { type NavTarget } from '../navigator/navigator-anchors';
+import { StatusPill } from '../starting-point/status-pill';
 import { useOpenTarget } from '../navigator/use-open-target';
 import { smallBtn } from './blog-parts';
 
@@ -48,6 +50,42 @@ const companyLaunchQuery = (scope: Scope) =>
     queryFn: () => unwrap(api.GET(endpoint, { params: path(scope) })),
     staleTime: 0,
   });
+
+/** Local preparation for this placement, over all of its saved groups. */
+export function CompanyPreparationBadge({
+  projectId,
+  placement,
+  groups,
+}: {
+  projectId: string;
+  placement: Placement;
+  groups: readonly { id: string }[] | undefined;
+}) {
+  const { t } = useTranslation();
+  const launches = useQueries({
+    queries: (groups ?? []).map(({ id: group }) =>
+      companyLaunchQuery({ projectId, placement, group }),
+    ),
+  });
+  const ready = launches.every(
+    ({ data }) =>
+      data && data.issues.length === 0 && data.final_url && !data.goal_issue,
+  );
+  const status =
+    !groups || launches.some((launch) => !launch.isSuccess)
+      ? null
+      : groups.length === 0
+        ? 'not_started'
+        : ready
+          ? 'ready'
+          : 'in_progress';
+  return (
+    <StatusPill
+      status={status ?? 'not_started'}
+      label={status === null ? t(`${k}.statusUnavailable`) : undefined}
+    />
+  );
+}
 
 export function CompanyLaunchPanel({
   projectId,
