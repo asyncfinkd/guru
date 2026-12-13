@@ -151,32 +151,37 @@ pub(super) async fn version(
         .transpose()
 }
 
-pub(super) fn view(
-    loaded: &Loaded,
-    campaign: RsyaPlanCampaign,
-    launch_groups: &[RsyaLaunchGroup],
-    counter: &str,
-) -> RsyaPlanView {
+/// Resolve the same Gate 2 counter and selected goal for the plan, launch and volume check.
+pub(super) fn goal_context<'a>(
+    loaded: &'a Loaded,
+    counter: &'a str,
+) -> (&'a str, Option<&'a SearchPlanGoal>) {
     let bound = loaded.rsya_plan_counter.as_deref();
     let counter = if counter.is_empty() {
         bound.unwrap_or_default()
     } else {
         counter
     };
-    // Gate 2's selected product goal must be on the active connected counter, as in РСЯ launch.
-    let goal = loaded
-        .search_goal
-        .clone()
-        .filter(|goal| {
-            bound == Some(counter)
-                && goal.counter_id == counter
-                && goal_id_valid(counter)
-                && goal_id_valid(&goal.id)
-        })
-        .map(|mut goal| {
-            goal.current_counter = true;
-            goal
-        });
+    let goal = loaded.search_goal.as_ref().filter(|goal| {
+        bound == Some(counter)
+            && goal.counter_id == counter
+            && goal_id_valid(counter)
+            && goal_id_valid(&goal.id)
+    });
+    (counter, goal)
+}
+
+pub(super) fn view(
+    loaded: &Loaded,
+    campaign: RsyaPlanCampaign,
+    launch_groups: &[RsyaLaunchGroup],
+    counter: &str,
+) -> RsyaPlanView {
+    let (counter, goal) = goal_context(loaded, counter);
+    let goal = goal.cloned().map(|mut goal| {
+        goal.current_counter = true;
+        goal
+    });
     let groups = launch_groups
         .iter()
         .map(|g| RsyaPlanGroup {
@@ -206,7 +211,7 @@ pub(super) fn view(
     if source.groups.is_empty() {
         missing.push(RsyaPlanMissing::Groups);
     }
-    if bound != Some(counter) || !goal_id_valid(counter) {
+    if loaded.rsya_plan_counter.as_deref() != Some(counter) || !goal_id_valid(counter) {
         missing.push(RsyaPlanMissing::Counter);
     }
     if source.goal.is_none() {

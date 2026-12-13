@@ -47509,6 +47509,7 @@
           "volume_check",
           "counter",
           "goal",
+          "goal_counter_mismatch",
           "domain",
           "checks",
           "starter_placements",
@@ -47550,7 +47551,7 @@
           },
           "counter": {
             "type": "string",
-            "description": "«Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry)."
+            "description": "Metrika counter and product goal from Gate 2."
           },
           "cta_category": {
             "$ref": "#/components/schemas/RsyaCtaCategory",
@@ -47576,6 +47577,10 @@
           },
           "goal": {
             "type": "string"
+          },
+          "goal_counter_mismatch": {
+            "type": "boolean",
+            "description": "A saved goal cannot be used with the current Metrika counter or binding."
           },
           "groups": {
             "type": "array",

@@ -105,7 +105,11 @@ export function RsyaLaunchStep({
           <span>{t(`${k}.placementsValue`)}</span>
         </Row>
         <Row n='5' title={t(`${k}.strategy`)}>
-          <RsyaStrategy data={data} mutations={mutations} />
+          <RsyaStrategy
+            data={data}
+            mutations={mutations}
+            projectId={projectId}
+          />
         </Row>
         <Row n='6' title={t(`${k}.calls`)}>
           {skip}

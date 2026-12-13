@@ -262,9 +262,11 @@ pub struct RsyaLaunch {
     pub expected_cpa: String,
     pub volume: Volume,
     pub volume_check: VolumeCheck,
-    /// «Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry).
+    /// Metrika counter and product goal from Gate 2.
     pub counter: String,
     pub goal: String,
+    /// A saved goal cannot be used with the current Metrika counter or binding.
+    pub goal_counter_mismatch: bool,
     /// The landing's host for «<домен> · <счётчик>».
     pub domain: String,
     /// «Проверки перед запуском»: `goal_green`, `balance_ready`.
@@ -549,8 +551,9 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
         });
     }
     let check = volume_check(b);
-    let goal = String::new();
-    let volume = domain::volume(&check, &goal, &e.counter, today(now), now);
+    let (counter, selected_goal) = plan::goal_context(l, &e.counter);
+    let goal = selected_goal.map_or("", |goal| goal.id.as_str());
+    let volume = domain::volume(&check, goal, counter, today(now), now);
     let search_groups: Vec<Vec<_>> = l
         .ordered()
         .into_iter()
@@ -560,8 +563,8 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
     let placements = placements_of(b);
     let campaign = domain::CampaignInput {
         geography: b.geography.clone(),
-        counter: e.counter.clone(),
-        goal: goal.clone(),
+        counter: counter.to_owned(),
+        goal: goal.to_owned(),
         placements: placements.clone(),
     };
     let campaign_issues = domain::campaign_issues(&campaign, &panel, &volume);
@@ -666,8 +669,9 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
             expected_cpa: b.expected_cpa.clone(),
             volume,
             volume_check: check,
-            counter: e.counter.clone(),
-            goal,
+            counter: counter.to_owned(),
+            goal: goal.to_owned(),
+            goal_counter_mismatch: selected_goal.is_none() && l.search_goal.is_some(),
             domain: host(&l.landing),
             checks: b.prelaunch_checks.clone(),
             starter_placements: domain::STARTER_PLACEMENTS
@@ -878,23 +882,24 @@ pub async fn set_rsya_field(
         EditError::TooLong => ApiError::validation("value", "Слишком длинный текст."),
         _ => ApiError::validation("value", "Недопустимое значение."),
     })?;
-    let pool = &state.pool;
-    guru_db::product_rsya::save_rsya_text(pool, id, product_id, column(input.field), &value)
+    let mut tx = state.pool.begin().await?;
+    guru_db::product_rsya::save_rsya_text(&mut *tx, id, product_id, column(input.field), &value)
         .await?;
     if matches!(
         input.field,
-        Field::VolumeFrom | Field::VolumeTo | Field::VolumeCount | Field::VolumeEvidence
+        Field::VolumeFrom | Field::VolumeTo | Field::VolumeCount
     ) {
+        let (counter, goal) = plan::goal_context(&l, &l.paid.counter);
         let next = domain::volume_entry(
             &volume_check(&l.paid.rsya),
             input.field,
             &value,
-            "",
-            &l.paid.counter,
+            goal.map_or("", |goal| goal.id.as_str()),
+            counter,
             Utc::now(),
         );
         guru_db::product_rsya::save_rsya_volume_stamp(
-            pool,
+            &mut *tx,
             id,
             product_id,
             next.checked_at,
@@ -903,6 +908,7 @@ pub async fn set_rsya_field(
         )
         .await?;
     }
+    tx.commit().await?;
     respond(&state, &user, id, product_id).await
 }
 
