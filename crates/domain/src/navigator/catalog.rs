@@ -538,7 +538,7 @@ static FOUNDATION: [Goal; 7] = [
                     G2,
                     "VK и Meta",
                     Some("Открыть блоки нужных кабинетов и выполнить тест события."),
-                    Units(&["company-vk", "company-meta-ads"]),
+                    Units(&["company-vk-ads", "company-meta-ads"]),
                 ),
             ],
             &[],

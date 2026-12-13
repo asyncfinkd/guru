@@ -482,7 +482,7 @@ async fn load(
         .iter()
         .find(|s| s.id == company::VK_ADS.id)
         .map(|s| s.status);
-    let vk_needed = !off("VK Ads") && !company::platform_not_needed(&channels, "VK Ads");
+    let vk_needed = company::needed(&company::VK_ADS, &infra, &channels);
     let seo_off = channels
         .iter()
         .find(|c| c.platform == "SEO" && c.kind == "Страницы сайта")

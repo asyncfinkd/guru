@@ -84,7 +84,8 @@ export function Gate2Page({
     if (fromRsya && page.current) return revealRsyaGoalStep(page.current);
   }, [fromRsya, projectId]);
   const data = query.data;
-  const byId = (id: string) => data?.services.find((s) => s.id === id);
+  const byId = (id: string) =>
+    data?.services.find((s) => s.id === id && s.status !== 'not_needed');
   const google = ['company-ga4', 'company-gsc', 'company-google-ads']
     .map(byId)
     .filter((s): s is TrafficService => !!s);
@@ -130,12 +131,17 @@ export function Gate2Page({
                 pill={<Pill status={data.domain.status} />}
                 related={data.related['company-domain']}
               />
-              <YandexGroup
-                projectId={projectId}
-                data={data}
-                services={yandex}
-              />
-              <VkGroup projectId={projectId} data={data} services={vk} />
+              {(yandex.length > 0 ||
+                data.webmaster.status !== 'not_needed') && (
+                <YandexGroup
+                  projectId={projectId}
+                  data={data}
+                  services={yandex}
+                />
+              )}
+              {vk.length > 0 && (
+                <VkGroup projectId={projectId} data={data} services={vk} />
+              )}
               {['company-telegram-ads', 'company-meta-ads'].map((id) => {
                 const s = byId(id);
                 return (
@@ -149,11 +155,13 @@ export function Gate2Page({
                   )
                 );
               })}
-              <GoogleGroup
-                projectId={projectId}
-                data={data}
-                services={google}
-              />
+              {google.length > 0 && (
+                <GoogleGroup
+                  projectId={projectId}
+                  data={data}
+                  services={google}
+                />
+              )}
               {byId('company-leads') && (
                 <ServiceBlock
                   projectId={projectId}
@@ -216,7 +224,11 @@ function YandexGroup({
   services: TrafficService[];
 }) {
   const { t } = useTranslation();
-  const progress = groupProgress([...services, data.webmaster]);
+  const progress = groupProgress(
+    data.webmaster.status === 'not_needed'
+      ? services
+      : [...services, data.webmaster],
+  );
   return (
     <LazyDetails
       id='g2-group-yandex'
@@ -246,7 +258,9 @@ function YandexGroup({
     >
       {yandexGroups.map(([key, ids]) => {
         const items = services.filter((s) => ids.includes(s.id));
-        const webmaster = ids.includes('company-webmaster');
+        const webmaster =
+          ids.includes('company-webmaster') &&
+          data.webmaster.status !== 'not_needed';
         return (
           (items.length > 0 || webmaster) && (
             <section key={key} className='flex flex-col gap-2'>
@@ -306,10 +320,10 @@ function VkGroup({
         </summary>
       }
     >
-      {services.map((s, i) => (
+      {services.map((s) => (
         <section key={s.id} className='flex flex-col gap-2'>
           <h4 className='px-2 text-sm font-semibold'>
-            {t(`${k}.vk.groups.${i === 0 ? 'community' : 'ads'}`)}
+            {t(`${k}.vk.groups.${s.id === 'company-vk' ? 'community' : 'ads'}`)}
           </h4>
           <ServiceBlock projectId={projectId} data={data} service={s} />
         </section>
@@ -329,19 +343,10 @@ function GoogleGroup({
 }) {
   const { t } = useTranslation();
   const g = data.google;
-  const summary = [
-    g.applicable
-      ? t(`${k}.google.ready`, { ready: g.ready, total: g.applicable })
-      : '',
-    g.total - g.applicable
-      ? t(`${k}.google.outside`, {
-          count: g.total - g.applicable,
-          total: g.total,
-        })
-      : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const summary = t(`${k}.google.ready`, {
+    ready: g.ready,
+    total: g.applicable,
+  });
   return (
     <LazyDetails
       id='g2-group-google'

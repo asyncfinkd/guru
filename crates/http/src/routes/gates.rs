@@ -181,6 +181,7 @@ pub(crate) fn traffic_units(
 /// Every unit status of one project context, gate by gate (the chosen product's units included): the input of the
 /// sidebar and of the navigator (docs/domain/00 «Gate progress in the sidebar», 05 «Readiness of a step»).
 pub(crate) struct Collected {
+    pub disabled: std::collections::BTreeSet<String>,
     pub gate0: Vec<sidebar::Unit>,
     pub gate1: Vec<sidebar::Unit>,
     pub gate2: Vec<sidebar::Unit>,
@@ -316,15 +317,17 @@ pub(crate) async fn collect(
         Some(pid) => traffic_product(state, user, project_id, pid).await?,
         None => Vec::new(),
     };
-    let gate2_units = sidebar::traffic(&company, &product_services);
+    let mut gate2_units = sidebar::traffic(&company, &product_services);
+    gate2_units.retain(|unit| unit.status != gate0::BlockStatus::NotRequired);
 
     // Gate 3.
     let tools = crate::routes::implementation_tools::view(state, user, project_id).await?;
     let gate3_units = implementation_units(state, user, project_id, selected, &tools).await?;
 
     // Gate 4: the six counted blocks read the evaluation data, as the Gate 4 page does.
+    let disabled = super::marketing::disabled_for_project(state, user, project_id).await?;
     let evaluation_statuses = |product: Option<Uuid>| {
-        let facts = crate::routes::evaluation_data::Scoped::new(&evaluation, product).facts();
+        let facts = super::evaluation_data::Scoped::active(&evaluation, product, &disabled).facts();
         evaluation_counted(&facts)
     };
     let gate4 = evaluation_statuses(None);
@@ -348,6 +351,7 @@ pub(crate) async fn collect(
     // Reports: one unit per journal task.
     let tasks = crate::routes::journal::load(state, user, project_id).await?;
     Ok(Collected {
+        disabled,
         gate0: gate0_units,
         gate1: gate1_units,
         gate2: gate2_units,
@@ -419,7 +423,7 @@ async fn implementation_units(
             .into_iter()
             .filter(|(k, _)| shown(k))
             // «Ретаргетинг · VK Реклама» is a static card: «Нет реализации».
-            .chain([("vk-retargeting", gate0::BlockStatus::NotStarted)])
+            .chain(shown("vk-target").then_some(("vk-retargeting", gate0::BlockStatus::NotStarted)))
             .collect();
             Some(sidebar::ImplementationProduct {
                 message: domain_status(message.status),

@@ -9243,6 +9243,198 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn gate0_excludes_disabled_ads_across_gates_and_restores_vk(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}");
+    let get = |suffix: String| {
+        let (app, uri) = (&app, format!("{base}/{suffix}"));
+        async move {
+            let r = call(app, "GET", &uri, c, None, None).await;
+            assert_eq!(r.status, StatusCode::OK, "{uri}: {:?}", r.body);
+            r.body
+        }
+    };
+    let mut products = Vec::new();
+    for name in ["Коза", "Ёлка"] {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{base}/products"),
+            c,
+            Some(json!({"name": name})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+        products.push(r.body["id"].as_str().unwrap().to_owned());
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/traffic-readiness/vk"),
+        c,
+        Some(json!({"pixel_id": "777"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let select = |product: &str| {
+        let (app, uri, product) = (
+            &app,
+            format!("{base}/product-selection"),
+            product.to_owned(),
+        );
+        async move {
+            let r = call(
+                app,
+                "PUT",
+                &uri,
+                c,
+                Some(json!({"category_id": null, "uncategorized": true, "product_id": product})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        }
+    };
+    select(&products[0]).await;
+    let before = get("sidebar".into()).await;
+    let configure = |status: &str, version: &'static str| {
+        let (app, uri) = (&app, format!("{base}/marketing-system"));
+        let infra: Vec<_> = [
+            "ga4",
+            "calltracking",
+            "search-console",
+            "google-ads",
+            "vk-ads",
+            "meta-ads",
+            "telegram-ads",
+        ]
+        .map(|key| json!({"key": key, "status": status}))
+        .into();
+        async move {
+            let r = call(
+                app,
+                "PUT",
+                &uri,
+                c,
+                Some(json!({
+                    "platform": {}, "infra": infra,
+                    "channels": [{"key": "vk", "status": "needs_improvement"}],
+                })),
+                Some(version),
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        }
+    };
+    configure("not_needed", "0").await;
+
+    let readiness = get("traffic-readiness".into()).await;
+    let company = readiness["services"].as_array().unwrap();
+    for id in [
+        "company-ga4",
+        "company-gsc",
+        "company-google-ads",
+        "company-vk-ads",
+        "company-meta-ads",
+        "company-telegram-ads",
+    ] {
+        let service = company.iter().find(|s| s["id"] == id).unwrap();
+        assert_eq!(service["status"], "not_needed", "{id}");
+        assert_eq!(service["total"], 0, "{id}");
+        assert_eq!(service["done"], 0, "{id}");
+    }
+    assert!(
+        company
+            .iter()
+            .any(|s| s["id"] == "company-vk" && s["status"] != "not_needed")
+    );
+
+    for pid in &products {
+        select(pid).await;
+        let sidebar = get("sidebar".into()).await;
+        assert_eq!(sidebar[1], before[1]);
+        assert_eq!(
+            sidebar[2]["blocks"].as_u64().unwrap() + 6,
+            before[2]["blocks"]
+        );
+        assert!(
+            sidebar[3]["blocks"].as_u64().unwrap() + 2 <= before[3]["blocks"].as_u64().unwrap()
+        );
+        assert_eq!(sidebar[4]["blocks"], before[4]["blocks"]);
+        let paid = get(format!("products/{pid}/implementation/paid-tools")).await;
+        let channels = paid["channels"].as_array().unwrap();
+        for (key, status) in [
+            ("vk-target", json!("not_needed")),
+            ("direct-search", Value::Null),
+            ("direct-rsya", Value::Null),
+        ] {
+            assert_eq!(
+                channels.iter().find(|ch| ch["key"] == key).unwrap()["status"],
+                status
+            );
+        }
+        let product = get(format!("products/{pid}/traffic-readiness")).await;
+        assert!(
+            product["services"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["id"] == "product-vk" && s["status"] == "not_needed")
+        );
+
+        let navigator = get(format!("navigator?product_id={pid}")).await;
+        let keys: Vec<_> = navigator["directions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|d| d["goals"].as_array().unwrap())
+            .map(|g| g["key"].as_str().unwrap())
+            .collect();
+        for key in ["vkads", "tgads", "meta", "gsearch", "display", "gsc"] {
+            assert!(!keys.contains(&key), "{key}");
+        }
+        for key in ["vksmm", "direct", "rsya"] {
+            assert!(keys.contains(&key), "{key}");
+        }
+        let missing = navigator["missing"].as_array().unwrap();
+        for key in ["product-vk", "vk-target", "vk-retargeting"] {
+            assert!(!missing.iter().any(|item| item["key"] == key), "{key}");
+        }
+    }
+
+    configure("works", "1").await;
+    select(&products[0]).await;
+    let reopened = get("sidebar".into()).await;
+    assert_eq!(reopened[2]["blocks"], before[2]["blocks"]);
+    assert_eq!(reopened[3]["blocks"], before[3]["blocks"]);
+    for pid in products {
+        let product = get(format!("products/{pid}/traffic-readiness")).await;
+        assert_eq!(product["pixel_id"], "777");
+        assert!(
+            product["services"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["id"] == "product-vk" && s["status"] != "not_needed")
+        );
+        let paid = get(format!("products/{pid}/implementation/paid-tools")).await;
+        let vk = paid["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|ch| ch["key"] == "vk-target")
+            .unwrap();
+        assert_eq!(vk["status"], Value::Null);
+    }
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn traffic_readiness_product_vk(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

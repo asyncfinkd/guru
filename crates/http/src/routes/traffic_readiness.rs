@@ -556,15 +556,15 @@ pub(crate) async fn build(
             let saved_layout = layouts.get(s.id).filter(|_| editable);
             let values = saved_layout.map_or(&no_values, |(_, v)| v);
             let groups = layout::resolve(s, saved_layout.map(|(l, _)| l));
-            // A service that is not needed shows its steps as not started.
             let state = |id: &str, st: &domain::Step| {
-                if is_direct
-                    && needed
+                if !needed {
+                    StepState::NotNeeded
+                } else if is_direct
                     && id == "s11"
                     && direct_passport.cabinet == DirectPassportStatus::Confirmed
                 {
                     StepState::Ready
-                } else if is_direct && needed && id == "s12" {
+                } else if is_direct && id == "s12" {
                     match direct_passport.personal {
                         DirectPassportStatus::Confirmed => StepState::Ready,
                         DirectPassportStatus::Denied => StepState::Problem,
@@ -579,15 +579,13 @@ pub(crate) async fn build(
                         &metrika::fingerprint(st.id, &metrika_site, &metrika_fields),
                         &metrika_fields,
                     )
-                } else if is_vk && needed {
+                } else if is_vk {
                     vk_states
                         .get(st.id)
                         .copied()
                         .unwrap_or(StepState::NotStarted)
-                } else if needed {
-                    domain::step_state(st, result(id), &crm)
                 } else {
-                    StepState::NotStarted
+                    domain::step_state(st, result(id), &crm)
                 }
             };
             let all: Vec<&layout::Resolved> = groups.iter().flat_map(|g| &g.steps).collect();
@@ -606,7 +604,7 @@ pub(crate) async fn build(
                 }
                 if is_vk {
                     v.vk_field = vk::field(st.id);
-                    v.can_pass = vk::can_pass(st.id, &vk_ctx, &vk_states);
+                    v.can_pass = needed && vk::can_pass(st.id, &vk_ctx, &vk_states);
                     if st.id.starts_with("sync_") {
                         v.hint = vk::catalog_hint(st.id, &vk_ctx, &vk_states);
                     }
@@ -672,7 +670,7 @@ pub(crate) async fn build(
                 },
                 not_needed_reason: s.not_needed_reason.to_owned(),
                 done,
-                total: states.len(),
+                total: if needed { states.len() } else { 0 },
                 verified: all
                     .iter()
                     .any(|x| x.base().needs_crm || x.base().result.is_some()),

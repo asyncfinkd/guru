@@ -386,7 +386,6 @@ fn parent(tool: &str) -> Option<&'static str> {
 /// wins within one table.
 pub fn disabled_tools(infra: &[InfraRow], channels: &[ChannelRow]) -> BTreeSet<String> {
     let mut decisions: BTreeMap<String, ToolStatus> = BTreeMap::new();
-    let mut working: BTreeSet<String> = BTreeSet::new();
     let tables: [Vec<(String, Option<ToolStatus>)>; 2] = [
         channels
             .iter()
@@ -403,9 +402,6 @@ pub fn disabled_tools(infra: &[InfraRow], channels: &[ChannelRow]) -> BTreeSet<S
             let Some(status) = status else { continue };
             if id.is_empty() {
                 continue;
-            }
-            if status == ToolStatus::Works {
-                working.insert(id.clone());
             }
             if source.get(&id) == Some(&ToolStatus::Works) {
                 continue;
@@ -437,7 +433,7 @@ pub fn disabled_tools(infra: &[InfraRow], channels: &[ChannelRow]) -> BTreeSet<S
             continue;
         }
         for tool in f.tools {
-            if !working.contains(*tool) || parent(tool).is_some_and(|p| disabled.contains(p)) {
+            if !used(tool) || parent(tool).is_some_and(|p| disabled.contains(p)) {
                 disabled.insert((*tool).to_owned());
             }
         }
