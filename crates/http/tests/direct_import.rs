@@ -640,13 +640,12 @@ async fn delegated_direct_import_uses_advertiser_identity_and_currency(pool: PgP
     mount_account(&stub, "RUB").await;
     // The delegated response must carry its own verified ID and currency.
     Mock::given(method("POST"))
-        .and(path("/json/v5/clients"))
+        .and(path("/json/v501/clients"))
         .and(h("Client-Login", "advertiser"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "result": {"Clients": [{"ClientId": 42, "Login": "advertiser",
                 "Currency": "KZT", "Type": "CLIENT"}]}
         })))
-        .with_priority(1)
         .expect(2..)
         .mount(&stub)
         .await;
