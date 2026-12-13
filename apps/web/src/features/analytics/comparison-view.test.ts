@@ -59,7 +59,9 @@ it('counts all company queries without relevance, independent of the current lis
     queries(phrases, [], { ...queriesDefault, search: 'rated' }).shown,
   ).toBe(1);
   expect(countByRelevance(phrases, 'unrated')).toBe(2);
-  expect(countByRelevance([phrases[2]], 'unrated')).toBe(0);
+  expect(countByRelevance([p('rated', { relevance: 'high' })], 'unrated')).toBe(
+    0,
+  );
 });
 
 describe('company comparison search guide', () => {
