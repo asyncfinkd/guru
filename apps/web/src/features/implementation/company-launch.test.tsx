@@ -191,8 +191,19 @@ it("opens only the selected company's launch settings and keeps ad text when the
     status: 'available',
     campaigns: [{ id: '77', name: '', state: 'suspended', stale: false }],
   };
+  const plan: Schemas['CompanyPlanView'] = {
+    missing: ['period'],
+    revision: 'plan-draft',
+    draft_budget: '',
+    versions: [],
+    campaign_budgets: [],
+  };
   get.mockImplementation(async (endpoint: string) => ({
-    data: endpoint.endsWith('/direct-status') ? campaignStatus : data,
+    data: endpoint.endsWith('/direct-status')
+      ? campaignStatus
+      : endpoint.endsWith('/plan')
+        ? plan
+        : data,
     response: new Response(),
   }));
   const client = new QueryClient();
@@ -231,7 +242,16 @@ it("opens only the selected company's launch settings and keeps ad text when the
       params: { path: { id: 'project', placement: 'search', group: 'group' } },
     },
   );
-  expect(get).toHaveBeenCalledTimes(2);
+  expect(
+    await screen.findByRole('button', { name: 'Утвердить план' }),
+  ).toBeDisabled();
+  expect(get).toHaveBeenCalledWith(
+    '/api/projects/{id}/implementation/company-launch/{placement}/{group}/plan',
+    {
+      params: { path: { id: 'project', placement: 'search', group: 'group' } },
+    },
+  );
+  expect(get).toHaveBeenCalledTimes(3);
   expect(put).not.toHaveBeenCalled();
   const saved = { ...settings, utm_template: 'utm_source=manual' };
   const final_url =

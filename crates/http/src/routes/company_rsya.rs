@@ -41,7 +41,7 @@ pub struct CompanyRsyaSegment {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CompanyRsyaPage {
     pub key: String,
     pub name: String,

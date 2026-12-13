@@ -6478,6 +6478,35 @@
         "account_unavailable": "Проверьте доступ к кабинету связанной кампании в Паспорте проекта."
       }
     },
+    "companyPaidPlan": {
+      "loading": "Загружаем утверждённые версии…",
+      "approve": "Утвердить план",
+      "cancel": "Закрыть форму",
+      "save": "Сохранить версию плана",
+      "history": "Предыдущие версии плана",
+      "previousContext": "Утверждённая версия относится к ранее сохранённой странице, цели или периоду.",
+      "period": "{{start}} — {{end}}",
+      "approvedAt": "Утверждено {{date}}",
+      "placementBudget": "Бюджет на это размещение, ₽",
+      "placementAmount": "Бюджет размещения: {{amount}} ₽",
+      "placementUnknown": "Бюджет размещения не утверждён.",
+      "draftBudget": "Сумма в черновике запуска: {{amount}} ₽",
+      "sharedBudget": "Общий бюджет кампании",
+      "noSharedBudget": "Без общего бюджета",
+      "approveSharedBudget": "Утвердить общий бюджет новой кампании",
+      "campaignName": "Название общей кампании",
+      "campaignBudget": "Бюджет всей кампании, ₽",
+      "campaignAmount": "Общий бюджет «{{name}}»: {{amount}} ₽",
+      "clicks": "Плановые клики",
+      "conversions": "Плановые конверсии",
+      "approvedClicks": "Клики: {{value}}",
+      "approvedConversions": "Конверсии: {{value}}",
+      "missing": {
+        "page": "Сохраните посадочную страницу компании.",
+        "period": "Сохраните даты начала и окончания кампании.",
+        "goal": "Подтвердите цель счётчика компании в Gate 2."
+      }
+    },
     "companyLaunch": {
       "title": "2 Запуск",
       "statusUnavailable": "Нет данных",

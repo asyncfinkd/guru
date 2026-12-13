@@ -3445,9 +3445,134 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
         .unwrap()["id"]
         .as_str()
         .unwrap();
-    let other = read(&format!("{launch}/rsya/{second_id}")).await;
+    let other_url = format!("{launch}/rsya/{second_id}");
+    let other = read(&other_url).await;
     assert!(other.body["settings"].get("ad_images").is_none());
     assert_eq!(other.body["image_checks"], json!([]));
+
+    // #56: a single approved campaign budget can sit behind multiple distinct plans.
+    let search_plan = format!("{search_url}/plan");
+    let rsya_plan = format!("{rsya_url}/plan");
+    let post_plan = |url, body: Value| call(&app, "POST", url, c, Some(body), None);
+    let draft = read(&search_plan).await;
+    let campaign_key = uuid::Uuid::new_v4();
+    assert_eq!(draft.body["missing"], json!([]));
+    assert_eq!(draft.body["source"]["page"]["key"], page);
+    assert_eq!(draft.body["source"]["goal"]["id"], "117");
+    let first = post_plan(
+        &search_plan,
+        json!({
+            "revision":draft.body["revision"],
+            "clicks":100,
+            "shared_budget":{"kind":"approve","campaign_key":campaign_key,"name":"ЕПК Коллекции","budget":"-5000"}
+        }),
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let initial_approval = json!({
+        "revision":draft.body["revision"],
+        "clicks":100,
+        "shared_budget":{"kind":"approve","campaign_key":campaign_key,"name":"ЕПК Коллекции","budget":"5 000"}
+    });
+    let first = post_plan(&search_plan, initial_approval.clone()).await;
+    assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+    let shared = &first.body["campaign_budgets"][0];
+    assert_eq!(shared["snapshot"]["budget"], "5000");
+    let retry = post_plan(&search_plan, initial_approval).await;
+    assert_eq!(retry.status, StatusCode::OK, "{:?}", retry.body);
+    assert_eq!(retry.body["campaign_budgets"].as_array().unwrap().len(), 1);
+    assert_eq!(retry.body["versions"].as_array().unwrap().len(), 1);
+    assert_eq!(first.body["versions"][0]["snapshot"]["budget"], Value::Null);
+    assert_eq!(
+        first.body["versions"][0]["snapshot"]["shared_budget_id"],
+        shared["id"]
+    );
+    assert_eq!(first.body["versions"][0]["snapshot"]["clicks"], 100);
+    assert!(
+        first.body["versions"][0]["snapshot"]
+            .get("product_id")
+            .is_none()
+    );
+
+    let rsya_draft = read(&rsya_url).await;
+    let mut rsya_settings = rsya_draft.body["settings"].clone();
+    rsya_settings["period_start"] = setup["period_start"].clone();
+    rsya_settings["period_end"] = setup["period_end"].clone();
+    let prepared = call(
+        &app,
+        "PUT",
+        &rsya_url,
+        c,
+        Some(json!({"version":rsya_draft.body["version"],"settings":rsya_settings})),
+        None,
+    )
+    .await;
+    assert_eq!(prepared.status, StatusCode::OK, "{:?}", prepared.body);
+    let rsya_source = read(&rsya_plan).await;
+    let rsya_approved = post_plan(
+        &rsya_plan,
+        json!({
+            "revision":rsya_source.body["revision"],
+            "shared_budget":{"kind":"existing","version_id":shared["id"]}
+        }),
+    )
+    .await;
+    assert_eq!(
+        rsya_approved.status,
+        StatusCode::OK,
+        "{:?}",
+        rsya_approved.body
+    );
+    let rsya_snapshot = &rsya_approved.body["versions"][0]["snapshot"];
+    assert_eq!(rsya_snapshot["placement"], "yandex_rsya");
+    assert_eq!(rsya_snapshot["page"]["key"], "fixed:catalog");
+    assert_eq!(rsya_snapshot["budget"], Value::Null);
+    assert_eq!(rsya_snapshot["shared_budget_id"], shared["id"]);
+
+    let old = &first.body["versions"][0]["id"];
+    let allocation = json!({
+        "revision":draft.body["revision"],
+        "expected_latest":old,
+        "budget":"3000",
+        "clicks":100,
+        "shared_budget":{"kind":"existing","version_id":shared["id"]}
+    });
+    let allocated = post_plan(&search_plan, allocation.clone()).await;
+    assert_eq!(allocated.status, StatusCode::OK, "{:?}", allocated.body);
+    assert_eq!(allocated.body["versions"][0]["snapshot"]["budget"], "3000");
+    assert_eq!(allocated.body["versions"][1]["id"], *old);
+    assert_eq!(
+        allocated.body["versions"][1]["snapshot"]["budget"],
+        Value::Null
+    );
+    let retried = post_plan(&search_plan, allocation.clone()).await;
+    assert_eq!(retried.status, StatusCode::OK, "{:?}", retried.body);
+    assert_eq!(retried.body["versions"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        read(&rsya_plan).await.body["versions"][0]["snapshot"]["budget"],
+        Value::Null
+    );
+    let shared_count: i64 = sqlx::query_scalar(
+        "select count(*) from product_paid_plan_versions where project_id = $1 and placement = 'campaign'",
+    ).bind(project_id).fetch_one(&pool).await.unwrap();
+    assert_eq!(shared_count, 1);
+
+    goal.primary_goal_id = Some("118".to_owned());
+    guru_db::metrika_company::save(&pool, project_id, &goal)
+        .await
+        .unwrap();
+    assert_eq!(
+        post_plan(&search_plan, allocation).await.status,
+        StatusCode::CONFLICT
+    );
+    let mut new_page = setup.clone();
+    new_page["page_key"] = json!("fixed:catalog");
+    assert_eq!(save_search(1, new_page).await.status, StatusCode::OK);
+    let changed = read(&search_plan).await;
+    assert_eq!(changed.body["source"]["page"]["key"], "fixed:catalog");
+    assert_eq!(changed.body["source"]["goal"]["id"], "118");
+    assert_eq!(changed.body["versions"][0]["snapshot"]["page"]["key"], page);
+    assert_eq!(changed.body["versions"][0]["snapshot"]["goal"]["id"], "117");
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

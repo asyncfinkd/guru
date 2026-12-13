@@ -1213,6 +1213,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/company-launch/{placement}/{group}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_plan"];
+        put?: never;
+        post: operations["approve_company_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/company-rsya": {
         parameters: {
             query?: never;
@@ -6438,6 +6454,57 @@ export interface components {
              */
             version: number;
         };
+        CompanyPlanApproval: {
+            budget?: string | null;
+            /** Format: int32 */
+            clicks?: number | null;
+            /** Format: double */
+            conversions?: number | null;
+            /** Format: uuid */
+            expected_latest?: string | null;
+            revision: string;
+            shared_budget?: components["schemas"]["CompanySharedBudgetInput"] | null;
+        };
+        /** @enum {string} */
+        CompanyPlanMissing: "page" | "period" | "goal";
+        CompanyPlanSnapshot: components["schemas"]["CompanyPlanSource"] & {
+            /** @description The budget explicitly approved for this placement, in rubles. */
+            budget?: string | null;
+            /** Format: int32 */
+            clicks?: number | null;
+            /** Format: double */
+            conversions?: number | null;
+            /**
+             * Format: uuid
+             * @description The separate campaign-level budget version, if the user linked one.
+             */
+            shared_budget_id?: string | null;
+        };
+        CompanyPlanSource: {
+            goal: components["schemas"]["MetrikaPrimaryGoal"];
+            /** Format: uuid */
+            group_id: string;
+            /** Format: int64 */
+            launch_version: number;
+            page: components["schemas"]["CompanyRsyaPage"];
+            period: components["schemas"]["RsyaPlanDates"];
+            placement: components["schemas"]["EvaluationTool"];
+        };
+        CompanyPlanVersion: {
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: uuid */
+            id: string;
+            snapshot: components["schemas"]["CompanyPlanSnapshot"];
+        };
+        CompanyPlanView: {
+            campaign_budgets: components["schemas"]["CompanySharedBudgetVersion"][];
+            draft_budget: string;
+            missing: components["schemas"]["CompanyPlanMissing"][];
+            revision: string;
+            source?: components["schemas"]["CompanyPlanSource"] | null;
+            versions: components["schemas"]["CompanyPlanVersion"][];
+        };
         CompanyPositioning: {
             /** @description «Основание». */
             basis?: string | null;
@@ -6592,6 +6659,34 @@ export interface components {
             active: components["schemas"]["CompanySegment"][];
             /** @description Archived segments by creation. */
             archived: components["schemas"]["CompanySegment"][];
+        };
+        CompanySharedBudgetInput: {
+            /** @enum {string} */
+            kind: "existing";
+            /** Format: uuid */
+            version_id: string;
+        } | {
+            budget: string;
+            /** Format: uuid */
+            campaign_key: string;
+            /** @enum {string} */
+            kind: "approve";
+            name: string;
+        };
+        CompanySharedBudgetSnapshot: {
+            budget: string;
+            /** Format: uuid */
+            campaign_key: string;
+            name: string;
+            period: components["schemas"]["RsyaPlanDates"];
+            placement: string;
+        };
+        CompanySharedBudgetVersion: {
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: uuid */
+            id: string;
+            snapshot: components["schemas"]["CompanySharedBudgetSnapshot"];
         };
         CompanyTools: {
             groups: components["schemas"]["ImplementationToolGroupView"][];
@@ -18796,6 +18891,104 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPlanView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_company_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyPlanApproval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPlanView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
