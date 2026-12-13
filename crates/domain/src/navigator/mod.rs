@@ -129,6 +129,7 @@ pub fn known_unit(gate: GateSlug, key: &str) -> bool {
         GateSlug::TrafficReadiness => {
             crate::sidebar::TRAFFIC_COMPANY_ORDER.contains(&key)
                 || [
+                    crate::vk_company::ADS_ID,
                     crate::product_traffic::LANDING_ID,
                     crate::product_traffic::LEAD_ID,
                     crate::product_traffic::VK_ID,
