@@ -3022,7 +3022,14 @@ Product steps depend on company steps being ready.
       проверено; legacy `counterCheck`): 1.4 «Подтвердить сверку» sets «Найден»,
       «Проблема» «Не найден»; clearing keeps it; another counter ID clears it.
       1.4 is ready only with «Найден»; a result without a 1.4 mark needs a
-      recheck.
+      recheck. Step 1.4 can also create a unique control URL for the user to
+      open once. The connected counter must match the ID from step 1.2. The
+      Metrika report must return an unsampled pageview for the exact URL before
+      GURU shows proof. The hit time uses the counter's timezone. A test without
+      proof can be checked for two days. Changing the site or counter hides
+      proof tied to the previous configuration. The user can still confirm the
+      manual check in this step.
+      [Metrika Reporting API](https://yandex.ru/dev/metrika/ru/stat/openapi/data_1)
     - **What a confirmation was made for** (legacy `g2muFingerprint`): every
       mark keeps the inputs of its step — 1.1 the site; 1.2 the counter ID; 1.3
       site, counter, platform; 1.4 site, counter, counter check, platform;

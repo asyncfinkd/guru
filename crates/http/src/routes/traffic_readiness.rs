@@ -31,6 +31,7 @@ use crate::extract::CurrentUser;
 use crate::routes::company_webmaster_recrawl::{self as recrawl, CompanyRecrawlView};
 use crate::routes::legal_protection::{self, Inputs, LegalService, legal_service};
 use crate::routes::marketing::entries;
+use crate::routes::metrika_control;
 use crate::routes::starting_point::require_project;
 
 pub fn router() -> Router<AppState> {
@@ -54,6 +55,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/projects/{id}/traffic-readiness/metrika",
             put(set_metrika_fields),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/metrika/control-view",
+            get(metrika_control::get_metrika_control_view)
+                .post(metrika_control::act_on_metrika_control_view),
         )
         .route("/projects/{id}/traffic-readiness/vk", put(set_vk_fields))
         .route(

@@ -1,10 +1,18 @@
 //! Yandex Metrika management and reporting API (legacy `metrikaDiscover`, `metrika`): the counters of the
 //! project's site, one counter, its goals and the visits / users totals of a period.
 
+use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{Provider, Raw, Yandex, YandexError, YandexResult, bounded, id_string};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ControlPageview {
+    Confirmed(NaiveDateTime),
+    Waiting,
+    Missing,
+}
 
 /// A counter that belongs to the project site.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -242,6 +250,32 @@ impl Yandex {
             .collect())
     }
 
+    /// Read one exact, uniquely marked pageview. Metrika returns the hit time in the counter's timezone.
+    pub async fn metrika_control_pageview(
+        &self,
+        token: &str,
+        counter: &str,
+        test_url: &str,
+        earliest: NaiveDate,
+    ) -> YandexResult<ControlPageview> {
+        let value = test_url.replace('\\', "\\\\").replace('\'', "\\'");
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("ids", counter)
+            .append_pair("metrics", "ym:pv:pageviews")
+            .append_pair("dimensions", "ym:pv:URL,ym:pv:dateTime")
+            .append_pair("filters", &format!("ym:pv:URL=='{value}'"))
+            .append_pair("date1", &earliest.to_string())
+            .append_pair("date2", "today")
+            .append_pair("accuracy", "full")
+            .append_pair("sort", "ym:pv:dateTime")
+            .append_pair("limit", "1")
+            .finish();
+        let v = self
+            .metrika_get(token, &format!("/stat/v1/data?{query}"))
+            .await?;
+        control_pageview(&v, counter, test_url)
+    }
+
     /// Visits and users of the counter for `[date1, date2]` (YYYY-MM-DD), last-significant attribution, full
     /// accuracy; the answer must echo the query (legacy `metrikaValues`).
     pub async fn metrika_totals(
@@ -408,6 +442,44 @@ pub struct MetrikaStat {
     pub sampled: bool,
     /// Seconds the data lags behind now (`data_lag`).
     pub data_lag: Option<i64>,
+}
+
+fn control_pageview(
+    payload: &Value,
+    counter: &str,
+    test_url: &str,
+) -> YandexResult<ControlPageview> {
+    let ids = &payload["query"]["ids"];
+    let id = match ids.as_array() {
+        Some(ids) if ids.len() == 1 => &ids[0],
+        Some(_) => return Err(YandexError::ApiSchema),
+        None => ids,
+    };
+    let echoed = id
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| id.as_u64().map(|n| n.to_string()));
+    if echoed.as_deref() != Some(counter) || payload["sampled"].as_bool() != Some(false) {
+        return Err(YandexError::ApiSchema);
+    }
+    let rows = payload["data"].as_array().ok_or(YandexError::ApiSchema)?;
+    let Some(row) = rows.first() else {
+        return Ok(if payload["data_lag"].as_u64().unwrap_or_default() > 0 {
+            ControlPageview::Waiting
+        } else {
+            ControlPageview::Missing
+        });
+    };
+    if row["dimensions"][0]["name"].as_str() != Some(test_url)
+        || !row["metrics"][0].as_f64().is_some_and(|count| count >= 1.0)
+    {
+        return Err(YandexError::ApiSchema);
+    }
+    let hit = row["dimensions"][1]["name"]
+        .as_str()
+        .and_then(|date| NaiveDateTime::parse_from_str(date, "%Y-%m-%d %H:%M:%S").ok())
+        .ok_or(YandexError::ApiSchema)?;
+    Ok(ControlPageview::Confirmed(hit))
 }
 
 #[cfg(test)]
