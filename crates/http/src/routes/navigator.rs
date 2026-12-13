@@ -258,6 +258,13 @@ fn route(
                     "vk_ads",
                     "meta_ads",
                 )?,
+                navigator::Target::Missing(_)
+                    if s.block == "Общий счётчик или пиксель"
+                        && disabled.contains("google_analytics")
+                        && disabled.contains("meta_ads") =>
+                {
+                    return None;
+                }
                 target => target,
             };
             Some(navigator::Step { target, ..*s })

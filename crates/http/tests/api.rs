@@ -9302,6 +9302,9 @@ async fn gate0_excludes_disabled_ads_across_gates_and_restores_vk(pool: PgPool) 
         }
     };
     select(&products[0]).await;
+    let base_total = get(format!("products/{}/traffic-readiness", products[0])).await["total"]
+        .as_u64()
+        .unwrap();
     let before = get("sidebar".into()).await;
     let configure = |status: &str, version: &'static str| {
         let (app, uri) = (&app, format!("{base}/marketing-system"));
@@ -9380,6 +9383,7 @@ async fn gate0_excludes_disabled_ads_across_gates_and_restores_vk(pool: PgPool) 
             );
         }
         let product = get(format!("products/{pid}/traffic-readiness")).await;
+        assert_eq!(product["total"], base_total - 1);
         assert!(
             product["services"]
                 .as_array()
