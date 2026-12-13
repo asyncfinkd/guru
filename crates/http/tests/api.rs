@@ -16205,7 +16205,7 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
 /// #52: publisher-confirmed landing links only attribute detail and are isolated by Direct account and network.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_registry_landing_attribution(pool: PgPool) {
-    let app = app(pool, true);
+    let app = app(pool.clone(), true);
     let cookie = register(&app, "registry-landings@example.com").await;
     let c = Some(cookie.as_str());
     let project = new_project(&app, &cookie).await;
@@ -16275,13 +16275,14 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         }
         sheets
     };
-    let submit = |sheets: Value, tool: &'static str| {
+    let submit_for = |sheets: Value, tool: &'static str, product: Option<&str>| {
         let app = &app;
         let cookie = &cookie;
         let preview = format!("{base}/imports/preview");
         let imports = format!("{base}/imports");
+        let entry = json!({"tool":tool,"product_id":product});
+        let for_product = product.is_some();
         async move {
-            let entry = json!({"tool":tool,"product_id":null});
             let p = eval_post(
                 app,
                 cookie,
@@ -16291,11 +16292,17 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
             .await;
             let mut meta = p.body["report"]["meta"].clone();
             assert!(meta.is_object(), "{:?}", p.body);
+            if for_product {
+                meta["account_id"] = json!("coffee-shop");
+                meta["currency"] = json!("RUB");
+                meta["time_zone"] = json!("Europe/Moscow");
+            }
             meta["confirmed"] = json!(true);
             eval_post(app, cookie, &imports,
                 json!({"file_name":"report.xlsx","sheets":sheets,"entry":entry,"meta":meta,"mode":"skip"})).await
         }
     };
+    let submit = |sheets, tool| submit_for(sheets, tool, None);
     for (account, placement, tool, urls) in [
         ("coffee-shop", "РСЯ", "yandex_rsya", true),
         ("coffee-shop", "Поиск", "yandex_search", false),
@@ -16444,6 +16451,97 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         ad(&homepage_confirmation.body)["confirmed"],
         ad(&reassigned.body)["confirmed"]
     );
+
+    // #134: Gate 5 counts the same campaign once even with two qualifying placements.
+    let forecast = format!("{root}/forecast/products/{product}");
+    let direct = submit_for(
+        json!([{"name":"rsya","rows":[
+            ["ID кампании","Кампания","Дата","Показы","Клики","Расход","Конверсия по цели «Заявка»","product_id"],
+            ["7123457","Кампания продукта","01.11.2026","1000","40","2000","2",product],
+            ["7123457","Кампания продукта","02.11.2026","800","20","1000","1",product]
+        ]}]),
+        "yandex_rsya",
+        Some(product),
+    )
+    .await;
+    assert_eq!(
+        direct.body["outcome"]["kind"], "imported",
+        "{:?}",
+        direct.body
+    );
+
+    // Make the Search reassignment effective immediately after the imported report.
+    sqlx::query(
+        "update evaluation_campaign_landings set effective_from = '2026-11-15'
+          where campaign_id = $1 and placement = 'yandex_search' and entity_id = '9001'
+            and effective_from is not null",
+    )
+    .bind(main["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let current = read(forecast.clone()).await;
+    assert_eq!(current.body["inputs"]["campaigns"], 2);
+    assert_eq!(
+        current.body["inputs"]["product_campaigns"]["confirmed_page"][0]["placements"],
+        json!(["yandex_rsya"])
+    );
+
+    let period = |key: &'static str, value: &'static str| {
+        let url = format!("{forecast}/period");
+        let app = &app;
+        async move {
+            call(
+                app,
+                "PUT",
+                &url,
+                c,
+                Some(json!({"key":key,"value":value})),
+                None,
+            )
+            .await
+        }
+    };
+    let r = period("duration", "14").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = period("change", "2026-11-15").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let inputs = &r.body["inputs"];
+    assert_eq!(inputs["campaigns"], 2);
+    assert_eq!(inputs["budget"], Value::Null);
+    let rows = &inputs["product_campaigns"];
+    assert_eq!(rows["direct"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["direct"][0]["external_id"], "7123457");
+    assert_eq!(rows["direct"][0]["placements"], json!(["yandex_rsya"]));
+    assert_eq!(rows["confirmed_page"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["confirmed_page"][0]["id"], main["id"]);
+    assert_eq!(rows["confirmed_page"][0]["account_id"], "coffee-shop");
+    assert_eq!(
+        rows["confirmed_page"][0]["placements"],
+        json!(["yandex_rsya", "yandex_search"])
+    );
+    assert!(rows["confirmed_page"][0].get("spend").is_none());
+    let r = period("change", "2026-12-01").await;
+    assert_eq!(r.body["inputs"]["campaigns"], 1);
+    assert_eq!(
+        r.body["inputs"]["product_campaigns"]["confirmed_page"],
+        json!([])
+    );
+
+    let another = call(
+        &app, "POST", &format!("{root}/products"), c,
+        Some(json!({"name":"Другой продукт","continuum":"pure_product","primary_category_id":category.body["id"]})),
+        None,
+    ).await;
+    let other_product = read(format!(
+        "{root}/forecast/products/{}",
+        another.body["id"].as_str().unwrap()
+    ))
+    .await;
+    assert_eq!(other_product.body["inputs"]["campaigns"], 0);
+    let company = read(format!("{root}/forecast/company")).await;
+    assert_eq!(company.body["inputs"]["campaigns"], 3);
+    assert_eq!(company.body["inputs"]["product_campaigns"], Value::Null);
 
     let outsider = register(&app, "registry-outsider@example.com").await;
     let forbidden = call(&app, "GET", &search, Some(&outsider), None, None).await;

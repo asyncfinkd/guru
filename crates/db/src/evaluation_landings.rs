@@ -1,5 +1,7 @@
 //! Append-only landing confirmations on a Direct registry campaign.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
@@ -35,6 +37,45 @@ pub async fn history(
     .bind(placement)
     .fetch_all(pool)
     .await
+}
+
+#[derive(FromRow)]
+struct CampaignConfirmation {
+    campaign_id: Uuid,
+    placement: String,
+    #[sqlx(flatten)]
+    confirmation: Confirmation,
+}
+
+/// Include other destinations for a candidate placement so a later reassignment
+/// can end the selected product's historical link.
+pub async fn product_history(
+    pool: &PgPool,
+    project: Uuid,
+    product: Uuid,
+) -> Result<BTreeMap<(Uuid, String), Vec<Confirmation>>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, CampaignConfirmation>(
+        "select l.campaign_id, l.placement, l.id, l.entity_kind, l.entity_id,
+                l.page_key, l.page_url, l.product_id, l.confirmed_url, l.confirmed_at, l.effective_from
+           from evaluation_campaign_landings l join evaluation_campaigns c on c.id = l.campaign_id
+          where c.project_id = $1 and c.family = 'yandex_direct'
+            and exists (select from evaluation_campaign_landings p
+                         where p.campaign_id = l.campaign_id and p.placement = l.placement
+                           and p.product_id = $2)
+          order by l.confirmed_at desc, l.id desc",
+    )
+    .bind(project)
+    .bind(product)
+    .fetch_all(pool)
+    .await?;
+    let mut history: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for row in rows {
+        history
+            .entry((row.campaign_id, row.placement))
+            .or_default()
+            .push(row.confirmation);
+    }
+    Ok(history)
 }
 
 /// Direct campaigns explicitly assigned to this product or confirmed for its current page.
