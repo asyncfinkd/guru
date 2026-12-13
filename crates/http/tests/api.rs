@@ -15789,7 +15789,6 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     let approved = uuid::Uuid::new_v4();
     let too_late = uuid::Uuid::new_v4();
     let wrong_page = uuid::Uuid::new_v4();
-    seed(approved, landing, "2026-10-30T12:00:00Z").await;
     seed(too_late, landing, "2026-11-05T12:00:00Z").await;
     seed(
         wrong_page,
@@ -15799,8 +15798,6 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     .await;
     let comparisons =
         format!("{base}/approved-comparisons?placement=yandex_search&report_id={search_report}");
-    let before = call(&app, "GET", &comparisons, c, None, None).await;
-    assert_eq!(before.status, StatusCode::OK, "{:?}", before.body);
     let metric = |data: &Value, metric: &str| {
         data[0]["metrics"]
             .as_array()
@@ -15810,8 +15807,20 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
             .unwrap()
             .clone()
     };
+    let no_plan = call(&app, "GET", &comparisons, c, None, None).await;
+    assert_eq!(no_plan.status, StatusCode::OK, "{:?}", no_plan.body);
+    assert_eq!(no_plan.body[0]["versions"], json!([]));
+    let clicks = metric(&no_plan.body, "clicks");
+    assert_eq!(clicks["fact"], "80");
+    assert_eq!(clicks["absolute"], Value::Null);
+    assert_eq!(clicks["reason"], "no_eligible_plan");
+
+    seed(approved, landing, "2026-10-30T12:00:00Z").await;
+    let before = call(&app, "GET", &comparisons, c, None, None).await;
+    assert_eq!(before.status, StatusCode::OK, "{:?}", before.body);
     assert_eq!(metric(&before.body, "clicks")["fact"], "80");
     assert_eq!(metric(&before.body, "clicks")["relative"], Value::Null);
+    assert_eq!(metric(&before.body, "clicks")["reason"], "no_link");
     assert_eq!(before.body[0]["versions"].as_array().unwrap().len(), 1);
     let link = |tool: &'static str, version: uuid::Uuid| {
         let app = &app;
@@ -15870,6 +15879,7 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     )
     .await;
     assert_eq!(metric(&rsya.body, "clicks")["fact"], "70");
+    assert_eq!(metric(&rsya.body, "clicks")["reason"], "no_eligible_plan");
     assert_eq!(rsya.body[0]["linked_version_id"], Value::Null);
 }
 

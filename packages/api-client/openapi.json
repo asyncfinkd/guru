@@ -28674,6 +28674,7 @@
         "type": "string",
         "enum": [
           "no_link",
+          "no_eligible_plan",
           "no_fact",
           "plan_comparison_missing",
           "coverage",
