@@ -64,6 +64,10 @@ export function ActiveCard({
 }) {
   const { t } = useTranslation();
   const productId = scope.kind === 'product' ? scope.id : null;
+  const showSharedHeading =
+    tool === 'yandex_metrika' ||
+    tool === 'yandex_organic' ||
+    (tool === 'review_collection' && scope.kind === 'company');
   const view = useQuery(evaluationDataQuery(projectId, productId));
   const sources = data.gate3_sources.filter((s) => s.tool === tool);
   const state = view.data?.tools.find((x) => x.tool === tool);
@@ -138,6 +142,7 @@ export function ActiveCard({
           data={data}
           view={view.data}
           scope={scope.kind}
+          showSharedHeading={showSharedHeading}
           projectId={projectId}
           productId={productId}
         />
