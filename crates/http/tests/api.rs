@@ -16147,7 +16147,7 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
         .mount(&stub)
         .await;
 
-    let app = yandex_app(pool, &stub.uri());
+    let app = yandex_app(pool.clone(), &stub.uri());
     let (cookie, project) = yandex_project(&app, "ya-dr@example.com", "pizza.ru").await;
     let sources = format!("/api/projects/{project}/yandex");
     let (url, binding) = yandex_connect(&app, &cookie, &project, "direct").await;
@@ -16198,6 +16198,18 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
     assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
     assert_eq!(c.body["state"], "connected");
     assert_eq!(c.body["resource"]["client_login"], "k-apple-ru");
+    let snapshot: Value = sqlx::query_scalar(
+        "select direct_campaign_status from oauth_accounts where project_id = $1 and source = 'direct'",
+    )
+    .bind(project.parse::<uuid::Uuid>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(snapshot["checked_at"].is_string());
+    assert_eq!(
+        snapshot["campaigns"],
+        json!([{"id":"71","name":"Поиск","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"}])
+    );
     // A new authorization keeps the named advertiser.
     let (url, binding) = yandex_connect(&app, &cookie, &project, "direct").await;
     let query = format!("state={}&code=dr&cid=1", yandex_query(&url)["state"]);
@@ -16459,7 +16471,7 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
 /// #52: publisher-confirmed landing links only attribute detail and are isolated by Direct account and network.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_registry_landing_attribution(pool: PgPool) {
-    let app = app(pool.clone(), true);
+    let app = yandex_app(pool.clone(), "http://127.0.0.1:1");
     let cookie = register(&app, "registry-landings@example.com").await;
     let c = Some(cookie.as_str());
     let project = new_project(&app, &cookie).await;
@@ -16796,6 +16808,116 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     let company = read(format!("{root}/forecast/company")).await;
     assert_eq!(company.body["inputs"]["campaigns"], 3);
     assert!(company.body["inputs"].get("product_campaigns").is_none());
+
+    // #64: the current state is from the last successful Passport check, while
+    // the impressions must come from the selected page and placement.
+    let search_status = format!("{root}/products/{product}/implementation/direct-status/search");
+    let rsya_status = format!("{root}/products/{product}/implementation/direct-status/rsya");
+    assert_eq!(
+        read(rsya_status.clone()).await.body["status"],
+        "account_unavailable"
+    );
+    let project_id = project.parse::<uuid::Uuid>().unwrap();
+    let grant = uuid::Uuid::new_v4();
+    let checked = "2026-12-13T10:00:00Z";
+    sqlx::query(
+        "insert into oauth_accounts
+         (id, project_id, source, connected_by, client_id, account_id, scopes,
+          access_token, refresh_token, expires_at, resource_id, resource_owner,
+          resource_target, access, checked_at, resource_campaigns, direct_campaign_status)
+         select $1, $2, 'direct', id, 'test-client', '7', 'direct:api',
+                ''::bytea, ''::bytea, now(), '7', 'coffee-shop',
+                'https://shop.example/', 'available', now(), array['7123456','7123457'], $3
+         from users where email = 'registry-landings@example.com'",
+    )
+    .bind(grant)
+    .bind(project_id)
+    .bind(sqlx::types::Json(json!({
+        "checked_at": checked,
+        "campaigns": [
+            {"id":"7123456","name":"Общая","state":"SUSPENDED","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"},
+            {"id":"7123457","name":"Кампания продукта","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"}
+        ]
+    })))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rsya_view = read(rsya_status.clone()).await;
+    assert_eq!(rsya_view.status, StatusCode::OK, "{:?}", rsya_view.body);
+    assert_eq!(rsya_view.body["status"], "available");
+    let saved_campaigns = rsya_view.body["campaigns"].as_array().unwrap();
+    assert_eq!(saved_campaigns.len(), 2);
+    let status_of = |id| saved_campaigns.iter().find(|row| row["id"] == id).unwrap();
+    assert_eq!(status_of("7123456")["state"], "suspended");
+    assert_eq!(status_of("7123456")["checked_at"], checked);
+    assert_eq!(status_of("7123456")["stale"], false);
+    assert_eq!(
+        status_of("7123456")["impressions"],
+        json!({"from":"2026-11-01","to":"2026-11-14"})
+    );
+    assert_eq!(status_of("7123457")["state"], "on");
+    assert_eq!(status_of("7123457")["impressions"], Value::Null);
+    assert_eq!(read(search_status).await.body["status"], "no_campaign");
+
+    let segment = call(
+        &app,
+        "POST",
+        &format!("{root}/segments"),
+        c,
+        Some(json!({"name":"Частные покупатели"})),
+        None,
+    )
+    .await;
+    let group = call(
+        &app,
+        "POST",
+        &format!("{root}/implementation/company-rsya/groups"),
+        c,
+        Some(json!({"name":"Коллекции","segment_id":segment.body["id"],
+            "page_key":"fixed:catalog","interests":""})),
+        None,
+    )
+    .await;
+    assert_eq!(group.status, StatusCode::OK, "{:?}", group.body);
+    let company_status = format!(
+        "{root}/implementation/company-launch/rsya/{}/direct-status",
+        group.body["groups"][0]["id"].as_str().unwrap()
+    );
+    assert_eq!(
+        read(company_status.clone()).await.body["status"],
+        "no_campaign"
+    );
+    let confirmed = confirm(
+        path(main, "yandex_rsya"),
+        "ad",
+        "9002",
+        "fixed:catalog".to_owned(),
+        None,
+    )
+    .await;
+    assert_eq!(confirmed.status, StatusCode::OK, "{:?}", confirmed.body);
+    let company_status = read(company_status).await;
+    assert_eq!(
+        company_status.body["campaigns"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(company_status.body["campaigns"][0]["id"], "7123456");
+    assert_eq!(
+        company_status.body["campaigns"][0]["impressions"]["to"],
+        "2026-11-14"
+    );
+
+    guru_db::oauth_accounts::note_check(&pool, grant, None, Some("api_unavailable"))
+        .await
+        .unwrap();
+    let stale = read(rsya_status).await;
+    assert!(
+        stale.body["campaigns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| { row["stale"] == true && row["checked_at"] == checked })
+    );
 
     let outsider = register(&app, "registry-outsider@example.com").await;
     let forbidden = call(&app, "GET", &search, Some(&outsider), None, None).await;

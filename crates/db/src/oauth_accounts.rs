@@ -3,6 +3,7 @@
 //! membership; writes run after the route checked access (`require_project`) or on a row it already read.
 
 use chrono::{DateTime, Utc};
+use sqlx::types::Json;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -38,12 +39,14 @@ pub struct Account {
     pub resource_client_login: Option<String>,
     /// Direct: the project campaigns proven by their ad URLs.
     pub resource_campaigns: Vec<String>,
+    /// Direct: result of the last successful campaign read for the current binding.
+    pub direct_campaign_status: Option<Json<serde_json::Value>>,
 }
 
 const COLUMNS: &str = "a.id, a.project_id, a.source, a.connected_by, a.client_id, a.account_id, a.login, a.role, a.representative,
     a.scopes, a.access_token, a.refresh_token, a.expires_at, a.status, a.resource_id, a.resource_name,
     a.resource_owner, a.resource_target, a.access, a.checked_at, a.last_error, a.updated_at, a.direct_advertiser,
-    a.resource_client_login, a.resource_campaigns";
+    a.resource_client_login, a.resource_campaigns, a.direct_campaign_status";
 
 /// A new grant to store (sealed tokens prepared for `id`).
 #[derive(Debug, Clone)]
@@ -176,13 +179,15 @@ pub struct Binding<'a> {
     pub client_login: Option<&'a str>,
     /// Direct: the proven project campaigns.
     pub campaigns: &'a [String],
+    pub direct_campaign_status: Option<&'a serde_json::Value>,
 }
 
 /// Binds the confirmed project resource; access is confirmed now.
 pub async fn bind_resource(pool: &PgPool, id: Uuid, b: &Binding<'_>) -> Result<(), sqlx::Error> {
     sqlx::query(
         "update oauth_accounts set resource_id = $2, resource_name = $3, resource_owner = $4, resource_target = $5,
-            resource_client_login = $6, resource_campaigns = $7, access = 'available', checked_at = now(),
+            resource_client_login = $6, resource_campaigns = $7, direct_campaign_status = $8,
+            access = 'available', checked_at = now(),
             last_error = null, updated_at = now() where id = $1",
     )
     .bind(id)
@@ -192,6 +197,7 @@ pub async fn bind_resource(pool: &PgPool, id: Uuid, b: &Binding<'_>) -> Result<(
     .bind(b.target)
     .bind(b.client_login)
     .bind(b.campaigns)
+    .bind(b.direct_campaign_status.map(Json))
     .execute(pool)
     .await?;
     Ok(())
@@ -207,6 +213,7 @@ pub async fn set_direct_advertiser(
     sqlx::query(
         "update oauth_accounts set direct_advertiser = $2, resource_id = null, resource_name = null,
             resource_owner = null, resource_target = null, resource_client_login = null, resource_campaigns = '{}',
+            direct_campaign_status = null,
             access = null, updated_at = now() where id = $1 and direct_advertiser is distinct from $2",
     )
     .bind(id)

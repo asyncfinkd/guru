@@ -4771,6 +4771,72 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/company-launch/{placement}/{group}/direct-status": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "Last Direct campaign state for the selected company's launch page and placement.",
+        "operationId": "company_direct_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectLaunchView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/company-rsya": {
       "get": {
         "tags": [
@@ -10089,6 +10155,72 @@
             }
           },
           "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/direct-status/{placement}": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "summary": "Last Direct campaign state for the selected product and placement.",
+        "operationId": "product_direct_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectLaunchView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -28382,6 +28514,18 @@
           }
         }
       },
+      "DirectCampaignState": {
+        "type": "string",
+        "enum": [
+          "on",
+          "suspended",
+          "off",
+          "ended",
+          "archived",
+          "converted",
+          "unknown"
+        ]
+      },
       "DirectImportItem": {
         "type": "object",
         "description": "One report of a finished import.",
@@ -28542,6 +28686,90 @@
             "type": "string",
             "format": "date",
             "description": "End of the available range. It precedes `from` when the period has no completed days."
+          }
+        }
+      },
+      "DirectImpressionPeriod": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "DirectLaunchCampaign": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "state",
+          "stale"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impressions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectImpressionPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DirectCampaignState"
+          }
+        }
+      },
+      "DirectLaunchStatus": {
+        "type": "string",
+        "enum": [
+          "page_missing",
+          "no_campaign",
+          "account_unavailable",
+          "available"
+        ]
+      },
+      "DirectLaunchView": {
+        "type": "object",
+        "required": [
+          "status",
+          "campaigns"
+        ],
+        "properties": {
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectLaunchCampaign"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/DirectLaunchStatus"
           }
         }
       },

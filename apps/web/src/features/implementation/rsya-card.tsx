@@ -5,6 +5,7 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
+import { DirectLaunchStatus } from './direct-launch-status';
 import type { ToolsScope } from './paid-tools-query';
 import { Step } from './paid-tools-step';
 import { RsyaGroupsStep } from './rsya-groups';
@@ -69,6 +70,10 @@ export function RsyaCard({
             total: r.launch.count.total,
           })}
         >
+          <DirectLaunchStatus
+            scope={{ ...scope, placement: 'rsya' }}
+            pageUrl={r.launch.landing_url}
+          />
           <RsyaLaunchStep
             data={data}
             mutations={mutations}
