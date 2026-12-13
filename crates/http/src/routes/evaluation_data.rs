@@ -564,6 +564,9 @@ impl<'a> Scoped<'a> {
             .filter(|s| campaigns.contains(&s.campaign_id))
             .filter_map(|s| {
                 let i = by_id.get(&s.import_id)?;
+                if !Self::report_in_scope(i, product) {
+                    return None;
+                }
                 let (meta, evidence) = stored_meta(&i.meta.0);
                 Some(Snapshot {
                     id: s.id.to_string(),
@@ -590,6 +593,9 @@ impl<'a> Scoped<'a> {
             .filter(|l| campaigns.contains(&l.campaign_id))
             .filter_map(|l| {
                 let i = by_id.get(&l.import_id)?;
+                if !Self::report_in_scope(i, product) {
+                    return None;
+                }
                 let (meta, _) = stored_meta(&i.meta.0);
                 Some((
                     Link {
@@ -616,6 +622,9 @@ impl<'a> Scoped<'a> {
             .iter()
             .filter(|r| campaigns.contains(&r.campaign_id))
             .filter_map(|r| {
+                if !Self::report_in_scope(by_id.get(&r.import_id)?, product) {
+                    return None;
+                }
                 Some((
                     r.import_id,
                     r.campaign_id,
@@ -658,9 +667,24 @@ impl<'a> Scoped<'a> {
         }
     }
 
+    fn report_in_scope(import: &ImportRow, product: Option<Uuid>) -> bool {
+        // A reattributed Direct account may share a campaign with a product.
+        // Historical reports keep the scope recorded when they were imported.
+        product.is_none()
+            || import.meta.0["evidence"]["direct_original_account"].is_null()
+            || import.product_id == product
+    }
+
     /// Adds rows of further imports (older Search revisions) for the campaigns of the scope.
     pub fn add_records(&mut self, rows: Vec<guru_db::evaluation::RecordRow>) {
         let product = self.product;
+        let out_of_scope: BTreeSet<_> = self
+            .data
+            .imports
+            .iter()
+            .filter(|import| !Self::report_in_scope(import, product))
+            .map(|import| import.id)
+            .collect();
         let in_scope: BTreeSet<Uuid> = self
             .data
             .campaigns
@@ -669,7 +693,7 @@ impl<'a> Scoped<'a> {
             .map(|c| c.id)
             .collect();
         for r in rows {
-            if !in_scope.contains(&r.campaign_id) {
+            if !in_scope.contains(&r.campaign_id) || out_of_scope.contains(&r.import_id) {
                 continue;
             }
             if let Ok(record) = serde_json::from_value(r.record.0) {
