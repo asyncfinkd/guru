@@ -37,6 +37,34 @@ pub async fn history(
     .await
 }
 
+/// Direct campaigns explicitly assigned to this product or confirmed for its current page.
+pub async fn direct_for_product(
+    pool: &PgPool,
+    project: Uuid,
+    product: Uuid,
+    page: Option<&str>,
+) -> Result<Vec<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "select c.account_id, c.external_id
+           from evaluation_campaigns c
+          where c.project_id=$1 and c.family='yandex_direct'
+            and (c.product_id=$2 or exists (
+               select 1 from (
+                 select distinct on (placement, entity_kind, entity_id) product_id, page_url
+                   from evaluation_campaign_landings
+                  where campaign_id=c.id
+                  order by placement, entity_kind, entity_id, confirmed_at desc, id desc
+               ) current_page where current_page.product_id=$2 and current_page.page_url=$3
+            ))
+          order by c.external_id, c.account_id",
+    )
+    .bind(project)
+    .bind(product)
+    .bind(page)
+    .fetch_all(pool)
+    .await
+}
+
 pub struct Confirm<'a> {
     pub placement: &'a str,
     pub entity_kind: &'a str,

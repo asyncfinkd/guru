@@ -15096,6 +15096,73 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-tracking": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "summary": "Read the Metrika settings of Direct campaigns already linked to this product.",
+        "operationId": "get_product_direct_tracking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDirectTracking"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check": {
       "post": {
         "tags": [
@@ -43513,6 +43580,56 @@
           }
         }
       },
+      "ProductDirectCampaignTracking": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "counter",
+          "goal"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string"
+          },
+          "counter": {
+            "$ref": "#/components/schemas/TrackingField"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/TrackingField"
+          }
+        }
+      },
+      "ProductDirectTracking": {
+        "type": "object",
+        "required": [
+          "state",
+          "skipped",
+          "campaigns"
+        ],
+        "properties": {
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductDirectCampaignTracking"
+            }
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProductDirectTrackingState"
+          }
+        }
+      },
+      "ProductDirectTrackingState": {
+        "type": "string",
+        "enum": [
+          "no_campaign",
+          "account_unavailable",
+          "checked"
+        ]
+      },
       "ProductEventInput": {
         "type": "object",
         "required": [
@@ -53025,6 +53142,40 @@
           "broken",
           "missing",
           "not_needed"
+        ]
+      },
+      "TrackingField": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "actual": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/TrackingMatch"
+          }
+        }
+      },
+      "TrackingMatch": {
+        "type": "string",
+        "enum": [
+          "match",
+          "mismatch",
+          "manual"
         ]
       },
       "TrafficCustomField": {

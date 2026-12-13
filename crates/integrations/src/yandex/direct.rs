@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{Provider, Raw, Yandex, YandexError, YandexResult, bounded, id_string};
 
@@ -28,6 +28,58 @@ pub struct Campaign {
     pub state: String,
     pub status: String,
     pub kind: String,
+}
+
+#[derive(Debug)]
+pub struct CampaignTracking {
+    pub id: String,
+    pub counters: Option<Vec<String>>,
+    pub goal: Option<String>,
+}
+
+fn tracking(row: &Value, id: String) -> CampaignTracking {
+    let settings = match row["Type"].as_str() {
+        Some("TEXT_CAMPAIGN") => &row["TextCampaign"],
+        Some("UNIFIED_CAMPAIGN") => &row["UnifiedCampaign"],
+        Some("CPM_BANNER_CAMPAIGN") => &row["CpmBannerCampaign"],
+        _ => &Value::Null,
+    };
+    let counters = settings["CounterIds"]["Items"]
+        .as_array()
+        .and_then(|items| items.iter().map(positive_id).collect::<Option<Vec<_>>>());
+    let goal = settings["PackageBiddingStrategy"]
+        .is_null()
+        .then(|| campaign_goal(&settings["BiddingStrategy"]))
+        .flatten();
+    CampaignTracking { id, counters, goal }
+}
+
+fn positive_id(value: &Value) -> Option<String> {
+    value.as_u64().filter(|id| *id > 0).map(|id| id.to_string())
+}
+
+/// Read only an explicit goal of the active bidding strategies. PriorityGoals and
+/// package/multi-goal strategies do not establish a single campaign goal.
+fn campaign_goal(strategy: &Value) -> Option<String> {
+    let mut goal = None;
+    for placement in ["Search", "Network"] {
+        let settings = &strategy[placement];
+        let field = match settings["BiddingStrategyType"].as_str()? {
+            "SERVING_OFF" => continue,
+            "AVERAGE_CPA" => "AverageCpa",
+            "AVERAGE_CRR" => "AverageCrr",
+            "WB_MAXIMUM_CONVERSION_RATE" => "WbMaximumConversionRate",
+            "PAY_FOR_CONVERSION" => "PayForConversion",
+            "PAY_FOR_CONVERSION_CRR" => "PayForConversionCrr",
+            _ => return None,
+        };
+        let id = positive_id(&settings[field]["GoalId"])?;
+        if goal.as_ref().is_some_and(|current| current != &id) {
+            return None;
+        }
+        goal = Some(id);
+    }
+    goal
 }
 
 /// A report request (`reports` service, TSV, custom dates, without VAT).
@@ -440,6 +492,44 @@ impl Yandex {
         Ok(out)
     }
 
+    /// Metrika counters and the explicit goal of previously verified campaign IDs.
+    pub async fn direct_campaign_tracking(
+        &self,
+        token: &str,
+        ids: &[String],
+        client_login: Option<&str>,
+    ) -> YandexResult<Vec<CampaignTracking>> {
+        let requested = id_json(ids);
+        if requested.is_empty() || requested.len() != ids.len() {
+            return Err(YandexError::ApiSchema);
+        }
+        let result = self.direct_call(
+            token,
+            "campaigns",
+            json!({
+                "SelectionCriteria": {"Ids": requested},
+                "FieldNames": ["Id", "Type"],
+                "UnifiedCampaignFieldNames": ["CounterIds", "BiddingStrategy", "PackageBiddingStrategy"],
+                "TextCampaignFieldNames": ["CounterIds", "BiddingStrategy", "PackageBiddingStrategy"],
+                "CpmBannerCampaignFieldNames": ["CounterIds"],
+            }),
+            client_login,
+        ).await?;
+        let rows = result["Campaigns"]
+            .as_array()
+            .ok_or(YandexError::ApiSchema)?;
+        let mut seen = std::collections::BTreeSet::new();
+        rows.iter()
+            .map(|row| {
+                let id = positive_id(&row["Id"]).ok_or(YandexError::ApiSchema)?;
+                if !ids.contains(&id) || !seen.insert(id.clone()) {
+                    return Err(YandexError::ApiSchema);
+                }
+                Ok(tracking(row, id))
+            })
+            .collect()
+    }
+
     /// The campaigns of the account (at most 500; more is a partial inventory).
     pub async fn direct_campaigns(
         &self,
@@ -553,6 +643,32 @@ mod tests {
     use super::*;
     use wiremock::matchers::{body_partial_json, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn tracking_requires_one_explicit_goal_across_active_strategies() {
+        let mut row = json!({
+            "Type":"UNIFIED_CAMPAIGN",
+            "UnifiedCampaign":{
+                "CounterIds":{"Items":[125]},
+                "PriorityGoals":{"Items":[{"GoalId":99}]},
+                "BiddingStrategy":{
+                    "Search":{"BiddingStrategyType":"AVERAGE_CPA","AverageCpa":{"GoalId":10}},
+                    "Network":{"BiddingStrategyType":"SERVING_OFF"}
+                }
+            }
+        });
+        let evidence = tracking(&row, "72".into());
+        assert_eq!(evidence.counters, Some(vec!["125".into()]));
+        assert_eq!(evidence.goal.as_deref(), Some("10"));
+        row["UnifiedCampaign"]["BiddingStrategy"]["Network"] =
+            json!({"BiddingStrategyType":"AVERAGE_CPA","AverageCpa":{"GoalId":11}});
+        assert_eq!(tracking(&row, "72".into()).goal, None);
+        row["UnifiedCampaign"]["BiddingStrategy"]["Search"] =
+            json!({"BiddingStrategyType":"WB_MAXIMUM_CLICKS"});
+        assert_eq!(tracking(&row, "72".into()).goal, None);
+        row["UnifiedCampaign"]["CounterIds"] = json!({"Items":[125,"invalid"]});
+        assert_eq!(tracking(&row, "72".into()).counters, None);
+    }
 
     #[tokio::test]
     async fn principal_and_campaigns_keep_int64_ids() {

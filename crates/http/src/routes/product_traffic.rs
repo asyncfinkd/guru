@@ -67,6 +67,10 @@ pub fn router() -> Router<AppState> {
             post(act_on_product_webmaster_recrawl),
         )
         .route(
+            "/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-tracking",
+            get(get_product_direct_tracking),
+        )
+        .route(
             "/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check",
             post(run_product_direct_utm_check),
         )
@@ -1231,6 +1235,162 @@ pub async fn act_on_product_webmaster_recrawl(
     guru_db::product_yandex::save_webmaster_recrawl(&state.pool, project_id, product_id, &json)
         .await?;
     respond(&state, &user, project_id, product_id).await
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProductDirectTrackingState {
+    NoCampaign,
+    AccountUnavailable,
+    Checked,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TrackingMatch {
+    Match,
+    Mismatch,
+    Manual,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TrackingField {
+    pub expected: Option<String>,
+    pub actual: Option<Vec<String>>,
+    pub state: TrackingMatch,
+}
+
+fn tracking_field(expected: Option<&str>, actual: Option<Vec<String>>) -> TrackingField {
+    let state = match (expected, actual.as_deref()) {
+        (Some(expected), Some([id])) if id == expected => TrackingMatch::Match,
+        (Some(expected), Some(ids)) if !ids.iter().any(|id| id == expected) => {
+            TrackingMatch::Mismatch
+        }
+        _ => TrackingMatch::Manual,
+    };
+    TrackingField {
+        expected: expected.map(str::to_owned),
+        actual,
+        state,
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductDirectCampaignTracking {
+    pub campaign_id: String,
+    pub counter: TrackingField,
+    pub goal: TrackingField,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductDirectTracking {
+    pub state: ProductDirectTrackingState,
+    pub skipped: usize,
+    pub campaigns: Vec<ProductDirectCampaignTracking>,
+}
+
+/// Read the Metrika settings of Direct campaigns already linked to this product.
+#[utoipa::path(get, path = "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-tracking", tag = "traffic-readiness",
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
+    responses((status = 200, body = ProductDirectTracking), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 429, body = ErrorBody)))]
+pub async fn get_product_direct_tracking(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, product_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<ProductDirectTracking>> {
+    use guru_domain::metrika_company::goal_id_valid;
+    use guru_domain::yandex::{ConnectionState, Source};
+
+    require_product(&state, &user, project_id, product_id).await?;
+    let context = load(&state, &user, project_id, product_id).await?;
+    let page = super::evaluation_landings::destination(&context.url);
+    let linked = guru_db::evaluation_landings::direct_for_product(
+        &state.pool,
+        project_id,
+        product_id,
+        page.as_deref(),
+    )
+    .await?;
+    let empty = |state| {
+        Json(ProductDirectTracking {
+            state,
+            skipped: 0,
+            campaigns: Vec::new(),
+        })
+    };
+    if linked.is_empty() {
+        return Ok(empty(ProductDirectTrackingState::NoCampaign));
+    }
+
+    let source = super::yandex::reload_view(&state, &user, project_id, Source::Direct).await?;
+    let Some(resource) = source
+        .resource
+        .filter(|_| source.state == ConnectionState::Connected)
+    else {
+        return Ok(empty(ProductDirectTrackingState::AccountUnavailable));
+    };
+    let mut ids = linked
+        .iter()
+        .filter_map(|(account_id, id)| {
+            ((resource.owner.eq_ignore_ascii_case(account_id) || resource.id == *account_id)
+                && resource.campaigns.contains(id))
+            .then_some(id.clone())
+        })
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(empty(ProductDirectTrackingState::AccountUnavailable));
+    }
+    let acc = account(&state, &user, project_id, Source::Direct).await?;
+    if acc.resource_id.as_deref() != Some(resource.id.as_str())
+        || acc.resource_client_login.as_deref().unwrap_or_default() != resource.client_login
+        || !ids.iter().all(|id| acc.resource_campaigns.contains(id))
+    {
+        return Ok(empty(ProductDirectTrackingState::AccountUnavailable));
+    }
+    let client = acc.resource_client_login.as_deref();
+    let yandex = &state.integrations.yandex;
+    let _slot = Slot::take(project_id)?;
+    let settings = with_token(&state, &acc, |token| {
+        let ids = &ids;
+        async move { yandex.direct_campaign_tracking(&token, ids, client).await }
+    })
+    .await?;
+    let expected_counter = context
+        .metrika
+        .counter_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| goal_id_valid(id));
+    let expected_goal = context.yandex.goal_id.as_deref().filter(|id| {
+        expected_counter.is_some()
+            && context.yandex.goal_counter.as_deref() == expected_counter
+            && goal_id_valid(id)
+    });
+    let skipped = linked.len().saturating_sub(ids.len());
+    let campaigns = ids
+        .into_iter()
+        .map(|id| {
+            let values = settings.iter().find(|setting| setting.id == id);
+            ProductDirectCampaignTracking {
+                campaign_id: id,
+                counter: tracking_field(
+                    expected_counter,
+                    values.and_then(|setting| setting.counters.clone()),
+                ),
+                goal: tracking_field(
+                    expected_goal,
+                    values.and_then(|setting| setting.goal.clone().map(|goal| vec![goal])),
+                ),
+            }
+        })
+        .collect();
+    Ok(Json(ProductDirectTracking {
+        state: ProductDirectTrackingState::Checked,
+        skipped,
+        campaigns,
+    }))
 }
 
 /// Check the saved Gate 0 landing with test UTM tags.

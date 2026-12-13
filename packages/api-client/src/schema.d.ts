@@ -3439,6 +3439,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the Metrika settings of Direct campaigns already linked to this product. */
+        get: operations["get_product_direct_tracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-utm-check": {
         parameters: {
             query?: never;
@@ -11417,6 +11434,18 @@ export interface components {
             /** @description The editor text (kept as typed; may be empty). */
             text: string;
         };
+        ProductDirectCampaignTracking: {
+            campaign_id: string;
+            counter: components["schemas"]["TrackingField"];
+            goal: components["schemas"]["TrackingField"];
+        };
+        ProductDirectTracking: {
+            campaigns: components["schemas"]["ProductDirectCampaignTracking"][];
+            skipped: number;
+            state: components["schemas"]["ProductDirectTrackingState"];
+        };
+        /** @enum {string} */
+        ProductDirectTrackingState: "no_campaign" | "account_unavailable" | "checked";
         ProductEventInput: {
             /** @description «Событие VK»; empty clears it. */
             event: string;
@@ -14236,6 +14265,13 @@ export interface components {
          * @enum {string}
          */
         ToolStatus: "works" | "needs_improvement" | "broken" | "missing" | "not_needed";
+        TrackingField: {
+            actual?: string[] | null;
+            expected?: string | null;
+            state: components["schemas"]["TrackingMatch"];
+        };
+        /** @enum {string} */
+        TrackingMatch: "match" | "mismatch" | "manual";
         /** @description A field the user gave a step («Поля шага» → «+ Поле»). */
         TrafficCustomField: {
             /** @description `field_` + 32 hex digits. */
@@ -25350,6 +25386,52 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_direct_tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDirectTracking"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
