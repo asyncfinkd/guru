@@ -11,7 +11,7 @@ export type Inline =
   | { kind: 'code'; text: string }
   | { kind: 'link'; label: string; href: string };
 
-export type ListItem = { text: Inline[]; children: Block[] };
+type ListItem = { text: Inline[]; children: Block[] };
 
 export type Block =
   | { kind: 'heading'; level: number; text: Inline[] }

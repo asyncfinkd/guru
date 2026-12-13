@@ -3,9 +3,9 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
-import { k } from './passport-source-panels';
+import { k } from './passport-source-panels-model';
 
-export const webmasterSummaryQuery = (projectId: string) =>
+const webmasterSummaryQuery = (projectId: string) =>
   queryOptions({
     queryKey: ['project', projectId, 'yandex', 'webmaster', 'summary'],
     queryFn: () =>
@@ -18,8 +18,7 @@ export const webmasterSummaryQuery = (projectId: string) =>
   });
 
 /** A count of `/summary`, «—» where the API gave none. */
-export const count = (n: number | null | undefined) =>
-  n == null ? '—' : String(n);
+const count = (n: number | null | undefined) => (n == null ? '—' : String(n));
 
 /** «Сводка Яндекса» under a connected Webmaster card: SQI, pages in search and excluded, site problems by severity
  * (Webmaster `/summary`, the wording of legacy Gate 2/4 «Сводка Яндекса: в поиске N, исключено M»). */

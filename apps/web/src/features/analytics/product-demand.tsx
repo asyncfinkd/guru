@@ -13,16 +13,15 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Card, Popover, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useInvalidateProject, useSerial } from '../../lib/autosave';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
 import {
   CopyButton,
-  DEMAND_GRID,
-  METRICS,
-  MetricInputs,
   type Rating,
   RelevanceSelect,
+  MetricInputs,
 } from './demand-cells';
+import { DEMAND_GRID, METRICS } from './demand-cells-model';
 import { demandCsv } from './demand-view';
 import { CardCandidates } from './product-card-candidates';
 import { MetricsImport } from './product-demand-import';
@@ -38,10 +37,11 @@ import {
   sortPhrases,
   visiblePhrases,
 } from './product-demand-view';
+import { openPage } from './product-demand-model';
 
 const pk = 'analytics.productDemand';
 
-export const productDemandQuery = (projectId: string, productId: string) =>
+const productDemandQuery = (projectId: string, productId: string) =>
   queryOptions({
     queryKey: ['project', projectId, 'product-demand', productId],
     queryFn: () =>
@@ -61,15 +61,6 @@ function download(name: string, text: string) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-/** Open a page card of the product section (`product-card-block` / `service-page-block`) and bring it into view. */
-export function openPage(id: string) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  const card = el.querySelector('details');
-  if (card) card.open = true;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 type Undo = { phrase: string; key: string; previous: string };

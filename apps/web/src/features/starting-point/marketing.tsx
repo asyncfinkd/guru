@@ -93,7 +93,8 @@ function MarketingForm({
   const [pageIntents, setPageIntents] = useState(initial.platform.page_intents);
   const [error, setError] = useState<unknown>(null);
   const version = useRef(initial.version);
-  const saved = useRef(JSON.stringify(docOf(initial)));
+  const [initialSnapshot] = useState(() => JSON.stringify(docOf(initial)));
+  const saved = useRef(initialSnapshot);
 
   const persist = (next: Doc) => {
     setDoc(next);

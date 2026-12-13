@@ -12,7 +12,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 import { api } from '../../lib/api';
 
@@ -49,19 +49,15 @@ function readView(projectId: string): CalendarViewState {
 
 export function useCalendarView(projectId: string) {
   const [view, setView] = useState(() => readView(projectId));
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(storageKey(projectId), JSON.stringify(view));
+    } catch {
+      // A full or blocked storage only loses the remembered view.
+    }
+  }, [projectId, view]);
   const change = (patch: Partial<CalendarViewState>) =>
-    setView((current) => {
-      const next = { ...current, ...patch };
-      try {
-        window.localStorage.setItem(
-          storageKey(projectId),
-          JSON.stringify(next),
-        );
-      } catch {
-        // A full or blocked storage only loses the remembered view.
-      }
-      return next;
-    });
+    setView((current) => ({ ...current, ...patch }));
   return [view, change] as const;
 }
 

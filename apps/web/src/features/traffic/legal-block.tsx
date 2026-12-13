@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type LegalJurisdiction,
   type LegalStep,
@@ -117,6 +118,7 @@ export function LegalBlock({
     onSuccess,
   });
   const [chips, setChips] = useState<LegalJurisdiction[]>(legal.jurisdictions);
+  const selectedJurisdictions = new Set(chips);
   useEffect(() => setChips(legal.jurisdictions), [legal.jurisdictions]);
   const check = useMutation({
     mutationFn: () =>
@@ -203,7 +205,7 @@ export function LegalBlock({
               >
                 <input
                   type='checkbox'
-                  checked={chips.includes(j)}
+                  checked={selectedJurisdictions.has(j)}
                   disabled={busy}
                   onChange={() => onChip(j)}
                 />
@@ -419,6 +421,7 @@ function LegalStepItem({
   const resultKey = pageResultKey(step);
   const action = pageAction(step);
   const page = step.page;
+  const foundRequirements = new Set(page?.found);
   const markerNames = (list: string[]) =>
     list.map((m) => t(`${k}.markers.${m}`)).join(', ');
   const runButton = (label: string) => (
@@ -462,8 +465,8 @@ function LegalStepItem({
               {t('traffic.how')}
             </summary>
             <ol className='mt-2 flex list-decimal flex-col gap-1 pl-5'>
-              {step.guide.map((part, i) => (
-                <li key={i}>
+              {withListKeys(step.guide).map(({ item: part, key }) => (
+                <li key={key}>
                   {part.text}{' '}
                   {part.links.map((l) => (
                     <GuideLink
@@ -701,8 +704,8 @@ function LegalStepItem({
                   {t(`${k}.requirements`)}
                 </h6>
                 <ul className='flex list-disc flex-col gap-1 pl-5'>
-                  {step.requirements.map((r, i) => (
-                    <li key={i}>
+                  {withListKeys(step.requirements).map(({ item: r, key }) => (
+                    <li key={key}>
                       <strong>
                         {t(`${k}.jurisdictions.${r.jurisdiction}`)}.
                       </strong>{' '}
@@ -739,8 +742,11 @@ function LegalStepItem({
                     {step.page.markers.length > 0 && (
                       <ul className='flex flex-col gap-0.5'>
                         {step.page.markers.map((m) => (
-                          <li key={m} data-found={page?.found.includes(m)}>
-                            {page?.found.includes(m) ? '✓' : '—'}{' '}
+                          <li
+                            key={m}
+                            data-found={page && foundRequirements.has(m)}
+                          >
+                            {foundRequirements.has(m) ? '✓' : '—'}{' '}
                             {t(`${k}.markers.${m}`)}
                           </li>
                         ))}

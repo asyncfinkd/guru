@@ -7,8 +7,8 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import { navTarget } from './navigator-anchors';
-import { quickIndex } from './navigator-quick';
-import { listLabel, viewedIndex } from './navigator-route';
+import { quickIndex } from './navigator-quick-model';
+import { listLabel, viewedIndex } from './navigator-route-model';
 import {
   canOpen,
   editForm,

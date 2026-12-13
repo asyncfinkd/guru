@@ -104,7 +104,7 @@ export type RowKind =
   | 'individual';
 
 /** A new row as legacy `newRow` makes it. */
-export function newRow(kind: RowKind) {
+function newRow(kind: RowKind) {
   switch (kind) {
     case 'materials':
       return {

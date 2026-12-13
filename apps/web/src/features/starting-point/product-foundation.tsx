@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage, productFoundationQuery } from '../../lib/api';
-import { type Extra, jump, Row, Step } from './company-foundation';
+import { type Extra, Row, Step } from './company-foundation';
+import { jump } from './company-foundation-model';
 
 const filled = (items: Extra[]) => items.filter((x) => x.value);
 

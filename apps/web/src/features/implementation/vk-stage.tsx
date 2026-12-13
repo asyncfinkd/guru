@@ -1,7 +1,6 @@
 import type {
   VkAdsCreativeView,
   VkAdsFieldView,
-  VkAdsOption,
   VkAdsOverride,
   VkAdsStageView,
   VkAdsWorkspace,
@@ -10,6 +9,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { type VkMutations, vk } from './vk-query';
+import { optionLabel } from './vk-stage-model';
 
 export const vkInput =
   'w-full rounded-lg border border-line bg-surface px-2 py-1';
@@ -20,12 +20,8 @@ const OVERRIDES: VkAdsOverride[] = [
   'not_required',
 ];
 
-/** «Основной · Заказать» for a CTA, the value otherwise. */
-export const optionLabel = (t: TFunction, o: VkAdsOption) =>
-  o.role ? `${t(`${vk}.cta.${o.role}`)} · ${o.value}` : o.value;
-
 /** A creative card in a select: its heading, text, format or «Креатив». */
-export const creativeLabel = (t: TFunction, c: VkAdsCreativeView) =>
+const creativeLabel = (t: TFunction, c: VkAdsCreativeView) =>
   c.headline ||
   c.text ||
   (c.format ? t(`${vk}.formats.${c.format}`) : t(`${vk}.creatives.fallback`));
@@ -155,6 +151,7 @@ function VkField({
   const cls = `${vkInput}${f.invalid ? ' border-status-problem' : ''}`;
   const select = (options: [string, string][], empty: string) => (
     <select
+      aria-label={t(`${vk}.fields.${f.field}`)}
       className={cls}
       value={f.value}
       aria-invalid={f.invalid}
@@ -216,6 +213,7 @@ function VkField({
     case 'checkbox':
       control = (
         <input
+          aria-label={t(`${vk}.fields.${f.field}`)}
           type='checkbox'
           className='size-4'
           checked={f.value === 'true'}
@@ -226,6 +224,7 @@ function VkField({
     case 'textarea':
       control = (
         <textarea
+          aria-label={t(`${vk}.fields.${f.field}`)}
           key={f.value}
           rows={2}
           className={cls}
@@ -237,6 +236,7 @@ function VkField({
     default:
       control = (
         <input
+          aria-label={t(`${vk}.fields.${f.field}`)}
           key={f.value}
           type={f.kind === 'url' ? 'url' : f.kind}
           min={f.kind === 'number' ? 0 : undefined}

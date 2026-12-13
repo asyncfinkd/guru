@@ -1,4 +1,4 @@
-import { blockAnchor } from '../starting-point/company-foundation';
+import { blockAnchor } from '../starting-point/company-foundation-model';
 
 const HIGHLIGHT = ['outline', 'outline-2', 'outline-offset-2', 'outline-brand'];
 

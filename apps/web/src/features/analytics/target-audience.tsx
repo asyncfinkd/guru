@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type AudienceField,
   type AudienceOffer,
@@ -6,44 +7,20 @@ import {
   type TargetAudience,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { OfferHistory } from '../starting-point/offer-history';
 import { items, preview } from './audience-view';
-
-export const targetAudienceQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'target-audience'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/target-audience', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
+import { targetAudienceQuery, PENDING_KEY } from './target-audience-model';
 
 /** DOM id of the block, for the Gate 0 «Открыть связанный портрет» link. */
 export const AUDIENCE_ANCHOR = 'gate1-target-audience';
-const PENDING_KEY = 'guru:audience-portrait';
-
-/** Remembers which portrait the Gate 1 block should show after navigation. */
-export function requestPortrait(projectId: string, portraitId: string) {
-  try {
-    sessionStorage.setItem(PENDING_KEY, `${projectId}:${portraitId}`);
-    localStorage.setItem(
-      `guru:open:${projectId}:analytics:target-audience`,
-      '1',
-    );
-  } catch {
-    // Storage unavailable: Gate 1 opens without selecting the portrait.
-  }
-}
 
 function takePendingPortrait(projectId: string): string | null {
   try {
@@ -178,13 +155,13 @@ export function TargetAudienceBlock({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!activeId || scrolled.current || !audience.data || !panelRef.current)
       return;
-    scrolled.current = true;
     // Wait for the router scroll reset and the blocks above to settle, as the Gate 0 links do.
     const panel = panelRef.current;
-    setTimeout(
-      () => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-      600,
-    );
+    const timer = setTimeout(() => {
+      scrolled.current = true;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 600);
+    return () => clearTimeout(timer);
   }, [activeId, audience.data]);
 
   if (audience.isError)
@@ -488,13 +465,14 @@ function Panel({
                 ref={selectRef}
                 className='h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink'
                 value={segment.linked ? (segment.company_segment_id ?? '') : ''}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const next = e.target.value || null;
                   const taken = data.sources.find(
                     (s) => s.id === next,
                   )?.portrait_id;
                   if (taken && taken !== segment.id) return;
-                  void onLink(next).then(() => setLinkOpen(false));
+                  const linked = await onLink(next);
+                  if (linked) setLinkOpen(false);
                 }}
               >
                 <option value=''>{t(`${k}.notLinked`)}</option>
@@ -735,8 +713,8 @@ function AudienceRow({
             )}
             {expanded && rest.length > 0 && (
               <ul className='list-disc pl-5 text-xs'>
-                {rest.map((item, i) => (
-                  <li key={i}>{item}</li>
+                {withListKeys(rest).map(({ item: item, key }) => (
+                  <li key={key}>{item}</li>
                 ))}
               </ul>
             )}

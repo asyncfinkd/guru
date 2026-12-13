@@ -37,11 +37,13 @@ function day(value: string | null | undefined, fallback: string) {
     : fallback;
 }
 
+const amountFormatter = new Intl.NumberFormat('ru-RU', {
+  maximumFractionDigits: 2,
+});
+
 /** ru-RU, up to two decimals, with the metric's unit (legacy `gsfV14Format`). */
 function amount(metric: GoalMetric | null | undefined, value: string) {
-  const text = new Intl.NumberFormat('ru-RU', {
-    maximumFractionDigits: 2,
-  }).format(Number(value));
+  const text = amountFormatter.format(Number(value));
   return (
     text +
     (metric === 'roi' ? '%' : metric && MONEY.includes(metric) ? ' ₽' : '')

@@ -1,3 +1,4 @@
+import { useClipboard } from '../../lib/clipboard';
 import {
   type ProductComparison,
   type ProductComparisonPhrase,
@@ -21,10 +22,10 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useInvalidateProject, useSerial } from '../../lib/autosave';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
 import { ProductPhoto } from './product-comparison-photo';
-import { openPage } from './product-demand';
+import { openPage } from './product-demand-model';
 import {
   canGoNext,
   cleanPrice,
@@ -56,7 +57,7 @@ const inputClass =
 const smallButton =
   'rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50';
 
-export const productComparisonQuery = (projectId: string, productId: string) =>
+const productComparisonQuery = (projectId: string, productId: string) =>
   queryOptions({
     queryKey: ['project', projectId, 'product-comparison', productId],
     queryFn: () =>
@@ -387,7 +388,7 @@ function Guide(props: {
   const { t } = useTranslation();
   const k = `${pk}.guide`;
   const { data, current } = props;
-  const [copied, setCopied] = useState(false);
+  const { copy, status } = useClipboard(1600);
   const [matchesOpen, setMatchesOpen] = useState(true);
   const phrases = data.phrases;
   const counts = current.counts;
@@ -424,14 +425,13 @@ function Guide(props: {
         <button
           type='button'
           className={smallButton}
-          onClick={() =>
-            void navigator.clipboard.writeText(current.phrase).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1600);
-            })
-          }
+          onClick={() => void copy(current.phrase)}
         >
-          {copied ? t(`${k}.copied`) : t(`${k}.copy`)}
+          {t(
+            status === 'error'
+              ? 'errors.clipboard'
+              : `${k}.${status === 'copied' ? 'copied' : 'copy'}`,
+          )}
         </button>
         <button
           type='button'
@@ -730,6 +730,26 @@ function Choice({
   );
 }
 
+type CtaRow = { id: number; value: string };
+
+function createCtaRows(values: string[], previous: CtaRow[] = []): CtaRow[] {
+  const available = previous.slice();
+  let nextId = previous.reduce((max, row) => Math.max(max, row.id), 0) + 1;
+  return (values.length ? values : ['']).map((value) => {
+    const index = available.findIndex((row) => row.value === value);
+    if (index >= 0) {
+      const [existing] = available.splice(index, 1);
+      if (existing) return existing;
+    }
+    return { id: nextId++, value };
+  });
+}
+
+function appendCta(rows: CtaRow[]): CtaRow[] {
+  const id = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1;
+  return [...rows, { id, value: '' }];
+}
+
 function CompetitorForm({
   data,
   phraseKey,
@@ -754,7 +774,7 @@ function CompetitorForm({
     name: '',
     product: '',
   });
-  const [ctas, setCtas] = useState<string[]>(['']);
+  const [ctas, setCtas] = useState(() => createCtaRows([]));
   const [image, setImage] = useState('');
   const [kind, setKind] = useState('');
   const [similar, setSimilar] = useState('');
@@ -775,7 +795,7 @@ function CompetitorForm({
     void onSubmit({
       key: phraseKey,
       ...f,
-      ctas,
+      ctas: ctas.map((row) => row.value),
       image,
       kind: kind || null,
       similar: similar === '' ? null : similar === 'yes',
@@ -892,18 +912,21 @@ function CompetitorForm({
           {field('product', t(`${k}.about`), t(`${k}.aboutPlaceholder`), true)}
           <div className='flex flex-col gap-1 text-xs text-ink-muted'>
             {t(`${k}.cta`)}
-            {ctas.map((cta, i) => (
-              <div key={i} className='flex gap-1'>
+            {ctas.map(({ id, value }, i) => (
+              <div key={id} className='flex gap-1'>
                 <input
                   className={inputClass}
                   placeholder={t(`${k}.ctaPlaceholder`)}
                   aria-label={`CTA ${i + 1}`}
-                  value={cta}
-                  onChange={(e) =>
-                    setCtas((list) =>
-                      list.map((x, j) => (j === i ? e.target.value : x)),
-                    )
-                  }
+                  value={value}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setCtas((rows) =>
+                      rows.map((row) =>
+                        row.id === id ? { ...row, value } : row,
+                      ),
+                    );
+                  }}
                 />
                 {i > 0 && (
                   <button
@@ -911,7 +934,7 @@ function CompetitorForm({
                     className='px-2'
                     aria-label={t(`${k}.removeCta`, { n: i + 1 })}
                     onClick={() =>
-                      setCtas((list) => list.filter((_, j) => j !== i))
+                      setCtas((rows) => rows.filter((row) => row.id !== id))
                     }
                   >
                     ×
@@ -922,7 +945,7 @@ function CompetitorForm({
             <button
               type='button'
               className='self-start text-brand hover:underline'
-              onClick={() => setCtas((l) => [...l, ''])}
+              onClick={() => setCtas(appendCta)}
             >
               {t(`${k}.addCta`)}
             </button>
@@ -1083,10 +1106,7 @@ function Match({
                   >
                     {found ? t(`${k}.unmarkFound`) : t(`${k}.markFound`)}
                   </button>
-                  <span
-                    className='my-1 border-t border-line'
-                    role='separator'
-                  />
+                  <hr className='my-1 border-t border-line' />
                   <button
                     type='button'
                     role='menuitem'
@@ -1338,29 +1358,32 @@ function Ctas({
 }) {
   const { t } = useTranslation();
   const k = `${pk}.form`;
-  const [list, setList] = useState(c.ctas.length ? c.ctas : ['']);
+  const [list, setList] = useState(() => createCtaRows(c.ctas));
   const [base, setBase] = useState(c.ctas);
   if (c.ctas !== base) {
     setBase(c.ctas);
-    setList(c.ctas.length ? c.ctas : ['']);
+    setList(createCtaRows(c.ctas, list));
   }
-  const save = (next: string[]) => {
-    const clean = next.map((x) => x.trim()).filter(Boolean);
+  const save = (next: CtaRow[]) => {
+    const clean = next.map((row) => row.value.trim()).filter(Boolean);
     if (JSON.stringify(clean) !== JSON.stringify(c.ctas)) void onSave(clean);
   };
   return (
     <div className='flex flex-col gap-1 text-xs text-ink-muted'>
       {t(`${k}.cta`)}
-      {list.map((cta, i) => (
-        <div key={i} className='flex gap-1'>
+      {list.map(({ id, value }, i) => (
+        <div key={id} className='flex gap-1'>
           <input
             className={inputClass}
             placeholder={t(`${k}.ctaPlaceholder`)}
             aria-label={`CTA ${i + 1}`}
-            value={cta}
-            onChange={(e) =>
-              setList((l) => l.map((x, j) => (j === i ? e.target.value : x)))
-            }
+            value={value}
+            onChange={(e) => {
+              const value = e.target.value;
+              setList((rows) =>
+                rows.map((row) => (row.id === id ? { ...row, value } : row)),
+              );
+            }}
             onBlur={() => save(list)}
           />
           <button
@@ -1368,8 +1391,8 @@ function Ctas({
             className='px-2'
             aria-label={t(`${k}.removeCta`, { n: i + 1 })}
             onClick={() => {
-              const next = list.filter((_, j) => j !== i);
-              setList(next.length ? next : ['']);
+              const next = list.filter((row) => row.id !== id);
+              setList(next.length ? next : appendCta(list).slice(-1));
               save(next);
             }}
           >
@@ -1380,7 +1403,7 @@ function Ctas({
       <button
         type='button'
         className='self-start text-brand hover:underline'
-        onClick={() => setList((l) => [...l, ''])}
+        onClick={() => setList(appendCta)}
       >
         {t(`${k}.addCta`)}
       </button>
@@ -1734,14 +1757,14 @@ function Grid({
           </header>,
           (c) => (
             <header className='flex flex-col gap-1'>
-              <label className='flex flex-col gap-1 text-xs text-ink-muted'>
+              <span className='flex flex-col gap-1 text-xs text-ink-muted'>
                 {t(`${k}.competitorN`, { n: indexOf(c) + 1 })}
                 <Saved
                   label={t(`${k}.nameLabel`, { n: indexOf(c) + 1 })}
                   value={c.name || c.title}
                   onSave={(v) => onPatch(c, { name: v })}
                 />
-              </label>
+              </span>
               {c.site_domain && (
                 <span className='flex items-center gap-2 text-xs'>
                   <a
@@ -1969,7 +1992,7 @@ function Grid({
                       (c) => (
                         <div className='flex flex-col gap-2 text-xs'>
                           <strong>{c.title}</strong>
-                          <label className='flex flex-col gap-1 text-ink-muted'>
+                          <span className='flex flex-col gap-1 text-ink-muted'>
                             {t(`${c2}.note`)}
                             <Saved
                               multiline
@@ -1982,7 +2005,7 @@ function Grid({
                                 })
                               }
                             />
-                          </label>
+                          </span>
                           <b>
                             {t(`${c2}.oldFields`, {
                               fields: criterion.fields
@@ -1991,7 +2014,7 @@ function Grid({
                             })}
                           </b>
                           {criterion.fields.map((f) => (
-                            <label
+                            <span
                               key={f.key}
                               className='flex flex-col gap-1 text-ink-muted'
                             >
@@ -2007,7 +2030,7 @@ function Grid({
                                   })
                                 }
                               />
-                            </label>
+                            </span>
                           ))}
                         </div>
                       ),
@@ -2025,7 +2048,7 @@ function Grid({
           </span>,
           (c) => (
             <div className='flex flex-col gap-2 text-xs'>
-              <label className='flex flex-col gap-1 text-ink-muted'>
+              <span className='flex flex-col gap-1 text-ink-muted'>
                 {t(`${k}.date`)}
                 <Saved
                   label={t(`${k}.date`)}
@@ -2034,8 +2057,8 @@ function Grid({
                     onPatch(c, { field: { key: 'fixedDate', value: v } })
                   }
                 />
-              </label>
-              <label className='flex flex-col gap-1 text-ink-muted'>
+              </span>
+              <span className='flex flex-col gap-1 text-ink-muted'>
                 {t(`${k}.evidence`)}
                 <Saved
                   multiline
@@ -2045,7 +2068,7 @@ function Grid({
                     onPatch(c, { field: { key: 'evidence', value: v } })
                   }
                 />
-              </label>
+              </span>
               <SourceLink competitor={c} onEdit={() => onEdit(c)} />
             </div>
           ),

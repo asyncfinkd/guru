@@ -5,7 +5,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, TextAreaField, TextField } from '../../components/ui';
@@ -90,7 +90,7 @@ function ProductUspForm({
   const serial = useSerial();
   const invalidate = useInvalidateProject(projectId);
   const [draft, setDraft] = useState<UspDraft>(() => toUspDraft(initial));
-  const saved = useRef<UspDraft>(toUspDraft(initial));
+  const saved = useRef(draft);
   const versionRef = useRef(initial.version);
   const [version, setVersion] = useState(initial.version);
   const [state, setState] = useState<SaveState>({ kind: 'idle' });
@@ -345,8 +345,10 @@ function ProductOfferEntry({
   const [conflict, setConflict] = useState(false);
   const [picker, setPicker] = useState<CtaRole | null>(null);
   const latest = useRef(offer);
-  if (offer.version > latest.current.version) latest.current = offer;
-  const saved = useRef<OfferDraft>(toOfferDraft(offer));
+  useLayoutEffect(() => {
+    if (offer.version > latest.current.version) latest.current = offer;
+  }, [offer]);
+  const saved = useRef(draft);
 
   const save = (next: OfferDraft) => {
     if (OFFER_FIELDS.every((f) => next[f] === saved.current[f])) return;

@@ -55,6 +55,7 @@ jobs:
             exit 1
           fi
           printf 'React Doctor score %s/100\n' "$score"
+          printf '### React Doctor\n\nFull-project score **%s/100** (required **100/100**).\n' "$score" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$score" != 100 ]]; then
             echo "::error::React Doctor requires a full-project score of 100/100."
             exit 1

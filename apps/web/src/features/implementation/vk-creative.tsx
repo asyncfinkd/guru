@@ -8,7 +8,8 @@ import type {
 import { useTranslation } from 'react-i18next';
 
 import { type VkMutations, vk } from './vk-query';
-import { optionLabel, vkInput } from './vk-stage';
+import { vkInput } from './vk-stage';
+import { optionLabel } from './vk-stage-model';
 
 const k = `${vk}.creatives`;
 const STATUSES: VkAdsStatus[] = [

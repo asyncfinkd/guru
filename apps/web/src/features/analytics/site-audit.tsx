@@ -9,7 +9,7 @@ import {
   type SiteDecision,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -26,7 +26,8 @@ import { GenericPageCard } from './site-audit-generic';
 import { LandingCard } from './site-audit-landing';
 import { CategoriesCard } from './site-audit-categories';
 import { HubCard } from './site-audit-hub';
-import { PageSemanticsCtx, PageSemanticsSection } from './site-audit-semantics';
+import { PageSemanticsSection } from './site-audit-semantics';
+import { PageSemanticsCtx } from './site-audit-semantics-model';
 import {
   CategoryCard,
   FactCard,
@@ -36,8 +37,6 @@ import {
 } from './site-audit-company';
 import {
   AuditPill,
-  CtaChoices,
-  ImageUpload,
   Decisions,
   Group,
   Image,
@@ -47,8 +46,8 @@ import {
   type Save,
   SectionFrame,
   type SetField,
-  TildaBlocks,
 } from './site-audit-parts';
+import { CtaChoices, ImageUpload, TildaBlocks } from './site-audit-parts-model';
 import {
   siteCard,
   SiteFrame,
@@ -57,17 +56,7 @@ import {
   SiteText,
 } from './site-audit-site';
 import { facts, firstOpen, joinFacts } from './site-audit-view';
-
-export const siteAuditQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'site-audit'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/site-audit', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
+import { siteAuditQuery } from './site-audit-model';
 
 const h = `${k}.home`;
 

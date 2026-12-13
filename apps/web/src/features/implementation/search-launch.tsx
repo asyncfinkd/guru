@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import { ApprovedCampaignLink } from '../evaluation/approved-comparison';
 import type {
   ProductPaidTools,
@@ -125,6 +126,7 @@ export function SearchLaunchStep({
         <span className='flex flex-col gap-1'>
           {t(`${kl}.suggested`)}
           <input
+            aria-label={t(`${kl}.suggested`)}
             readOnly
             className={input}
             value={
@@ -190,9 +192,9 @@ export function SearchLaunchStep({
       <section className='flex flex-col gap-2'>
         <h6 className='text-sm font-semibold'>{t(`${kl}.campaignLevel`)}</h6>
         <ol className='flex flex-col gap-3'>
-          {campaign.map((lines, i) => (
+          {withListKeys(campaign).map(({ item: lines, key }, i) => (
             <Item
-              key={i}
+              key={key}
               number={i + 1}
               checkKey={`campaign:${i + 1}`}
               lines={lines}

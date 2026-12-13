@@ -5,7 +5,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, Popover, useAutoGrow } from '../../components/ui';
@@ -376,7 +376,7 @@ export function ImportDialog({
 }
 
 /** One phrase: text, source, status, «✓ Подтвердить», ×; with `product`, overlaps and «За другим продуктом». */
-export function KeywordRow({
+function KeywordRow({
   projectId,
   product,
   keyword,
@@ -397,7 +397,9 @@ export function KeywordRow({
   useAutoGrow(phraseRef, value);
   const [error, setError] = useState<unknown>(null);
   const latest = useRef(keyword);
-  if (keyword.version > latest.current.version) latest.current = keyword;
+  useLayoutEffect(() => {
+    if (keyword.version > latest.current.version) latest.current = keyword;
+  }, [keyword]);
   const saved = useRef(keyword.value);
   const path = { params: { path: { id: projectId, keyword_id: keyword.id } } };
   const draft = keyword.status !== 'confirmed';

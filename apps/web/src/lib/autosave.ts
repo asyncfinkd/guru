@@ -4,9 +4,9 @@ import { useRef } from 'react';
 
 /** Runs saves one after another so each one sends the version the previous one returned. */
 export function useSerial() {
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const chain = useRef<Promise<unknown> | null>(null);
   return (task: () => Promise<unknown>) => {
-    chain.current = chain.current.then(task, task);
+    chain.current = (chain.current ?? Promise.resolve()).then(task, task);
     return chain.current;
   };
 }

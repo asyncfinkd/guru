@@ -1,6 +1,6 @@
 import { ApiError, type ProductDescription, unwrap } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, TextAreaField } from '../../components/ui';
@@ -63,9 +63,12 @@ function DescriptionForm({
   if (data !== seen) {
     setSeen(data);
     setServer(data);
-    version.current = data.version;
     if (text === server.draft) setText(data.draft);
   }
+
+  useLayoutEffect(() => {
+    version.current = Math.max(version.current, data.version);
+  }, [data.version]);
 
   const adopt = (next: ProductDescription, replaceText: boolean) => {
     version.current = next.version;

@@ -7,14 +7,14 @@ import {
   type CompetitorKind,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { validationField } from '../starting-point/field-error';
 import {
   canLeave,
@@ -35,19 +35,9 @@ import {
   yandexOrder,
 } from './comparison-view';
 import { useDemandSort } from './demand-sort';
+import { companyComparisonQuery } from './company-comparison-model';
 
 const KINDS: CompetitorKind[] = ['close', 'far', 'neighbor'];
-
-export const companyComparisonQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'company-comparison'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/company-comparison', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
 
 /** Same rule as the server, for the form's live hints only (docs «Domain normalization»). */
 function looksLikeDomain(value: string): string {
@@ -320,6 +310,7 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
                 <div className='grid gap-3 sm:grid-cols-3'>
                   <Field label={t(`${k}.form.domain`)}>
                     <input
+                      aria-label={t(`${k}.form.domain`)}
                       className={inputClass}
                       inputMode='url'
                       required
@@ -1123,6 +1114,7 @@ function Matches({
   const { t } = useTranslation();
   const k = 'analytics.comparison.matches';
   const [open, setOpen] = useState<string[]>([]);
+  const openIds = new Set(open);
   const [domainError, setDomainError] = useState<Record<string, string>>({});
   return (
     <details open className='rounded-lg border border-line'>
@@ -1134,7 +1126,7 @@ function Matches({
           <small className='text-xs text-ink-muted'>{t(`${k}.empty`)}</small>
         )}
         {data.competitors.map((c) => {
-          const panel = open.includes(c.id);
+          const panel = openIds.has(c.id);
           return (
             <div
               key={c.id}
@@ -1532,10 +1524,9 @@ function CompetitorColumn({
               aria-label={t(`${k}.copyLink`)}
               title={t(`${k}.copyLink`)}
               onClick={() =>
-                void copyText(`https://${c.site_domain}/`).then(
-                  () => setCopied(t(`${k}.copied`)),
-                  () => setCopied(t(`${k}.copyFailed`)),
-                )
+                void copyText(`https://${c.site_domain}/`)
+                  .then(() => setCopied(t(`${k}.copied`)))
+                  .catch(() => setCopied(t(`${k}.copyFailed`)))
               }
             >
               ⧉

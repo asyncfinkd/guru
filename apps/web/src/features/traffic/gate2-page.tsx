@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type GateDefinition,
   type MetrikaFields,
@@ -709,8 +710,8 @@ function StepItem({
                   />
                 )
               ) : step.guide.length > 0 ? (
-                step.guide.map((part, i) => (
-                  <p key={i} className='text-sm'>
+                withListKeys(step.guide).map(({ item: part, key }) => (
+                  <p key={key} className='text-sm'>
                     {part.text}{' '}
                     {part.links.map((l) => (
                       <GuideLink

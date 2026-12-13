@@ -11,14 +11,13 @@ import { useTranslation } from 'react-i18next';
 import { uploadSiteImage } from '../../lib/api';
 import {
   BlogImage,
-  BlogUpload,
   BodyView,
   InlineField,
   kb,
-  PreviewMode,
   SettingInput,
   smallBtn,
 } from './blog-parts';
+import { BlogUpload, PreviewMode } from './blog-parts-model';
 
 const ADD: BlogBlockKind[] = ['paragraph', 'h2', 'h3', 'image'];
 const SETTINGS: BlogArticleField[] = [
@@ -64,6 +63,7 @@ export function BlogArticleEditor({
       onSave={setField(name)}
     />
   );
+  const articleProducts = new Set(article.products);
   const day = article.publication_day
     ? new Date(`${article.publication_day}T12:00:00`).toLocaleDateString(
         'ru-RU',
@@ -378,7 +378,7 @@ export function BlogArticleEditor({
                   <label key={p.id} className='flex items-center gap-1.5'>
                     <input
                       type='checkbox'
-                      checked={article.products.includes(p.id)}
+                      checked={articleProducts.has(p.id)}
                       onChange={(e) =>
                         onEdit({
                           op: 'product',

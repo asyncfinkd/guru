@@ -24,6 +24,7 @@ export function toggleVisibility(
 /** Ids of the segments to show; stale ids are ignored, an empty result falls back to all. */
 export function visibleIds(v: Visibility, allIds: string[]): Set<string> {
   if (v.mode === 'all') return new Set(allIds);
-  const valid = v.ids.filter((id) => allIds.includes(id));
+  const availableIds = new Set(allIds);
+  const valid = v.ids.filter((id) => availableIds.has(id));
   return new Set(valid.length ? valid : allIds);
 }

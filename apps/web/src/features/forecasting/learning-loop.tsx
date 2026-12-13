@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import type {
   LearningDecision,
   LearningJournalEntry,
@@ -707,10 +708,10 @@ function ReviewPart({
   return (
     <div className='flex flex-col gap-2 text-sm'>
       <ol className='flex list-decimal flex-col gap-1 pl-5'>
-        {d.steps.map((step, i) => {
+        {withListKeys(d.steps).map(({ item: step, key }) => {
           const s = stepText(t, step, none);
           return (
-            <li key={i}>
+            <li key={key}>
               <b>{s.title}</b> — {t(`${k}.status.${STATUS[s.status]}`)}.{' '}
               {s.text}
             </li>

@@ -8,11 +8,11 @@ import {
   SiteCtaField,
   siteField,
   SiteFrame,
-  siteHeading,
   SiteInput,
   SitePhoto,
   siteSmallButton,
 } from './site-audit-site';
+import { siteHeading } from './site-audit-site-model';
 import { joinSiteCards, phoneMask, siteCards } from './site-audit-view';
 
 const sk = `${k}.service`;

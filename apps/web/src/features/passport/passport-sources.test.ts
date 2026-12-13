@@ -1,8 +1,8 @@
 import type { YandexSourceView } from '@guru/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { resourceLabel } from './passport-source-panels';
-import { cardLine } from './passport-sources';
+import { resourceLabel } from './passport-source-panels-model';
+import { cardLine } from './passport-sources-model';
 
 const view = (over: Partial<YandexSourceView>): YandexSourceView => ({
   source: 'metrika',

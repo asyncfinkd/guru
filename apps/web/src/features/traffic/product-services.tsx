@@ -6,34 +6,20 @@ import {
   type ProductTrafficStep,
   unwrap,
 } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { reveal } from '../gates/sidebar-anchors';
 import { ProductYandexGroup } from './product-yandex';
 import { Pill } from './traffic-ui';
 import { productHint, productNumbers } from './traffic-view';
+import { productTrafficQuery } from './product-services-model';
 
 const k = 'traffic.product';
-
-export const productTrafficQuery = (projectId: string, productId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'product', productId, 'traffic-readiness'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/products/{product_id}/traffic-readiness', {
-          params: { path: { id: projectId, product_id: productId } },
-        }),
-      ),
-  });
 
 const routes: ProductTrafficRoute[] = ['website', 'messenger', 'lead_form'];
 
@@ -404,12 +390,15 @@ function ProductStep({
           {step.extra === 'pixel' && (
             <p className='text-xs text-ink-muted'>
               {t(`${k}.pixelContext`)}{' '}
-              <a
-                href='#g2-company-vk-ads'
+              <button
+                type='button'
+                onClick={() =>
+                  reveal({ id: 'g2-company-vk-ads', parent: 'g2-group-vk' })
+                }
                 className='text-ink underline underline-offset-2'
               >
                 {data.pixel_id || t(`${k}.pixelNone`)} ↗
-              </a>
+              </button>
             </p>
           )}
           {step.extra === 'event' && (

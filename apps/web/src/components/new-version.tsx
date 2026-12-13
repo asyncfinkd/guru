@@ -33,7 +33,9 @@ export function useNewVersion(
       if (stopped || running || document.visibilityState === 'hidden') return;
       running = true;
       try {
-        if ((await check()) === 'new' && !stopped) setFound(true);
+        const status = await check();
+        if (stopped) return;
+        if (status === 'new') setFound(true);
       } finally {
         running = false;
       }
@@ -80,12 +82,14 @@ function useBlockApp() {
   }, []);
 }
 
+const reloadPage = () => window.location.reload();
+
 /**
  * «Доступна новая версия GURU»: a modal with no way out but «Обновить». The button waits for the saves in
  * flight, then reloads the page (index.html is served `no-cache`, so the reload gets the new build).
  */
 export function NewVersionDialog({
-  reload = () => window.location.reload(),
+  reload = reloadPage,
 }: {
   reload?: () => void;
 }) {

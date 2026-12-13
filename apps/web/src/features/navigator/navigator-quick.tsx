@@ -1,4 +1,4 @@
-import type { Navigator, NavigatorPath, Product } from '@guru/api-client';
+import type { Navigator, Product } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
@@ -10,21 +10,9 @@ import { type NavigatorState, type Quick, quickKey } from './navigator-store';
 import { field, ghostBtn, linkBtn } from './ui';
 import { unitTitle } from './unit-title';
 import { useOpenTarget } from './use-open-target';
+import { quickIndex } from './navigator-quick-model';
 
 const k = 'navigator.quick';
-
-/** The viewed step of a quick route: the remembered step (a sidebar click or ◀ / ▶) while it is on the path, else
- * the first step not done, else the first (legacy `nowGuideCurrent`). */
-export function quickIndex(
-  path: NavigatorPath,
-  remembered: string | undefined,
-): number {
-  const at = remembered
-    ? path.steps.findIndex((s) => `${s.gate}:${s.key}` === remembered)
-    : -1;
-  if (at >= 0) return at;
-  return path.next ?? 0;
-}
 
 /** «Компания целиком» / «Продукт или услуга целиком» (docs/domain/05 «Quick routes»). */
 export function QuickRoute({

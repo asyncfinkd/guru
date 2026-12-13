@@ -1,6 +1,5 @@
 import {
   type BlockStatus,
-  type PageSemantics,
   type PageSemanticSources,
   type SemanticLinkState,
   type SemanticMetrics,
@@ -9,14 +8,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -25,31 +17,7 @@ import { csvRows } from '../starting-point/keyword-csv';
 import { demandCsv } from './demand-view';
 import { AuditPill, k } from './site-audit-parts';
 import { semanticsFileName } from './site-audit-view';
-
-type Mode = 'add' | 'replace';
-
-/** «Семантика страницы» of every page and its writes (each answers with the whole block). */
-export const PageSemanticsCtx = createContext<{
-  projectId: string;
-  pages: PageSemantics[];
-  /** «Выбрать из «Семантики и спроса»» of a product's page. */
-  pick: (page: string, key: string) => Promise<unknown>;
-  /** «Не релевантна» of a product page's query (the mark lives in «Семантика и спрос»). */
-  notRelevant: (page: string, key: string, value: boolean) => Promise<unknown>;
-  save: (page: string, keywords: string[]) => Promise<unknown>;
-  analyze: (page: string) => Promise<unknown>;
-  preview: (rows: string[][]) => Promise<SemanticsPreview | null>;
-  apply: (page: string, mode: Mode, rows: string[][]) => Promise<unknown>;
-}>({
-  projectId: '',
-  pages: [],
-  pick: async () => null,
-  notRelevant: async () => null,
-  save: async () => null,
-  analyze: async () => null,
-  preview: async () => null,
-  apply: async () => null,
-});
+import { PageSemanticsCtx, type Mode } from './site-audit-semantics-model';
 
 const METRICS = [
   'vol',
@@ -75,7 +43,7 @@ function download(name: string, text: string) {
 type Row = { id: number; value: string };
 
 /** «Выбрать из «Семантики и спроса»»: the page's product phrases and how its picked queries stand today. */
-export const pageSemanticSourcesQuery = (projectId: string, page: string) => ({
+const pageSemanticSourcesQuery = (projectId: string, page: string) => ({
   queryKey: ['project', projectId, 'page-semantic-sources', page],
   queryFn: () =>
     unwrap(

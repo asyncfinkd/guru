@@ -1,3 +1,4 @@
+import { useClipboard } from '../../lib/clipboard';
 import {
   type BlockStatus,
   type CategoriesAudit,
@@ -14,7 +15,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api, apiUrl } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import { StatusPill } from '../starting-point/status-pill';
 import {
@@ -140,7 +141,7 @@ function CategoryPage({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copy, status } = useClipboard(1500);
   const path = { params: { path: { id: projectId, page: page.id } } };
   const isCategory = page.category_id != null;
   const setField: SetField = (key, value) =>
@@ -209,14 +210,13 @@ function CategoryPage({
               <button
                 type='button'
                 className='rounded border border-line px-1.5 text-xs'
-                onClick={() =>
-                  void navigator.clipboard?.writeText(page.name).then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  })
-                }
+                onClick={() => void copy(page.name)}
               >
-                {t(copied ? `${ct}.copied` : `${ct}.copy`)}
+                {t(
+                  status === 'error'
+                    ? 'errors.clipboard'
+                    : `${ct}.${status === 'copied' ? 'copied' : 'copy'}`,
+                )}
               </button>
             </>
           ) : (
@@ -893,7 +893,6 @@ function CtaInput({
           defaultValue={value}
           placeholder={value}
           aria-haspopup='dialog'
-          aria-expanded={open}
           onClick={() => setOpen(true)}
           onBlur={(e) => {
             if (e.target.value !== value) onSave(e.target.value);

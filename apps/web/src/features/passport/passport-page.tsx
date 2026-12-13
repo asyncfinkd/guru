@@ -7,7 +7,13 @@ import {
 } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  useRef,
+  useState,
+  useLayoutEffect,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -644,11 +650,14 @@ function CategoryActions({
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(category.name);
+  const [draftName, setDraftName] = useState<string>();
+  const name = draftName ?? category.name;
   const { state, run } = useEntrySave(projectId);
   const invalidate = useInvalidateProject(projectId);
   const version = useRef(category.version);
-  version.current = Math.max(version.current, category.version);
+  useLayoutEffect(() => {
+    version.current = Math.max(version.current, category.version);
+  }, [category.version]);
 
   const rename = () => {
     if (name === category.name) return;
@@ -663,6 +672,7 @@ function CategoryActions({
         }),
       );
       version.current = next.version;
+      setDraftName((draft) => (draft === name ? undefined : draft));
     });
   };
   const remove = async () => {
@@ -695,7 +705,7 @@ function CategoryActions({
               state.kind === 'error' ? state.error : null,
               'name',
             )}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => setDraftName(e.target.value)}
             onBlur={rename}
           />
           <SaveStatus state={state} onClose={() => setEditing(false)} />
@@ -773,7 +783,9 @@ function ProductEditor({
   const { state, run } = useEntrySave(projectId);
   // The latest saved product; each save starts from it so fields saved one after another don't undo each other.
   const latest = useRef(product);
-  if (product.version > latest.current.version) latest.current = product;
+  useLayoutEffect(() => {
+    if (product.version > latest.current.version) latest.current = product;
+  }, [product]);
   // What the form shows: the latest product with not-yet-saved changes applied.
   const [shown, setShown] = useState(product);
   const view = product.version > shown.version ? product : shown;
@@ -801,7 +813,7 @@ function ProductEditor({
   };
 
   const error = state.kind === 'error' ? state.error : null;
-  const checked = memberships(view);
+  const checked = new Set(memberships(view));
   return (
     <div className='flex flex-col gap-3 rounded-lg border border-line p-3'>
       <TextField
@@ -831,14 +843,14 @@ function ProductEditor({
         <details>
           <summary className='cursor-pointer text-sm font-medium'>
             {t('startingPoint.catalog.categories')}
-            {checked.length ? ` · ${checked.length}` : ''}
+            {checked.size ? ` · ${checked.size}` : ''}
           </summary>
           <div className='mt-2 flex flex-col gap-1.5'>
             {categories.map((c) => (
               <label key={c.id} className='flex items-center gap-2 text-sm'>
                 <input
                   type='checkbox'
-                  checked={checked.includes(c.id)}
+                  checked={checked.has(c.id)}
                   onChange={(e) =>
                     save(toggleMembership(view, c.id, e.target.checked))
                   }

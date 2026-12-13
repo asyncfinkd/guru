@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import type {
   BlockStatus,
   MessageFact,
@@ -285,8 +286,8 @@ function SourceRow({ ctx, fact }: { ctx: Ctx; fact: MessageFact }) {
             {t(`${v}.fullList`, { n: fact.items.length })}
           </summary>
           <ul className='mt-2 list-disc pl-5'>
-            {fact.items.map((item, i) => (
-              <li key={i}>{item}</li>
+            {withListKeys(fact.items).map(({ item: item, key }) => (
+              <li key={key}>{item}</li>
             ))}
           </ul>
         </details>
@@ -412,8 +413,8 @@ function Decision({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
                   ))}
                 </ul>
               ) : step.entries.length ? (
-                step.entries.map((e, i) => (
-                  <p key={i}>
+                withListKeys(step.entries).map(({ item: e, key }) => (
+                  <p key={key}>
                     {e.text}{' '}
                     <small className='text-ink-muted'>{e.status}</small>
                   </p>

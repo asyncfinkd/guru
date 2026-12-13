@@ -12,7 +12,8 @@ import {
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { ReportBaseline, reportBaselineKey } from './report-baseline';
+import { ReportBaseline } from './report-baseline';
+import { reportBaselineKey } from './report-baseline-model';
 
 const empty: Baseline = {
   checkpoints: [],

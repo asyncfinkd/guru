@@ -1,10 +1,5 @@
 import { type Schemas, unwrap } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,22 +9,12 @@ import { api, errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
 import { CompanyLaunchPanel } from './company-launch';
 import { CompanyRsyaCard } from './company-rsya';
+import { companySearchQuery } from './company-search-model';
 
 const k = 'implementation.companySearch';
 const groupLabels = 'implementation.paidTools.groups';
 type IntentCard = Schemas['CompanySearchIntent'];
 type Group = Schemas['CompanySearchGroup'];
-
-export const companySearchQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'implementation', 'company-search'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/implementation/company-search', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
 
 export function CompanyPaidTools({ projectId }: { projectId: string }) {
   const { t } = useTranslation();

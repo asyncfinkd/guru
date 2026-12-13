@@ -1,5 +1,5 @@
 import type { Schemas } from '@guru/api-client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ddmmyyyy } from './paid-tools-query';
@@ -22,6 +22,14 @@ export function RsyaPlanForm({
   const k = `${rk}.plan`;
   const approved = plan.approved;
   const snapshot = approved?.snapshot;
+  const currency = snapshot?.currency;
+  const budgetFormat = useMemo(
+    () =>
+      currency
+        ? new Intl.NumberFormat('ru-RU', { style: 'currency', currency })
+        : undefined,
+    [currency],
+  );
   const comparison = plan.source.comparison;
   const [start, setStart] = useState(snapshot?.period.start ?? startDate);
   const [end, setEnd] = useState(snapshot?.period.end ?? '');
@@ -142,10 +150,7 @@ export function RsyaPlanForm({
             {t(`${k}.approved`, {
               start: ddmmyyyy(snapshot.period.start),
               end: ddmmyyyy(snapshot.period.end),
-              amount: new Intl.NumberFormat('ru-RU', {
-                style: 'currency',
-                currency: snapshot.currency,
-              }).format(Number(snapshot.budget)),
+              amount: budgetFormat?.format(Number(snapshot.budget)),
             })}
           </p>
           <p className='break-all'>{snapshot.landing_url}</p>

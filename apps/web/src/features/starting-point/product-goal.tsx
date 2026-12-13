@@ -23,7 +23,7 @@ import {
   orNull,
   useSerial,
 } from '../../lib/autosave';
-import { blockAnchor } from './company-foundation';
+import { blockAnchor } from './company-foundation-model';
 import { fieldError } from './field-error';
 
 const METRICS: ProductGoalMetric[] = [
@@ -477,7 +477,7 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
           </ul>
         )}
       </div>
-      {count && (
+      {count ? (
         <dl className='grid gap-2 text-sm sm:grid-cols-2'>
           <div>
             <dt className='text-xs text-ink-muted'>
@@ -498,7 +498,7 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
             <dd>{t(`${k}.finance.limit${unit}`)}</dd>
           </div>
         </dl>
-      )}
+      ) : null}
       {plan.budget_need && goal.allowed_cost && (
         <p className='rounded-lg bg-canvas p-3 text-sm'>
           {t(`${k}.budgetNote`, {

@@ -9,7 +9,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import { AuditPill, k, type Save, Text } from './site-audit-parts';
 
@@ -954,16 +954,13 @@ function Preview({
           {t(`${ck}.t972.openWidget`)}
         </button>
       )}
-      <a
-        href={REOPEN}
+      <button
+        type='button'
         className='underline'
-        onClick={(e) => {
-          e.preventDefault();
-          setView('banner');
-        }}
+        onClick={() => setView('banner')}
       >
         {config.text.reopenLabel}
-      </a>
+      </button>
       {view === 'closed' && status && (
         <p className='text-ink-muted' role='status'>
           {status}

@@ -17,7 +17,7 @@ import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
 import { reveal, stepAnchor } from '../gates/sidebar-anchors';
 import { StatusPill } from '../starting-point/status-pill';
 import { openPrintable, printableTable } from './print';
-import { baselineAnchor } from './report-baseline';
+import { baselineAnchor } from './report-baseline-model';
 
 const k = 'reports.sections';
 const linkCls =
@@ -26,7 +26,7 @@ const linkCls =
 /** How many events «История развития» lists before «Более ранние события · N». */
 const SHOWN = 10;
 
-export const projectReportQuery = (projectId: string, productId?: string) =>
+const projectReportQuery = (projectId: string, productId?: string) =>
   queryOptions({
     queryKey: [
       'project',
@@ -408,16 +408,13 @@ function EventSource({
       });
       const id = `report-checkpoint-${s.id}`;
       link = (
-        <a
-          href={`#${id}`}
-          onClick={(ev) => {
-            ev.preventDefault();
-            reveal({ id, parent: baselineAnchor(productId) });
-          }}
+        <button
+          type='button'
+          onClick={() => reveal({ id, parent: baselineAnchor(productId) })}
           className={linkCls}
         >
           {open}
-        </a>
+        </button>
       );
       break;
     }
@@ -427,16 +424,13 @@ function EventSource({
         ? stepAnchor('reports', `${s.section}:${s.id}`)
         : null;
       link = anchor && (
-        <a
-          href={`#${anchor.id}`}
-          onClick={(ev) => {
-            ev.preventDefault();
-            reveal(anchor);
-          }}
+        <button
+          type='button'
+          onClick={() => reveal(anchor)}
           className={linkCls}
         >
           {open}
-        </a>
+        </button>
       );
       break;
     }

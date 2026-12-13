@@ -1,7 +1,7 @@
 import { type Project, unwrap, ApiError } from '@guru/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, Card } from '../components/ui';
@@ -112,10 +112,16 @@ function ProjectRow({ project }: { project: Project }) {
 
   const conflict =
     update.error instanceof ApiError && update.error.status === 409;
-  const updated = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(project.updated_at));
+  const locale = i18n.language;
+  const updatedFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+    [locale],
+  );
+  const updated = updatedFormatter.format(new Date(project.updated_at));
 
   return (
     <li className='flex flex-col gap-2 px-5 py-4'>

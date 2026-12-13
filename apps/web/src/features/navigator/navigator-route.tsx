@@ -1,10 +1,5 @@
-import type {
-  GateSlug,
-  Navigator,
-  NavigatorRoute,
-  NavigatorRouteStep,
-  Product,
-} from '@guru/api-client';
+import { withListKeys } from '../../lib/list-keys';
+import type { GateSlug, Navigator, Product } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +9,7 @@ import { navTarget } from './navigator-anchors';
 import { type NavigatorState, routeKey } from './navigator-store';
 import { btn, field, ghostBtn, linkBtn } from './ui';
 import { useOpenTarget } from './use-open-target';
+import { viewedIndex, listLabel } from './navigator-route-model';
 
 const k = 'navigator.route';
 const SOURCE_GATES: GateSlug[] = [
@@ -22,30 +18,6 @@ const SOURCE_GATES: GateSlug[] = [
   'traffic-readiness',
   'implementation',
 ];
-
-/** The viewed step: the remembered one, never past the current required step (docs/domain/05 «Progress and
- * passing»); by default the current step. */
-export function viewedIndex(
-  route: NavigatorRoute,
-  remembered: number | undefined,
-): number {
-  const last = route.steps.length - 1;
-  const limit = route.current ?? last;
-  const index = remembered ?? route.current ?? 0;
-  return Math.max(0, Math.min(index, limit, last));
-}
-
-/** The list label of a step: «Выполнено», «Текущий», «Осталось» (plus the two kinds that do not count). */
-export function listLabel(
-  step: NavigatorRouteStep,
-  index: number,
-  current: number | null | undefined,
-) {
-  if (step.state === 'done') return 'done';
-  if (step.state === 'unavailable') return 'unavailable';
-  if (step.state === 'no_source') return 'noSource';
-  return index === current ? 'current' : 'left';
-}
 
 /** An active catalog route («Направление · Цель · Уровень · позиция»). */
 export function GoalRoute({
@@ -269,11 +241,11 @@ export function GoalRoute({
           {t(`${k}.steps`)}
         </summary>
         <ol className='mt-1.5 flex flex-col gap-1'>
-          {route.steps.map((s, i) => {
+          {withListKeys(route.steps).map(({ item: s, key }, i) => {
             const reachable = route.current == null || i <= route.current;
             const label = t(`${k}.list.${listLabel(s, i, route.current)}`);
             return (
-              <li key={i}>
+              <li key={key}>
                 <button
                   type='button'
                   className='w-full rounded px-1 py-0.5 text-left hover:bg-canvas disabled:cursor-not-allowed disabled:text-ink-faint aria-[current=step]:font-semibold'

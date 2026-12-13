@@ -1,5 +1,4 @@
 import {
-  ApiError,
   type CalendarAction,
   type CalendarCard,
   type CalendarDecision,
@@ -20,10 +19,15 @@ import {
   TextAreaField,
   TextField,
 } from '../../components/ui';
-import { taskAnchor } from '../reports/task-journal';
+import { taskAnchor } from '../reports/task-journal-model';
 import { smallBtn } from './blog-parts';
 import { formatStamp, templateDateLabel } from './marketing-calendar-format';
 import { kc, useCalendarMutations } from './marketing-calendar-query';
+import {
+  calendarErrorMessage,
+  newDraft,
+  type Draft,
+} from './marketing-calendar-cards-model';
 
 const EVENT_TYPES: CalendarEventType[] = [
   'campaign',
@@ -39,23 +43,6 @@ const linkCls = 'text-brand underline-offset-2 hover:underline';
 
 /** Shown after a write: a confirmation or the reason it was refused (docs «Events»). */
 export type Feedback = (message: string) => void;
-
-export function calendarErrorMessage(
-  err: unknown,
-  t: (key: string) => string,
-): string {
-  if (err instanceof ApiError) {
-    if (err.status === 409) return t(`${kc}.messages.conflict`);
-    const field = (err.body?.error.details as { field?: string } | undefined)
-      ?.field;
-    if (
-      field &&
-      ['event', 'source', 'date_locked', 'owner_locked'].includes(field)
-    )
-      return t(`${kc}.messages.${field}`);
-  }
-  return t(`${kc}.messages.unconfirmed`);
-}
 
 const pill = (status: string) =>
   `rounded-full border px-2 py-0.5 text-xs ${
@@ -217,11 +204,12 @@ function PlanBlock({
 }) {
   const { t } = useTranslation();
   const { plan: save } = useCalendarMutations(projectId);
-  const [decision, setDecision] = useState<CalendarDecision | ''>(
-    plan.decision ?? '',
-  );
-  const [campaign, setCampaign] = useState(plan.campaign);
-  const [preparation, setPreparation] = useState(plan.preparation);
+  const [decisionDraft, setDecision] = useState<CalendarDecision | ''>();
+  const decision = decisionDraft ?? plan.decision ?? '';
+  const [campaignDraft, setCampaign] = useState<string>();
+  const campaign = campaignDraft ?? plan.campaign;
+  const [preparationDraft, setPreparation] = useState<string>();
+  const preparation = preparationDraft ?? plan.preparation;
   const owner = plan.owner
     ? (data.products.find((p) => p.id === plan.owner)?.name ?? '')
     : t(`${kc}.company`);
@@ -237,7 +225,14 @@ function PlanBlock({
         preparation,
       },
       {
-        onSuccess: () => onFeedback(t(`${kc}.messages.saved`)),
+        onSuccess: () => {
+          setDecision((draft) => (draft === decision ? undefined : draft));
+          setCampaign((draft) => (draft === campaign ? undefined : draft));
+          setPreparation((draft) =>
+            draft === preparation ? undefined : draft,
+          );
+          onFeedback(t(`${kc}.messages.saved`));
+        },
         onError: (err) => onFeedback(calendarErrorMessage(err, t)),
       },
     );
@@ -416,40 +411,6 @@ function EventBody({
     </>
   );
 }
-
-type Draft = {
-  title: string;
-  date: string;
-  preparation: string;
-  type: CalendarEventType;
-  tool: string;
-  format: string;
-  product_ids: string[];
-  yearly: boolean;
-  details: string;
-  source: string;
-  checked: string;
-  geography: string;
-};
-
-export const newDraft = (
-  date: string,
-  product?: string,
-  type: CalendarEventType = 'internal',
-): Draft => ({
-  title: '',
-  date,
-  preparation: '',
-  type,
-  tool: '',
-  format: '',
-  product_ids: product ? [product] : [],
-  yearly: false,
-  details: '',
-  source: '',
-  checked: '',
-  geography: '',
-});
 
 const fromEvent = (e: CalendarEventCard): Draft => ({
   title: e.title,

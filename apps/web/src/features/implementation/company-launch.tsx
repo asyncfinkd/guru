@@ -34,7 +34,7 @@ const path = ({ projectId, placement, group }: Scope) => ({
 const endpoint =
   '/api/projects/{id}/implementation/company-launch/{placement}/{group}';
 
-export const companyLaunchQuery = (scope: Scope) =>
+const companyLaunchQuery = (scope: Scope) =>
   queryOptions({
     queryKey: [
       'project',
@@ -172,13 +172,17 @@ function LaunchForm({
   const { t } = useTranslation();
   const client = useQueryClient();
   const queryKey = companyLaunchQuery(scope).queryKey;
-  const [settings, setSettings] = useState<Settings>(() => ({
+  const [draft, setDraft] = useState<{ settings: Settings; version: number }>();
+  const settings = draft?.settings ?? {
     ...data.settings,
     utm_template: data.settings.utm_template ?? data.recommended_utm,
-  }));
-  const [version, setVersion] = useState(data.version);
+  };
+  const version = draft?.version ?? data.version;
   const set = <K extends keyof Settings>(field: K, value: Settings[K]) =>
-    setSettings((current) => ({ ...current, [field]: value }));
+    setDraft((current) => ({
+      settings: { ...(current?.settings ?? settings), [field]: value },
+      version: current?.version ?? version,
+    }));
   const save = useMutation({
     mutationFn: () =>
       unwrap(
@@ -186,7 +190,11 @@ function LaunchForm({
       ),
     onSuccess: (next) => {
       client.setQueryData(queryKey, next);
-      setVersion(next.version);
+      setDraft((current) =>
+        current?.settings === settings
+          ? undefined
+          : current && { ...current, version: next.version },
+      );
     },
     onError: () => client.invalidateQueries({ queryKey }),
   });

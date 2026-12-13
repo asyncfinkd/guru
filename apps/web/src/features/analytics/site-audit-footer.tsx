@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type BlockStatus,
   type FooterAudit,
@@ -8,7 +9,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import { StatusPill } from '../starting-point/status-pill';
 import { AuditPill, Decisions, k, type Save, Text } from './site-audit-parts';
@@ -20,7 +21,7 @@ const GROUPS = ['navigation', 'buyers', 'legal', 'contacts', 'seller'] as const;
 const button = 'rounded border border-line px-2 py-0.5 text-xs';
 
 /** Opens another audit card (wrapped in `#site-audit-<card>`) and scrolls to it. */
-export function openAuditCard(card: string, focusId?: string) {
+function openAuditCard(card: string, focusId?: string) {
   const root = document.getElementById(`site-audit-${card}`);
   const details = root?.querySelector('details');
   if (details) details.open = true;
@@ -328,8 +329,8 @@ export function FooterCard({
                   {t(`${fk}.otherReasons`, { count: rest.length })}
                 </summary>
                 <ul className='list-disc pl-5'>
-                  {rest.map((r, idx) => (
-                    <li key={idx}>{reason(r)}</li>
+                  {withListKeys(rest).map(({ item: r, key }) => (
+                    <li key={key}>{reason(r)}</li>
                   ))}
                 </ul>
               </details>
@@ -375,8 +376,8 @@ export function FooterCard({
         >
           <strong>{t(`${fk}.checks`)}</strong>
           <ul className='list-disc pl-5'>
-            {footer.checks.map((r, idx) => (
-              <li key={idx}>{reason(r)}</li>
+            {withListKeys(footer.checks).map(({ item: r, key }) => (
+              <li key={key}>{reason(r)}</li>
             ))}
           </ul>
         </aside>

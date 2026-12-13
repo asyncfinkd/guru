@@ -28,7 +28,7 @@ export type AnalysisData = {
 type Cells = ReactNode[];
 
 /** A table with its live header; without rows, the empty-state row live shows before any import. */
-export function DataTable({
+function DataTable({
   columns,
   empty,
   rows,
@@ -141,21 +141,8 @@ export function AnalysisBlocks({
   );
 }
 
-function BlockBody({
-  block,
-  checks,
-  view,
-  projectId,
-  productId,
-}: {
-  block: EvaluationBlock;
-  checks: EvaluationFinanceCheckView[];
-  view: EvaluationDataView | undefined;
-  projectId: string;
-  productId: string | null;
-}) {
+function useBlockLayout(k: string) {
   const { t } = useTranslation();
-  const k = `${b}.${block}`;
   const table = (
     rows: Cells[] | undefined,
     columns = 'columns',
@@ -174,103 +161,141 @@ function BlockBody({
       {children}
     </section>
   );
+  return { table, titled };
+}
+
+function SetupBody({
+  setup,
+}: {
+  setup: EvaluationDataView['setup'] | undefined;
+}) {
+  const { t } = useTranslation();
+  const k = `${b}.setup`;
+  const { table, titled } = useBlockLayout(k);
+  const s = setup;
+  return (
+    <>
+      {titled(
+        `${k}.recognized`,
+        null,
+        <>
+          <p className='text-xs'>
+            {t(`${k}.counts`, {
+              campaigns: s?.campaigns ?? 0,
+              groups: s?.groups ?? 0,
+              ads: s?.ads ?? 0,
+              phrases: s?.phrases ?? 0,
+            })}
+          </p>
+          <p className={note}>{t(`${k}.key`)}</p>
+        </>,
+      )}
+      {table(
+        s?.rows.map((r) => [
+          r.campaign_id,
+          r.campaign_name,
+          r.group_id,
+          r.group_name,
+          r.ad_id,
+          r.title,
+          `${r.phrase_id} / ${r.phrase}`,
+        ]),
+      )}
+      {s && s.total_rows > s.rows.length && (
+        <p className={note}>
+          {t(`${k}.more`, { shown: s.rows.length, total: s.total_rows })}
+        </p>
+      )}
+    </>
+  );
+}
+
+function InputsBody({
+  input,
+}: {
+  input: EvaluationDataView['input'] | undefined;
+}) {
+  const { t } = useTranslation();
+  const k = `${b}.input`;
+  const { table, titled } = useBlockLayout(k);
+  const loaded = new Set(input?.loaded ?? []);
+  const pill = (on: boolean) => (
+    <span>
+      <StatusPill
+        status={on ? 'ready' : 'not_started'}
+        label={t(on ? `${k}.loaded` : `${k}.notLoaded`)}
+      />
+    </span>
+  );
+  return (
+    <>
+      {titled(`${k}.goals.title`, `${k}.goals.empty`)}
+      <p className={note}>{t(`${k}.types`)}</p>
+      <div className='grid gap-2 sm:grid-cols-3'>
+        {(['perf', 'query', 'placement'] as const).map((r) => (
+          <Fragment key={r}>
+            {titled(
+              `${k}.reports.${r}.title`,
+              `${k}.reports.${r}.lead`,
+              <>
+                {pill(
+                  r === 'placement'
+                    ? loaded.has('placement') || loaded.has('search_placement')
+                    : loaded.has(r),
+                )}
+                <p className={note}>{t(`${k}.useImport`)}</p>
+              </>,
+            )}
+          </Fragment>
+        ))}
+      </div>
+      {titled(
+        `${k}.structure.title`,
+        `${k}.structure.lead`,
+        pill(input?.structure_loaded ?? false),
+      )}
+      {titled(`${k}.snapshots.title`, `${k}.snapshots.lead`)}
+      {table(
+        input?.snapshots.map((x) => [
+          period(x.period_start, x.period_end),
+          x.campaign,
+          t(`${k}.snapshotStatus.${x.canonical ? 'canonical' : 'kept'}`),
+          fmt(x.spend),
+          fmt(x.impressions),
+          fmt(x.clicks),
+          fmt(x.ctr),
+          fmt(x.leads),
+          fmt(x.cpa),
+          x.source,
+        ]),
+      )}
+    </>
+  );
+}
+
+function BlockBody({
+  block,
+  checks,
+  view,
+  projectId,
+  productId,
+}: {
+  block: EvaluationBlock;
+  checks: EvaluationFinanceCheckView[];
+  view: EvaluationDataView | undefined;
+  projectId: string;
+  productId: string | null;
+}) {
+  const { t } = useTranslation();
+  const k = `${b}.${block}`;
+  const { table, titled } = useBlockLayout(k);
   switch (block) {
     case 'registry':
       return <RegistryBody view={view} projectId={projectId} />;
-    case 'setup': {
-      const s = view?.setup;
-      return (
-        <>
-          {titled(
-            `${k}.recognized`,
-            null,
-            <>
-              <p className='text-xs'>
-                {t(`${k}.counts`, {
-                  campaigns: s?.campaigns ?? 0,
-                  groups: s?.groups ?? 0,
-                  ads: s?.ads ?? 0,
-                  phrases: s?.phrases ?? 0,
-                })}
-              </p>
-              <p className={note}>{t(`${k}.key`)}</p>
-            </>,
-          )}
-          {table(
-            s?.rows.map((r) => [
-              r.campaign_id,
-              r.campaign_name,
-              r.group_id,
-              r.group_name,
-              r.ad_id,
-              r.title,
-              `${r.phrase_id} / ${r.phrase}`,
-            ]),
-          )}
-          {s && s.total_rows > s.rows.length && (
-            <p className={note}>
-              {t(`${k}.more`, { shown: s.rows.length, total: s.total_rows })}
-            </p>
-          )}
-        </>
-      );
-    }
-    case 'input': {
-      const loaded = new Set(view?.input.loaded ?? []);
-      const pill = (on: boolean) => (
-        <span>
-          <StatusPill
-            status={on ? 'ready' : 'not_started'}
-            label={t(on ? `${k}.loaded` : `${k}.notLoaded`)}
-          />
-        </span>
-      );
-      return (
-        <>
-          {titled(`${k}.goals.title`, `${k}.goals.empty`)}
-          <p className={note}>{t(`${k}.types`)}</p>
-          <div className='grid gap-2 sm:grid-cols-3'>
-            {(['perf', 'query', 'placement'] as const).map((r) => (
-              <Fragment key={r}>
-                {titled(
-                  `${k}.reports.${r}.title`,
-                  `${k}.reports.${r}.lead`,
-                  <>
-                    {pill(
-                      r === 'placement'
-                        ? loaded.has('placement') ||
-                            loaded.has('search_placement')
-                        : loaded.has(r),
-                    )}
-                    <p className={note}>{t(`${k}.useImport`)}</p>
-                  </>,
-                )}
-              </Fragment>
-            ))}
-          </div>
-          {titled(
-            `${k}.structure.title`,
-            `${k}.structure.lead`,
-            pill(view?.input.structure_loaded ?? false),
-          )}
-          {titled(`${k}.snapshots.title`, `${k}.snapshots.lead`)}
-          {table(
-            view?.input.snapshots.map((x) => [
-              period(x.period_start, x.period_end),
-              x.campaign,
-              t(`${k}.snapshotStatus.${x.canonical ? 'canonical' : 'kept'}`),
-              fmt(x.spend),
-              fmt(x.impressions),
-              fmt(x.clicks),
-              fmt(x.ctr),
-              fmt(x.leads),
-              fmt(x.cpa),
-              x.source,
-            ]),
-          )}
-        </>
-      );
-    }
+    case 'setup':
+      return <SetupBody setup={view?.setup} />;
+    case 'input':
+      return <InputsBody input={view?.input} />;
     case 'ad':
       return (
         <>

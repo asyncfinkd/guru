@@ -7,7 +7,7 @@ import {
   type SemanticsPreview,
   unwrap,
 } from '@guru/api-client';
-import { useRef, useState } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button } from '../../components/ui';
@@ -31,12 +31,11 @@ import {
 import { ImportDialog, KeywordOverlaps } from '../starting-point/keywords';
 import {
   CopyButton,
-  DEMAND_GRID,
-  METRICS,
-  MetricInputs,
   type Rating,
   RelevanceSelect,
+  MetricInputs,
 } from './demand-cells';
+import { DEMAND_GRID, METRICS } from './demand-cells-model';
 import { METRICS_FILES } from './product-demand-import';
 
 const ck = 'analytics.productDemand.card';
@@ -327,7 +326,9 @@ function CandidateRow({
   const [value, setValue] = useState(keyword.value);
   const [error, setError] = useState<unknown>(null);
   const latest = useRef(keyword);
-  if (keyword.version > latest.current.version) latest.current = keyword;
+  useLayoutEffect(() => {
+    if (keyword.version > latest.current.version) latest.current = keyword;
+  }, [keyword]);
   const saved = useRef(keyword.value);
   const path = { params: { path: { id: projectId, keyword_id: keyword.id } } };
   const draft = keyword.status !== 'confirmed';

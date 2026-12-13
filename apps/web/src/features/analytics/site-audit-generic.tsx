@@ -1,3 +1,4 @@
+import { useClipboard } from '../../lib/clipboard';
 import {
   type BlockStatus,
   type GenericPageAudit,
@@ -8,13 +9,12 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import {
   AuditPill,
   CtaPicker,
   Decisions,
-  isCtaKey,
   k,
   LocField,
   PageTop,
@@ -24,6 +24,7 @@ import {
   SiteCaption,
   Text,
 } from './site-audit-parts';
+import { isCtaKey } from './site-audit-parts-model';
 import { PageSemanticsSection } from './site-audit-semantics';
 import {
   siteBox,
@@ -433,18 +434,20 @@ export function GenericPageCard({
 /** «Копировать все»: the section's texts, one per paragraph. */
 function CopyAll({ texts }: { texts: string[] }) {
   const { t } = useTranslation();
-  const [done, setDone] = useState(false);
+  const { copy, status } = useClipboard();
   return (
     <button
       type='button'
       className='self-end rounded border border-line px-2 py-0.5 text-xs'
       onClick={() =>
-        void navigator.clipboard
-          .writeText(texts.filter((x) => x.trim()).join('\n\n'))
-          .then(() => setDone(true))
+        void copy(texts.filter((text) => text.trim()).join('\n\n'))
       }
     >
-      {done ? t(`${lg}.copied`) : t(`${lg}.copyAll`)}
+      {t(
+        status === 'error'
+          ? 'errors.clipboard'
+          : `${lg}.${status === 'copied' ? 'copied' : 'copyAll'}`,
+      )}
     </button>
   );
 }
@@ -583,7 +586,7 @@ function FormsCheck({
 }
 
 /** A text with «Статус элемента»: «Требует улучшения» adds the note, «Не работает» / «Отсутствует» edit it. */
-export function Flagged({
+function Flagged({
   name,
   label,
   hint,

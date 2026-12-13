@@ -37,10 +37,7 @@ function Step({ title, children }: { title?: string; children: ReactNode }) {
 }
 
 /** «Тип» of a history row: the report type, «Структура кампании» or «—». */
-export function historyType(
-  t: (key: string) => string,
-  h: EvalHistoryItem,
-): string {
+function historyType(t: (key: string) => string, h: EvalHistoryItem): string {
   if (h.kind === 'structure') return t(`${im}.kinds.structure`);
   if (h.report_type) return t(`${im}.reportTypes.${h.report_type}`);
   return t(`${im}.kinds.failed`);
@@ -70,9 +67,8 @@ export function ActiveCard({
   const view = useQuery(evaluationDataQuery(projectId, productId));
   const sources = data.gate3_sources.filter((s) => s.tool === tool);
   const state = view.data?.tools.find((x) => x.tool === tool);
-  const mine = (view.data?.history ?? []).filter((h) =>
-    state?.imports.includes(h.id),
-  );
+  const importIds = new Set(state?.imports);
+  const mine = (view.data?.history ?? []).filter((h) => importIds.has(h.id));
   return (
     <>
       <Step>

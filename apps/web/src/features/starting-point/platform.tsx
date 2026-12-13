@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import type {
   CustomPage,
   LegalAnswers,
@@ -806,8 +807,8 @@ function PageTable({
       <table className='w-full border-collapse text-left text-sm'>
         <thead className='text-xs text-ink-muted'>
           <tr>
-            {columns.map((c, i) => (
-              <th key={i} className={cell}>
+            {withListKeys(columns).map(({ item: c, key }) => (
+              <th key={key} className={cell}>
                 {c}
               </th>
             ))}

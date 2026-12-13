@@ -14,7 +14,7 @@ import {
 
 import { api } from '../../lib/api';
 
-export const journalKey = (projectId: string) =>
+const journalKey = (projectId: string) =>
   ['project', projectId, 'journal'] as const;
 
 /** The report sections («История развития», «Журнал и выводы») read the journal. */

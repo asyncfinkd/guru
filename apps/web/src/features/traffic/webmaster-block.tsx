@@ -59,7 +59,7 @@ function revealWebmasterStep(stepId: string) {
 
 /** «Проверить Вебмастер» / «Проверить Яндекс» (`audit`: the Webmaster API and the crawl) and «Проверить» of 2.1 /
  * 2.2 / 3.4 (`pages`: the crawl only); both answer the whole Gate 2 company state. */
-export function useWebmasterRun(projectId: string, kind: 'audit' | 'pages') {
+function useWebmasterRun(projectId: string, kind: 'audit' | 'pages') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () =>
@@ -166,10 +166,10 @@ export function WebmasterBlock({
           auditing={audit.isPending}
           onAudit={() => audit.mutate()}
         />
-        {[mark, audit, pages].map(
-          (m, i) =>
+        {Object.entries({ mark, audit, pages }).map(
+          ([action, m]) =>
             m.isError && (
-              <Alert key={i}>
+              <Alert key={action}>
                 {errorMessage(m.error, t('errors.generic'))}
               </Alert>
             ),

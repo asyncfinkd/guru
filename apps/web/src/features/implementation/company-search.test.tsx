@@ -10,7 +10,8 @@ import {
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 
-import { CompanyPaidTools, companySearchQuery } from './company-search';
+import { CompanyPaidTools } from './company-search';
+import { companySearchQuery } from './company-search-model';
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('../../lib/api', async (original) => ({

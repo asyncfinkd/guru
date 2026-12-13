@@ -193,7 +193,7 @@ export type GuideScope =
   | { kind: 'company'; name: string }
   | { kind: 'product'; name: string; id: string };
 
-export type GuideReport = {
+type GuideReport = {
   id: string;
   title: string;
   what: string[];

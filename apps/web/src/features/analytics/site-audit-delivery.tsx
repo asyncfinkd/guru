@@ -7,7 +7,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import {
   AuditPill,

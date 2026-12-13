@@ -22,11 +22,11 @@ export function reveal(id: string) {
 }
 
 /** Whether a node is hidden by the plan's priority (a hidden row, card or direction). */
-export const hiddenByPriority = (selector: string) =>
+const hiddenByPriority = (selector: string) =>
   Boolean(document.querySelector(selector)?.closest('[hidden]'));
 
 /** Runs `attempt` on the next frames until it succeeds (the plan may still be loading another priority). */
-export function retry(attempt: () => boolean, frames = 60) {
+function retry(attempt: () => boolean, frames = 60) {
   if (attempt() || frames <= 0) return;
   requestAnimationFrame(() => retry(attempt, frames - 1));
 }

@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type ProductUnitEconomics,
   type UnitEconomics,
@@ -14,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage, productFoundationQuery } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
 import {
   addRow,
@@ -44,7 +45,7 @@ const inputClass =
 const smallButton =
   'rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50';
 
-export const unitEconomicsQuery = (projectId: string) =>
+const unitEconomicsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ['project', projectId, 'unit-economics'],
     queryFn: () =>
@@ -55,10 +56,7 @@ export const unitEconomicsQuery = (projectId: string) =>
       ),
   });
 
-export const productUnitEconomicsQuery = (
-  projectId: string,
-  productId: string,
-) =>
+const productUnitEconomicsQuery = (projectId: string, productId: string) =>
   queryOptions({
     queryKey: ['project', projectId, 'unit-economics', productId],
     queryFn: () =>
@@ -83,7 +81,12 @@ export function UnitEconomicsBlock({
   const { t } = useTranslation();
   const list = useQuery(unitEconomicsQuery(projectId));
   const [showAll, setShowAll] = useState(false);
-  const [open, setOpen] = useState(productId);
+  const [expanded, setExpanded] = useState<{
+    selected: string;
+    id: string;
+  } | null>(null);
+  const open = expanded?.selected === productId ? expanded.id : productId;
+  const setOpen = (id: string) => setExpanded({ selected: productId, id });
 
   if (list.isError)
     return <Alert>{errorMessage(list.error, t('errors.generic'))}</Alert>;
@@ -980,9 +983,9 @@ function Calculator({
         >
           {t(`${pk}.check.${state}`)}
         </span>
-        {calc.errors.map((e, i) => (
+        {withListKeys(calc.errors).map(({ item: e, key }) => (
           <p
-            key={i}
+            key={key}
             role='alert'
             className='rounded-lg border border-status-problem/40 px-3 py-2 text-sm text-status-problem'
           >
@@ -998,8 +1001,8 @@ function Calculator({
               {t(`${pk}.check.need`)}
             </p>
             <ul className='list-disc pl-5 text-sm'>
-              {calc.checklist.map((c, i) => (
-                <li key={i}>{issueText(c, tr, pk)}</li>
+              {withListKeys(calc.checklist).map(({ item: c, key }) => (
+                <li key={key}>{issueText(c, tr, pk)}</li>
               ))}
             </ul>
           </>

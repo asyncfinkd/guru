@@ -1,10 +1,5 @@
 import { type Schemas, unwrap } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,23 +11,13 @@ import { smallBtn } from './blog-parts';
 import { CompanyLaunchPanel } from './company-launch';
 import { RsyaCompetitorSites } from './rsya-competitor-sites';
 import { rk } from './rsya-query';
+import { companyRsyaQuery } from './company-rsya-model';
 
 const k = 'implementation.companyRsya';
 const fields = `${rk}.groups`;
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
 type Workspace = Schemas['CompanyRsya'];
 type Group = Schemas['CompanyRsyaGroup'];
-
-export const companyRsyaQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'implementation', 'company-rsya'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/implementation/company-rsya', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
 
 export function CompanyRsyaCard({ projectId }: { projectId: string }) {
   const { t } = useTranslation();

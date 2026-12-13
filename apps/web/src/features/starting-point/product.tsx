@@ -8,7 +8,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, Popover, TextAreaField } from '../../components/ui';
@@ -202,8 +202,10 @@ function JtbdEntry({
   const [error, setError] = useState<unknown>(null);
   const [sentence, setSentence] = useState(jtbd.sentence);
   const latest = useRef(jtbd);
-  if (jtbd.version > latest.current.version) latest.current = jtbd;
-  const saved = useRef<Draft>(toDraft(jtbd));
+  useLayoutEffect(() => {
+    if (jtbd.version > latest.current.version) latest.current = jtbd;
+  }, [jtbd]);
+  const saved = useRef(draft);
 
   const save = (next: Draft) => {
     if (PARTS.every((p) => next[p] === saved.current[p])) return;
@@ -313,9 +315,8 @@ function ProductSegmentsSection({
   if (failed) return <Alert>{errorMessage(failed, t('errors.generic'))}</Alert>;
   if (!segments.data || !chosen.data) return <SegmentationSkeleton />;
   const company = segments.data.active;
-  const selected = company.filter((s) =>
-    chosen.data.segment_ids.includes(s.id),
-  );
+  const selectedIdSet = new Set(chosen.data.segment_ids);
+  const selected = company.filter((s) => selectedIdSet.has(s.id));
   const selectedIds = selected.map((s) => s.id);
   const shown = visibleIds(visibility, selectedIds);
   // Same names as in «Сегментация · Компания».
@@ -398,7 +399,7 @@ function ProductSegmentsSection({
                 <label key={s.id} className='flex items-center gap-2 text-sm'>
                   <input
                     type='checkbox'
-                    checked={selectedIds.includes(s.id)}
+                    checked={selectedIdSet.has(s.id)}
                     onChange={() => toggle(s.id)}
                   />
                   <span>{titleOf(s)}</span>
@@ -535,7 +536,7 @@ function ProductPositioningForm({
   const [draft, setDraft] = useState<PositioningDraft>(() =>
     toPositioningDraft(initial.own),
   );
-  const saved = useRef<PositioningDraft>(toPositioningDraft(initial.own));
+  const saved = useRef(draft);
   // 0 = the product has no own positioning and inherits the company's.
   const [version, setVersion] = useState(initial.own?.version ?? 0);
   const versionRef = useRef(version);

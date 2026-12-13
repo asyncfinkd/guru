@@ -3,7 +3,7 @@ import {
   type DemandMetric,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -24,6 +24,7 @@ import {
   demandFileName,
   sortRows,
 } from './demand-view';
+import { companyDemandQuery } from './company-demand-model';
 
 const METRICS: DemandMetric[] = [
   'vol',
@@ -33,17 +34,6 @@ const METRICS: DemandMetric[] = [
   'bid',
   'forecast_budget',
 ];
-
-export const companyDemandQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'company-demand'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/company-demand', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(

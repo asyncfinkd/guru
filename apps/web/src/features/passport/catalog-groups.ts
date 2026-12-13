@@ -65,5 +65,9 @@ export function productsInCategory(
     ? products.filter(
         (p) => !p.primary_category_id && p.additional_category_ids.length === 0,
       )
-    : products.filter((p) => memberships(p).includes(categoryId));
+    : products.filter(
+        (p) =>
+          p.primary_category_id === categoryId ||
+          p.additional_category_ids.includes(categoryId),
+      );
 }

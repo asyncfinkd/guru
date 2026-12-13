@@ -43,6 +43,7 @@ export function RsyaGroupsStep({
       <div className='flex flex-col gap-1'>
         <div className='flex flex-wrap items-center gap-2'>
           <select
+            aria-label={t(`${k}.choose`)}
             className={input}
             value={jtbd}
             disabled={free.length === 0}

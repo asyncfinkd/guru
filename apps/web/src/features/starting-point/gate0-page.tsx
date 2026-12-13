@@ -18,7 +18,8 @@ import {
 } from '../../lib/api';
 import { LazyDetails } from './lazy-details';
 import { BrandPurposeBlock } from './brand-purpose';
-import { blockAnchor, CompanyFoundationPanel } from './company-foundation';
+import { CompanyFoundationPanel } from './company-foundation';
+import { blockAnchor } from './company-foundation-model';
 import { KeywordFoundationBlock } from './keywords';
 import { MarketingSystemBlock } from './marketing';
 import { OffersBlock } from './offers';

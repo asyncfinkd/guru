@@ -7,13 +7,12 @@ import {
   type PageNeeded,
   type SiteAudit,
   type SiteDecision,
-  type TildaBlock,
 } from '@guru/api-client';
 import {
-  createContext,
   type ReactNode,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -21,7 +20,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { apiUrl } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
 import {
   imageSrc,
@@ -30,6 +29,13 @@ import {
   tildaCodes,
   uploadedName,
 } from './site-audit-view';
+import {
+  TildaBlocks,
+  CtaChoices,
+  ProductCtaChoices,
+  isCtaKey,
+  ImageUpload,
+} from './site-audit-parts-model';
 
 /** Shared parts of the «Структура сайта — аудит» page cards (docs/domain/01-gates-0-2.md). */
 export const k = 'analytics.siteAudit';
@@ -106,16 +112,6 @@ export function PageTop({
     </div>
   );
 }
-
-/** A page section: title, Tilda label, status (or a custom label). */
-/** Saved Tilda codes of the block and how to save a block's rows (docs «Tilda codes»). */
-export const TildaBlocks = createContext<{
-  blocks: TildaBlock[];
-  save: (block: string, rows: string[]) => Promise<unknown>;
-}>({
-  blocks: [],
-  save: async () => null,
-});
 
 export function SectionFrame({
   title,
@@ -258,10 +254,11 @@ function TildaDialog({
   const [rows, setRows] = useState(() =>
     (initial.length ? initial : ['']).map((value, i) => ({ id: i, value })),
   );
-  const [nextId, setNextId] = useState(rows.length);
+  const nextId = useRef(rows.length);
   const [written, setWritten] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
-  const last = useRef(JSON.stringify(initial));
+  const [initialSnapshot] = useState(() => JSON.stringify(initial));
+  const last = useRef(initialSnapshot);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const invalid = blocks.find((b) => b.block === block)?.invalid;
 
@@ -405,8 +402,10 @@ function TildaDialog({
               title={t(`${k}.tildaEditor.remove`)}
               onClick={() => {
                 const next = rows.filter((r) => r.id !== row.id);
-                change(next.length ? next : [{ id: nextId, value: '' }], true);
-                if (!next.length) setNextId(nextId + 1);
+                change(
+                  next.length ? next : [{ id: nextId.current++, value: '' }],
+                  true,
+                );
               }}
             >
               ×
@@ -425,8 +424,7 @@ function TildaDialog({
         type='button'
         className='mt-2 rounded border border-line px-2 py-1 text-xs'
         onClick={() => {
-          setRows([...rows, { id: nextId, value: '' }]);
-          setNextId(nextId + 1);
+          setRows([...rows, { id: nextId.current++, value: '' }]);
         }}
       >
         {t(`${k}.tildaEditor.add`)}
@@ -555,22 +553,6 @@ export function Group({
   );
 }
 
-/** An inline text of the page model; saves on blur when changed. */
-/** CTAs of «Стратегическая основа · Компания» offered by every CTA and button field of the block. */
-export const CtaChoices = createContext<CtaChoice[]>([]);
-/** On a product page («Карточка товара»): that product's offer CTAs instead of the company's. */
-export const ProductCtaChoices = createContext<CtaChoice[] | null>(null);
-
-/** A page field that takes a CTA (legacy `guruStrategicCtaIsPageKeyV1`): its key names a CTA or a button. */
-export function isCtaKey(key: string): boolean {
-  return (
-    /(?:cta|button)/i.test(key) &&
-    !/(?:target|url|link|mode|status|present|implemented|flag|note|check|enabled|needed)/i.test(
-      key,
-    )
-  );
-}
-
 export function Text({
   label,
   hint,
@@ -629,7 +611,6 @@ export function Text({
             onBlur={(e) => blur(e.target.value)}
             onClick={pickCta ? () => setOpen(true) : undefined}
             aria-haspopup={pickCta ? 'dialog' : undefined}
-            aria-expanded={pickCta ? open : undefined}
           />
         ) : (
           <input
@@ -641,7 +622,6 @@ export function Text({
             onBlur={(e) => blur(e.target.value)}
             onClick={pickCta ? () => setOpen(true) : undefined}
             aria-haspopup={pickCta ? 'dialog' : undefined}
-            aria-expanded={pickCta ? open : undefined}
           />
         )}
         {pickCta && (
@@ -689,10 +669,6 @@ export function SiteCaption({
   );
 }
 
-export const ImageUpload = createContext<
-  ((file: File) => Promise<string>) | null
->(null);
-
 /** «Добавить изображение · по желанию» (legacy `guruHomeImageHtmlV509`): click the preview to upload a file, or
  * paste a direct link under `summary`. */
 export function Image({
@@ -714,6 +690,7 @@ export function Image({
 }) {
   const { t } = useTranslation();
   const upload = useContext(ImageUpload);
+  const fileId = useId();
   const [broken, setBroken] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -749,6 +726,7 @@ export function Image({
   );
   const file = (
     <input
+      id={fileId}
       type='file'
       className='sr-only'
       accept='image/png,image/jpeg,image/webp,image/gif'
@@ -770,6 +748,7 @@ export function Image({
     return (
       <div className={`relative flex min-w-0 flex-col ${className}`}>
         <label
+          htmlFor={fileId}
           className='grid min-h-40 w-full flex-1 cursor-pointer place-content-center gap-1 overflow-hidden rounded-[10px] bg-ink/[0.07] p-3 text-center text-xs font-bold text-ink-muted hover:bg-ink/10'
           title={t(`${k}.image.upload`)}
         >
@@ -804,6 +783,7 @@ export function Image({
   return (
     <div className='flex flex-col gap-1'>
       <label
+        htmlFor={fileId}
         className='flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint hover:border-ink-faint'
         title={t(`${k}.image.upload`)}
       >
@@ -972,15 +952,15 @@ export function PaginationPreview({ total }: { total: number }) {
       </span>
       {p.pages > 1 && (
         <nav aria-label={t(`${links}.pagesNav`)} className='flex gap-1'>
-          {Array.from({ length: p.pages }, (_, i) => (
+          {Array.from({ length: p.pages }, (_, i) => i + 1).map((page) => (
             <button
-              key={i}
+              key={page}
               type='button'
               className='rounded border border-line px-1.5'
-              aria-current={!view.more && i + 1 === p.page ? 'page' : undefined}
-              onClick={() => setView({ page: i + 1, shown: 0, more: false })}
+              aria-current={!view.more && page === p.page ? 'page' : undefined}
+              onClick={() => setView({ page, shown: 0, more: false })}
             >
-              {i + 1}
+              {page}
             </button>
           ))}
         </nav>
@@ -1049,7 +1029,6 @@ export function CtaPicker({
         aria-label={t(`${k}.ctaPicker.trigger`)}
         title={t(`${k}.ctaPicker.trigger`)}
         aria-haspopup='dialog'
-        aria-expanded={open}
         onClick={(e) => {
           e.preventDefault();
           onOpen(!open);

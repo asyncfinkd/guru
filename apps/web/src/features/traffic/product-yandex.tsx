@@ -19,7 +19,7 @@ import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { ProductMetrikaGoalDetails } from './product-metrika-goal-details';
 import { ProductUtmControl } from './product-utm';
-import { productTrafficQuery } from './product-services';
+import { productTrafficQuery } from './product-services-model';
 import { Pill } from './traffic-ui';
 
 const k = 'traffic.productYandex';

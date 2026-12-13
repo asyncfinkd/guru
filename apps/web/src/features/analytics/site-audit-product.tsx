@@ -14,14 +14,13 @@ import { StatusPill } from '../starting-point/status-pill';
 import { SiteAuditContext, useSiteAudit } from './site-audit';
 import {
   Decisions,
-  isCtaKey,
   k,
-  ProductCtaChoices,
   type Save,
   SectionFrame,
   SiteCaption,
   Text,
 } from './site-audit-parts';
+import { isCtaKey, ProductCtaChoices } from './site-audit-parts-model';
 import {
   Conditions,
   CopyFromCard,
@@ -33,10 +32,10 @@ import { PageSemanticsSection } from './site-audit-semantics';
 import {
   SiteCtaField,
   SiteFrame,
-  siteHeading,
   SiteHint,
   SitePhoto,
 } from './site-audit-site';
+import { siteHeading } from './site-audit-site-model';
 import { phoneMask } from './site-audit-view';
 
 const pk = `${k}.product`;

@@ -189,7 +189,7 @@ export function useMasterMutations(scope: ToolsScope) {
 }
 
 /** The API keeps uploads up to 900 KB; a bigger file goes by a direct link. */
-export const UPLOAD_LIMIT = 900 * 1024;
+const UPLOAD_LIMIT = 900 * 1024;
 const FORMATS = /^image\/(?:png|jpeg|gif)$/i;
 
 /** Uploads an ad image as it is and measures it for the Direct checks. */
@@ -227,7 +227,7 @@ export const measureLink = (
   });
 
 /** The text of a Direct limit issue. */
-export const textIssue = (t: TFunction, issue: RsyaTextIssue) =>
+const textIssue = (t: TFunction, issue: RsyaTextIssue) =>
   t(`${rk}.text.${issue.kind}`, { ...issue });
 
 /** The text of an ad issue. */
