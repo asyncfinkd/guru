@@ -1,11 +1,11 @@
 # /etc/systemd/system/guru-board-notify.timer — installed by deploy/setup-board-notify.sh
 [Unit]
-Description=Check the GURU project board every minute
+Description=Check the GURU project board every 30 seconds
 
 [Timer]
 OnBootSec=1min
-OnUnitActiveSec=1min
-AccuracySec=5s
+OnUnitActiveSec=30s
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

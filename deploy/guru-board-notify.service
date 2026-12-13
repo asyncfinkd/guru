@@ -15,7 +15,7 @@ Environment=PROJECT_NUMBER=5
 Environment=SNAPSHOT_PATH=/var/lib/guru-board-notify/snapshot.json
 StateDirectory=guru-board-notify
 ExecStart=/usr/bin/node /usr/local/lib/guru/board-notify.mjs
-TimeoutStartSec=50
+TimeoutStartSec=25
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

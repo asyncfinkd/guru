@@ -126,11 +126,11 @@ ssh -t root@13.140.172.130 'set -a; . /etc/guru/guru.env; set +a; /opt/guru/bin/
   Notifications» via bot `@guru_board_notify_bot`. The board is user-owned, so
   GitHub sends no webhook for it: systemd timer `guru-board-notify.timer` runs
   `deploy/board-notify.mjs` (→ `/usr/local/lib/guru/board-notify.mjs`, Node from
-  the system) every minute as user `guru`; it diffs the board with the last
+  the system) every 30 seconds as user `guru`; it diffs the board with the last
   snapshot in `/var/lib/guru-board-notify/snapshot.json` and sends status,
   field, title, open/closed, assignee, label, archive and add/remove changes.
   The first run only saves the snapshot; a failed Telegram send keeps the old
-  snapshot, so the change is sent again next minute. Installed by
+  snapshot, so the change is sent again on the next run. Installed by
   `deploy/setup-board-notify.sh` (idempotent, run from your machine). Secrets
   only in `/etc/guru/board-notify.env` (root:guru 640): `PROJECT_TOKEN` (classic
   PAT, `read:project`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; the script
