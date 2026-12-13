@@ -16541,7 +16541,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     assert_eq!(other_product.body["inputs"]["campaigns"], 0);
     let company = read(format!("{root}/forecast/company")).await;
     assert_eq!(company.body["inputs"]["campaigns"], 3);
-    assert_eq!(company.body["inputs"]["product_campaigns"], Value::Null);
+    assert!(company.body["inputs"].get("product_campaigns").is_none());
 
     let outsider = register(&app, "registry-outsider@example.com").await;
     let forbidden = call(&app, "GET", &search, Some(&outsider), None, None).await;

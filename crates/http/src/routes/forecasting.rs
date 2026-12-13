@@ -165,6 +165,7 @@ pub struct ForecastInputs {
     /// «Кампании в реестре оценки: N».
     pub campaigns: usize,
     /// The rows behind the selected product's count.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub product_campaigns: Option<ForecastProductCampaigns>,
     /// Saved Search groups for the selected product.
     pub search_groups: Option<ForecastSearchGroups>,
