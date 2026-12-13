@@ -8,7 +8,7 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
-import { CompanyLaunchPanel } from './company-launch';
+import { CompanyLaunchPanel, CompanyPreparationBadge } from './company-launch';
 import { CompanyRsyaCard } from './company-rsya';
 import { companySearchQuery } from './company-search-model';
 
@@ -17,11 +17,27 @@ const groupLabels = 'implementation.paidTools.groups';
 type IntentCard = Schemas['CompanySearchIntent'];
 type Group = Schemas['CompanySearchGroup'];
 
-export function CompanyPaidTools({ projectId }: { projectId: string }) {
+export function CompanyPaidTools({
+  projectId,
+  visible = true,
+}: {
+  projectId: string;
+  visible?: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const search = useQuery({ ...companySearchQuery(projectId), enabled: open });
+  const search = useQuery({
+    ...companySearchQuery(projectId),
+    enabled: visible,
+  });
 
+  const groups = search.data?.intents.flatMap((intent) =>
+    intent.groups.map((group, index) => ({
+      id: group.id,
+      name: `${t(`startingPoint.intent.names.${intent.intent}`)} · ${t(`${groupLabels}.group`, { number: index + 1 })}`,
+      phrases: group.phrases.map((phrase) => phrase.text),
+    })),
+  );
   return (
     <section className='flex flex-col gap-2'>
       <h4 className='font-semibold'>{t(`${k}.title`)}</h4>
@@ -30,8 +46,13 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
         className='rounded-lg border border-line'
         onToggle={(e) => setOpen(e.currentTarget.open)}
       >
-        <summary className='cursor-pointer px-3 py-2 font-medium'>
-          {t(`${k}.search`)}
+        <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 font-medium'>
+          <span>{t(`${k}.search`)}</span>
+          <CompanyPreparationBadge
+            projectId={projectId}
+            placement='search'
+            groups={visible && search.isSuccess ? groups : undefined}
+          />
         </summary>
         <div className='flex flex-col gap-3 border-t border-line p-3'>
           <h5 className='font-semibold'>{t(`${k}.step`)}</h5>
@@ -51,22 +72,16 @@ export function CompanyPaidTools({ projectId }: { projectId: string }) {
               intent={intent}
             />
           ))}
-          {search.data && (
+          {groups && (
             <CompanyLaunchPanel
               projectId={projectId}
               placement='search'
-              groups={search.data.intents.flatMap((intent) =>
-                intent.groups.map((group, index) => ({
-                  id: group.id,
-                  name: `${t(`startingPoint.intent.names.${intent.intent}`)} · ${t(`${groupLabels}.group`, { number: index + 1 })}`,
-                  phrases: group.phrases.map((phrase) => phrase.text),
-                })),
-              )}
+              groups={groups}
             />
           )}
         </div>
       </RememberedDetails>
-      <CompanyRsyaCard projectId={projectId} />
+      <CompanyRsyaCard projectId={projectId} visible={visible} />
     </section>
   );
 }

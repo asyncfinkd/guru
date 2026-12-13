@@ -59,6 +59,7 @@ export function ContentPlanBlock({
   const query = useQuery(contentPlanQuery(scope, priority));
   const tools = useQuery({ ...companyToolsQuery(projectId), enabled: company });
   const mutations = usePlanMutations(scope);
+  const [disclosed, setDisclosed] = useState(false);
   const plan = query.data;
   const groups = company ? (tools.data?.groups ?? []) : [];
   const article = groups.find((g) => g.group === 'article');
@@ -67,6 +68,7 @@ export function ContentPlanBlock({
   return (
     <RememberedDetails
       id={`${anchor}-plan`}
+      onToggle={(event) => setDisclosed(event.currentTarget.open)}
       className='rounded-xl border border-line bg-surface'
     >
       <summary className='flex cursor-pointer flex-col px-5 py-4'>
@@ -139,7 +141,9 @@ export function ContentPlanBlock({
           </>
         )}
         {company && <CompanyToolsGuide projectId={projectId} />}
-        {company && <CompanyPaidTools projectId={projectId} />}
+        {company && (
+          <CompanyPaidTools projectId={projectId} visible={disclosed} />
+        )}
         {productId && (
           <ProductPaidTools projectId={projectId} productId={productId} />
         )}
