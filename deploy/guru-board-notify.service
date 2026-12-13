@@ -1,0 +1,22 @@
+# /etc/systemd/system/guru-board-notify.service — installed by deploy/setup-board-notify.sh
+# Diffs the "Guru" GitHub project board with the last snapshot and posts changes to Telegram.
+[Unit]
+Description=GURU project board → Telegram notifications
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=guru
+Group=guru
+EnvironmentFile=/etc/guru/board-notify.env
+Environment=PROJECT_OWNER=asyncfinkd
+Environment=PROJECT_NUMBER=5
+Environment=SNAPSHOT_PATH=/var/lib/guru-board-notify/snapshot.json
+StateDirectory=guru-board-notify
+ExecStart=/usr/bin/node /usr/local/lib/guru/board-notify.mjs
+TimeoutStartSec=25
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
