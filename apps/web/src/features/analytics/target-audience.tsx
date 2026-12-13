@@ -769,6 +769,8 @@ function ApproveEditor({
     <div className='flex flex-col gap-2'>
       <textarea
         ref={draft}
+        // The editor mounts after the user explicitly chooses to approve an offer.
+        // react-doctor-disable-next-line react-doctor/no-autofocus
         autoFocus
         rows={3}
         className='w-full resize-y rounded-lg border border-line bg-surface px-2 py-1'

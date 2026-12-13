@@ -65,6 +65,8 @@ export function QuickTask({ projectId }: { projectId: string }) {
         ref={input}
         rows={3}
         // The composer opens to be typed into, as on live.
+        // The composer mounts from the New task button and moves focus to the new field.
+        // react-doctor-disable-next-line react-doctor/no-autofocus
         autoFocus
         value={text}
         placeholder={t(`${k}.placeholder`)}

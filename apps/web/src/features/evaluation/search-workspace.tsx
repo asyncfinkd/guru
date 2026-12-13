@@ -553,96 +553,13 @@ function Loaded({
       {lv &&
         section(
           'metrics',
-          <>
-            <dl className='grid grid-cols-2 gap-1 sm:grid-cols-3'>
-              {ALL.filter((m) => lv.metrics[m] !== undefined).map((m) => (
-                <div key={m} className='flex gap-1'>
-                  <dt className='text-ink-muted'>
-                    {t(`${s}.metricNames.${m}`)}:
-                  </dt>
-                  <dd>{fmt(lv.metrics[m])}</dd>
-                </div>
-              ))}
-            </dl>
-            {lv.total_used && <p className={note}>{t(`${s}.totalUsed`)}</p>}
-            {Object.entries(lv.delta)
-              .filter(([, v]) => v !== undefined && Number(v) !== 0)
-              .map(([m, v]) => (
-                <p key={m} className={note}>
-                  {t(`${s}.totalDelta`, {
-                    metric: t(`${s}.metricNames.${m}`),
-                    value: fmt(v),
-                  })}
-                </p>
-              ))}
-            {current.rows_without_query > 0 && (
-              <p className={note}>
-                {t(`${s}.rowsWithoutQuery`, {
-                  count: current.rows_without_query,
-                })}
-              </p>
-            )}
-            <div className='overflow-x-auto'>
-              <table className='w-full text-left text-xs'>
-                <thead>
-                  <tr className='border-b border-line text-ink-muted'>
-                    {current.columns.map((c, n) => (
-                      <th key={n} scope='col' className={`${cell} font-medium`}>
-                        {c}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, n) => (
-                    <tr key={n} className='border-b border-line'>
-                      {r.map((c, m) => (
-                        <td key={m} className={cell}>
-                          {c}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                  {current.total && (
-                    <tr className='font-medium'>
-                      {current.total.map((c, m) => (
-                        <td key={m} className={cell}>
-                          {c}
-                        </td>
-                      ))}
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            {current.rows.length > PAGE && (
-              <span className='flex items-center gap-2'>
-                <button
-                  type='button'
-                  className={btn}
-                  disabled={page === 0}
-                  onClick={() => setPage(page - 1)}
-                >
-                  {t(`${s}.prev`)}
-                </button>
-                <span className={note}>
-                  {t(`${s}.page`, {
-                    from: page * PAGE + 1,
-                    to: Math.min(current.rows.length, (page + 1) * PAGE),
-                    total: current.rows.length,
-                  })}
-                </span>
-                <button
-                  type='button'
-                  className={btn}
-                  disabled={(page + 1) * PAGE >= current.rows.length}
-                  onClick={() => setPage(page + 1)}
-                >
-                  {t(`${s}.next`)}
-                </button>
-              </span>
-            )}
-          </>,
+          <SearchReportMetrics
+            lv={lv}
+            current={current}
+            rows={rows}
+            page={page}
+            setPage={setPage}
+          />,
         )}
       {lv &&
         section(
@@ -698,6 +615,112 @@ function Loaded({
         </>,
       )}
     </div>
+  );
+}
+
+function SearchReportMetrics({
+  lv,
+  current,
+  rows,
+  page,
+  setPage,
+}: {
+  lv: EvalSearchCurrent['levels'][number];
+  current: EvalSearchCurrent;
+  rows: string[][];
+  page: number;
+  setPage: import('react').Dispatch<import('react').SetStateAction<number>>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <dl className='grid grid-cols-2 gap-1 sm:grid-cols-3'>
+        {ALL.filter((m) => lv.metrics[m] !== undefined).map((m) => (
+          <div key={m} className='flex gap-1'>
+            <dt className='text-ink-muted'>{t(`${s}.metricNames.${m}`)}:</dt>
+            <dd>{fmt(lv.metrics[m])}</dd>
+          </div>
+        ))}
+      </dl>
+      {lv.total_used && <p className={note}>{t(`${s}.totalUsed`)}</p>}
+      {Object.entries(lv.delta)
+        .filter(([, v]) => v !== undefined && Number(v) !== 0)
+        .map(([m, v]) => (
+          <p key={m} className={note}>
+            {t(`${s}.totalDelta`, {
+              metric: t(`${s}.metricNames.${m}`),
+              value: fmt(v),
+            })}
+          </p>
+        ))}
+      {current.rows_without_query > 0 && (
+        <p className={note}>
+          {t(`${s}.rowsWithoutQuery`, {
+            count: current.rows_without_query,
+          })}
+        </p>
+      )}
+      <div className='overflow-x-auto'>
+        <table className='w-full text-left text-xs'>
+          <thead>
+            <tr className='border-b border-line text-ink-muted'>
+              {current.columns.map((c, n) => (
+                <th key={n} scope='col' className={`${cell} font-medium`}>
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, n) => (
+              <tr key={n} className='border-b border-line'>
+                {r.map((c, m) => (
+                  <td key={m} className={cell}>
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {current.total && (
+              <tr className='font-medium'>
+                {current.total.map((c, m) => (
+                  <td key={m} className={cell}>
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {current.rows.length > PAGE && (
+        <span className='flex items-center gap-2'>
+          <button
+            type='button'
+            className={btn}
+            disabled={page === 0}
+            onClick={() => setPage(page - 1)}
+          >
+            {t(`${s}.prev`)}
+          </button>
+          <span className={note}>
+            {t(`${s}.page`, {
+              from: page * PAGE + 1,
+              to: Math.min(current.rows.length, (page + 1) * PAGE),
+              total: current.rows.length,
+            })}
+          </span>
+          <button
+            type='button'
+            className={btn}
+            disabled={(page + 1) * PAGE >= current.rows.length}
+            onClick={() => setPage(page + 1)}
+          >
+            {t(`${s}.next`)}
+          </button>
+        </span>
+      )}
+    </>
   );
 }
 

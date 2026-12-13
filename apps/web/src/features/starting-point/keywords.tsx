@@ -1,12 +1,9 @@
-import {
-  ApiError,
-  type Keyword,
-  type KeywordFoundation,
-  unwrap,
-} from '@guru/api-client';
+import { type Keyword, type KeywordFoundation, unwrap } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState, useLayoutEffect } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { useKeywordDraft } from './use-keyword-draft';
 
 import { Alert, Button, Popover, useAutoGrow } from '../../components/ui';
 import {
@@ -18,11 +15,7 @@ import {
   projectQuery,
   spreadsheetSheets,
 } from '../../lib/api';
-import {
-  isConflict,
-  useInvalidateProject,
-  useSerial,
-} from '../../lib/autosave';
+import { isConflict, useInvalidateProject } from '../../lib/autosave';
 import { fieldError } from './field-error';
 import {
   isKeywordFile,
@@ -375,6 +368,46 @@ export function ImportDialog({
   );
 }
 
+export function KeywordStatus({
+  keyword,
+  productId,
+  className = '',
+}: {
+  keyword: Keyword;
+  productId?: string;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const owner = keyword.owner_product_id;
+  if (productId && owner && owner !== productId) {
+    const name =
+      keyword.overlaps.find((o) => o.product_id === owner)?.product_name ??
+      owner;
+    return (
+      <span
+        className={`${className} text-ink-muted`}
+        title={t('startingPoint.product.keywords.ownedElsewhereTitle', {
+          name,
+        })}
+      >
+        {t('startingPoint.product.keywords.ownedElsewhere')}
+      </span>
+    );
+  }
+  const confirmed = keyword.status === 'confirmed';
+  return (
+    <span
+      className={`${className} ${confirmed ? 'text-status-ready' : 'text-status-work'}`}
+    >
+      {t(
+        confirmed
+          ? 'startingPoint.keywords.confirmedStatus'
+          : 'startingPoint.keywords.draft',
+      )}
+    </span>
+  );
+}
+
 /** One phrase: text, source, status, «✓ Подтвердить», ×; with `product`, overlaps and «За другим продуктом». */
 function KeywordRow({
   projectId,
@@ -390,59 +423,11 @@ function KeywordRow({
   onAction: (request: () => Promise<unknown>) => void;
 }) {
   const { t } = useTranslation();
-  const serial = useSerial();
-  const invalidate = useInvalidateProject(projectId);
-  const [value, setValue] = useState(keyword.value);
+  const { value, setValue, error, save } = useKeywordDraft(projectId, keyword);
   const phraseRef = useRef<HTMLTextAreaElement>(null);
   useAutoGrow(phraseRef, value);
-  const [error, setError] = useState<unknown>(null);
-  const latest = useRef(keyword);
-  useLayoutEffect(() => {
-    if (keyword.version > latest.current.version) latest.current = keyword;
-  }, [keyword]);
-  const saved = useRef(keyword.value);
   const path = { params: { path: { id: projectId, keyword_id: keyword.id } } };
   const draft = keyword.status !== 'confirmed';
-  const ownerName = (id: string) =>
-    keyword.overlaps.find((o) => o.product_id === id)?.product_name ?? id;
-  const ownedElsewhere =
-    !!product &&
-    !!keyword.owner_product_id &&
-    keyword.owner_product_id !== product.id;
-
-  const save = () => {
-    const next = value;
-    if (next === saved.current) return;
-    void serial(async () => {
-      setError(null);
-      try {
-        const current = latest.current;
-        latest.current = await unwrap(
-          api.PATCH('/api/projects/{id}/keywords/{keyword_id}', {
-            params: {
-              ...path.params,
-              header: { 'If-Match': String(current.version) },
-            },
-            body: { value: next },
-          }),
-        );
-        saved.current = next;
-      } catch (err) {
-        if (isConflict(err) && err instanceof ApiError) {
-          const current = (
-            err.body?.error.details as { current?: Keyword } | undefined
-          )?.current;
-          if (current) {
-            latest.current = current;
-            saved.current = current.value;
-            setValue(current.value);
-          }
-        }
-        setError(err);
-      }
-      await invalidate();
-    });
-  };
 
   return (
     <li
@@ -473,22 +458,11 @@ function KeywordRow({
         <span className='text-xs text-ink-muted'>
           {t(`startingPoint.keywords.sources.${keyword.source}`)}
         </span>
-        <span
-          className={`text-xs ${ownedElsewhere ? 'text-ink-muted' : draft ? 'text-status-work' : 'text-status-ready'}`}
-          title={
-            ownedElsewhere
-              ? t('startingPoint.product.keywords.ownedElsewhereTitle', {
-                  name: ownerName(keyword.owner_product_id ?? ''),
-                })
-              : undefined
-          }
-        >
-          {ownedElsewhere
-            ? t('startingPoint.product.keywords.ownedElsewhere')
-            : draft
-              ? t('startingPoint.keywords.draft')
-              : t('startingPoint.keywords.confirmedStatus')}
-        </span>
+        <KeywordStatus
+          keyword={keyword}
+          productId={product?.id}
+          className='text-xs'
+        />
         {draft && (
           <Button
             variant='secondary'

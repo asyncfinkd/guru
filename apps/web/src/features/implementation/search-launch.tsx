@@ -479,45 +479,16 @@ export function SearchPlanStep({
   };
   return (
     <div className='flex flex-col gap-3 text-xs'>
-      <div className='flex flex-wrap items-end gap-2'>
-        <label className='flex flex-col gap-0.5'>
-          <span className='text-ink-muted'>{t(`${kp}.periodStart`)}</span>
-          <input
-            type='date'
-            className={input}
-            value={start}
-            min='0001-01-01'
-            max='9999-12-31'
-            disabled={pending}
-            onChange={(e) => setStart(e.target.value)}
-          />
-        </label>
-        <label className='flex flex-col gap-0.5'>
-          <span className='text-ink-muted'>{t(`${kp}.periodEnd`)}</span>
-          <input
-            type='date'
-            className={input}
-            value={end}
-            min='0001-01-01'
-            max='9999-12-31'
-            disabled={pending}
-            onChange={(e) => setEnd(e.target.value)}
-          />
-        </label>
-        <button
-          type='button'
-          className={smallBtn}
-          disabled={!dirty || invalidPeriod || pending}
-          onClick={() =>
-            mutations.planPeriod.mutate({
-              start: start || null,
-              end: end || null,
-            })
-          }
-        >
-          {t(`${kp}.savePeriod`)}
-        </button>
-      </div>
+      <SearchPeriodFields
+        start={start}
+        pending={pending}
+        setStart={setStart}
+        end={end}
+        setEnd={setEnd}
+        dirty={dirty}
+        invalidPeriod={invalidPeriod}
+        mutations={mutations}
+      />
       {invalidPeriod && (
         <p role='alert' className='text-status-problem'>
           {t(`${kp}.periodInvalid`)}
@@ -642,6 +613,69 @@ export function SearchPlanStep({
           versionId={approved.id}
         />
       )}
+    </div>
+  );
+}
+
+function SearchPeriodFields({
+  start,
+  pending,
+  setStart,
+  end,
+  setEnd,
+  dirty,
+  invalidPeriod,
+  mutations,
+}: {
+  start: string;
+  pending: boolean;
+  setStart: import('react').Dispatch<import('react').SetStateAction<string>>;
+  end: string;
+  setEnd: import('react').Dispatch<import('react').SetStateAction<string>>;
+  dirty: boolean;
+  invalidPeriod: boolean;
+  mutations: SearchMutations;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-end gap-2'>
+      <label className='flex flex-col gap-0.5'>
+        <span className='text-ink-muted'>{t(`${kp}.periodStart`)}</span>
+        <input
+          type='date'
+          className={input}
+          value={start}
+          min='0001-01-01'
+          max='9999-12-31'
+          disabled={pending}
+          onChange={(e) => setStart(e.target.value)}
+        />
+      </label>
+      <label className='flex flex-col gap-0.5'>
+        <span className='text-ink-muted'>{t(`${kp}.periodEnd`)}</span>
+        <input
+          type='date'
+          className={input}
+          value={end}
+          min='0001-01-01'
+          max='9999-12-31'
+          disabled={pending}
+          onChange={(e) => setEnd(e.target.value)}
+        />
+      </label>
+      <button
+        type='button'
+        className={smallBtn}
+        disabled={!dirty || invalidPeriod || pending}
+        onClick={() =>
+          mutations.planPeriod.mutate({
+            start: start || null,
+            end: end || null,
+          })
+        }
+      >
+        {t(`${kp}.savePeriod`)}
+      </button>
     </div>
   );
 }

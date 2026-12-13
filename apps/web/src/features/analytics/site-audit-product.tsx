@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type BlockStatus,
   type ProductPageAudit,
@@ -301,7 +302,7 @@ function ProductPage({
               aria-label={t(`${pk}.path.label`)}
               className='mt-[5px] flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-[11px] py-[9px] text-sm leading-[1.45] font-extrabold'
             >
-              {page.path.map((crumb, i) => {
+              {withListKeys(page.path).map(({ item: crumb, key }, i) => {
                 const label =
                   crumb.name ??
                   (i === 2
@@ -309,7 +310,7 @@ function ProductPage({
                     : t(`${pk}.path.noProduct`));
                 const last = i === page.path.length - 1;
                 return (
-                  <span key={i} className='flex items-center gap-1.5'>
+                  <span key={key} className='flex items-center gap-1.5'>
                     {i > 0 && (
                       <span aria-hidden='true' className='text-ink-muted'>
                         →

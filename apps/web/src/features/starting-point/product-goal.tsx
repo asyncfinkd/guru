@@ -440,43 +440,14 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
   const unit = metric === 'sales' ? 'Sales' : 'Leads';
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-col gap-1 rounded-lg bg-canvas p-3'>
-        <h3 className='text-sm'>{t(`${k}.plan.title`)}</h3>
-        <strong className='text-2xl font-semibold'>
-          {plan.has_plan && plan.total
-            ? amount(plan.total, metric)
-            : t(`${k}.plan.none`)}
-        </strong>
-        <p className='text-sm'>
-          {plan.has_plan && goal.start && plan.end
-            ? `${day(goal.start)} – ${day(plan.end)}${t(plan.weekly_target ? `${k}.plan.everyWeek` : `${k}.plan.wholePeriod`)}`
-            : plan.missing.length
-              ? t(`${k}.plan.fill`, {
-                  fields: plan.missing
-                    .map((m) => t(`${k}.plan.missing.${m}`))
-                    .join(', '),
-                })
-              : weeksError
-                ? t(`${k}.problems.${weeksError.problem}`)
-                : ''}
-        </p>
-        {plan.weeks.length > 0 && plan.value && (
-          <ul
-            aria-label={t(`${k}.plan.weeks`)}
-            className='mt-1 flex flex-col gap-0.5 text-xs'
-          >
-            {plan.weeks.map((w, i) => (
-              <li key={w.from}>
-                {plan.weeks_gap && i === plan.weeks.length - 1 && (
-                  <span className='block'>…</span>
-                )}
-                {day(w.from)} – {day(w.to)} ·{' '}
-                <b>≥ {amount(plan.value!, metric)}</b>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <WeeklyPlanTargets
+        k={k}
+        plan={plan}
+        amount={amount}
+        metric={metric}
+        goal={goal}
+        weeksError={weeksError}
+      />
       {count ? (
         <dl className='grid gap-2 text-sm sm:grid-cols-2'>
           <div>
@@ -508,6 +479,63 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
         </p>
       )}
       <p className='text-xs text-ink-muted'>{t(`${k}.hint`)}</p>
+    </div>
+  );
+}
+
+function WeeklyPlanTargets({
+  k,
+  plan,
+  amount,
+  metric,
+  goal,
+  weeksError,
+}: {
+  k: string;
+  plan: ProductGoal['plan'];
+  amount: (v: string, m: ProductGoalMetric | null | undefined) => string;
+  metric: ProductGoalMetric | null | undefined;
+  goal: ProductGoal;
+  weeksError: ProductGoal['plan']['errors'][number] | undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-1 rounded-lg bg-canvas p-3'>
+      <h3 className='text-sm'>{t(`${k}.plan.title`)}</h3>
+      <strong className='text-2xl font-semibold'>
+        {plan.has_plan && plan.total
+          ? amount(plan.total, metric)
+          : t(`${k}.plan.none`)}
+      </strong>
+      <p className='text-sm'>
+        {plan.has_plan && goal.start && plan.end
+          ? `${day(goal.start)} – ${day(plan.end)}${t(plan.weekly_target ? `${k}.plan.everyWeek` : `${k}.plan.wholePeriod`)}`
+          : plan.missing.length
+            ? t(`${k}.plan.fill`, {
+                fields: plan.missing
+                  .map((m) => t(`${k}.plan.missing.${m}`))
+                  .join(', '),
+              })
+            : weeksError
+              ? t(`${k}.problems.${weeksError.problem}`)
+              : ''}
+      </p>
+      {plan.weeks.length > 0 && plan.value && (
+        <ul
+          aria-label={t(`${k}.plan.weeks`)}
+          className='mt-1 flex flex-col gap-0.5 text-xs'
+        >
+          {plan.weeks.map((w, i) => (
+            <li key={w.from}>
+              {plan.weeks_gap && i === plan.weeks.length - 1 && (
+                <span className='block'>…</span>
+              )}
+              {day(w.from)} – {day(w.to)} ·{' '}
+              <b>≥ {amount(plan.value!, metric)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

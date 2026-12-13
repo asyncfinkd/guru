@@ -307,65 +307,14 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
                 className='flex flex-col gap-3 rounded-lg bg-canvas p-3'
                 onSubmit={submit}
               >
-                <div className='grid gap-3 sm:grid-cols-3'>
-                  <Field label={t(`${k}.form.domain`)}>
-                    <input
-                      aria-label={t(`${k}.form.domain`)}
-                      className={inputClass}
-                      inputMode='url'
-                      required
-                      placeholder='example.ru'
-                      value={form.domain}
-                      onChange={(e) => {
-                        setForm({ ...form, domain: e.target.value });
-                        setFormError('');
-                      }}
-                    />
-                    <small
-                      className='text-xs text-ink-muted'
-                      aria-live='polite'
-                    >
-                      {!looksLikeDomain(form.domain) &&
-                      /^(?:https?:\/\/)?\d+\.?$/i.test(form.domain.trim())
-                        ? t(`${k}.form.digits`)
-                        : existing
-                          ? t(
-                              existingMarked
-                                ? `${k}.form.existingMarked`
-                                : `${k}.form.existing`,
-                              {
-                                name: existing.name || existing.site_domain,
-                              },
-                            )
-                          : ''}
-                    </small>
-                  </Field>
-                  {!existing && (
-                    <>
-                      <Field label={t(`${k}.form.title`)}>
-                        <input
-                          className={inputClass}
-                          placeholder={t(`${k}.form.titlePlaceholder`)}
-                          value={form.title}
-                          onChange={(e) =>
-                            setForm({ ...form, title: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label={t(`${k}.form.name`)}>
-                        <input
-                          className={inputClass}
-                          autoComplete='organization'
-                          placeholder={t(`${k}.form.namePlaceholder`)}
-                          value={form.name}
-                          onChange={(e) =>
-                            setForm({ ...form, name: e.target.value })
-                          }
-                        />
-                      </Field>
-                    </>
-                  )}
-                </div>
+                <CompetitorIdentityFields
+                  k={k}
+                  form={form}
+                  setForm={setForm}
+                  setFormError={setFormError}
+                  existing={existing}
+                  existingMarked={existingMarked}
+                />
                 {!existing && (
                   <fieldset className='flex flex-col gap-2'>
                     <legend className='mb-1 text-xs text-ink-muted'>
@@ -514,6 +463,86 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
         onField={(c, field, value) => run(() => patch(c.id, { field, value }))}
         onRemove={remove}
       />
+    </div>
+  );
+}
+
+function CompetitorIdentityFields({
+  k,
+  form,
+  setForm,
+  setFormError,
+  existing,
+  existingMarked,
+}: {
+  k: string;
+  form: {
+    kind: CompetitorKind | '';
+  };
+  setForm: import('react').Dispatch<
+    import('react').SetStateAction<{
+      kind: CompetitorKind | '';
+    }>
+  >;
+  setFormError: import('react').Dispatch<
+    import('react').SetStateAction<string>
+  >;
+  existing: ComparisonCompetitor | undefined;
+  existingMarked: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='grid gap-3 sm:grid-cols-3'>
+      <Field label={t(`${k}.form.domain`)}>
+        <input
+          aria-label={t(`${k}.form.domain`)}
+          className={inputClass}
+          inputMode='url'
+          required
+          placeholder='example.ru'
+          value={form.domain}
+          onChange={(e) => {
+            setForm({ ...form, domain: e.target.value });
+            setFormError('');
+          }}
+        />
+        <small className='text-xs text-ink-muted' aria-live='polite'>
+          {!looksLikeDomain(form.domain) &&
+          /^(?:https?:\/\/)?\d+\.?$/i.test(form.domain.trim())
+            ? t(`${k}.form.digits`)
+            : existing
+              ? t(
+                  existingMarked
+                    ? `${k}.form.existingMarked`
+                    : `${k}.form.existing`,
+                  {
+                    name: existing.name || existing.site_domain,
+                  },
+                )
+              : ''}
+        </small>
+      </Field>
+      {!existing && (
+        <>
+          <Field label={t(`${k}.form.title`)}>
+            <input
+              className={inputClass}
+              placeholder={t(`${k}.form.titlePlaceholder`)}
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+            />
+          </Field>
+          <Field label={t(`${k}.form.name`)}>
+            <input
+              className={inputClass}
+              autoComplete='organization'
+              placeholder={t(`${k}.form.namePlaceholder`)}
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </Field>
+        </>
+      )}
     </div>
   );
 }

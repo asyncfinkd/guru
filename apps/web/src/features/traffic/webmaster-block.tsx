@@ -433,67 +433,12 @@ export function StepItem({
             </span>
           </div>
           <p className='text-sm text-ink-muted'>{t(`${s}.what`)}</p>
-          <details className='text-sm'>
-            <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
-              {t('traffic.how')}
-            </summary>
-            <div className='mt-2 flex flex-col gap-2'>
-              {pages ? (
-                <ol className='list-decimal pl-5'>
-                  {(
-                    t(`${k}.how.pages`, { returnObjects: true }) as string[]
-                  ).map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ol>
-              ) : view.action || !step.manual ? (
-                <>
-                  <p>{t(`${k}.how.lead`)}</p>
-                  <h5 className='text-xs font-medium text-ink-muted'>
-                    {t(`${k}.how.where`)}
-                  </h5>
-                  <p>
-                    {step.manual
-                      ? t(`${s}.instruction`)
-                      : t(`${k}.how.autoInstruction`)}
-                  </p>
-                  <a
-                    href={
-                      step.manual ? WEBMASTER_URL : webmasterSettingUrl(step.id)
-                    }
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className={link}
-                  >
-                    {t(`${k}.how.openSetting`)}
-                  </a>
-                  {step.id === 's34' && (
-                    <>
-                      <p>{t(`${k}.how.metrikaCrawl`)}</p>
-                      <a
-                        href={METRIKA_CRAWL_HELP}
-                        target='_blank'
-                        rel='noopener noreferrer'
-                        className={link}
-                      >
-                        {t(`${k}.how.metrikaCrawlHelp`)}
-                      </a>
-                    </>
-                  )}
-                  <h5 className='text-xs font-medium text-ink-muted'>
-                    {t(`${k}.how.reconciliation`)}
-                  </h5>
-                  <p>
-                    {t(
-                      `${k}.how.${step.manual ? 'manualReconciliation' : 'autoReconciliation'}`,
-                    )}
-                  </p>
-                </>
-              ) : (
-                <p>{t(`${s}.instruction`)}</p>
-              )}
-            </div>
-          </details>
+          <WebmasterStepInstructions
+            pages={pages}
+            view={view}
+            step={step}
+            s={s}
+          />
           <p className='text-sm'>
             <strong>{t(`${k}.current`, { label: t(view.labelKey) })}</strong>
           </p>
@@ -512,75 +457,14 @@ export function StepItem({
             </p>
           )}
           {!notNeeded && !pages && (
-            <>
-              {view.action && <p className='text-sm'>{t(view.nextKey)}</p>}
-              <div className='flex flex-wrap items-center gap-2'>
-                {!step.manual && checkButton}
-                {step.manual && (
-                  <a
-                    href={WEBMASTER_URL}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className={link}
-                  >
-                    {t(`${k}.openWebmaster`)}
-                  </a>
-                )}
-              </div>
-              {view.confirm && (
-                <div className='flex flex-col items-start gap-2'>
-                  <p className='text-xs text-ink-muted'>
-                    {t(`${k}.criterion`, { text: t(`${s}.criterion`) })}
-                  </p>
-                  <button
-                    type='button'
-                    disabled={busy}
-                    className={btn}
-                    onClick={() => onMark('done')}
-                  >
-                    {t(`${k}.confirm`)}
-                  </button>
-                </div>
-              )}
-              {view.reset && (
-                <div>
-                  <button
-                    type='button'
-                    disabled={busy || step.state !== 'ready'}
-                    className={btn}
-                    onClick={() => onMark(null)}
-                  >
-                    {t(`${k}.reset`)}
-                  </button>
-                </div>
-              )}
-              {step.manual && (
-                <details className='text-sm'>
-                  <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
-                    {t(`${k}.observation.title`)}
-                  </summary>
-                  <p className='mt-2 text-xs text-ink-muted'>
-                    {t(`${k}.observation.lead`)}
-                  </p>
-                  <div className='mt-2 flex flex-wrap gap-2'>
-                    {(['failed', 'review'] as const).map((r) => (
-                      <button
-                        key={r}
-                        type='button'
-                        aria-pressed={step.result === r}
-                        disabled={busy}
-                        className={btn}
-                        onClick={() => onMark(r)}
-                      >
-                        {t(
-                          `${k}.observation.${r === 'failed' ? 'failed' : 'pending'}`,
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              )}
-            </>
+            <WebmasterStepActions
+              view={view}
+              step={step}
+              checkButton={checkButton}
+              s={s}
+              busy={busy}
+              onMark={onMark}
+            />
           )}
           {pages && (
             <SuccessList
@@ -604,6 +488,168 @@ export function StepItem({
         </div>
       </div>
     </li>
+  );
+}
+
+function WebmasterStepActions({
+  view,
+  step,
+  checkButton,
+  s,
+  busy,
+  onMark,
+}: {
+  view: import('./webmaster-view').WebmasterStepView;
+  step: WebmasterStep;
+  checkButton: import('react').JSX.Element;
+  s: string;
+  busy: boolean;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {view.action && <p className='text-sm'>{t(view.nextKey)}</p>}
+      <div className='flex flex-wrap items-center gap-2'>
+        {!step.manual && checkButton}
+        {step.manual && (
+          <a
+            href={WEBMASTER_URL}
+            target='_blank'
+            rel='noopener noreferrer'
+            className={link}
+          >
+            {t(`${k}.openWebmaster`)}
+          </a>
+        )}
+      </div>
+      {view.confirm && (
+        <div className='flex flex-col items-start gap-2'>
+          <p className='text-xs text-ink-muted'>
+            {t(`${k}.criterion`, { text: t(`${s}.criterion`) })}
+          </p>
+          <button
+            type='button'
+            disabled={busy}
+            className={btn}
+            onClick={() => onMark('done')}
+          >
+            {t(`${k}.confirm`)}
+          </button>
+        </div>
+      )}
+      {view.reset && (
+        <div>
+          <button
+            type='button'
+            disabled={busy || step.state !== 'ready'}
+            className={btn}
+            onClick={() => onMark(null)}
+          >
+            {t(`${k}.reset`)}
+          </button>
+        </div>
+      )}
+      {step.manual && (
+        <details className='text-sm'>
+          <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
+            {t(`${k}.observation.title`)}
+          </summary>
+          <p className='mt-2 text-xs text-ink-muted'>
+            {t(`${k}.observation.lead`)}
+          </p>
+          <div className='mt-2 flex flex-wrap gap-2'>
+            {(['failed', 'review'] as const).map((r) => (
+              <button
+                key={r}
+                type='button'
+                aria-pressed={step.result === r}
+                disabled={busy}
+                className={btn}
+                onClick={() => onMark(r)}
+              >
+                {t(`${k}.observation.${r === 'failed' ? 'failed' : 'pending'}`)}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
+function WebmasterStepInstructions({
+  pages,
+  view,
+  step,
+  s,
+}: {
+  pages: boolean;
+  view: import('./webmaster-view').WebmasterStepView;
+  step: WebmasterStep;
+  s: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='text-sm'>
+      <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
+        {t('traffic.how')}
+      </summary>
+      <div className='mt-2 flex flex-col gap-2'>
+        {pages ? (
+          <ol className='list-decimal pl-5'>
+            {(t(`${k}.how.pages`, { returnObjects: true }) as string[]).map(
+              (line) => (
+                <li key={line}>{line}</li>
+              ),
+            )}
+          </ol>
+        ) : view.action || !step.manual ? (
+          <>
+            <p>{t(`${k}.how.lead`)}</p>
+            <h5 className='text-xs font-medium text-ink-muted'>
+              {t(`${k}.how.where`)}
+            </h5>
+            <p>
+              {step.manual
+                ? t(`${s}.instruction`)
+                : t(`${k}.how.autoInstruction`)}
+            </p>
+            <a
+              href={step.manual ? WEBMASTER_URL : webmasterSettingUrl(step.id)}
+              target='_blank'
+              rel='noopener noreferrer'
+              className={link}
+            >
+              {t(`${k}.how.openSetting`)}
+            </a>
+            {step.id === 's34' && (
+              <>
+                <p>{t(`${k}.how.metrikaCrawl`)}</p>
+                <a
+                  href={METRIKA_CRAWL_HELP}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className={link}
+                >
+                  {t(`${k}.how.metrikaCrawlHelp`)}
+                </a>
+              </>
+            )}
+            <h5 className='text-xs font-medium text-ink-muted'>
+              {t(`${k}.how.reconciliation`)}
+            </h5>
+            <p>
+              {t(
+                `${k}.how.${step.manual ? 'manualReconciliation' : 'autoReconciliation'}`,
+              )}
+            </p>
+          </>
+        ) : (
+          <p>{t(`${s}.instruction`)}</p>
+        )}
+      </div>
+    </details>
   );
 }
 

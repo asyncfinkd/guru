@@ -6,16 +6,27 @@ export function useClipboard(resetAfter?: number) {
   const [status, setStatus] = useState<CopyStatus>('idle');
   const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(() => () => clearTimeout(timeout.current), []);
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current += 1;
+      clearTimeout(timeout.current);
+    },
+    [],
+  );
 
   const copy = async (text: string) => {
     clearTimeout(timeout.current);
+    const request = ++generation.current;
+    let next: CopyStatus;
     try {
       await navigator.clipboard.writeText(text);
-      setStatus('copied');
+      next = 'copied';
     } catch {
-      setStatus('error');
+      next = 'error';
     }
+    if (request !== generation.current) return;
+    setStatus(next);
     if (resetAfter !== undefined) {
       timeout.current = setTimeout(() => setStatus('idle'), resetAfter);
     }

@@ -480,112 +480,151 @@ function ServiceBlock({
           )}
         </span>
       </summary>
-      <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>
-        {service.notice && (
-          <p className='text-xs text-ink-muted'>{service.notice}</p>
-        )}
-        {mark.isError && (
-          <Alert>{errorMessage(mark.error, t('errors.generic'))}</Alert>
-        )}
-        {editing && (
-          <StepEditor
-            projectId={projectId}
-            service={service}
-            website={data.website}
-            crm={data.crm}
-          />
-        )}
-        {!editing &&
-          service.sections.map((section, si) => (
-            <section key={section.title || si} className='flex flex-col gap-2'>
-              {!service.sectioned && section.title && (
-                <h4 className='text-sm font-semibold'>{section.title}</h4>
-              )}
-              {service.sectioned && (
-                <header
-                  id={sectionAnchor(service.id, si + 1)}
-                  className='flex flex-col gap-0.5'
-                >
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <h4 className='text-sm font-semibold'>
-                      {si + 1}. {section.title}
-                    </h4>
-                    <small className='text-xs text-ink-muted'>
-                      {t(
-                        `${k}.${section.steps.some((s) => s.needs_crm || s.ok_label) ? 'verifiedSectionSteps' : 'sectionSteps'}`,
-                        { count: section.total, done: section.done },
-                      )}
-                    </small>
-                    <Pill status={section.status} />
-                  </div>
-                  {section.purpose && (
-                    <p className='text-xs text-ink-muted'>{section.purpose}</p>
-                  )}
-                </header>
-              )}
-              {section.steps.some((s) => s.id === 'sync_admin') && (
-                <VkCatalogFields
+      <ServiceDetails
+        service={service}
+        mark={mark}
+        editing={editing}
+        projectId={projectId}
+        data={data}
+        notNeeded={notNeeded}
+        offsets={offsets}
+        current={current}
+      />
+    </details>
+  );
+}
+
+function ServiceDetails({
+  service,
+  mark,
+  editing,
+  projectId,
+  data,
+  notNeeded,
+  offsets,
+  current,
+}: {
+  service: TrafficService;
+  mark: {
+    isError: boolean;
+    error: unknown;
+    isPending: boolean;
+    mutate: (input: { step: string; result: TrafficStepResult | null }) => void;
+  };
+  editing: boolean;
+  projectId: string;
+  data: TrafficReadiness;
+  notNeeded: boolean;
+  offsets: number[];
+  current: string | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>
+      {service.notice && (
+        <p className='text-xs text-ink-muted'>{service.notice}</p>
+      )}
+      {mark.isError && (
+        <Alert>{errorMessage(mark.error, t('errors.generic'))}</Alert>
+      )}
+      {editing && (
+        <StepEditor
+          projectId={projectId}
+          service={service}
+          website={data.website}
+          crm={data.crm}
+        />
+      )}
+      {!editing &&
+        service.sections.map((section, si) => (
+          <section key={section.title || si} className='flex flex-col gap-2'>
+            {!service.sectioned && section.title && (
+              <h4 className='text-sm font-semibold'>{section.title}</h4>
+            )}
+            {service.sectioned && (
+              <header
+                id={sectionAnchor(service.id, si + 1)}
+                className='flex flex-col gap-0.5'
+              >
+                <div className='flex flex-wrap items-center gap-2'>
+                  <h4 className='text-sm font-semibold'>
+                    {si + 1}. {section.title}
+                  </h4>
+                  <small className='text-xs text-ink-muted'>
+                    {t(
+                      `${k}.${section.steps.some((s) => s.needs_crm || s.ok_label) ? 'verifiedSectionSteps' : 'sectionSteps'}`,
+                      { count: section.total, done: section.done },
+                    )}
+                  </small>
+                  <Pill status={section.status} />
+                </div>
+                {section.purpose && (
+                  <p className='text-xs text-ink-muted'>{section.purpose}</p>
+                )}
+              </header>
+            )}
+            {section.steps.some((s) => s.id === 'sync_admin') && (
+              <VkCatalogFields
+                projectId={projectId}
+                values={data.vk}
+                disabled={notNeeded}
+              />
+            )}
+            {service.id === 'company-yandex-metrika' &&
+              section.steps.some((s) => s.id === 's311') && (
+                <MetrikaPrimaryGoal
                   projectId={projectId}
-                  values={data.vk}
+                  values={data.metrika}
                   disabled={notNeeded}
                 />
               )}
-              {service.id === 'company-yandex-metrika' &&
-                section.steps.some((s) => s.id === 's311') && (
-                  <MetrikaPrimaryGoal
-                    projectId={projectId}
-                    values={data.metrika}
-                    disabled={notNeeded}
-                  />
-                )}
-              <ol className='flex flex-col gap-2'>
-                {section.steps.map((step, i) => {
-                  const sub = section.subsections.find(
-                    (x) => x.first_step === step.id,
-                  );
-                  return (
-                    <Fragment key={step.id}>
-                      {sub && (
-                        <li className='mt-2'>
-                          <h5 className='text-sm font-semibold'>{sub.title}</h5>
-                        </li>
+            <ol className='flex flex-col gap-2'>
+              {section.steps.map((step, i) => {
+                const sub = section.subsections.find(
+                  (x) => x.first_step === step.id,
+                );
+                return (
+                  <Fragment key={step.id}>
+                    {sub && (
+                      <li className='mt-2'>
+                        <h5 className='text-sm font-semibold'>{sub.title}</h5>
+                      </li>
+                    )}
+                    <StepItem
+                      service={service}
+                      step={step}
+                      number={stepNumber(
+                        service.sectioned,
+                        si,
+                        service.sectioned ? i : (offsets[si] ?? 0) + i,
+                        step.number,
                       )}
-                      <StepItem
-                        service={service}
-                        step={step}
-                        number={stepNumber(
-                          service.sectioned,
-                          si,
-                          service.sectioned ? i : (offsets[si] ?? 0) + i,
-                          step.number,
-                        )}
-                        website={data.website}
-                        crm={data.crm}
-                        directPassport={data.direct_passport}
-                        metrika={data.metrika}
-                        webmaster={data.webmaster}
-                        vk={data.vk}
-                        projectId={projectId}
-                        open={current === step.id}
-                        disabled={notNeeded || mark.isPending}
-                        onMark={(result) =>
-                          mark.mutate({ step: step.id, result })
-                        }
-                      />
-                    </Fragment>
-                  );
-                })}
-              </ol>
-            </section>
-          ))}
-        {!editing && (
-          <RelatedSettings
-            projectId={projectId}
-            rows={data.related[service.id]}
-          />
-        )}
-      </div>
-    </details>
+                      website={data.website}
+                      crm={data.crm}
+                      directPassport={data.direct_passport}
+                      metrika={data.metrika}
+                      webmaster={data.webmaster}
+                      vk={data.vk}
+                      projectId={projectId}
+                      open={current === step.id}
+                      disabled={notNeeded || mark.isPending}
+                      onMark={(result) =>
+                        mark.mutate({ step: step.id, result })
+                      }
+                    />
+                  </Fragment>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
+      {!editing && (
+        <RelatedSettings
+          projectId={projectId}
+          rows={data.related[service.id]}
+        />
+      )}
+    </div>
   );
 }
 
@@ -697,65 +736,18 @@ function StepItem({
             <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
               {t(`${k}.how`)}
             </summary>
-            <div className='mt-2 flex flex-col gap-2'>
-              {personalDirect && !notNeeded ? (
-                <DirectPersonalAccessGuide status={directPassport.personal} />
-              ) : step.markdown ? (
-                (shown || open) && (
-                  <MarkdownGuide
-                    serviceId={service.id}
-                    stepId={step.id}
-                    projectId={projectId}
-                    website={website}
-                  />
-                )
-              ) : step.guide.length > 0 ? (
-                withListKeys(step.guide).map(({ item: part, key }) => (
-                  <p key={key} className='text-sm'>
-                    {part.text}{' '}
-                    {part.links.map((l) => (
-                      <GuideLink
-                        key={l.label}
-                        link={l}
-                        serviceId={service.id}
-                        projectId={projectId}
-                      />
-                    ))}
-                  </p>
-                ))
-              ) : (
-                fallback.map(([key, text]) => (
-                  <div key={key}>
-                    <p className='text-xs font-medium text-ink-muted'>
-                      {t(`${k}.guide.${key}`)}
-                    </p>
-                    <p className='text-sm'>{text}</p>
-                  </div>
-                ))
-              )}
-              {(step.source_url || step.links.length > 0) && (
-                <p className='flex flex-wrap gap-x-3 gap-y-1'>
-                  {step.links.map((l) => (
-                    <GuideLink
-                      key={l.label}
-                      link={l}
-                      serviceId={service.id}
-                      projectId={projectId}
-                    />
-                  ))}
-                  {step.source_url && (
-                    <a
-                      href={step.source_url}
-                      target='_blank'
-                      rel='noopener noreferrer'
-                      className='text-xs underline underline-offset-2'
-                    >
-                      {t(`${k}.help`)}
-                    </a>
-                  )}
-                </p>
-              )}
-            </div>
+            <TrafficStepGuide
+              personalDirect={personalDirect}
+              notNeeded={notNeeded}
+              directPassport={directPassport}
+              step={step}
+              shown={shown}
+              open={open}
+              service={service}
+              projectId={projectId}
+              website={website}
+              fallback={fallback}
+            />
           </details>
           {step.needs_crm && (
             <p className='text-xs text-ink-muted'>
@@ -897,5 +889,92 @@ function StepItem({
         </div>
       </div>
     </li>
+  );
+}
+
+function TrafficStepGuide({
+  personalDirect,
+  notNeeded,
+  directPassport,
+  step,
+  shown,
+  open,
+  service,
+  projectId,
+  website,
+  fallback,
+}: {
+  personalDirect: boolean;
+  notNeeded: boolean;
+  directPassport: TrafficReadiness['direct_passport'];
+  step: TrafficServiceStep;
+  shown: boolean;
+  open: boolean;
+  service: TrafficService;
+  projectId: string;
+  website: string;
+  fallback: string[][];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='mt-2 flex flex-col gap-2'>
+      {personalDirect && !notNeeded ? (
+        <DirectPersonalAccessGuide status={directPassport.personal} />
+      ) : step.markdown ? (
+        (shown || open) && (
+          <MarkdownGuide
+            serviceId={service.id}
+            stepId={step.id}
+            projectId={projectId}
+            website={website}
+          />
+        )
+      ) : step.guide.length > 0 ? (
+        withListKeys(step.guide).map(({ item: part, key }) => (
+          <p key={key} className='text-sm'>
+            {part.text}{' '}
+            {part.links.map((l) => (
+              <GuideLink
+                key={l.label}
+                link={l}
+                serviceId={service.id}
+                projectId={projectId}
+              />
+            ))}
+          </p>
+        ))
+      ) : (
+        fallback.map(([key, text]) => (
+          <div key={key}>
+            <p className='text-xs font-medium text-ink-muted'>
+              {t(`${k}.guide.${key}`)}
+            </p>
+            <p className='text-sm'>{text}</p>
+          </div>
+        ))
+      )}
+      {(step.source_url || step.links.length > 0) && (
+        <p className='flex flex-wrap gap-x-3 gap-y-1'>
+          {step.links.map((l) => (
+            <GuideLink
+              key={l.label}
+              link={l}
+              serviceId={service.id}
+              projectId={projectId}
+            />
+          ))}
+          {step.source_url && (
+            <a
+              href={step.source_url}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='text-xs underline underline-offset-2'
+            >
+              {t(`${k}.help`)}
+            </a>
+          )}
+        </p>
+      )}
+    </div>
   );
 }

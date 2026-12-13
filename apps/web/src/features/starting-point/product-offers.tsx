@@ -538,10 +538,10 @@ function CtaPicker({
     .filter((g) => g.items.length);
 
   return (
-    <div
-      role='dialog'
+    <dialog
+      open
       aria-label={t('startingPoint.product.offers.pickerTitle', { title })}
-      className='flex flex-col gap-3 rounded-lg border border-line bg-surface p-3'
+      className='relative m-0 flex w-full max-w-none flex-col gap-3 rounded-lg border border-line bg-surface p-3'
       onKeyDown={(e) => {
         if (e.key === 'Escape') onClose();
       }}
@@ -609,6 +609,6 @@ function CtaPicker({
       <span role='status' className='text-xs text-ink-muted'>
         {t('startingPoint.product.offers.choices', { count: visible.length })}
       </span>
-    </div>
+    </dialog>
   );
 }

@@ -154,56 +154,14 @@ export function GenericPageCard({
           value={value}
           setField={setField}
         />
-        <details className='rounded-lg border border-line'>
-          <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
-            {t(`${lg}.purpose`)}
-          </summary>
-          <div className='flex flex-col gap-2 border-t border-line p-3 text-xs'>
-            <p>{hero ? t(`${lg}.heroTask`) : t(`${c}.tasks.${s.key}`)}</p>
-            <a
-              className='self-start underline'
-              href={hero ? HELP.cover : HELP.text}
-              target='_blank'
-              rel='noopener noreferrer'
-            >
-              {t(`${lg}.${hero ? 'cover' : 'text'}`)}
-            </a>
-            <p>
-              {t(`${c}.standards.${s.key}`, {
-                defaultValue: t(
-                  `${lg}.${hero ? 'heroStandard' : 'textStandard'}`,
-                ),
-              })}
-            </p>
-            {checklist.length > 0 && (
-              <ul className='list-disc pl-5'>
-                {checklist.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            )}
-            {choice(
-              `${s.key}__mode`,
-              t(`${lg}.mode`),
-              t(`${lg}.modes`, { returnObjects: true }) as Record<
-                string,
-                string
-              >,
-              'needed',
-            )}
-            {flagged(
-              `${s.key}__result`,
-              t(`${lg}.result.label`),
-              t(`${lg}.result.hint`),
-            )}
-            {flagged(
-              `${s.key}__proof`,
-              t(`${lg}.proof.label`),
-              t(`${lg}.proof.hint`),
-              false,
-            )}
-          </div>
-        </details>
+        <GenericPagePurpose
+          hero={hero}
+          c={c}
+          s={s}
+          checklist={checklist}
+          choice={choice}
+          flagged={flagged}
+        />
       </SectionFrame>
     );
   };
@@ -428,6 +386,81 @@ export function GenericPageCard({
         )}
       </LazyDetails>
     </div>
+  );
+}
+
+function GenericPagePurpose({
+  hero,
+  c,
+  s,
+  checklist,
+  choice,
+  flagged,
+}: {
+  hero: boolean;
+  c: string;
+  s: GenericPageAudit['sections'][number];
+  checklist: string[];
+  choice: (
+    key: string,
+    label: string,
+    options: Record<string, string>,
+    fallback: string,
+  ) => import('react').JSX.Element;
+  flagged: (
+    key: string,
+    label: string,
+    hint: string,
+    multiline?: boolean,
+  ) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='rounded-lg border border-line'>
+      <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
+        {t(`${lg}.purpose`)}
+      </summary>
+      <div className='flex flex-col gap-2 border-t border-line p-3 text-xs'>
+        <p>{hero ? t(`${lg}.heroTask`) : t(`${c}.tasks.${s.key}`)}</p>
+        <a
+          className='self-start underline'
+          href={hero ? HELP.cover : HELP.text}
+          target='_blank'
+          rel='noopener noreferrer'
+        >
+          {t(`${lg}.${hero ? 'cover' : 'text'}`)}
+        </a>
+        <p>
+          {t(`${c}.standards.${s.key}`, {
+            defaultValue: t(`${lg}.${hero ? 'heroStandard' : 'textStandard'}`),
+          })}
+        </p>
+        {checklist.length > 0 && (
+          <ul className='list-disc pl-5'>
+            {checklist.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        )}
+        {choice(
+          `${s.key}__mode`,
+          t(`${lg}.mode`),
+          t(`${lg}.modes`, { returnObjects: true }) as Record<string, string>,
+          'needed',
+        )}
+        {flagged(
+          `${s.key}__result`,
+          t(`${lg}.result.label`),
+          t(`${lg}.result.hint`),
+        )}
+        {flagged(
+          `${s.key}__proof`,
+          t(`${lg}.proof.label`),
+          t(`${lg}.proof.hint`),
+          false,
+        )}
+      </div>
+    </details>
   );
 }
 

@@ -399,80 +399,103 @@ export function CookieCard({
               </div>
             </details>
           )}
-          <details className='rounded-lg border border-line'>
-            <summary className='cursor-pointer px-3 py-2 text-sm'>
-              {t(`${ck}.sources`)}
-            </summary>
-            <div className='flex flex-col gap-3 border-t border-line p-3 text-xs'>
-              {planFields}
-              <dl className='grid gap-2 sm:grid-cols-[auto_1fr]'>
-                <dt>
-                  <Link
-                    to='/projects/$projectId/passport'
-                    params={{ projectId }}
-                    className='underline'
-                  >
-                    {t(`${ck}.home`)}
-                  </Link>
-                </dt>
-                <dd>
-                  {cookie.home || t(`${ck}.noAddress`)}
-                  {cookie.home && cookie.home_from_platform
-                    ? ` · ${t(`${ck}.usedInGate0`)}`
-                    : ''}
-                </dd>
-                <dt>
-                  <button
-                    type='button'
-                    className='underline'
-                    onClick={() => jump('marketing-system')}
-                  >
-                    {t(`${ck}.privacyUrl`)}
-                  </button>
-                </dt>
-                <dd>
-                  {cookie.documents.find((d) => d.kind === 'privacy')?.url ||
-                    t(`${ck}.noAddress`)}
-                </dd>
-                {cookie.answers.map((a) => (
-                  <div key={a.question} className='contents'>
-                    <dt>
-                      <button
-                        type='button'
-                        className='underline'
-                        onClick={() => jump('marketing-system')}
-                      >
-                        {answerName(a.question)} · Gate 0
-                      </button>
-                    </dt>
-                    <dd>
-                      {a.value
-                        ? t(
-                            `startingPoint.platform.questions.${a.question}.options.${a.value}`,
-                          )
-                        : t(`${ck}.toFill`)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <p>
-                <strong>{t(`${ck}.zone`)}</strong> ·{' '}
-                {cookie.zone
-                  ? t(`${ck}.zones.${cookie.zone}`)
-                  : t(`${ck}.zoneUnknown`)}
-                {cookie.zone && cookie.zone_auto
-                  ? ` · ${t(`${ck}.fromGate2`)}`
-                  : ''}
-              </p>
-              <Ext href={t('startingPoint.platform.helpUrls.cookie_banner')}>
-                {t(`${ck}.requirements`)}
-              </Ext>
-              {prior}
-            </div>
-          </details>
+          <CookieSources
+            planFields={planFields}
+            projectId={projectId}
+            cookie={cookie}
+            answerName={answerName}
+            prior={prior}
+          />
         </>
       )}
     </LazyDetails>
+  );
+}
+
+function CookieSources({
+  planFields,
+  projectId,
+  cookie,
+  answerName,
+  prior,
+}: {
+  planFields: import('react').JSX.Element;
+  projectId: string;
+  cookie: CookieAudit;
+  answerName: (q: string) => string;
+  prior: import('react').JSX.Element | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='rounded-lg border border-line'>
+      <summary className='cursor-pointer px-3 py-2 text-sm'>
+        {t(`${ck}.sources`)}
+      </summary>
+      <div className='flex flex-col gap-3 border-t border-line p-3 text-xs'>
+        {planFields}
+        <dl className='grid gap-2 sm:grid-cols-[auto_1fr]'>
+          <dt>
+            <Link
+              to='/projects/$projectId/passport'
+              params={{ projectId }}
+              className='underline'
+            >
+              {t(`${ck}.home`)}
+            </Link>
+          </dt>
+          <dd>
+            {cookie.home || t(`${ck}.noAddress`)}
+            {cookie.home && cookie.home_from_platform
+              ? ` · ${t(`${ck}.usedInGate0`)}`
+              : ''}
+          </dd>
+          <dt>
+            <button
+              type='button'
+              className='underline'
+              onClick={() => jump('marketing-system')}
+            >
+              {t(`${ck}.privacyUrl`)}
+            </button>
+          </dt>
+          <dd>
+            {cookie.documents.find((d) => d.kind === 'privacy')?.url ||
+              t(`${ck}.noAddress`)}
+          </dd>
+          {cookie.answers.map((a) => (
+            <div key={a.question} className='contents'>
+              <dt>
+                <button
+                  type='button'
+                  className='underline'
+                  onClick={() => jump('marketing-system')}
+                >
+                  {answerName(a.question)} · Gate 0
+                </button>
+              </dt>
+              <dd>
+                {a.value
+                  ? t(
+                      `startingPoint.platform.questions.${a.question}.options.${a.value}`,
+                    )
+                  : t(`${ck}.toFill`)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          <strong>{t(`${ck}.zone`)}</strong> ·{' '}
+          {cookie.zone
+            ? t(`${ck}.zones.${cookie.zone}`)
+            : t(`${ck}.zoneUnknown`)}
+          {cookie.zone && cookie.zone_auto ? ` · ${t(`${ck}.fromGate2`)}` : ''}
+        </p>
+        <Ext href={t('startingPoint.platform.helpUrls.cookie_banner')}>
+          {t(`${ck}.requirements`)}
+        </Ext>
+        {prior}
+      </div>
+    </details>
   );
 }
 

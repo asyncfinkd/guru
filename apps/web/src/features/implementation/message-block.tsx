@@ -345,6 +345,8 @@ function VariantEditor({
           required
           maxLength={240}
           rows={3}
+          // The editor mounts after the user chooses the variant to edit.
+          // react-doctor-disable-next-line react-doctor/no-autofocus
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}

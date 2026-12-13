@@ -35,6 +35,8 @@ export function RsyaImages({
       for (const file of files) {
         const image = {
           id: '',
+          // Updating the group must finish before the next image is added.
+          // react-doctor-disable-next-line react-doctor/async-await-in-loop
           ...(await uploadAdImage(scope.projectId, file)),
         };
         // One at a time: every edit reads the stored group.

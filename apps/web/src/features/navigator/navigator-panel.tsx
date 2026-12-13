@@ -256,35 +256,7 @@ function GoalForm({
         </label>
       )}
       {goal && f.level === 'product' && (
-        <div className='flex flex-col gap-1 text-xs'>
-          {products.length ? (
-            <label className='flex flex-col gap-1'>
-              <span className='font-medium text-ink-muted'>
-                {t(`${k}.form.product`)}
-              </span>
-              <select
-                className={field}
-                value={f.productId ?? ''}
-                onChange={(e) => edit({ productId: e.target.value || null })}
-              >
-                <option value=''>{t(`${k}.form.chooseProduct`)}</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <>
-              <span className='font-medium text-ink-muted'>
-                {t(`${k}.form.product`)}
-              </span>
-              <p className='text-ink-muted'>{t(`${k}.form.noProducts`)}</p>
-              <CatalogLink />
-            </>
-          )}
-        </div>
+        <NavigatorProductChoice products={products} f={f} edit={edit} />
       )}
       {outcome && (
         <p className='text-xs text-ink-muted'>
@@ -305,6 +277,49 @@ function GoalForm({
         </button>
       )}
     </form>
+  );
+}
+
+function NavigatorProductChoice({
+  products,
+  f,
+  edit,
+}: {
+  products: Product[];
+  f: FormState;
+  edit: (change: Partial<FormState>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-1 text-xs'>
+      {products.length ? (
+        <label className='flex flex-col gap-1'>
+          <span className='font-medium text-ink-muted'>
+            {t(`${k}.form.product`)}
+          </span>
+          <select
+            className={field}
+            value={f.productId ?? ''}
+            onChange={(e) => edit({ productId: e.target.value || null })}
+          >
+            <option value=''>{t(`${k}.form.chooseProduct`)}</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <>
+          <span className='font-medium text-ink-muted'>
+            {t(`${k}.form.product`)}
+          </span>
+          <p className='text-ink-muted'>{t(`${k}.form.noProducts`)}</p>
+          <CatalogLink />
+        </>
+      )}
+    </div>
   );
 }
 

@@ -24,18 +24,25 @@ function useUpload(onError: (message: string) => void) {
     run: async (files: File[]) => {
       if (!upload) return [];
       setBusy(true);
-      const values: string[] = [];
-      const failures: string[] = [];
-      for (const file of files) {
-        try {
-          values.push(await upload(file));
-        } catch (e) {
-          failures.push(`${file.name}: ${e instanceof Error ? e.message : ''}`);
-        }
+      try {
+        const results = await Promise.allSettled(
+          files.map((file) => upload(file)),
+        );
+        const values: string[] = [];
+        const failures: string[] = [];
+        results.forEach((result, index) => {
+          if (result.status === 'fulfilled') values.push(result.value);
+          else {
+            const message =
+              result.reason instanceof Error ? result.reason.message : '';
+            failures.push(`${files[index]?.name ?? ''}: ${message}`);
+          }
+        });
+        if (failures.length) onError(failures.join('\n'));
+        return values;
+      } finally {
+        setBusy(false);
       }
-      setBusy(false);
-      if (failures.length) onError(failures.join('\n'));
-      return values;
     },
   };
 }

@@ -274,54 +274,18 @@ export function ProductDemandBlock({
             <p className='text-xs text-ink-muted'>{data.summary}</p>
           </header>
 
-          <div className='flex flex-wrap items-center gap-2'>
-            <div
-              role='group'
-              aria-label={t(`${pk}.filterGroup`)}
-              className='flex flex-wrap gap-1'
-            >
-              {tabs.map(([key, label]) => (
-                <button
-                  key={key}
-                  type='button'
-                  aria-pressed={filter === key}
-                  className={`rounded-lg border px-2 py-1 text-xs ${filter === key ? 'border-brand bg-brand/10' : 'border-line'}`}
-                  onClick={() => setFilter(key)}
-                >
-                  {label} <b>{count(key)}</b>
-                </button>
-              ))}
-            </div>
-            {additional.length < 3 && (
-              <button
-                type='button'
-                className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
-                disabled={!data.jtbd.length}
-                title={
-                  data.jtbd.length ? undefined : t(`${pk}.addJtbdDisabled`)
-                }
-                onClick={() =>
-                  void serial(async () => {
-                    setError(null);
-                    try {
-                      const created = await unwrap(
-                        api.POST(
-                          '/api/projects/{id}/products/{product_id}/jtbd',
-                          path,
-                        ),
-                      );
-                      setFilter(`additional:${created.id}`);
-                    } catch (e) {
-                      setError(e);
-                    }
-                    await invalidate();
-                  })
-                }
-              >
-                {t(`${pk}.addJtbd`)}
-              </button>
-            )}
-          </div>
+          <DemandFilterBar
+            tabs={tabs}
+            filter={filter}
+            setFilter={setFilter}
+            count={count}
+            additional={additional}
+            data={data}
+            serial={serial}
+            setError={setError}
+            path={path}
+            invalidate={invalidate}
+          />
 
           <div className='flex flex-wrap items-end gap-2'>
             <label className='flex flex-col gap-1 text-xs'>
@@ -611,6 +575,80 @@ export function ProductDemandBlock({
         </div>
       </details>
     </Card>
+  );
+}
+
+function DemandFilterBar({
+  tabs,
+  filter,
+  setFilter,
+  count,
+  additional,
+  data,
+  serial,
+  setError,
+  path,
+  invalidate,
+}: {
+  tabs: [string, string][];
+  filter: string;
+  setFilter: import('react').Dispatch<import('react').SetStateAction<string>>;
+  count: (key: string) => number;
+  additional: ProductDemand['jtbd'];
+  data: ProductDemand;
+  serial: ReturnType<typeof useSerial>;
+  setError: import('react').Dispatch<unknown>;
+  path: { params: { path: { id: string; product_id: string } } };
+  invalidate: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-2'>
+      <div
+        role='group'
+        aria-label={t(`${pk}.filterGroup`)}
+        className='flex flex-wrap gap-1'
+      >
+        {tabs.map(([key, label]) => (
+          <button
+            key={key}
+            type='button'
+            aria-pressed={filter === key}
+            className={`rounded-lg border px-2 py-1 text-xs ${filter === key ? 'border-brand bg-brand/10' : 'border-line'}`}
+            onClick={() => setFilter(key)}
+          >
+            {label} <b>{count(key)}</b>
+          </button>
+        ))}
+      </div>
+      {additional.length < 3 && (
+        <button
+          type='button'
+          className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
+          disabled={!data.jtbd.length}
+          title={data.jtbd.length ? undefined : t(`${pk}.addJtbdDisabled`)}
+          onClick={() =>
+            void serial(async () => {
+              setError(null);
+              try {
+                const created = await unwrap(
+                  api.POST(
+                    '/api/projects/{id}/products/{product_id}/jtbd',
+                    path,
+                  ),
+                );
+                setFilter(`additional:${created.id}`);
+              } catch (e) {
+                setError(e);
+              }
+              await invalidate();
+            })
+          }
+        >
+          {t(`${pk}.addJtbd`)}
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -256,70 +256,16 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
         </p>
       )}
 
-      <details className='rounded-lg border border-line'>
-        <summary className='cursor-pointer px-3 py-2 font-medium'>
-          {t('analytics.demand.showRows', { count: data.rows.length })}
-        </summary>
-        <div className='border-t border-line px-3 py-3'>
-          <label className='mb-3 flex flex-col gap-1 text-xs text-ink-muted sm:w-96'>
-            {t('analytics.demand.sort')}
-            <select
-              className='h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink'
-              value={sort}
-              onChange={(e) => setSort(e.target.value as DemandSort)}
-            >
-              <option value='none'>{t('analytics.demand.sortNone')}</option>
-              <option value='desc'>{t('analytics.demand.sortDesc')}</option>
-              <option value='asc'>{t('analytics.demand.sortAsc')}</option>
-            </select>
-          </label>
-          <div className='overflow-x-auto'>
-            <div className='min-w-[60rem]'>
-              <div className={`${grid} pb-2 text-xs text-ink-muted`}>
-                {headers.map((h) => (
-                  <span key={h}>{h}</span>
-                ))}
-                <span />
-              </div>
-              {visible.length ? (
-                visible.map((row) => (
-                  <div
-                    key={row.key}
-                    className={`${grid} border-t border-line py-2`}
-                  >
-                    <span className='py-2 break-words'>{row.phrase}</span>
-                    {METRICS.map((m, i) => (
-                      <MetricCell
-                        key={m}
-                        label={`${row.phrase} · ${headers[i + 1]}`}
-                        value={row.values[i] ?? ''}
-                        onSave={(v) => void saveMetric(row.key, m, v)}
-                      />
-                    ))}
-                    <button
-                      type='button'
-                      className='mt-1 h-8 w-8 rounded-lg text-ink-muted hover:bg-canvas hover:text-ink'
-                      aria-label={t('analytics.demand.remove', {
-                        phrase: row.phrase,
-                      })}
-                      title={t('analytics.demand.remove', {
-                        phrase: row.phrase,
-                      })}
-                      onClick={() => void remove(row.key)}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p className='py-2 text-ink-muted'>
-                  {t('analytics.demand.empty')}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </details>
+      <CompanyDemandRows
+        rowCount={data.rows.length}
+        sort={sort}
+        setSort={setSort}
+        grid={grid}
+        headers={headers}
+        visible={visible}
+        saveMetric={saveMetric}
+        remove={remove}
+      />
 
       <form className='flex flex-wrap items-end gap-2' onSubmit={add}>
         <label className='flex flex-col gap-1 text-xs text-ink-muted'>
@@ -357,6 +303,94 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function CompanyDemandRows({
+  rowCount,
+  sort,
+  setSort,
+  grid,
+  headers,
+  visible,
+  saveMetric,
+  remove,
+}: {
+  rowCount: number;
+  sort: DemandSort;
+  setSort: (sort: DemandSort) => void;
+  grid: string;
+  headers: string[];
+  visible: CompanyDemand['rows'];
+  saveMetric: (id: string, metric: DemandMetric, value: string) => void;
+  remove: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='rounded-lg border border-line'>
+      <summary className='cursor-pointer px-3 py-2 font-medium'>
+        {t('analytics.demand.showRows', { count: rowCount })}
+      </summary>
+      <div className='border-t border-line px-3 py-3'>
+        <label className='mb-3 flex flex-col gap-1 text-xs text-ink-muted sm:w-96'>
+          {t('analytics.demand.sort')}
+          <select
+            className='h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink'
+            value={sort}
+            onChange={(e) => setSort(e.target.value as DemandSort)}
+          >
+            <option value='none'>{t('analytics.demand.sortNone')}</option>
+            <option value='desc'>{t('analytics.demand.sortDesc')}</option>
+            <option value='asc'>{t('analytics.demand.sortAsc')}</option>
+          </select>
+        </label>
+        <div className='overflow-x-auto'>
+          <div className='min-w-[60rem]'>
+            <div className={`${grid} pb-2 text-xs text-ink-muted`}>
+              {headers.map((h) => (
+                <span key={h}>{h}</span>
+              ))}
+              <span />
+            </div>
+            {visible.length ? (
+              visible.map((row) => (
+                <div
+                  key={row.key}
+                  className={`${grid} border-t border-line py-2`}
+                >
+                  <span className='py-2 break-words'>{row.phrase}</span>
+                  {METRICS.map((m, i) => (
+                    <MetricCell
+                      key={m}
+                      label={`${row.phrase} · ${headers[i + 1]}`}
+                      value={row.values[i] ?? ''}
+                      onSave={(v) => void saveMetric(row.key, m, v)}
+                    />
+                  ))}
+                  <button
+                    type='button'
+                    className='mt-1 h-8 w-8 rounded-lg text-ink-muted hover:bg-canvas hover:text-ink'
+                    aria-label={t('analytics.demand.remove', {
+                      phrase: row.phrase,
+                    })}
+                    title={t('analytics.demand.remove', {
+                      phrase: row.phrase,
+                    })}
+                    onClick={() => void remove(row.key)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))
+            ) : (
+              <p className='py-2 text-ink-muted'>
+                {t('analytics.demand.empty')}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </details>
   );
 }
 

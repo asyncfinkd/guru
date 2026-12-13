@@ -681,12 +681,12 @@ function About({ home, setField }: { home: HomeAudit; setField: SetField }) {
       {three ? (
         <div className='rounded-[14px] border border-line p-3'>
           <SiteGrid cols={2}>
-            {three.map((value, i) => (
+            {(['first', 'second', 'third'] as const).map((slot, i) => (
               <FactCard
-                key={i}
+                key={slot}
                 label={t(`${h}.fact`, { n: i + 1 })}
                 hint={t(`${h}.fields.about_facts.hint`)}
-                value={value}
+                value={three[i] ?? ''}
                 placeholder={t(`${h}.factPlaceholder`, { n: i + 1 })}
                 onSave={(v) =>
                   setField(

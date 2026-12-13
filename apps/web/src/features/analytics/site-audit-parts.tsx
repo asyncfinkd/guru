@@ -1029,6 +1029,7 @@ export function CtaPicker({
         aria-label={t(`${k}.ctaPicker.trigger`)}
         title={t(`${k}.ctaPicker.trigger`)}
         aria-haspopup='dialog'
+        aria-expanded={open}
         onClick={(e) => {
           e.preventDefault();
           onOpen(!open);
@@ -1037,10 +1038,10 @@ export function CtaPicker({
         ⌄
       </button>
       {open && (
-        <span
-          role='dialog'
+        <dialog
+          open
           aria-label={t(`${k}.ctaPicker.label`)}
-          className='absolute top-full left-0 z-20 mt-1 flex w-72 flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg'
+          className='absolute top-full left-0 z-20 m-0 mt-1 flex w-72 flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg'
         >
           <strong className='text-xs'>
             {t(own ? `${k}.ctaPicker.productTitle` : `${k}.ctaPicker.title`)}
@@ -1069,7 +1070,7 @@ export function CtaPicker({
               {t(`${k}.ctaPicker.empty`)}
             </p>
           )}
-        </span>
+        </dialog>
       )}
     </span>
   );

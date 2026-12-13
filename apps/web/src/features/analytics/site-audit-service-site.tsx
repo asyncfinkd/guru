@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -307,66 +308,14 @@ export function ServiceSectionPage({
       break;
     case 'service_price':
       body = (
-        <>
-          {h2('service_price_title')}
-          {cards('service_price', {
-            min: 2,
-            grid: '@xl:grid-cols-2',
-            head: (i) => (
-              <span className={eyebrow}>{t(`${s}.option`, { n: i + 1 })}</span>
-            ),
-            cardClassName: (i) => (i === 0 ? 'border-2 border-brand!' : ''),
-            textClassName: 'text-[17px]! font-semibold',
-          })}
-          {at('service_bonus', ({ value, save }) => (
-            <span className='flex min-w-0 items-center gap-2.5 rounded-[11px] border border-status-work/50 bg-status-work/10 px-3 py-2'>
-              <span className='flex-none rounded-full border border-status-work/70 bg-surface px-2 py-0.5 text-[11px] font-extrabold text-status-work'>
-                {t(`${s}.bonus`)}
-              </span>
-              <SiteInput
-                label={label('service_bonus')}
-                value={value}
-                placeholder={hint('service_bonus')}
-                className={`${siteBox} w-full min-h-9 border-transparent! bg-transparent! px-1.5 py-1 text-[15px] font-semibold`}
-                onSave={save}
-              />
-            </span>
-          ))}
-          {cards('service_payment', {
-            min: 2,
-            grid: '',
-            row: true,
-            add: 'addItem',
-            head: () => (
-              <span
-                aria-hidden='true'
-                className='pt-2.5 text-[15px] font-bold text-status-ready'
-              >
-                ✓
-              </span>
-            ),
-          })}
-          {at('service_calculator', ({ value, save }) => (
-            <div className='flex min-w-0 flex-col gap-3 rounded-[14px] border border-dashed border-ink-faint/70 bg-canvas p-4'>
-              <span aria-hidden='true' className='flex items-center gap-3'>
-                <span className='h-1.5 flex-1 rounded-full bg-line'>
-                  <span className='block h-full w-2/5 rounded-full bg-brand' />
-                </span>
-                <span className='rounded-md border border-line bg-surface px-2.5 py-1 text-[13px] font-bold'>
-                  {t(`${s}.calculator`)}
-                </span>
-              </span>
-              <SiteInput
-                label={label('service_calculator')}
-                value={value}
-                placeholder={hint('service_calculator')}
-                className={siteField}
-                onSave={save}
-              />
-            </div>
-          ))}
-          {button('service_price_buttons')}
-        </>
+        <ServicePriceSection
+          h2={h2}
+          cards={cards}
+          at={at}
+          label={label}
+          hint={hint}
+          button={button}
+        />
       );
       break;
     case 'service_faq':
@@ -482,6 +431,97 @@ export function ServiceSectionPage({
       return null;
   }
   return <SiteFrame>{body}</SiteFrame>;
+}
+
+function ServicePriceSection({
+  h2,
+  cards,
+  at,
+  label,
+  hint,
+  button,
+}: {
+  h2: (key: string) => import('react').JSX.Element;
+  cards: (
+    key: string,
+    opts: Omit<CardsProps, 'label' | 'value' | 'placeholder' | 'onSave'>,
+  ) => import('react').JSX.Element;
+  at: (
+    key: string,
+    draw: (text: { value: string; save: (value: string) => void }) => ReactNode,
+    opts?: { className?: string; inverse?: boolean },
+  ) => import('react').JSX.Element;
+  label: (key: string) => string;
+  hint: (key: string) => string;
+  button: (
+    key: string,
+    variant?: 'primary' | 'inverse',
+    opts?: { center?: boolean },
+  ) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {h2('service_price_title')}
+      {cards('service_price', {
+        min: 2,
+        grid: '@xl:grid-cols-2',
+        head: (i) => (
+          <span className={eyebrow}>{t(`${s}.option`, { n: i + 1 })}</span>
+        ),
+        cardClassName: (i) => (i === 0 ? 'border-2 border-brand!' : ''),
+        textClassName: 'text-[17px]! font-semibold',
+      })}
+      {at('service_bonus', ({ value, save }) => (
+        <span className='flex min-w-0 items-center gap-2.5 rounded-[11px] border border-status-work/50 bg-status-work/10 px-3 py-2'>
+          <span className='flex-none rounded-full border border-status-work/70 bg-surface px-2 py-0.5 text-[11px] font-extrabold text-status-work'>
+            {t(`${s}.bonus`)}
+          </span>
+          <SiteInput
+            label={label('service_bonus')}
+            value={value}
+            placeholder={hint('service_bonus')}
+            className={`${siteBox} w-full min-h-9 border-transparent! bg-transparent! px-1.5 py-1 text-[15px] font-semibold`}
+            onSave={save}
+          />
+        </span>
+      ))}
+      {cards('service_payment', {
+        min: 2,
+        grid: '',
+        row: true,
+        add: 'addItem',
+        head: () => (
+          <span
+            aria-hidden='true'
+            className='pt-2.5 text-[15px] font-bold text-status-ready'
+          >
+            ✓
+          </span>
+        ),
+      })}
+      {at('service_calculator', ({ value, save }) => (
+        <div className='flex min-w-0 flex-col gap-3 rounded-[14px] border border-dashed border-ink-faint/70 bg-canvas p-4'>
+          <span aria-hidden='true' className='flex items-center gap-3'>
+            <span className='h-1.5 flex-1 rounded-full bg-line'>
+              <span className='block h-full w-2/5 rounded-full bg-brand' />
+            </span>
+            <span className='rounded-md border border-line bg-surface px-2.5 py-1 text-[13px] font-bold'>
+              {t(`${s}.calculator`)}
+            </span>
+          </span>
+          <SiteInput
+            label={label('service_calculator')}
+            value={value}
+            placeholder={hint('service_calculator')}
+            className={siteField}
+            onSave={save}
+          />
+        </div>
+      ))}
+      {button('service_price_buttons')}
+    </>
+  );
 }
 
 /** A field typed on the brand-coloured final band. */
@@ -600,7 +640,7 @@ function Cards({
             : `grid min-w-0 items-start gap-5 ${grid}`
         }
       >
-        {shown.map((item, i) => {
+        {withListKeys(shown).map(({ item: item, key }, i) => {
           const remove =
             i < items.length || i >= Math.max(items.length, min) ? (
               <button
@@ -629,7 +669,7 @@ function Cards({
           );
           return row ? (
             <div
-              key={`${i}:${item}`}
+              key={key}
               className={`flex min-w-0 items-start gap-3 rounded-[11px] border border-line bg-surface p-2.5 ${cardClassName?.(i) ?? ''}`}
             >
               {head(i)}
@@ -639,7 +679,7 @@ function Cards({
             </div>
           ) : (
             <article
-              key={`${i}:${item}`}
+              key={key}
               className={`${card} relative ${cardClassName?.(i) ?? ''}`}
             >
               {head(i)}

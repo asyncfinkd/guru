@@ -2108,16 +2108,11 @@ function SourceLink({
   );
 }
 
-function SearchCard({
-  own,
-  competitor,
-}: {
-  own?: ProductComparison['own'];
-  competitor?: ProductCompetitor;
-}) {
-  const { t } = useTranslation();
-  const k = `${pk}.grid`;
-  const d = own
+function searchCardDetails(
+  own: ProductComparison['own'] | undefined,
+  competitor: ProductCompetitor | undefined,
+) {
+  return own
     ? {
         title: own.title,
         url: own.url,
@@ -2138,6 +2133,18 @@ function SearchCard({
         price: competitor?.fields.price ?? '',
         image: competitor?.fields.image ?? '',
       };
+}
+
+function SearchCard({
+  own,
+  competitor,
+}: {
+  own?: ProductComparison['own'];
+  competitor?: ProductCompetitor;
+}) {
+  const { t } = useTranslation();
+  const k = `${pk}.grid`;
+  const d = searchCardDetails(own, competitor);
   return (
     <div className='flex gap-3 rounded-lg border border-line p-2 text-xs'>
       <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
@@ -2166,19 +2173,13 @@ function SearchCard({
   );
 }
 
-function Landing({
-  own,
-  competitor,
-  onPhoto,
-}: {
-  own?: ProductComparison['own'];
-  competitor?: ProductCompetitor;
-  /** A competitor's card: «Загрузить фото продукта» in its photo tile. */
-  onPhoto?: (value: string) => Promise<unknown>;
-}) {
-  const { t } = useTranslation();
+function landingDetails(
+  own: ProductComparison['own'] | undefined,
+  competitor: ProductCompetitor | undefined,
+  t: ReturnType<typeof useTranslation>['t'],
+) {
   const k = `${pk}.grid`;
-  const d = own
+  return own
     ? {
         address: own.url || t(`${k}.searchAddress`),
         name: own.name,
@@ -2199,6 +2200,21 @@ function Landing({
         price: competitor?.fields.price ?? '',
         image: competitor?.fields.image ?? '',
       };
+}
+
+function Landing({
+  own,
+  competitor,
+  onPhoto,
+}: {
+  own?: ProductComparison['own'];
+  competitor?: ProductCompetitor;
+  /** A competitor's card: «Загрузить фото продукта» in its photo tile. */
+  onPhoto?: (value: string) => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  const k = `${pk}.grid`;
+  const d = landingDetails(own, competitor, t);
   return (
     <div className='flex flex-col gap-2 rounded-lg border border-line text-xs'>
       <div className='flex gap-2 border-b border-line px-2 py-1 text-ink-muted'>

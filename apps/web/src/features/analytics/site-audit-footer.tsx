@@ -403,95 +403,16 @@ export function FooterCard({
         </div>
         <p className='text-xs text-ink-muted'>{t(`${fk}.referenceNote`)}</p>
       </section>
-      <section className='flex flex-col gap-3 rounded-[14px] border border-line bg-surface p-4'>
-        <h4 className='font-bold'>{t(`${fk}.proposal`)}</h4>
-        <p className='text-xs text-ink-muted'>{t(`${fk}.proposalIntro`)}</p>
-        {copied && (
-          <span className='sr-only' role='status'>
-            {copied}
-          </span>
-        )}
-        {GROUPS.map((g) => {
-          const items = footer.items.filter((i) => i.group === g && !i.parent);
-          if (!items.length) return null;
-          return (
-            <div key={g} className='flex flex-col gap-2'>
-              <h5 className='text-sm font-bold'>{t(`${fk}.groups.${g}`)}</h5>
-              <ul className='flex flex-col gap-2'>
-                {items.flatMap((i) => [
-                  row(i),
-                  ...footer.items
-                    .filter((c) => c.parent === i.key)
-                    .map((c) => row(c, true)),
-                ])}
-              </ul>
-            </div>
-          );
-        })}
-        {needsContacts && openContacts}
-        <Text
-          label={t(`${fk}.contactSocial`)}
-          placeholder={t(`${fk}.contactSocialPlaceholder`)}
-          value={footer.fields.contact_social ?? ''}
-          multiline
-          rows={3}
-          onSave={(v) => setField('contact_social', v)}
-        />
-        <details className='rounded-lg border border-line'>
-          <summary className='flex cursor-pointer items-center gap-2 px-3 py-2 text-sm'>
-            {t(`${fk}.sources`)} <StatusPill status={footer.legal_status} />
-          </summary>
-          <div className='flex flex-col gap-2 border-t border-line p-3'>
-            {source(t(`${fk}.sourceLegal`), footer.contacts_legal)}
-            {source(t(`${fk}.sourceAddress`), footer.contacts_address)}
-            {source(t(`${fk}.sourceEmail`), footer.contacts_email)}
-            {!needsContacts && openContacts}
-            <div className='flex flex-wrap gap-2'>
-              {footer.legal_cards.map((c) => (
-                <button
-                  key={c.page}
-                  type='button'
-                  className={button}
-                  onClick={() => openAuditCard(c.card)}
-                >
-                  {t(`startingPoint.platform.legalPages.${c.page}`)}
-                </button>
-              ))}
-            </div>
-            {footer.manual_statuses.map((page) => {
-              const key = page === 'offer' ? 'offer_status' : 'return_status';
-              return (
-                <label key={page} className='flex flex-col gap-1 text-xs'>
-                  <span className='text-ink-muted'>
-                    {t(`${fk}.manual.${page}`)}
-                  </span>
-                  <select
-                    className='rounded-lg border border-line bg-surface px-2 py-1.5'
-                    value={footer.fields[key] ?? ''}
-                    onChange={(e) => setField(key, e.target.value)}
-                  >
-                    <option value=''>
-                      {t('startingPoint.status.not_started')}
-                    </option>
-                    <option value='ready'>
-                      {t('startingPoint.status.ready')}
-                    </option>
-                  </select>
-                </label>
-              );
-            })}
-            <button
-              type='button'
-              className={`${button} self-start`}
-              onClick={gate0}
-            >
-              {t(
-                `${fk}.${footer.question_open ? 'clarifyTerms' : 'openTerms'}`,
-              )}
-            </button>
-          </div>
-        </details>
-      </section>
+      <FooterProposal
+        copied={copied}
+        footer={footer}
+        row={row}
+        needsContacts={needsContacts}
+        openContacts={openContacts}
+        setField={setField}
+        source={source}
+        gate0={gate0}
+      />
       <Decisions
         title={title}
         decision={decision}
@@ -507,6 +428,117 @@ export function FooterCard({
         }
       />
     </LazyDetails>
+  );
+}
+
+function FooterProposal({
+  copied,
+  footer,
+  row,
+  needsContacts,
+  openContacts,
+  setField,
+  source,
+  gate0,
+}: {
+  copied: string;
+  footer: FooterAudit;
+  row: (i: Item, nested?: boolean) => import('react').JSX.Element;
+  needsContacts: boolean;
+  openContacts: import('react').JSX.Element;
+  setField: (key: string, value: string) => undefined;
+  source: (label: string, value: string) => import('react').JSX.Element;
+  gate0: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section className='flex flex-col gap-3 rounded-[14px] border border-line bg-surface p-4'>
+      <h4 className='font-bold'>{t(`${fk}.proposal`)}</h4>
+      <p className='text-xs text-ink-muted'>{t(`${fk}.proposalIntro`)}</p>
+      {copied && (
+        <span className='sr-only' role='status'>
+          {copied}
+        </span>
+      )}
+      {GROUPS.map((g) => {
+        const items = footer.items.filter((i) => i.group === g && !i.parent);
+        if (!items.length) return null;
+        return (
+          <div key={g} className='flex flex-col gap-2'>
+            <h5 className='text-sm font-bold'>{t(`${fk}.groups.${g}`)}</h5>
+            <ul className='flex flex-col gap-2'>
+              {items.flatMap((i) => [
+                row(i),
+                ...footer.items
+                  .filter((c) => c.parent === i.key)
+                  .map((c) => row(c, true)),
+              ])}
+            </ul>
+          </div>
+        );
+      })}
+      {needsContacts && openContacts}
+      <Text
+        label={t(`${fk}.contactSocial`)}
+        placeholder={t(`${fk}.contactSocialPlaceholder`)}
+        value={footer.fields.contact_social ?? ''}
+        multiline
+        rows={3}
+        onSave={(v) => setField('contact_social', v)}
+      />
+      <details className='rounded-lg border border-line'>
+        <summary className='flex cursor-pointer items-center gap-2 px-3 py-2 text-sm'>
+          {t(`${fk}.sources`)} <StatusPill status={footer.legal_status} />
+        </summary>
+        <div className='flex flex-col gap-2 border-t border-line p-3'>
+          {source(t(`${fk}.sourceLegal`), footer.contacts_legal)}
+          {source(t(`${fk}.sourceAddress`), footer.contacts_address)}
+          {source(t(`${fk}.sourceEmail`), footer.contacts_email)}
+          {!needsContacts && openContacts}
+          <div className='flex flex-wrap gap-2'>
+            {footer.legal_cards.map((c) => (
+              <button
+                key={c.page}
+                type='button'
+                className={button}
+                onClick={() => openAuditCard(c.card)}
+              >
+                {t(`startingPoint.platform.legalPages.${c.page}`)}
+              </button>
+            ))}
+          </div>
+          {footer.manual_statuses.map((page) => {
+            const key = page === 'offer' ? 'offer_status' : 'return_status';
+            return (
+              <label key={page} className='flex flex-col gap-1 text-xs'>
+                <span className='text-ink-muted'>
+                  {t(`${fk}.manual.${page}`)}
+                </span>
+                <select
+                  className='rounded-lg border border-line bg-surface px-2 py-1.5'
+                  value={footer.fields[key] ?? ''}
+                  onChange={(e) => setField(key, e.target.value)}
+                >
+                  <option value=''>
+                    {t('startingPoint.status.not_started')}
+                  </option>
+                  <option value='ready'>
+                    {t('startingPoint.status.ready')}
+                  </option>
+                </select>
+              </label>
+            );
+          })}
+          <button
+            type='button'
+            className={`${button} self-start`}
+            onClick={gate0}
+          >
+            {t(`${fk}.${footer.question_open ? 'clarifyTerms' : 'openTerms'}`)}
+          </button>
+        </div>
+      </details>
+    </section>
   );
 }
 

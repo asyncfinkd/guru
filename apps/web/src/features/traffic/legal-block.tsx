@@ -192,72 +192,14 @@ export function LegalBlock({
       </summary>
       <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>
         {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
-        <section className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'>
-          <fieldset className='flex flex-wrap items-center gap-2'>
-            <legend className='mb-1 text-sm font-semibold'>
-              {t(`${k}.scope`)}
-            </legend>
-            {jurisdictions.map((j) => (
-              <label
-                key={j}
-                title={t(`${k}.laws.${j}`)}
-                className='flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs'
-              >
-                <input
-                  type='checkbox'
-                  checked={selectedJurisdictions.has(j)}
-                  disabled={busy}
-                  onChange={() => onChip(j)}
-                />
-                {t(`${k}.jurisdictions.${j}`)}
-              </label>
-            ))}
-            {!legal.explicit && (
-              <button
-                type='button'
-                className={`${btn} border-line`}
-                disabled={busy || chips.length === 0}
-                onClick={() => scope.mutate(chips)}
-              >
-                {t(`${k}.confirm`)}
-              </button>
-            )}
-          </fieldset>
-          <p className='text-sm'>
-            {legal.explicit
-              ? `${legal.jurisdictions.map((j) => t(`${k}.laws.${j}`)).join('; ')}.`
-              : t(`${k}.defaultScope`)}
-          </p>
-          {legal.pending_question && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.clarify`)}{' '}
-              <Gate0Link
-                projectId={projectId}
-                label={t(
-                  `startingPoint.platform.questions.${legal.pending_question}.label`,
-                )}
-              />
-            </p>
-          )}
-          {legal.agreement_label && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.agreement`, {
-                label: t(
-                  `startingPoint.platform.labels.${legal.agreement_label === 'unknown' ? 'unknown_rules' : legal.agreement_label}`,
-                ),
-              })}{' '}
-              <Gate0Link
-                projectId={projectId}
-                label={t(`${k}.agreementLink`)}
-              />
-            </p>
-          )}
-          {legal.hidden.length > 0 && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.hidden`, { names: legal.hidden.join(', ') })}
-            </p>
-          )}
-        </section>
+        <LegalJurisdictions
+          selectedJurisdictions={selectedJurisdictions}
+          busy={busy}
+          onChip={onChip}
+          legal={legal}
+          onConfirm={() => scope.mutate(chips)}
+          projectId={projectId}
+        />
         <AiReview projectId={projectId} data={data} />
         <details open className='flex flex-col gap-4'>
           <summary className='cursor-pointer text-sm font-medium'>
@@ -308,6 +250,89 @@ export function LegalBlock({
         />
       </div>
     </details>
+  );
+}
+
+function LegalJurisdictions({
+  selectedJurisdictions,
+  busy,
+  onChip,
+  legal,
+  onConfirm,
+  projectId,
+}: {
+  selectedJurisdictions: Set<LegalJurisdiction>;
+  busy: boolean;
+  onChip: (j: LegalJurisdiction) => void;
+  legal: TrafficReadiness['legal'];
+  onConfirm: () => void;
+  projectId: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'>
+      <fieldset className='flex flex-wrap items-center gap-2'>
+        <legend className='mb-1 text-sm font-semibold'>
+          {t(`${k}.scope`)}
+        </legend>
+        {jurisdictions.map((j) => (
+          <label
+            key={j}
+            title={t(`${k}.laws.${j}`)}
+            className='flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs'
+          >
+            <input
+              type='checkbox'
+              checked={selectedJurisdictions.has(j)}
+              disabled={busy}
+              onChange={() => onChip(j)}
+            />
+            {t(`${k}.jurisdictions.${j}`)}
+          </label>
+        ))}
+        {!legal.explicit && (
+          <button
+            type='button'
+            className={`${btn} border-line`}
+            disabled={busy || selectedJurisdictions.size === 0}
+            onClick={onConfirm}
+          >
+            {t(`${k}.confirm`)}
+          </button>
+        )}
+      </fieldset>
+      <p className='text-sm'>
+        {legal.explicit
+          ? `${legal.jurisdictions.map((j) => t(`${k}.laws.${j}`)).join('; ')}.`
+          : t(`${k}.defaultScope`)}
+      </p>
+      {legal.pending_question && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.clarify`)}{' '}
+          <Gate0Link
+            projectId={projectId}
+            label={t(
+              `startingPoint.platform.questions.${legal.pending_question}.label`,
+            )}
+          />
+        </p>
+      )}
+      {legal.agreement_label && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.agreement`, {
+            label: t(
+              `startingPoint.platform.labels.${legal.agreement_label === 'unknown' ? 'unknown_rules' : legal.agreement_label}`,
+            ),
+          })}{' '}
+          <Gate0Link projectId={projectId} label={t(`${k}.agreementLink`)} />
+        </p>
+      )}
+      {legal.hidden.length > 0 && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.hidden`, { names: legal.hidden.join(', ') })}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -695,100 +720,115 @@ function LegalStepItem({
           )}
 
           {step.requirements.length > 0 && (
-            <details className='text-sm'>
-              <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
-                {t(`${k}.details`)}
-              </summary>
-              <div className='mt-2 flex flex-col gap-2'>
-                <h6 className='text-xs font-semibold'>
-                  {t(`${k}.requirements`)}
-                </h6>
-                <ul className='flex list-disc flex-col gap-1 pl-5'>
-                  {withListKeys(step.requirements).map(({ item: r, key }) => (
-                    <li key={key}>
-                      <strong>
-                        {t(`${k}.jurisdictions.${r.jurisdiction}`)}.
-                      </strong>{' '}
-                      {r.law}{' '}
-                      {r.source && (
-                        <a
-                          href={r.source}
-                          target='_blank'
-                          rel='noopener noreferrer'
-                          className={linkCls}
-                        >
-                          {t(`${k}.source`)}
-                        </a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {step.kind === 'page' && step.page && (
-                  <>
-                    <h6 className='text-xs font-semibold'>
-                      {t(`${k}.pageCheck`)}
-                    </h6>
-                    <p>
-                      {t(`${k}.pageCheckLine`, {
-                        url: step.page.url || t(`${k}.noAddress`),
-                        checked: step.page.check
-                          ? at(step.page.check.checked_at)
-                          : t(`${k}.checkNever`),
-                        answer: t(`${k}.answer.${checkAnswer(step.page)}`, {
-                          code: step.page.check?.code ?? '',
-                        }),
-                      })}
-                    </p>
-                    {step.page.markers.length > 0 && (
-                      <ul className='flex flex-col gap-0.5'>
-                        {step.page.markers.map((m) => (
-                          <li
-                            key={m}
-                            data-found={page && foundRequirements.has(m)}
-                          >
-                            {foundRequirements.has(m) ? '✓' : '—'}{' '}
-                            {t(`${k}.markers.${m}`)}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <p className='text-xs text-ink-muted'>
-                      {t(`${k}.markerNote`)}
-                    </p>
-                    {step.page.url && step.page.same_host && (
-                      <div>{runButton(t(`${k}.rerun`))}</div>
-                    )}
-                    {step.page.can_confirm && (
-                      <div>
-                        <button
-                          type='button'
-                          disabled={disabled}
-                          onClick={() =>
-                            onMark(step.page?.manual ? null : 'done')
-                          }
-                          className={`${btn} border-line`}
-                        >
-                          {t(
-                            `${k}.${step.page.manual ? 'unconfirm' : step.page.service_contract ? 'confirmContract' : 'confirmManual'}`,
-                          )}
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-                {step.kind === 'manual' && step.check && (
-                  <>
-                    <h6 className='text-xs font-semibold'>
-                      {t(`${k}.whatToCheck`)}
-                    </h6>
-                    <p>{step.check}</p>
-                  </>
-                )}
-              </div>
-            </details>
+            <LegalRequirements
+              step={step}
+              page={page}
+              foundRequirements={foundRequirements}
+              runButton={runButton}
+              disabled={disabled}
+              onMark={onMark}
+            />
           )}
         </div>
       </div>
     </li>
+  );
+}
+
+function LegalRequirements({
+  step,
+  page,
+  foundRequirements,
+  runButton,
+  disabled,
+  onMark,
+}: {
+  step: LegalStep;
+  page: LegalStep['page'];
+  foundRequirements: ReadonlySet<
+    NonNullable<LegalStep['page']>['found'][number]
+  >;
+  runButton: (label: string) => import('react').JSX.Element;
+  disabled: boolean;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='text-sm'>
+      <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
+        {t(`${k}.details`)}
+      </summary>
+      <div className='mt-2 flex flex-col gap-2'>
+        <h6 className='text-xs font-semibold'>{t(`${k}.requirements`)}</h6>
+        <ul className='flex list-disc flex-col gap-1 pl-5'>
+          {withListKeys(step.requirements).map(({ item: r, key }) => (
+            <li key={key}>
+              <strong>{t(`${k}.jurisdictions.${r.jurisdiction}`)}.</strong>{' '}
+              {r.law}{' '}
+              {r.source && (
+                <a
+                  href={r.source}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className={linkCls}
+                >
+                  {t(`${k}.source`)}
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+        {step.kind === 'page' && step.page && (
+          <>
+            <h6 className='text-xs font-semibold'>{t(`${k}.pageCheck`)}</h6>
+            <p>
+              {t(`${k}.pageCheckLine`, {
+                url: step.page.url || t(`${k}.noAddress`),
+                checked: step.page.check
+                  ? at(step.page.check.checked_at)
+                  : t(`${k}.checkNever`),
+                answer: t(`${k}.answer.${checkAnswer(step.page)}`, {
+                  code: step.page.check?.code ?? '',
+                }),
+              })}
+            </p>
+            {step.page.markers.length > 0 && (
+              <ul className='flex flex-col gap-0.5'>
+                {step.page.markers.map((m) => (
+                  <li key={m} data-found={page && foundRequirements.has(m)}>
+                    {foundRequirements.has(m) ? '✓' : '—'}{' '}
+                    {t(`${k}.markers.${m}`)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className='text-xs text-ink-muted'>{t(`${k}.markerNote`)}</p>
+            {step.page.url && step.page.same_host && (
+              <div>{runButton(t(`${k}.rerun`))}</div>
+            )}
+            {step.page.can_confirm && (
+              <div>
+                <button
+                  type='button'
+                  disabled={disabled}
+                  onClick={() => onMark(step.page?.manual ? null : 'done')}
+                  className={`${btn} border-line`}
+                >
+                  {t(
+                    `${k}.${step.page.manual ? 'unconfirm' : step.page.service_contract ? 'confirmContract' : 'confirmManual'}`,
+                  )}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        {step.kind === 'manual' && step.check && (
+          <>
+            <h6 className='text-xs font-semibold'>{t(`${k}.whatToCheck`)}</h6>
+            <p>{step.check}</p>
+          </>
+        )}
+      </div>
+    </details>
   );
 }
