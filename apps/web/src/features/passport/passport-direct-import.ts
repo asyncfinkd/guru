@@ -61,6 +61,8 @@ export function directImportLine(
   if (j.note === 'awaiting_period')
     return { key: 'directImport.awaitingPeriod', error: false };
   if (j.note === 'reused') return { key: 'directImport.reused', error: false };
+  if (j.note === 'legacy_account_overlap')
+    return { key: 'directImport.legacyAccountOverlap', error: false };
   if (j.imports.length && j.imports.every((i) => i.failed))
     return { key: 'directImport.failed', code: '', error: true };
   return requestedHere ? { key: 'directImport.updated', error: false } : null;

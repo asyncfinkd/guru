@@ -2,7 +2,7 @@
 //! «Import pipeline» → «API import»).
 //!
 //! 1. The grant of the project (`oauth_accounts`, source `direct`) must still be bound to the project site; the
-//!    advertiser behind the token (`Clients.get`) must be the bound one and not an agency.
+//!    report source must match the bound advertiser, including for representatives and agency sub-clients.
 //! 2. Both reports of the window are requested (`direct_report`): 200 gives the TSV; 201/202 means Direct is still
 //!    building it, so the job is queued again after `retryIn` ([`Outcome::Again`], note `report_pending`) — the job
 //!    is the poller, no request waits. After [`PENDING_LIMIT`] of waiting it fails with `report_pending`.
@@ -151,13 +151,25 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         return Ok(Outcome::Done(json!({ "note": "awaiting_period" })));
     }
     let cache_complete = window.requested_to == Some(to);
+    let expected_login = acc
+        .resource_client_login
+        .as_deref()
+        .or(acc.resource_owner.as_deref())
+        .unwrap_or(&acc.login);
     if cache_complete
-        && let Some(mut receipt) =
-            guru_db::evaluation::direct_import_receipt(&state.pool, project, &bound, from, to)
-                .await
-                .map_err(db)?
+        && let Some(mut receipt) = guru_db::evaluation::direct_import_receipt(
+            &state.pool,
+            project,
+            &bound,
+            (from, to),
+            expected_login,
+        )
+        .await
+        .map_err(db)?
     {
-        receipt.0["note"] = json!("reused");
+        if receipt.0["note"].is_null() {
+            receipt.0["note"] = json!("reused");
+        }
         return Ok(Outcome::Done(receipt.0));
     }
 
@@ -168,14 +180,31 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     })
     .await
     .map_err(job_error)?;
-    // A managed advertiser (CHIEF representative or agency sub-client) is read with `Client-Login`; discovery has
-    // proved the delegation, so the token's own ClientId differs from the bound one.
     let client_login = acc.resource_client_login.clone();
-    if client_login.is_none() && me.client_id != bound {
+    let advertiser = if let Some(login) = client_login.as_deref() {
+        with_token(state, &acc, |t| {
+            let y = y.clone();
+            let me = &me;
+            async move {
+                if me.role == "AGENCY" {
+                    y.direct_agency_client(&t, login)
+                        .await?
+                        .ok_or(guru_integrations::yandex::YandexError::AdvertiserNotDelegated)
+                } else {
+                    y.direct_managed_client(&t, &me.client_id, login).await
+                }
+            }
+        })
+        .await
+        .map_err(job_error)?
+    } else {
+        if me.role == "AGENCY" {
+            return Err(JobError::fatal("confirm_direct_binding"));
+        }
+        me.clone()
+    };
+    if advertiser.client_id != bound || advertiser.login != expected_login {
         return Err(JobError::fatal("binding_mismatch"));
-    }
-    if client_login.is_none() && me.role == "AGENCY" {
-        return Err(JobError::fatal("confirm_direct_binding"));
     }
 
     let mut ready = Vec::new();
@@ -190,8 +219,15 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             client_login: client_login.clone(),
             campaigns: Vec::new(),
         };
-        let acc = grant(state, user_id, project).await?;
-        let outcome = with_token(state, &acc, |t| {
+        let current = grant(state, user_id, project).await?;
+        if current.id != acc.id
+            || current.resource_id != acc.resource_id
+            || current.resource_client_login != client_login
+            || current.resource_target != acc.resource_target
+        {
+            return Err(JobError::fatal("binding_mismatch"));
+        }
+        let outcome = with_token(state, &current, |t| {
             let (y, r) = (y.clone(), request.clone());
             async move { y.direct_report(&t, &r).await }
         })
@@ -225,8 +261,8 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         rows(DirectApiReport::Queries)?,
     );
     let source = DirectApiSource {
-        login: me.login.clone(),
-        currency: me.currency.clone(),
+        login: advertiser.login,
+        currency: advertiser.currency,
         from,
         to,
     };
@@ -291,8 +327,22 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         }));
     }
     let mut result = json!({ "from": from, "to": to, "imports": imports });
+    if client_login.is_some()
+        && guru_db::evaluation::has_direct_account_overlap(
+            &state.pool,
+            project,
+            &me.login,
+            &source.login,
+        )
+        .await
+        .map_err(db)?
+    {
+        result["note"] = json!("legacy_account_overlap");
+    }
     if imports_empty(&result) {
-        result["note"] = Value::from("no_statistics");
+        if result["note"].is_null() {
+            result["note"] = Value::from("no_statistics");
+        }
     } else if cache_complete
         && result["imports"]
             .as_array()

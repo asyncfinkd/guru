@@ -614,6 +614,107 @@ async fn direct_import_uses_passport_coverage_and_reuses_the_complete_report(poo
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn delegated_direct_import_uses_advertiser_identity_and_currency(pool: PgPool) {
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (cookie, project) = connected_project(&app, "direct-managed@example.com").await;
+    let c = Some(cookie.as_str());
+    let project_id: uuid::Uuid = project.parse().unwrap();
+    sqlx::query(
+        "update oauth_accounts set resource_id = '42', resource_owner = 'advertiser',
+           resource_client_login = 'advertiser' where project_id = $1 and source = 'direct'",
+    )
+    .bind(project_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    stub.reset().await;
+    mount_account(&stub, "RUB").await;
+    // The delegated response must carry its own verified ID and currency.
+    Mock::given(method("POST"))
+        .and(path("/json/v501/clients"))
+        .and(h("Client-Login", "advertiser"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "result": {"Clients": [{"ClientId": 42, "Login": "advertiser",
+                "Currency": "KZT", "Type": "CLIENT"}]}
+        })))
+        .expect(2..)
+        .mount(&stub)
+        .await;
+    report("AD_PERFORMANCE_REPORT")
+        .and(h("Client-Login", "advertiser"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(PERF))
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .and(h("Client-Login", "advertiser"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
+        .mount(&stub)
+        .await;
+
+    let uri = format!("/api/projects/{project}/yandex/direct/import");
+    for _ in 0..2 {
+        assert_eq!(
+            call(&app, "POST", &uri, c, None).await.status,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(worker.run_due().await.unwrap(), 1);
+        let r = call(&app, "GET", &uri, c, None).await;
+        assert_eq!(r.body["job"]["status"], "done", "{:?}", r.body);
+        assert_eq!(r.body["job"]["imports"].as_array().unwrap().len(), 3);
+    }
+
+    let accounts: Vec<String> = sqlx::query_scalar(
+        "select account_id from evaluation_campaigns where project_id = $1 order by external_id",
+    )
+    .bind(project_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(accounts, ["advertiser", "advertiser"]);
+    let identities: Vec<(String, String)> = sqlx::query_as(
+        "select distinct meta->'meta'->>'account_id', meta->'meta'->>'currency'
+         from evaluation_imports where project_id = $1 and status = 'imported'",
+    )
+    .bind(project_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(identities, [("advertiser".into(), "KZT".into())]);
+    let snapshots: i64 =
+        sqlx::query_scalar("select count(*) from evaluation_snapshots where project_id = $1")
+            .bind(project_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(snapshots, 3);
+
+    sqlx::query(
+        "update oauth_accounts set resource_id = '43' where project_id = $1 and source = 'direct'",
+    )
+    .bind(project_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        call(&app, "POST", &uri, c, None).await.status,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let r = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(r.body["job"]["status"], "failed", "{:?}", r.body);
+    assert_eq!(r.body["job"]["error"], "binding_mismatch");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn direct_import_refusals_and_provider_failures(pool: PgPool) {
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;

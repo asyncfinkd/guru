@@ -688,11 +688,15 @@ pub fn commit(
             }
             let fam = family(tool);
             if ctx.ledger.sources.iter().any(|s| {
+                // A legacy Search export can omit its time zone. Leave that
+                // report on its separate axis without blocking a dated Direct import.
+                let legacy_direct_zone = fam == "yandex_direct" && s.time_zone.is_empty();
                 s.external_id == external
                     && s.account_id == m.account_id
                     && s.family == fam
                     && (s.currency != m.currency
                         || (s.time_zone != m.time_zone
+                            && !legacy_direct_zone
                             && (!is_search
                                 || (!s.time_zone.is_empty() && !m.time_zone.is_empty()))))
             }) {
