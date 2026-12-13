@@ -2004,7 +2004,13 @@ by the workbench at runtime; keep as a section of the new Forecasting page.
   цели укажите показатель, целевое значение. Открыть цель».
 - **Исходные показатели**: Бюджет на период, ₽; Желаемый CPL, ₽; «Нет
   сопоставимых измерений за точный период.»; «Кампании в реестре оценки: N»;
-  links Паспорт проекта · Кампании · Календарь.
+  links Паспорт проекта · Кампании · Календарь. For a product, the registry
+  count opens the same list that it counts. A campaign directly assigned to the
+  product is listed under that assignment; other campaigns can appear through
+  Gate 4's confirmed page detail for an enabled placement. The page evidence is
+  checked inside the baseline window when it is set, and against the active
+  confirmation when no window is set. Campaigns appear once by registry ID. The
+  list carries no campaign spend.
 - **Прогноз Aladdin**: Целевой показатель, «Вероятность достижения цели» («Нет
   достаточной выборки сопоставимых периодов для этой цели.»). **Рекомендации
   Aladdin**: a list (e.g. «Задать период прогноза», «Уточнить бизнес-цель»),

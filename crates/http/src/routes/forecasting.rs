@@ -1,8 +1,6 @@
 //! Gate 5 «Стратегия и прогнозирование» · Компания: «Цель и период» and «Исходные показатели»
 //! (docs/domain/02-gates-3-5.md «Цель и период · Исходные показатели (live 2.3.526)»). The goal is the primary
-//! active company goal of Gate 0; the forecast period is stored per scope. Evaluation (campaign registry, approved
-//! budgets) and the passport data sources are not ported, so the registry is empty, there is no budget
-//! and no comparable measurement.
+//! active company goal of Gate 0; the forecast period is stored per scope. Campaigns come from the Gate 4 registry.
 //!
 //! «Маркетинговая воронка 5A» (02 «Маркетинговая воронка 5A · Компания»): the company stages read the real
 //! statuses of their source blocks through the blocks' own builders.
@@ -11,10 +9,13 @@
 //! `/forecast/products/{product_id}`: its period is stored under `product:<id>`, its goal is Gate 0 «Бизнес-цель ·
 //! Продукт/Услуга» and its checklist reads the product's own source blocks.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use axum::extract::{Path, State};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{NaiveDate, Utc};
+use guru_domain::evaluation_tools::{self, Tool};
 use guru_domain::forecasting::{self as domain, GoalGap, Key, Settings};
 use guru_domain::forecasting_funnel as funnel;
 use guru_domain::goal::GoalFields;
@@ -34,6 +35,9 @@ use crate::routes::goals::{GoalMetric, fields_of};
 use crate::routes::product_strategy::require_product;
 use crate::routes::starting_point::{StartingPointStatus, require_project};
 use crate::routes::traffic_readiness::TrafficReadiness;
+
+use super::evaluation_data::{EvalRegistryRow, Scoped};
+use super::evaluation_landings::campaign_has_product_page;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -160,6 +164,9 @@ pub struct ForecastInputs {
     pub desired_cpl: Option<Decimal>,
     /// «Кампании в реестре оценки: N».
     pub campaigns: usize,
+    /// The rows behind the selected product's count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_campaigns: Option<ForecastProductCampaigns>,
     /// Saved Search groups for the selected product.
     pub search_groups: Option<ForecastSearchGroups>,
     /// Only while the period is set.
@@ -170,6 +177,46 @@ pub struct ForecastInputs {
 pub struct ForecastSearchGroups {
     pub fixed: usize,
     pub draft: usize,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ForecastProductCampaigns {
+    pub direct: Vec<ForecastRegistryCampaign>,
+    pub confirmed_page: Vec<ForecastRegistryCampaign>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ForecastRegistryCampaign {
+    pub id: Option<Uuid>,
+    pub external_id: String,
+    pub name: String,
+    pub account_id: String,
+    pub placements: Vec<Tool>,
+}
+
+impl ForecastRegistryCampaign {
+    fn new(row: EvalRegistryRow, placements: Vec<Tool>) -> Self {
+        Self {
+            id: row.id,
+            external_id: row.external_id,
+            name: row.name,
+            account_id: row.account_id,
+            placements,
+        }
+    }
+
+    fn direct(row: EvalRegistryRow, disabled: &BTreeSet<String>) -> Self {
+        let placements = if row.direct_placements.is_empty() {
+            row.tool.into_iter().collect()
+        } else {
+            row.direct_placements.clone()
+        };
+        let placements = placements
+            .into_iter()
+            .filter(|tool| evaluation_tools::visible(*tool, disabled))
+            .collect();
+        Self::new(row, placements)
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -200,6 +247,57 @@ pub(crate) fn settings(row: Option<guru_db::forecast_periods::Row>) -> Settings 
         custom: r.custom,
     })
     .unwrap_or_default()
+}
+
+async fn product_campaigns(
+    pool: &sqlx::PgPool,
+    project: Uuid,
+    product: Uuid,
+    evaluation: &guru_db::evaluation::EvaluationData,
+    disabled: &BTreeSet<String>,
+    baseline: Option<(NaiveDate, NaiveDate)>,
+    today: NaiveDate,
+) -> ApiResult<ForecastProductCampaigns> {
+    let rows = Scoped::active(evaluation, Some(product), disabled).registry();
+    let attached: BTreeSet<_> = rows.iter().filter_map(|row| row.id).collect();
+    let direct = rows
+        .into_iter()
+        .map(|row| ForecastRegistryCampaign::direct(row, disabled))
+        .collect();
+    let mut matched: BTreeMap<Uuid, Vec<Tool>> = BTreeMap::new();
+    for ((id, placement), links) in
+        guru_db::evaluation_landings::product_history(pool, project, product).await?
+    {
+        let tool = match placement.as_str() {
+            "yandex_search" => Tool::YandexSearch,
+            "yandex_rsya" => Tool::YandexRsya,
+            _ => continue,
+        };
+        if !attached.contains(&id)
+            && evaluation_tools::visible(tool, disabled)
+            && campaign_has_product_page(
+                evaluation, id, &placement, &links, product, baseline, today,
+            )
+        {
+            matched.entry(id).or_default().push(tool);
+        }
+    }
+    let confirmed_page = if matched.is_empty() {
+        Vec::new()
+    } else {
+        Scoped::active(evaluation, None, disabled)
+            .registry()
+            .into_iter()
+            .filter_map(|row| {
+                let placements = matched.remove(&row.id?)?;
+                Some(ForecastRegistryCampaign::new(row, placements))
+            })
+            .collect()
+    };
+    Ok(ForecastProductCampaigns {
+        direct,
+        confirmed_page,
+    })
 }
 
 async fn view(
@@ -244,9 +342,25 @@ async fn view(
     };
     let evaluation = guru_db::evaluation::load(pool, user.id, pid).await?;
     let disabled = super::marketing::disabled_for_project(state, user, pid).await?;
-    let campaigns = super::evaluation_data::Scoped::active(&evaluation, product, &disabled)
-        .registry()
-        .len();
+    let product_campaigns = match product {
+        Some(product) => {
+            let baseline = timing
+                .before
+                .as_ref()
+                .and_then(|range| periods::date(&range.start).zip(periods::date(&range.end)));
+            Some(
+                product_campaigns(pool, pid, product, &evaluation, &disabled, baseline, today)
+                    .await?,
+            )
+        }
+        None => None,
+    };
+    let campaigns = match &product_campaigns {
+        Some(rows) => rows.direct.len() + rows.confirmed_page.len(),
+        None => Scoped::active(&evaluation, None, &disabled)
+            .registry()
+            .len(),
+    };
     let search_groups = match product {
         Some(product) if !disabled.contains("yandex_search") => {
             let groups = guru_db::product_search::groups(pool, user.id, pid, product).await?;
@@ -264,6 +378,7 @@ async fn view(
             budget: budget.map(|d| d.normalize()),
             desired_cpl: goal.desired_cpl.map(|d| d.normalize()),
             campaigns,
+            product_campaigns,
             search_groups,
             calendar,
         },

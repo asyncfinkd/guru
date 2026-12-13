@@ -34024,6 +34024,17 @@
             ],
             "description": "«Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string."
           },
+          "product_campaigns": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastProductCampaigns",
+                "description": "The rows behind the selected product's count."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "search_groups": {
             "oneOf": [
               {
@@ -34086,6 +34097,60 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ForecastProductCampaigns": {
+        "type": "object",
+        "required": [
+          "direct",
+          "confirmed_page"
+        ],
+        "properties": {
+          "confirmed_page": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastRegistryCampaign"
+            }
+          },
+          "direct": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastRegistryCampaign"
+            }
+          }
+        }
+      },
+      "ForecastRegistryCampaign": {
+        "type": "object",
+        "required": [
+          "external_id",
+          "name",
+          "account_id",
+          "placements"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "placements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationTool"
+            }
           }
         }
       },

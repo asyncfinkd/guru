@@ -8429,6 +8429,7 @@ export interface components {
             campaigns: number;
             /** @description «Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string. */
             desired_cpl?: string | null;
+            product_campaigns?: components["schemas"]["ForecastProductCampaigns"] | null;
             search_groups?: components["schemas"]["ForecastSearchGroups"] | null;
         };
         ForecastPeriodInput: {
@@ -8447,6 +8448,18 @@ export interface components {
             /** @description «Дней» of «Своя», as typed. */
             custom: string;
             duration?: components["schemas"]["PassportPeriodLength"] | null;
+        };
+        ForecastProductCampaigns: {
+            confirmed_page: components["schemas"]["ForecastRegistryCampaign"][];
+            direct: components["schemas"]["ForecastRegistryCampaign"][];
+        };
+        ForecastRegistryCampaign: {
+            account_id: string;
+            external_id: string;
+            /** Format: uuid */
+            id?: string | null;
+            name: string;
+            placements: components["schemas"]["EvaluationTool"][];
         };
         ForecastSearchGroups: {
             draft: number;

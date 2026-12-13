@@ -2,6 +2,8 @@ import {
   type CompanyForecast,
   type ForecastGoal,
   type ForecastPeriodKey,
+  type ForecastProductCampaigns,
+  type ForecastRegistryCampaign,
   type GoalMetric,
   type PassportPeriodLength,
   type PassportRange,
@@ -10,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure } from '../../components/disclosure';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { CompanyGoalMetricLink } from '../starting-point/company-goal-metric-link';
@@ -401,11 +404,14 @@ function InputsPart({
       </div>
       <div className='flex flex-col gap-1 text-sm text-ink-muted'>
         <span>{t(`${k}.inputs.noFacts`)}</span>
-        <span>
-          {t(`${k}.inputs.campaigns`, { n: inputs.campaigns })}
-          {inputs.search_groups &&
-            t(`${k}.inputs.searchGroups`, inputs.search_groups)}
-        </span>
+        {inputs.product_campaigns ? (
+          <ProductCampaignRegistry rows={inputs.product_campaigns} />
+        ) : (
+          <span>{t(`${k}.inputs.campaigns`, { n: inputs.campaigns })}</span>
+        )}
+        {inputs.search_groups && (
+          <span>{t(`${k}.inputs.searchGroups`, inputs.search_groups)}</span>
+        )}
         {inputs.calendar && (
           <span>{t(`${k}.inputs.calendar`, inputs.calendar)}</span>
         )}
@@ -423,5 +429,70 @@ function InputsPart({
         </span>
       </div>
     </div>
+  );
+}
+
+function ProductCampaignRegistry({ rows }: { rows: ForecastProductCampaigns }) {
+  const { t } = useTranslation();
+  const direct = rows.direct.length;
+  const confirmedPage = rows.confirmed_page.length;
+  return (
+    <Disclosure preference='forecast-product-campaign-registry'>
+      <summary className='cursor-pointer text-accent'>
+        {t(`${k}.inputs.campaigns`, { n: direct + confirmedPage })}
+        <span className='text-ink-muted'>
+          {' · '}
+          {t(`${k}.inputs.campaignBreakdown`, { direct, confirmedPage })}
+        </span>
+      </summary>
+      <div className='mt-2 flex flex-col gap-3 pl-4'>
+        {direct === 0 && confirmedPage === 0 && (
+          <p>{t(`${k}.inputs.campaignEmpty`)}</p>
+        )}
+        {direct > 0 && (
+          <CampaignRegistryGroup
+            title={t(`${k}.inputs.campaignDirect`)}
+            rows={rows.direct}
+          />
+        )}
+        {confirmedPage > 0 && (
+          <CampaignRegistryGroup
+            title={t(`${k}.inputs.campaignPage`)}
+            rows={rows.confirmed_page}
+          />
+        )}
+      </div>
+    </Disclosure>
+  );
+}
+
+function CampaignRegistryGroup({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: ForecastRegistryCampaign[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <section>
+      <h3 className='font-medium text-ink'>{title}</h3>
+      <ul className='mt-1 flex flex-col gap-1'>
+        {rows.map((row) => {
+          const placements = row.placements.map((tool) =>
+            t(`evaluation.tools.${tool}.label`),
+          );
+          const identity = [
+            row.name && row.name !== row.external_id ? row.name : '',
+            row.external_id,
+            row.account_id,
+            ...placements,
+          ].filter(Boolean);
+          return (
+            <li key={row.id ?? row.external_id}>{identity.join(' · ')}</li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -473,20 +473,57 @@ struct LandingTotals {
 }
 
 fn results(reports: &[ReportRows<'_>], links: &[Confirmation]) -> Vec<EvalLandingResult> {
-    collect_results(reports, links, true)
+    collect_results(reports, links, true, |_, _, _| true)
 }
 
 pub(super) fn results_by_report(
     reports: &[ReportRows<'_>],
     links: &[Confirmation],
 ) -> Vec<EvalLandingResult> {
-    collect_results(reports, links, false)
+    collect_results(reports, links, false, |_, _, _| true)
+}
+
+pub(super) fn campaign_has_product_page(
+    data: &EvaluationData,
+    campaign: Uuid,
+    placement: &str,
+    links: &[Confirmation],
+    product: Uuid,
+    baseline: Option<(NaiveDate, NaiveDate)>,
+    today: NaiveDate,
+) -> bool {
+    let Ok(sources) = Sources::build(data, campaign, placement) else {
+        return false;
+    };
+    let mut active = BTreeMap::new();
+    if baseline.is_none() {
+        for link in links
+            .iter()
+            .filter(|link| link.effective_from.is_none_or(|date| date <= today))
+        {
+            active
+                .entry((link.entity_kind.as_str(), link.entity_id.as_str()))
+                .or_insert(link.id);
+        }
+    }
+    !collect_results(&sources.reports, links, true, |link, from, to| {
+        link.product_id == Some(product)
+            && match baseline {
+                Some((start, end)) => from <= end && to >= start,
+                None => {
+                    active.get(&(link.entity_kind.as_str(), link.entity_id.as_str()))
+                        == Some(&link.id)
+                }
+            }
+    })
+    .is_empty()
 }
 
 fn collect_results(
     reports: &[ReportRows<'_>],
     links: &[Confirmation],
     latest_only: bool,
+    include: impl Fn(&Confirmation, NaiveDate, NaiveDate) -> bool,
 ) -> Vec<EvalLandingResult> {
     let mut out = Vec::new();
     let mut periods = BTreeSet::new();
@@ -588,6 +625,9 @@ fn collect_results(
                 unassigned.push(urls);
                 continue;
             };
+            if !include(link, from, to) {
+                continue;
+            }
             let totals = by_page
                 .entry((link.page_url.clone(), link.product_id))
                 .or_default();
