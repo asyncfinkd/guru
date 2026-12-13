@@ -9160,6 +9160,7 @@
     },
     "active": {
       "sections": "Аналитические разделы",
+      "sharedCampaignSections": "Общие разделы рекламных кампаний · {{scope}}",
       "blockTitle": "{{n}}. {{title}} · {{scope}}",
       "scope": {
         "company": "Компания",

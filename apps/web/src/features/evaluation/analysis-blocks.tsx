@@ -5,7 +5,7 @@ import type {
   EvaluationFinanceCheckView,
   EvaluationGate3Source,
 } from '@guru/api-client';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { StatusPill } from '../starting-point/status-pill';
@@ -89,22 +89,34 @@ export function AnalysisBlocks({
   data,
   view,
   scope,
+  showSharedHeading,
   projectId,
   productId,
 }: {
   data: AnalysisData;
   view: EvaluationDataView | undefined;
   scope: 'company' | 'product';
+  showSharedHeading: boolean;
   projectId: string;
   productId: string | null;
 }) {
   const { t } = useTranslation();
+  const headingId = useId();
+  const scopeLabel = t(`evaluation.active.scope.${scope}`);
   return (
     <div
       role='group'
-      aria-label={t('evaluation.active.sections')}
+      aria-label={
+        showSharedHeading ? undefined : t('evaluation.active.sections')
+      }
+      aria-labelledby={showSharedHeading ? headingId : undefined}
       className='flex flex-col gap-2'
     >
+      {showSharedHeading && (
+        <h4 id={headingId} className='text-sm font-semibold'>
+          {t('evaluation.active.sharedCampaignSections', { scope: scopeLabel })}
+        </h4>
+      )}
       {data.blocks.map((block, n) => (
         <details
           key={block.block}
@@ -118,7 +130,7 @@ export function AnalysisBlocks({
                   {t('evaluation.active.blockTitle', {
                     n,
                     title: t(`${b}.${block.block}.title`),
-                    scope: t(`evaluation.active.scope.${scope}`),
+                    scope: scopeLabel,
                   })}
                 </strong>
                 <StatusPill status={block.status} />
