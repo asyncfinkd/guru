@@ -92,7 +92,6 @@ function RsyaGroup({
 }) {
   const { t } = useTranslation();
   const k = `${rk}.groups`;
-  const r = data.rsya;
   const [open, setOpen] = useState(false);
   const edit = (value: string, op: 'name' | 'keywords' | 'interests') =>
     mutations.edit.mutate({ group: g.id, edit: { op, value } });
