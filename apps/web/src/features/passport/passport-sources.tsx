@@ -17,17 +17,18 @@ import {
   directImportQuery,
   importBusy,
 } from './passport-direct-import';
-import { passportMetricsQuery } from './passport-metrics';
+import { passportMetricsQuery } from './passport-metrics-model';
 import {
   Details,
   Guide,
-  k,
   type Panel,
   type Pending,
 } from './passport-source-panels';
+import { k } from './passport-source-panels-model';
 import { WebmasterSummary } from './passport-webmaster-summary';
+import { cardLine, actionText, type Feedback } from './passport-sources-model';
 
-export const yandexSourcesQuery = (projectId: string) =>
+const yandexSourcesQuery = (projectId: string) =>
   queryOptions({
     queryKey: ['project', projectId, 'yandex'],
     queryFn: () =>
@@ -37,9 +38,6 @@ export const yandexSourcesQuery = (projectId: string) =>
         }),
       ),
   });
-
-/** A line under a card: an i18n key under `passportSources`, or a legacy action code. */
-export type Feedback = { key: string } | { code: string };
 type Busy = {
   source: YandexSource;
   label: 'preparing' | 'checking' | 'updating';
@@ -49,11 +47,7 @@ const codeOf = (e: unknown) =>
   e instanceof ApiError && e.code ? e.code : 'api_unavailable';
 const isOAuth = (s: YandexSource) => s !== 'wordstat';
 
-/** Passport «Подключение источников данных» (docs/integrations/yandex.md): Yandex OAuth per source, the project
- * resource found and bound through the API, «Проверить права», «Авторизовать заново», «Отключить». Wordstat uses the
- * server Cloud key and runs no request from here. */
-export function PassportSourcesSection({ projectId }: { projectId: string }) {
-  const { t } = useTranslation();
+function usePassportSourceActions(projectId: string) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const sources = useQuery(yandexSourcesQuery(projectId));
@@ -251,6 +245,53 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  return {
+    sources,
+    directImport,
+    requested,
+    open,
+    setOpen,
+    busy,
+    feedback,
+    pending,
+    setPending,
+    say,
+    connect,
+    discover,
+    bind,
+    check,
+    startImport,
+    updateWithFetch,
+    advertiser,
+    disconnect,
+  };
+}
+
+/** Passport «Подключение источников данных» (docs/integrations/yandex.md): Yandex OAuth per source, the project
+ * resource found and bound through the API, «Проверить права», «Авторизовать заново», «Отключить». Wordstat uses the
+ * server Cloud key and runs no request from here. */
+export function PassportSourcesSection({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const {
+    sources,
+    directImport,
+    requested,
+    open,
+    setOpen,
+    busy,
+    feedback,
+    pending,
+    setPending,
+    say,
+    connect,
+    discover,
+    bind,
+    check,
+    startImport,
+    updateWithFetch,
+    advertiser,
+    disconnect,
+  } = usePassportSourceActions(projectId);
   if (sources.error)
     return <Alert>{errorMessage(sources.error, t('errors.generic'))}</Alert>;
   if (!sources.data) return null;
@@ -431,35 +472,4 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
       </div>
     </Card>
   );
-}
-
-/** The line under a card (legacy: the explicit feedback, else the last error, else the pending choice). */
-export function cardLine(
-  v: YandexSourceView,
-  f: Feedback | undefined,
-  p: Pending | undefined,
-) {
-  if (f) return { f, error: 'code' in f };
-  if (v.state === 'reauthorize')
-    return { f: { code: 'authorization_revoked' }, error: true };
-  if (v.source !== 'wordstat' && v.state === 'not_configured')
-    return { f: { code: 'not_configured' }, error: false };
-  if (v.state !== 'connected' && v.error)
-    return { f: { code: v.error }, error: true };
-  if (p?.options.length) return { f: { key: 'feedback.choose' }, error: false };
-  return null;
-}
-
-export function actionText(
-  t: (key: string, o?: Record<string, unknown>) => string,
-  code: string,
-  s: YandexSource,
-) {
-  const text = t(`${k}.actions.${code}`, {
-    defaultValue: t(`${k}.feedback.fallback`),
-  });
-  return s === 'metrika' &&
-    (code === 'invalid_scope' || code === 'permission_missing')
-    ? text + t(`${k}.feedback.metrikaScope`)
-    : text;
 }

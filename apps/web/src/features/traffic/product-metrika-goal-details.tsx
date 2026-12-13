@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import type { MetrikaGoalList } from '@guru/api-client';
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
@@ -34,8 +35,8 @@ function renderCriterion(
             : 'list-disc space-y-1 pl-5'
         }
       >
-        {value.map((item, index) => (
-          <li key={index}>{renderCriterion(t, item, '')}</li>
+        {withListKeys(value).map(({ item: item, key }) => (
+          <li key={key}>{renderCriterion(t, item, '')}</li>
         ))}
       </List>
     );

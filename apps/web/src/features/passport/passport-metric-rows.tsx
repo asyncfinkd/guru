@@ -7,20 +7,14 @@ import type {
 } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
 
-import { actionText } from './passport-sources';
+import { actionText } from './passport-sources-model';
+import { day } from './passport-metric-rows-model';
 
 const k = 'passportMetrics';
 
 type T = (key: string, o?: Record<string, unknown>) => string;
 
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
-
-/** `YYYY-MM-DD` → `DD.MM.YYYY`, as the legacy passport shows dates. */
-export function day(value: string | undefined, fallback: string) {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? value.split('-').reverse().join('.')
-    : fallback;
-}
 
 function rangeText(t: T, r: PassportRange | null | undefined) {
   return r

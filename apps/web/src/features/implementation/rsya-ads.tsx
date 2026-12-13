@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import type {
   ProductPaidTools,
   RsyaAdList,
@@ -159,8 +160,8 @@ function TextList({
       <span className='text-xs font-medium'>
         {t(`${k}.${list}`, { count: filled })}
       </span>
-      {values.map((v, i) => (
-        <div key={`${i}-${v}`} className='flex items-center gap-2'>
+      {withListKeys(values).map(({ item: v, key }, i) => (
+        <div key={key} className='flex items-center gap-2'>
           <input
             className={input}
             defaultValue={v}
@@ -219,8 +220,8 @@ function Callouts({
       {slots.length === 0 && (
         <span className='text-xs text-ink-muted'>{t(`${k}.optional`)}</span>
       )}
-      {slots.map((v, i) => (
-        <div key={`${i}-${v}`} className='flex items-center gap-2'>
+      {withListKeys(slots).map(({ item: v, key }, i) => (
+        <div key={key} className='flex items-center gap-2'>
           <input
             className={input}
             defaultValue={v}
@@ -304,11 +305,11 @@ function Sitelinks({
       {slots.length === 0 && (
         <span className='text-xs text-ink-muted'>{t(`${k}.optional`)}</span>
       )}
-      {slots.map((s, i) => {
+      {withListKeys(slots).map(({ item: s, key }, i) => {
         const duplicate = view.sitelink_duplicates[i];
         return (
           <div
-            key={`${i}-${s.title}-${s.url}-${s.description}`}
+            key={key}
             className='flex flex-col gap-1 rounded-lg border border-line px-2 py-2'
           >
             <div className='grid gap-1 sm:grid-cols-3'>

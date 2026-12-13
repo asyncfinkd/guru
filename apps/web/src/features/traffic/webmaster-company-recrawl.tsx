@@ -57,6 +57,8 @@ export function CompanyWebmasterRecrawl({
         const batch = urls.slice(offset, offset + batchSize);
         let answers: Result[];
         try {
+          // Each recrawl batch spends the same host quota. Keep these requests sequential.
+          // react-doctor-disable-next-line react-doctor/async-await-in-loop
           const response = await unwrap(
             api.POST('/api/projects/{id}/traffic-readiness/webmaster/recrawl', {
               params: { path: { id: projectId } },

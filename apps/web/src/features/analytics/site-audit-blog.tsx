@@ -197,86 +197,18 @@ export function BlogCard({
               </>,
             )}
           </Group>
-          <Group title={t(`${k}.home.below`)}>
-            {section(
-              'rubrics',
-              [component, help],
-              <nav className='flex flex-wrap items-center gap-2'>
-                <button
-                  type='button'
-                  aria-pressed='true'
-                  className='rounded border border-line px-2 py-0.5 text-xs'
-                >
-                  {t(`${bl}.all`)}
-                </button>
-                <p className='text-ink-faint'>{t(`${bl}.noRubrics`)}</p>
-              </nav>,
-              option('opt_rubrics', o.rubrics ? 'yes' : 'no', yesNo),
-            )}
-            {section(
-              'feed',
-              [component, help],
-              <>
-                {page('feed_title', 'h2')}
-                <p className={siteEmpty}>{t(`${bl}.noArticles`)}</p>
-              </>,
-              <>
-                {option('opt_method', o.method, [
-                  ['ix', t(`${bl}.values.ix`)],
-                  ['fd', t(`${bl}.values.fd`)],
-                ])}
-                {o.method === 'ix' &&
-                  option('opt_index_code', o.index_code, [
-                    ['IX01', 'IX01'],
-                    ['IX02', 'IX02'],
-                  ])}
-                {option('opt_dates', o.dates ? 'yes' : 'no', yesNo)}
-              </>,
-            )}
-            {section(
-              'navigation',
-              [component, help],
-              <small className='text-xs text-ink-muted'>
-                {t(`${bl}.portion`, { size: o.page_size })}
-              </small>,
-              <>
-                {option(
-                  'opt_navigation',
-                  o.navigation ? 'more' : 'none',
-                  o.method === 'ix'
-                    ? [
-                        ['none', t(`${bl}.values.none`)],
-                        ['more', t(`${bl}.values.more`)],
-                      ]
-                    : [['none', t(`${bl}.values.fdNavigation`)]],
-                )}
-                {o.navigation &&
-                  option(
-                    'opt_page_size',
-                    String(o.page_size),
-                    ['3', '6', '12'].map((v) => [v, v] as [string, string]),
-                  )}
-              </>,
-            )}
-            <PageSemanticsSection page='blog' name={title} />
-            <SectionFrame
-              title={t(`${k}.home.sections.page_heading`)}
-              tilda={t(`${k}.home.tilda.page_heading`)}
-              status={state('page_heading')?.status ?? 'not_started'}
-            >
-              {settings('page_title')}
-              {settings('page_description')}
-            </SectionFrame>
-            <SectionFrame
-              title={t(`${k}.home.sections.seo`)}
-              tilda={t(`${k}.home.tilda.seo`)}
-              status={state('seo')?.status ?? 'not_started'}
-            >
-              {settings('seo_title')}
-              {settings('seo_description')}
-              {settings('seo_keywords')}
-            </SectionFrame>
-          </Group>
+          <BlogFeedPreview
+            section={section}
+            component={component}
+            help={help}
+            option={option}
+            o={o}
+            yesNo={yesNo}
+            page={page}
+            title={title}
+            state={state}
+            settings={settings}
+          />
           <p className='text-xs text-ink-muted'>{t(`${bl}.footer`)}</p>
         </div>
       )}
@@ -295,5 +227,122 @@ export function BlogCard({
         }
       />
     </LazyDetails>
+  );
+}
+
+function BlogFeedPreview({
+  section,
+  component,
+  help,
+  option,
+  o,
+  yesNo,
+  page,
+  title,
+  state,
+  settings,
+}: {
+  section: (
+    s: Exclude<BlogSection, 'page_heading' | 'seo'>,
+    link: [string, string],
+    body: ReactNode,
+    controls: ReactNode,
+  ) => import('react').JSX.Element;
+  component: string;
+  help: string;
+  option: (
+    key: string,
+    value: string,
+    values: [string, string][],
+  ) => import('react').JSX.Element;
+  o: BlogAudit['options'];
+  yesNo: [string, string][];
+  page: (name: string, look: SiteLook) => import('react').JSX.Element;
+  title: string;
+  state: (section: BlogSection) => BlogAudit['sections'][number] | undefined;
+  settings: (name: string) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Group title={t(`${k}.home.below`)}>
+      {section(
+        'rubrics',
+        [component, help],
+        <nav className='flex flex-wrap items-center gap-2'>
+          <button
+            type='button'
+            aria-pressed='true'
+            className='rounded border border-line px-2 py-0.5 text-xs'
+          >
+            {t(`${bl}.all`)}
+          </button>
+          <p className='text-ink-faint'>{t(`${bl}.noRubrics`)}</p>
+        </nav>,
+        option('opt_rubrics', o.rubrics ? 'yes' : 'no', yesNo),
+      )}
+      {section(
+        'feed',
+        [component, help],
+        <>
+          {page('feed_title', 'h2')}
+          <p className={siteEmpty}>{t(`${bl}.noArticles`)}</p>
+        </>,
+        <>
+          {option('opt_method', o.method, [
+            ['ix', t(`${bl}.values.ix`)],
+            ['fd', t(`${bl}.values.fd`)],
+          ])}
+          {o.method === 'ix' &&
+            option('opt_index_code', o.index_code, [
+              ['IX01', 'IX01'],
+              ['IX02', 'IX02'],
+            ])}
+          {option('opt_dates', o.dates ? 'yes' : 'no', yesNo)}
+        </>,
+      )}
+      {section(
+        'navigation',
+        [component, help],
+        <small className='text-xs text-ink-muted'>
+          {t(`${bl}.portion`, { size: o.page_size })}
+        </small>,
+        <>
+          {option(
+            'opt_navigation',
+            o.navigation ? 'more' : 'none',
+            o.method === 'ix'
+              ? [
+                  ['none', t(`${bl}.values.none`)],
+                  ['more', t(`${bl}.values.more`)],
+                ]
+              : [['none', t(`${bl}.values.fdNavigation`)]],
+          )}
+          {o.navigation &&
+            option(
+              'opt_page_size',
+              String(o.page_size),
+              ['3', '6', '12'].map((v) => [v, v] as [string, string]),
+            )}
+        </>,
+      )}
+      <PageSemanticsSection page='blog' name={title} />
+      <SectionFrame
+        title={t(`${k}.home.sections.page_heading`)}
+        tilda={t(`${k}.home.tilda.page_heading`)}
+        status={state('page_heading')?.status ?? 'not_started'}
+      >
+        {settings('page_title')}
+        {settings('page_description')}
+      </SectionFrame>
+      <SectionFrame
+        title={t(`${k}.home.sections.seo`)}
+        tilda={t(`${k}.home.tilda.seo`)}
+        status={state('seo')?.status ?? 'not_started'}
+      >
+        {settings('seo_title')}
+        {settings('seo_description')}
+        {settings('seo_keywords')}
+      </SectionFrame>
+    </Group>
   );
 }

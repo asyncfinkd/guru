@@ -1,3 +1,4 @@
+import { useClipboard } from '../../lib/clipboard';
 import {
   type BlockStatus,
   type CategoriesAudit,
@@ -14,7 +15,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api, apiUrl } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import { StatusPill } from '../starting-point/status-pill';
 import {
@@ -140,7 +141,7 @@ function CategoryPage({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copy, status } = useClipboard(1500);
   const path = { params: { path: { id: projectId, page: page.id } } };
   const isCategory = page.category_id != null;
   const setField: SetField = (key, value) =>
@@ -193,116 +194,17 @@ function CategoryPage({
 
   return (
     <section className='rounded-lg border border-line'>
-      <div className='flex flex-wrap items-center gap-2 px-3 py-2'>
-        <div className='flex min-w-0 flex-1 items-center gap-2'>
-          {isCategory ? (
-            <>
-              <input
-                readOnly
-                aria-label={t(`${ct}.nameLabel`)}
-                className='min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 font-medium'
-                value={page.name}
-              />
-              <small className='text-xs text-ink-faint'>
-                {t(`${k}.fromPlatform`)}
-              </small>
-              <button
-                type='button'
-                className='rounded border border-line px-1.5 text-xs'
-                onClick={() =>
-                  void navigator.clipboard?.writeText(page.name).then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  })
-                }
-              >
-                {t(copied ? `${ct}.copied` : `${ct}.copy`)}
-              </button>
-            </>
-          ) : (
-            <input
-              key={page.name}
-              aria-label={t(`${ct}.namePlaceholder`)}
-              className='min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 font-medium'
-              placeholder={t(`${ct}.namePlaceholder`)}
-              defaultValue={page.name}
-              onBlur={(e) => {
-                const value = e.target.value;
-                if (value.trim() !== page.name)
-                  void save(() =>
-                    unwrap(
-                      api.PUT(
-                        '/api/projects/{id}/site-audit/category-pages/{page}/name',
-                        {
-                          ...path,
-                          body: { name: value },
-                        },
-                      ),
-                    ),
-                  );
-              }}
-            />
-          )}
-          <button
-            type='button'
-            className='px-1 text-ink-muted'
-            aria-expanded={open}
-            aria-label={t(`${ct}.toggle`, { name })}
-            onClick={() => setOpen(!open)}
-          >
-            <span
-              aria-hidden='true'
-              className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`}
-            >
-              ›
-            </span>
-          </button>
-        </div>
-        <StatusPill status={page.page_status} />
-        <select
-          aria-label={t(`${ct}.usageLabel`)}
-          className='rounded-lg border border-line bg-surface px-2 py-1'
-          value={page.page_needed}
-          onChange={(e) =>
-            void save(() =>
-              unwrap(
-                api.PUT(
-                  '/api/projects/{id}/site-audit/category-pages/{page}/page-needed',
-                  {
-                    ...path,
-                    body: { page_needed: e.target.value as PageNeeded },
-                  },
-                ),
-              ),
-            )
-          }
-        >
-          {(['needed', 'not_needed', 'undecided'] as const).map((v) => (
-            <option key={v} value={v}>
-              {t(`${k}.needed.${v}`)}
-            </option>
-          ))}
-        </select>
-        {!isCategory && (
-          <button
-            type='button'
-            className='rounded border border-line px-1.5 text-ink-muted hover:text-ink'
-            aria-label={t(`${ct}.remove`, { name })}
-            onClick={() =>
-              void save(() =>
-                unwrap(
-                  api.POST(
-                    '/api/projects/{id}/site-audit/category-pages/{page}/remove',
-                    path,
-                  ),
-                ),
-              )
-            }
-          >
-            ×
-          </button>
-        )}
-      </div>
+      <CategoryPageHeader
+        isCategory={isCategory}
+        page={page}
+        copy={copy}
+        status={status}
+        save={save}
+        path={path}
+        open={open}
+        name={name}
+        setOpen={setOpen}
+      />
       {open && (
         <div className='flex flex-col gap-4 border-t border-line p-3'>
           <div className='flex flex-col gap-1'>
@@ -404,64 +306,12 @@ function CategoryPage({
                 )}
                 {section(
                   'trust',
-                  <>
-                    <SiteFrame>
-                      <small className={siteKicker}>
-                        {t(`${ct}.trustKicker`)}
-                      </small>
-                      {field('trust_title', 'h2')}
-                      <SiteGrid>
-                        {[1, 2, 3].map((n) => (
-                          <article
-                            key={n}
-                            className='flex min-w-0 flex-col gap-3 rounded-[14px] border border-line p-3.5'
-                          >
-                            <Image
-                              site
-                              className='[&>label]:aspect-square [&>label]:min-h-0 [&>label]:max-w-28 [&>label]:rounded-full'
-                              value={page.fields[`review${n}_photo`] ?? ''}
-                              summary={t(`${ct}.review.photo`)}
-                              label={t(`${ct}.review.photoLabel`)}
-                              onSave={(v) => setField(`review${n}_photo`, v)}
-                            />
-                            {(['name', 'caption', 'text'] as const).map(
-                              (part) => (
-                                <SiteText
-                                  key={part}
-                                  label={t(`${ct}.review.${part}.label`)}
-                                  hint={t(`${ct}.review.${part}.hint`)}
-                                  value={
-                                    page.fields[`review${n}_${part}`] ?? ''
-                                  }
-                                  placeholder={t(
-                                    `${ct}.review.${part}.placeholder`,
-                                  )}
-                                  look={part === 'text' ? 'area' : 'text'}
-                                  onSave={(v) =>
-                                    setField(`review${n}_${part}`, v)
-                                  }
-                                />
-                              ),
-                            )}
-                          </article>
-                        ))}
-                      </SiteGrid>
-                      {reviews === 'no' && (
-                        <p className={siteEmpty}>{t(`${ct}.trustOff`)}</p>
-                      )}
-                    </SiteFrame>
-                    <SiteSettings>
-                      <SiteSetting
-                        label={t(`${k}.hub.hasReviews`)}
-                        value={reviews}
-                        options={(['', 'yes', 'no'] as const).map((v) => [
-                          v,
-                          t(`${k}.hub.reviews.${v}`),
-                        ])}
-                        onChange={(v) => setField('trust_has_reviews', v)}
-                      />
-                    </SiteSettings>
-                  </>,
+                  <CategoryTrustSection
+                    field={field}
+                    page={page}
+                    setField={setField}
+                    reviews={reviews}
+                  />,
                 )}
                 {section(
                   'links',
@@ -513,6 +363,207 @@ function CategoryPage({
         </div>
       )}
     </section>
+  );
+}
+
+function CategoryPageHeader({
+  isCategory,
+  page,
+  copy,
+  status,
+  save,
+  path,
+  open,
+  name,
+  setOpen,
+}: {
+  isCategory: boolean;
+  page: CategoryPageAudit;
+  copy: (text: string) => Promise<void>;
+  status: string;
+  save: Save;
+  path: { params: { path: { id: string; page: string } } };
+  open: boolean;
+  name: string;
+  setOpen: import('react').Dispatch<import('react').SetStateAction<boolean>>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-2 px-3 py-2'>
+      <div className='flex min-w-0 flex-1 items-center gap-2'>
+        {isCategory ? (
+          <>
+            <input
+              readOnly
+              aria-label={t(`${ct}.nameLabel`)}
+              className='min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 py-1 font-medium'
+              value={page.name}
+            />
+            <small className='text-xs text-ink-faint'>
+              {t(`${k}.fromPlatform`)}
+            </small>
+            <button
+              type='button'
+              className='rounded border border-line px-1.5 text-xs'
+              onClick={() => void copy(page.name)}
+            >
+              {t(
+                status === 'error'
+                  ? 'errors.clipboard'
+                  : `${ct}.${status === 'copied' ? 'copied' : 'copy'}`,
+              )}
+            </button>
+          </>
+        ) : (
+          <input
+            key={page.name}
+            aria-label={t(`${ct}.namePlaceholder`)}
+            className='min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 font-medium'
+            placeholder={t(`${ct}.namePlaceholder`)}
+            defaultValue={page.name}
+            onBlur={(e) => {
+              const value = e.target.value;
+              if (value.trim() !== page.name)
+                void save(() =>
+                  unwrap(
+                    api.PUT(
+                      '/api/projects/{id}/site-audit/category-pages/{page}/name',
+                      {
+                        ...path,
+                        body: { name: value },
+                      },
+                    ),
+                  ),
+                );
+            }}
+          />
+        )}
+        <button
+          type='button'
+          className='px-1 text-ink-muted'
+          aria-expanded={open}
+          aria-label={t(`${ct}.toggle`, { name })}
+          onClick={() => setOpen(!open)}
+        >
+          <span
+            aria-hidden='true'
+            className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`}
+          >
+            ›
+          </span>
+        </button>
+      </div>
+      <StatusPill status={page.page_status} />
+      <select
+        aria-label={t(`${ct}.usageLabel`)}
+        className='rounded-lg border border-line bg-surface px-2 py-1'
+        value={page.page_needed}
+        onChange={(e) =>
+          void save(() =>
+            unwrap(
+              api.PUT(
+                '/api/projects/{id}/site-audit/category-pages/{page}/page-needed',
+                {
+                  ...path,
+                  body: { page_needed: e.target.value as PageNeeded },
+                },
+              ),
+            ),
+          )
+        }
+      >
+        {(['needed', 'not_needed', 'undecided'] as const).map((v) => (
+          <option key={v} value={v}>
+            {t(`${k}.needed.${v}`)}
+          </option>
+        ))}
+      </select>
+      {!isCategory && (
+        <button
+          type='button'
+          className='rounded border border-line px-1.5 text-ink-muted hover:text-ink'
+          aria-label={t(`${ct}.remove`, { name })}
+          onClick={() =>
+            void save(() =>
+              unwrap(
+                api.POST(
+                  '/api/projects/{id}/site-audit/category-pages/{page}/remove',
+                  path,
+                ),
+              ),
+            )
+          }
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+function CategoryTrustSection({
+  field,
+  page,
+  setField,
+  reviews,
+}: {
+  field: (
+    name: string,
+    look?: SiteLook,
+    extra?: { cta?: boolean; className?: string },
+  ) => import('react').JSX.Element;
+  page: CategoryPageAudit;
+  setField: SetField;
+  reviews: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <SiteFrame>
+        <small className={siteKicker}>{t(`${ct}.trustKicker`)}</small>
+        {field('trust_title', 'h2')}
+        <SiteGrid>
+          {[1, 2, 3].map((n) => (
+            <article
+              key={n}
+              className='flex min-w-0 flex-col gap-3 rounded-[14px] border border-line p-3.5'
+            >
+              <Image
+                site
+                className='[&>label]:aspect-square [&>label]:min-h-0 [&>label]:max-w-28 [&>label]:rounded-full'
+                value={page.fields[`review${n}_photo`] ?? ''}
+                summary={t(`${ct}.review.photo`)}
+                label={t(`${ct}.review.photoLabel`)}
+                onSave={(v) => setField(`review${n}_photo`, v)}
+              />
+              {(['name', 'caption', 'text'] as const).map((part) => (
+                <SiteText
+                  key={part}
+                  label={t(`${ct}.review.${part}.label`)}
+                  hint={t(`${ct}.review.${part}.hint`)}
+                  value={page.fields[`review${n}_${part}`] ?? ''}
+                  placeholder={t(`${ct}.review.${part}.placeholder`)}
+                  look={part === 'text' ? 'area' : 'text'}
+                  onSave={(v) => setField(`review${n}_${part}`, v)}
+                />
+              ))}
+            </article>
+          ))}
+        </SiteGrid>
+        {reviews === 'no' && <p className={siteEmpty}>{t(`${ct}.trustOff`)}</p>}
+      </SiteFrame>
+      <SiteSettings>
+        <SiteSetting
+          label={t(`${k}.hub.hasReviews`)}
+          value={reviews}
+          options={(['', 'yes', 'no'] as const).map((v) => [
+            v,
+            t(`${k}.hub.reviews.${v}`),
+          ])}
+          onChange={(v) => setField('trust_has_reviews', v)}
+        />
+      </SiteSettings>
+    </>
   );
 }
 
@@ -893,7 +944,6 @@ function CtaInput({
           defaultValue={value}
           placeholder={value}
           aria-haspopup='dialog'
-          aria-expanded={open}
           onClick={() => setOpen(true)}
           onBlur={(e) => {
             if (e.target.value !== value) onSave(e.target.value);

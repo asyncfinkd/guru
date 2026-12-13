@@ -1,21 +1,15 @@
+import { withListKeys } from '../../lib/list-keys';
 import type { BlogNode, BlogSpan } from '@guru/api-client';
-import { createContext, useContext, useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { apiUrl } from '../../lib/api';
 import { imageSrc } from '../analytics/site-audit-view';
+import { PreviewMode, BlogUpload } from './blog-parts-model';
 
 export const kb = 'implementation.blog';
 export const smallBtn =
   'rounded-lg border border-line px-2.5 py-1 text-xs font-medium hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50';
-
-/** «Редактировать» shows the inline editors; «Предпросмотр» only the values. */
-export const PreviewMode = createContext(false);
-
-/** Uploads a picked image; resolves to the value the image field keeps (docs «Image upload»). */
-export const BlogUpload = createContext<
-  ((file: File) => Promise<string>) | null
->(null);
 
 /**
  * An inline page field (legacy `guruBlogFieldV1`): in edit mode a labelled textarea saved on blur; in preview the
@@ -181,10 +175,10 @@ export function BlogImage({
 function Spans({ spans }: { spans: BlogSpan[] }) {
   return (
     <>
-      {spans.map((s, i) =>
+      {withListKeys(spans).map(({ item: s, key }) =>
         s.href ? (
           <a
-            key={i}
+            key={key}
             href={s.href}
             target='_blank'
             rel='noopener noreferrer'
@@ -193,7 +187,7 @@ function Spans({ spans }: { spans: BlogSpan[] }) {
             {s.text}
           </a>
         ) : (
-          <span key={i}>{s.text}</span>
+          <span key={key}>{s.text}</span>
         ),
       )}
     </>
@@ -204,23 +198,23 @@ function Spans({ spans }: { spans: BlogSpan[] }) {
 export function BodyView({ nodes }: { nodes: BlogNode[] }) {
   return (
     <div className='flex flex-col gap-3'>
-      {nodes.map((n, i) => {
+      {withListKeys(nodes).map(({ item: n, key }) => {
         if (n.kind === 'h2')
           return (
-            <h2 key={i} className='text-xl font-semibold'>
+            <h2 key={key} className='text-xl font-semibold'>
               <Spans spans={n.spans} />
             </h2>
           );
         if (n.kind === 'h3')
           return (
-            <h3 key={i} className='text-lg font-semibold'>
+            <h3 key={key} className='text-lg font-semibold'>
               <Spans spans={n.spans} />
             </h3>
           );
         if (n.kind === 'figure') {
           const src = imageSrc(n.src, apiUrl);
           return src ? (
-            <figure key={i}>
+            <figure key={key}>
               <img
                 src={src}
                 alt={n.alt}
@@ -236,7 +230,7 @@ export function BodyView({ nodes }: { nodes: BlogNode[] }) {
           ) : null;
         }
         return (
-          <p key={i}>
+          <p key={key}>
             <Spans spans={n.spans} />
           </p>
         );

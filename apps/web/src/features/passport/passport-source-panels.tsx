@@ -7,8 +7,7 @@ import type {
 } from '@guru/api-client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
-export const k = 'passportSources';
+import { resourceLabel, updatedText, k } from './passport-source-panels-model';
 export type Panel = 'guide' | 'details';
 /** Several resources found: «Выберите ресурс проекта». */
 export type Pending = { options: YandexResource[]; selected: string };
@@ -36,12 +35,6 @@ const LINKS: Record<YandexSource, { home: string; docs: string[] }> = {
     ],
   },
 };
-
-/** Legacy resource label: name · site · account · №id. */
-export const resourceLabel = (
-  r: Pick<YandexResource, 'id' | 'name' | 'owner' | 'site'>,
-) =>
-  [r.name, r.site, r.owner, r.id ? `№${r.id}` : ''].filter(Boolean).join(' · ');
 
 /** «Как предоставить доступ» (legacy `guruPassportSourceGuide`). */
 export function Guide({
@@ -76,33 +69,16 @@ export function Guide({
       className='mt-3 flex flex-col gap-2 text-sm'
     >
       {s !== 'wordstat' && (
-        <div className='flex flex-col gap-1'>
-          <p>
-            {t(`${k}.resource.${s}`)} · {value || t(`${k}.unconfirmed`)}
-            {value && !r && s !== 'webmaster' ? t(`${k}.fromSettings`) : ''}
-          </p>
-          <p>
-            {t(`${k}.login`)} · {login || t(`${k}.unconfirmed`)}
-            {s === 'direct' && login && role ? ` · ${role}` : ''}
-            {login && (
-              <button
-                type='button'
-                className='ml-2 text-brand underline'
-                onClick={() => void copy()}
-              >
-                {t(`${k}.copyLogin`)}
-              </button>
-            )}
-          </p>
-          {s === 'direct' && login && roleKey(view) && (
-            <p className='text-ink-muted'>
-              {t(`${k}.directRole.${roleKey(view)}`)}
-            </p>
-          )}
-          <p role='status' className='text-ink-muted'>
-            {noteText(t, view, sources.target)}
-          </p>
-        </div>
+        <SourceConnectionSummary
+          s={s}
+          value={value}
+          r={r}
+          login={login}
+          role={role}
+          copy={copy}
+          view={view}
+          sources={sources}
+        />
       )}
       <h4 className='font-semibold'>{t(`${k}.whatTitle`)}</h4>
       <p>{t(`${k}.what.${s}`)}</p>
@@ -149,6 +125,57 @@ export function Guide({
   );
 }
 
+function SourceConnectionSummary({
+  s,
+  value,
+  r,
+  login,
+  role,
+  copy,
+  view,
+  sources,
+}: {
+  s: YandexSource;
+  value: string;
+  r: YandexSourceView['resource'];
+  login: string;
+  role: string;
+  copy: () => Promise<void>;
+  view: YandexSourceView;
+  sources: import('@guru/api-client').YandexSources;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-1'>
+      <p>
+        {t(`${k}.resource.${s}`)} · {value || t(`${k}.unconfirmed`)}
+        {value && !r && s !== 'webmaster' ? t(`${k}.fromSettings`) : ''}
+      </p>
+      <p>
+        {t(`${k}.login`)} · {login || t(`${k}.unconfirmed`)}
+        {s === 'direct' && login && role ? ` · ${role}` : ''}
+        {login && (
+          <button
+            type='button'
+            className='ml-2 text-brand underline'
+            onClick={() => void copy()}
+          >
+            {t(`${k}.copyLogin`)}
+          </button>
+        )}
+      </p>
+      {s === 'direct' && login && roleKey(view) && (
+        <p className='text-ink-muted'>
+          {t(`${k}.directRole.${roleKey(view)}`)}
+        </p>
+      )}
+      <p role='status' className='text-ink-muted'>
+        {noteText(t, view, sources.target)}
+      </p>
+    </div>
+  );
+}
+
 /** The Direct role note of the guide (legacy role variants); `CLIENT` depends on the representative role. */
 function roleKey(v: YandexSourceView) {
   const role = v.account?.role ?? '';
@@ -175,23 +202,6 @@ function noteText(
   return t(`${k}.note.${v.note}`);
 }
 
-/** «Последнее обновление»: the time of the newest API import and «данные по <дата>» (legacy `lastSuccess`,
- * `observedThrough`); null = «Не выполнялось». */
-export function updatedText(
-  s: DirectImportStatus | undefined,
-  t: (key: string, o?: Record<string, unknown>) => string,
-  language: string,
-) {
-  if (!s?.updated_at) return null;
-  const at = new Date(s.updated_at).toLocaleString(language, {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  });
-  return s.data_through
-    ? t(`${k}.directImport.through`, { at, date: s.data_through })
-    : at;
-}
-
 type DetailsProps = {
   view: YandexSourceView;
   /** Direct: the API import, for «Последнее обновление». */
@@ -206,6 +216,56 @@ type DetailsProps = {
   /** Direct: «Найти кампании» for the named advertiser login. */
   onAdvertiser: (login: string) => void;
 };
+
+function sourceFacts(
+  view: YandexSourceView,
+  updated: DetailsProps['updated'],
+  authorized: boolean,
+  t: ReturnType<typeof useTranslation>['t'],
+  language: string,
+) {
+  const s = view.source;
+  const wordstat = s === 'wordstat';
+  const accountDetails = view.account;
+  const account = wordstat
+    ? authorized
+      ? t(`${k}.facts.serverKey`)
+      : t(`${k}.facts.accountValue`)
+    : authorized && accountDetails
+      ? `${accountDetails.login || accountDetails.id || t(`${k}.facts.authorizedValue`)}${accountDetails.role ? ` · ${accountDetails.role}` : ''}`
+      : t(`${k}.facts.accountValue`);
+  const api =
+    view.state === 'connected'
+      ? t(`${k}.facts.apiConfirmed`)
+      : view.access === 'forbidden'
+        ? t(`${k}.facts.apiDenied`)
+        : t(`${k}.facts.apiValue`);
+  const checked = view.checked_at
+    ? new Date(view.checked_at).toLocaleString(language, {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      })
+    : t(`${k}.facts.checkedValue`);
+  const facts: [string, string][] = [
+    ['account', account],
+    [
+      'resource',
+      view.resource
+        ? resourceLabel(view.resource)
+        : t(`${k}.facts.resourceValue`),
+    ],
+    ['api', api],
+    ['checked', checked],
+    [
+      'updated',
+      updatedText(updated, t, language) ?? t(`${k}.facts.updatedValue`),
+    ],
+  ];
+  if (s === 'direct' && view.resource?.campaigns?.length)
+    facts.splice(2, 0, ['campaigns', view.resource.campaigns.join(', ')]);
+  if (view.error) facts.push(['diagnostics', view.error]);
+  return facts;
+}
 
 /** «Подробности» (legacy `guruPassportSourceDetails`) with «Отключить». */
 export function Details({
@@ -224,44 +284,7 @@ export function Details({
   const s = view.source;
   const wordstat = s === 'wordstat';
   const authorized = view.state === 'authorized' || view.state === 'connected';
-  const a = view.account;
-  const account = wordstat
-    ? authorized
-      ? t(`${k}.facts.serverKey`)
-      : t(`${k}.facts.accountValue`)
-    : authorized && a
-      ? `${a.login || a.id || t(`${k}.facts.authorizedValue`)}${a.role ? ` · ${a.role}` : ''}`
-      : t(`${k}.facts.accountValue`);
-  const api =
-    view.state === 'connected'
-      ? t(`${k}.facts.apiConfirmed`)
-      : view.access === 'forbidden'
-        ? t(`${k}.facts.apiDenied`)
-        : t(`${k}.facts.apiValue`);
-  const checked = view.checked_at
-    ? new Date(view.checked_at).toLocaleString(i18n.language, {
-        dateStyle: 'short',
-        timeStyle: 'short',
-      })
-    : t(`${k}.facts.checkedValue`);
-  const facts: [string, string][] = [
-    ['account', account],
-    [
-      'resource',
-      view.resource
-        ? resourceLabel(view.resource)
-        : t(`${k}.facts.resourceValue`),
-    ],
-    ['api', api],
-    ['checked', checked],
-    [
-      'updated',
-      updatedText(updated, t, i18n.language) ?? t(`${k}.facts.updatedValue`),
-    ],
-  ];
-  if (s === 'direct' && view.resource?.campaigns?.length)
-    facts.splice(2, 0, ['campaigns', view.resource.campaigns.join(', ')]);
-  if (view.error) facts.push(['diagnostics', view.error]);
+  const facts = sourceFacts(view, updated, authorized, t, i18n.language);
   const button =
     'rounded-lg border border-line bg-surface px-3 py-1 text-sm disabled:opacity-50';
   return (
@@ -281,6 +304,57 @@ export function Details({
           </div>
         ))}
       </dl>
+      <SourceAccountActions
+        pending={pending}
+        s={s}
+        onChoose={onChoose}
+        authorized={authorized}
+        view={view}
+        busy={busy}
+        onAdvertiser={onAdvertiser}
+        wordstat={wordstat}
+        button={button}
+        onCheck={onCheck}
+        checking={checking}
+        onReauthorize={onReauthorize}
+        onDisconnect={onDisconnect}
+      />
+    </div>
+  );
+}
+
+function SourceAccountActions({
+  pending,
+  s,
+  onChoose,
+  authorized,
+  view,
+  busy,
+  onAdvertiser,
+  wordstat,
+  button,
+  onCheck,
+  checking,
+  onReauthorize,
+  onDisconnect,
+}: {
+  pending: DetailsProps['pending'];
+  s: YandexSource;
+  onChoose: (selected: string) => void;
+  authorized: boolean;
+  view: YandexSourceView;
+  busy: boolean;
+  onAdvertiser: (login: string) => void;
+  wordstat: boolean;
+  button: string;
+  onCheck: () => void;
+  checking: boolean;
+  onReauthorize: () => void;
+  onDisconnect: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {!!pending?.options.length && (
         <label className='flex flex-col gap-1'>
           {t(`${k}.chooseResource`)}
@@ -332,7 +406,7 @@ export function Details({
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }
 

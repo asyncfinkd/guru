@@ -1,7 +1,7 @@
 import ru from '@guru/content/locales/ru.json';
 import { describe, expect, it } from 'vitest';
 
-import { RETIRED_COMPANY } from './retired-cards';
+import { RETIRED_COMPANY } from './retired-cards-model';
 
 describe('01 «Gate 2 · Ранее сохранённые разделы»', () => {
   const texts = ru.traffic.retired;

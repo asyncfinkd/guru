@@ -9,7 +9,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import { AuditPill, k, type Save, Text } from './site-audit-parts';
 
@@ -157,112 +157,13 @@ export function CookieCard({
   const { config, message: m } = cookie;
   const docName = (kind: string) => t(`${ck}.documents.${kind}`);
   const answerName = (q: string) => t(`${ck}.answers.${q}`);
-  const modeLabel = (mode: string) => t(`${ck}.modes.${mode}`);
 
   const reason = (() => {
     if (m.kind === 'clarify') return t(`${ck}.messages.clarify`);
     return t(`${ck}.messages.${m.kind}`);
   })();
-  const approveButton = (
-    <button type='button' className={button} onClick={approve}>
-      {t(`${ck}.approve`)}
-    </button>
-  );
-  const verifyLink = (
-    <Link
-      to='/projects/$projectId/gates/$gateSlug'
-      params={{ projectId, gateSlug: 'traffic-readiness' }}
-      className='self-start text-xs underline'
-    >
-      {t(`${ck}.openVerification`)}
-    </Link>
-  );
-  const focusButton = (id: string, label: string) => (
-    <button type='button' className={button} onClick={() => focus(id)}>
-      {label}
-    </button>
-  );
-  const action = (() => {
-    switch (m.kind) {
-      case 'clarify':
-        return (
-          <button
-            type='button'
-            className={button}
-            onClick={() => jump('marketing-system')}
-          >
-            {t(`${ck}.openAnswer`, { name: answerName(m.question) })}
-          </button>
-        );
-      case 'privacy_url':
-        return (
-          <button
-            type='button'
-            className={button}
-            onClick={() => jump('marketing-system')}
-          >
-            {t(`${ck}.openPrivacyUrl`)}
-          </button>
-        );
-      case 'zone':
-        return focusButton('cookie-zone', t(`${ck}.actions.zone`));
-      case 'choose_reject':
-      case 'three_actions':
-        return focusButton('cookie-mode', t(`${ck}.actions.mode`));
-      case 'categories':
-        return focusButton(
-          'cookie-category-analytics',
-          t(`${ck}.actions.categories`),
-        );
-      case 'fill_text':
-      case 'fill_widget':
-      case 'fill_category':
-        return focusButton(`cookie-text-${m.field}`, t(`${ck}.actions.text`));
-      case 'approve':
-      case 'changed':
-        return config ? null : approveButton;
-      case 'approved':
-        return config ? null : verifyLink;
-      default:
-        return null;
-    }
-  })();
-
-  // «Согласуемые действия посетителя»: reject-capable modes when consent is required.
-  const modeOptions = [
-    ...(cookie.none_allowed ? ['none'] : []),
-    ...MODES.filter(
-      (x) => !cookie.requires_consent || (ACTIONS[x] ?? []).includes('reject'),
-    ),
-  ];
-  const saved = value('cookie_mode');
-  if (saved && !modeOptions.includes(saved)) modeOptions.push(saved);
   const planFields = (
-    <div className='grid gap-3 sm:grid-cols-2'>
-      <Select
-        id='cookie-zone'
-        label={t(`${ck}.zone`)}
-        value={value('cookie_zone')}
-        options={[
-          ['', t(`${ck}.zoneAuto`)],
-          ...ZONES.map((z): [string, string] => [z, t(`${ck}.zones.${z}`)]),
-        ]}
-        onChange={(v) => setField('cookie_zone', v)}
-      />
-      <Select
-        id='cookie-mode'
-        label={t(`${ck}.mode`)}
-        value={saved}
-        options={[
-          [
-            '',
-            `${t(`${ck}.auto`)} · ${modeOptions.includes(cookie.auto_mode) ? modeLabel(cookie.auto_mode) : t(`${ck}.byTerms`)}`,
-          ],
-          ...modeOptions.map((x): [string, string] => [x, modeLabel(x)]),
-        ]}
-        onChange={(v) => setField('cookie_mode', v)}
-      />
-    </div>
+    <CookiePlanFields cookie={cookie} value={value} setField={setField} />
   );
 
   const copy = (content: string) => {
@@ -318,7 +219,11 @@ export function CookieCard({
         role='status'
       >
         <p>{reason}</p>
-        {action}
+        <CookieNextAction
+          cookie={cookie}
+          projectId={projectId}
+          approve={approve}
+        />
       </aside>
       {config ? (
         <T972Editor
@@ -327,9 +232,15 @@ export function CookieCard({
           planFields={planFields}
           setField={setField}
           approve={
-            ['approve', 'changed'].includes(m.kind) ? approveButton : null
+            ['approve', 'changed'].includes(m.kind) ? (
+              <CookieApproveButton approve={approve} />
+            ) : null
           }
-          verify={cookie.approved ? verifyLink : null}
+          verify={
+            cookie.approved ? (
+              <CookieVerificationLink projectId={projectId} />
+            ) : null
+          }
           copy={() =>
             copy(
               [
@@ -399,80 +310,236 @@ export function CookieCard({
               </div>
             </details>
           )}
-          <details className='rounded-lg border border-line'>
-            <summary className='cursor-pointer px-3 py-2 text-sm'>
-              {t(`${ck}.sources`)}
-            </summary>
-            <div className='flex flex-col gap-3 border-t border-line p-3 text-xs'>
-              {planFields}
-              <dl className='grid gap-2 sm:grid-cols-[auto_1fr]'>
-                <dt>
-                  <Link
-                    to='/projects/$projectId/passport'
-                    params={{ projectId }}
-                    className='underline'
-                  >
-                    {t(`${ck}.home`)}
-                  </Link>
-                </dt>
-                <dd>
-                  {cookie.home || t(`${ck}.noAddress`)}
-                  {cookie.home && cookie.home_from_platform
-                    ? ` · ${t(`${ck}.usedInGate0`)}`
-                    : ''}
-                </dd>
-                <dt>
-                  <button
-                    type='button'
-                    className='underline'
-                    onClick={() => jump('marketing-system')}
-                  >
-                    {t(`${ck}.privacyUrl`)}
-                  </button>
-                </dt>
-                <dd>
-                  {cookie.documents.find((d) => d.kind === 'privacy')?.url ||
-                    t(`${ck}.noAddress`)}
-                </dd>
-                {cookie.answers.map((a) => (
-                  <div key={a.question} className='contents'>
-                    <dt>
-                      <button
-                        type='button'
-                        className='underline'
-                        onClick={() => jump('marketing-system')}
-                      >
-                        {answerName(a.question)} · Gate 0
-                      </button>
-                    </dt>
-                    <dd>
-                      {a.value
-                        ? t(
-                            `startingPoint.platform.questions.${a.question}.options.${a.value}`,
-                          )
-                        : t(`${ck}.toFill`)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <p>
-                <strong>{t(`${ck}.zone`)}</strong> ·{' '}
-                {cookie.zone
-                  ? t(`${ck}.zones.${cookie.zone}`)
-                  : t(`${ck}.zoneUnknown`)}
-                {cookie.zone && cookie.zone_auto
-                  ? ` · ${t(`${ck}.fromGate2`)}`
-                  : ''}
-              </p>
-              <Ext href={t('startingPoint.platform.helpUrls.cookie_banner')}>
-                {t(`${ck}.requirements`)}
-              </Ext>
-              {prior}
-            </div>
-          </details>
+          <CookieSources
+            planFields={planFields}
+            projectId={projectId}
+            cookie={cookie}
+            answerName={answerName}
+            prior={prior}
+          />
         </>
       )}
     </LazyDetails>
+  );
+}
+
+function CookiePlanFields({
+  cookie,
+  value,
+  setField,
+}: {
+  cookie: CookieAudit;
+  value: (key: string) => string;
+  setField: (key: string, value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const modeLabel = (mode: string) => t(`${ck}.modes.${mode}`);
+  // «Согласуемые действия посетителя»: reject-capable modes when consent is required.
+  const modeOptions = [
+    ...(cookie.none_allowed ? ['none'] : []),
+    ...MODES.filter(
+      (x) => !cookie.requires_consent || (ACTIONS[x] ?? []).includes('reject'),
+    ),
+  ];
+  const saved = value('cookie_mode');
+  if (saved && !modeOptions.includes(saved)) modeOptions.push(saved);
+  return (
+    <div className='grid gap-3 sm:grid-cols-2'>
+      <Select
+        id='cookie-zone'
+        label={t(`${ck}.zone`)}
+        value={value('cookie_zone')}
+        options={[
+          ['', t(`${ck}.zoneAuto`)],
+          ...ZONES.map((z): [string, string] => [z, t(`${ck}.zones.${z}`)]),
+        ]}
+        onChange={(v) => setField('cookie_zone', v)}
+      />
+      <Select
+        id='cookie-mode'
+        label={t(`${ck}.mode`)}
+        value={saved}
+        options={[
+          [
+            '',
+            `${t(`${ck}.auto`)} · ${modeOptions.includes(cookie.auto_mode) ? modeLabel(cookie.auto_mode) : t(`${ck}.byTerms`)}`,
+          ],
+          ...modeOptions.map((x): [string, string] => [x, modeLabel(x)]),
+        ]}
+        onChange={(v) => setField('cookie_mode', v)}
+      />
+    </div>
+  );
+}
+
+function CookieApproveButton({ approve }: { approve: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button type='button' className={button} onClick={approve}>
+      {t(`${ck}.approve`)}
+    </button>
+  );
+}
+
+function CookieVerificationLink({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  return (
+    <Link
+      to='/projects/$projectId/gates/$gateSlug'
+      params={{ projectId, gateSlug: 'traffic-readiness' }}
+      className='self-start text-xs underline'
+    >
+      {t(`${ck}.openVerification`)}
+    </Link>
+  );
+}
+
+function CookieNextAction({
+  cookie,
+  projectId,
+  approve,
+}: {
+  cookie: CookieAudit;
+  projectId: string;
+  approve: () => void;
+}) {
+  const { t } = useTranslation();
+  const { config, message: m } = cookie;
+  const answerName = (q: string) => t(`${ck}.answers.${q}`);
+  const focusButton = (id: string, label: string) => (
+    <button type='button' className={button} onClick={() => focus(id)}>
+      {label}
+    </button>
+  );
+  switch (m.kind) {
+    case 'clarify':
+      return (
+        <button
+          type='button'
+          className={button}
+          onClick={() => jump('marketing-system')}
+        >
+          {t(`${ck}.openAnswer`, { name: answerName(m.question) })}
+        </button>
+      );
+    case 'privacy_url':
+      return (
+        <button
+          type='button'
+          className={button}
+          onClick={() => jump('marketing-system')}
+        >
+          {t(`${ck}.openPrivacyUrl`)}
+        </button>
+      );
+    case 'zone':
+      return focusButton('cookie-zone', t(`${ck}.actions.zone`));
+    case 'choose_reject':
+    case 'three_actions':
+      return focusButton('cookie-mode', t(`${ck}.actions.mode`));
+    case 'categories':
+      return focusButton(
+        'cookie-category-analytics',
+        t(`${ck}.actions.categories`),
+      );
+    case 'fill_text':
+    case 'fill_widget':
+    case 'fill_category':
+      return focusButton(`cookie-text-${m.field}`, t(`${ck}.actions.text`));
+    case 'approve':
+    case 'changed':
+      return config ? null : <CookieApproveButton approve={approve} />;
+    case 'approved':
+      return config ? null : <CookieVerificationLink projectId={projectId} />;
+    default:
+      return null;
+  }
+}
+
+function CookieSources({
+  planFields,
+  projectId,
+  cookie,
+  answerName,
+  prior,
+}: {
+  planFields: import('react').JSX.Element;
+  projectId: string;
+  cookie: CookieAudit;
+  answerName: (q: string) => string;
+  prior: import('react').JSX.Element | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='rounded-lg border border-line'>
+      <summary className='cursor-pointer px-3 py-2 text-sm'>
+        {t(`${ck}.sources`)}
+      </summary>
+      <div className='flex flex-col gap-3 border-t border-line p-3 text-xs'>
+        {planFields}
+        <dl className='grid gap-2 sm:grid-cols-[auto_1fr]'>
+          <dt>
+            <Link
+              to='/projects/$projectId/passport'
+              params={{ projectId }}
+              className='underline'
+            >
+              {t(`${ck}.home`)}
+            </Link>
+          </dt>
+          <dd>
+            {cookie.home || t(`${ck}.noAddress`)}
+            {cookie.home && cookie.home_from_platform
+              ? ` · ${t(`${ck}.usedInGate0`)}`
+              : ''}
+          </dd>
+          <dt>
+            <button
+              type='button'
+              className='underline'
+              onClick={() => jump('marketing-system')}
+            >
+              {t(`${ck}.privacyUrl`)}
+            </button>
+          </dt>
+          <dd>
+            {cookie.documents.find((d) => d.kind === 'privacy')?.url ||
+              t(`${ck}.noAddress`)}
+          </dd>
+          {cookie.answers.map((a) => (
+            <div key={a.question} className='contents'>
+              <dt>
+                <button
+                  type='button'
+                  className='underline'
+                  onClick={() => jump('marketing-system')}
+                >
+                  {answerName(a.question)} · Gate 0
+                </button>
+              </dt>
+              <dd>
+                {a.value
+                  ? t(
+                      `startingPoint.platform.questions.${a.question}.options.${a.value}`,
+                    )
+                  : t(`${ck}.toFill`)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          <strong>{t(`${ck}.zone`)}</strong> ·{' '}
+          {cookie.zone
+            ? t(`${ck}.zones.${cookie.zone}`)
+            : t(`${ck}.zoneUnknown`)}
+          {cookie.zone && cookie.zone_auto ? ` · ${t(`${ck}.fromGate2`)}` : ''}
+        </p>
+        <Ext href={t('startingPoint.platform.helpUrls.cookie_banner')}>
+          {t(`${ck}.requirements`)}
+        </Ext>
+        {prior}
+      </div>
+    </details>
   );
 }
 
@@ -954,16 +1021,13 @@ function Preview({
           {t(`${ck}.t972.openWidget`)}
         </button>
       )}
-      <a
-        href={REOPEN}
+      <button
+        type='button'
         className='underline'
-        onClick={(e) => {
-          e.preventDefault();
-          setView('banner');
-        }}
+        onClick={() => setView('banner')}
       >
         {config.text.reopenLabel}
-      </a>
+      </button>
       {view === 'closed' && status && (
         <p className='text-ink-muted' role='status'>
           {status}

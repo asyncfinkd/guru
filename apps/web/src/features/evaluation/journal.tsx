@@ -297,6 +297,7 @@ function IterationForm({
     field(
       key,
       <textarea
+        aria-label={t(`${f}.${key}`)}
         className={input}
         rows={2}
         value={d[key]}
@@ -313,6 +314,7 @@ function IterationForm({
         {field(
           'campaign',
           <select
+            aria-label={t(`${f}.campaign`)}
             className={input}
             value={d.campaign_id ?? ''}
             onChange={(e) => set('campaign_id', e.target.value || null)}
@@ -328,6 +330,7 @@ function IterationForm({
         {field(
           'changeDate',
           <input
+            aria-label={t(`${f}.changeDate`)}
             type='date'
             className={input}
             value={d.change_date}
@@ -337,6 +340,7 @@ function IterationForm({
         {field(
           'level',
           <select
+            aria-label={t(`${f}.level`)}
             className={input}
             value={d.level}
             onChange={(e) => set('level', e.target.value as EvalIterationLevel)}
@@ -359,6 +363,7 @@ function IterationForm({
         {field(
           'metric',
           <select
+            aria-label={t(`${f}.metric`)}
             className={input}
             value={d.target_metric ?? ''}
             onChange={(e) =>
@@ -379,6 +384,7 @@ function IterationForm({
         {field(
           'checkDate',
           <input
+            aria-label={t(`${f}.checkDate`)}
             type='date'
             className={input}
             value={d.check_date ?? ''}
@@ -388,6 +394,7 @@ function IterationForm({
         {field(
           'status',
           <select
+            aria-label={t(`${f}.status`)}
             className={input}
             value={d.status}
             onChange={(e) =>

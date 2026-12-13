@@ -23,9 +23,11 @@ import {
   CalendarCardView,
   EventForm,
   type Feedback,
+} from './marketing-calendar-cards';
+import {
   calendarErrorMessage,
   newDraft,
-} from './marketing-calendar-cards';
+} from './marketing-calendar-cards-model';
 import {
   formatLongDay,
   formatMonth,
@@ -552,13 +554,17 @@ function Settings({
 }) {
   const { t } = useTranslation();
   const { note } = useCalendarMutations(projectId);
-  const [period, setPeriod] = useState(data.note);
+  const [periodDraft, setPeriod] = useState<string>();
+  const period = periodDraft ?? data.note;
   const [message, setMessage] = useState('');
   const { view } = data;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     note.mutate(period, {
-      onSuccess: () => setMessage(t(`${kc}.messages.saved`)),
+      onSuccess: () => {
+        setPeriod((draft) => (draft === period ? undefined : draft));
+        setMessage(t(`${kc}.messages.saved`));
+      },
       onError: (err) => setMessage(calendarErrorMessage(err, t)),
     });
   };

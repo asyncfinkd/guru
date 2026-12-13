@@ -4,7 +4,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 
-import { CompanyRsyaCard, companyRsyaQuery } from './company-rsya';
+import { CompanyRsyaCard } from './company-rsya';
+import { companyRsyaQuery } from './company-rsya-model';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../lib/api', async (original) => ({

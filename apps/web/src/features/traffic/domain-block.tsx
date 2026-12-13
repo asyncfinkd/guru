@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type DomainService,
   type SiteCheckObservation,
@@ -182,8 +183,8 @@ function Details({ o }: { o: SiteCheckObservation }) {
       {o.chains.map((c) => (
         <p key={c.start} className='break-all'>
           <strong>{c.start}</strong>
-          {c.hops.map((h, i) => (
-            <span key={i}>
+          {withListKeys(c.hops).map(({ item: h, key }) => (
+            <span key={key}>
               <br />
               {h.url} → {text(h.code ?? h.error)}
               {h.location && ` → ${h.location}`}

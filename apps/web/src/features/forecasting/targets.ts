@@ -7,7 +7,7 @@ import type {
 } from '@guru/api-client';
 
 import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
-import { blockAnchor } from '../starting-point/company-foundation';
+import { blockAnchor } from '../starting-point/company-foundation-model';
 
 /** Where a Gate 5 link leads: a gate page and anchor, or the project passport. */
 export type Target = { gateSlug: string; hash?: string } | 'passport';

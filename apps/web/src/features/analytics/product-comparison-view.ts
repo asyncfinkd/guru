@@ -104,7 +104,7 @@ export function sortQueries(view: QueriesView, sort: QuerySort): QueriesView {
 }
 
 /** Columns per page of «Сравнение · Продукт/Услуга»: two, one on a screen up to `NARROW_WIDTH` px. */
-export const PAGE_SIZE = 2;
+const PAGE_SIZE = 2;
 export const NARROW_WIDTH = 700;
 export const pageSize = (narrow: boolean) => (narrow ? 1 : PAGE_SIZE);
 

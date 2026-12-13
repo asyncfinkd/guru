@@ -41,14 +41,14 @@ export type Narrow = { membership: Membership | 'all'; newOnly: boolean };
 export const NO_NARROW: Narrow = { membership: 'all', newOnly: false };
 
 /** `all`, `primary`, `additional:<id>` or `outside` (unassigned and «Компания»). */
-export function inFilter(bucket: string, filter: string): boolean {
+function inFilter(bucket: string, filter: string): boolean {
   if (filter === 'all') return true;
   if (filter === 'outside') return bucket === 'pending' || bucket === 'company';
   return bucket === filter;
 }
 
 /** Search on the normalized phrase (lower case, `ё` → `е`, punctuation as spaces). */
-export function normalizeSearch(value: string): string {
+function normalizeSearch(value: string): string {
   return value
     .toLocaleLowerCase('ru-RU')
     .replace(/ё/g, 'е')

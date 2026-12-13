@@ -3,13 +3,14 @@ import { useContext, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { apiUrl } from '../../lib/api';
-import { ImageUpload, k, Text } from './site-audit-parts';
+import { k, Text } from './site-audit-parts';
+import { ImageUpload } from './site-audit-parts-model';
 import { SiteHint, SitePhoto, siteSmallButton } from './site-audit-site';
 import { imageSrc, uploadedName } from './site-audit-view';
 
 const pk = `${k}.product`;
 const ACCEPT = 'image/jpeg,image/png,image/webp';
-export const MAX_PHOTOS = 4;
+const MAX_PHOTOS = 4;
 /** «×» on a photo or a card of the page editor. */
 const removeButton =
   'grid size-5 place-items-center rounded-[5px] border border-line bg-surface text-xs leading-none text-ink hover:bg-canvas';
@@ -23,18 +24,25 @@ function useUpload(onError: (message: string) => void) {
     run: async (files: File[]) => {
       if (!upload) return [];
       setBusy(true);
-      const values: string[] = [];
-      const failures: string[] = [];
-      for (const file of files) {
-        try {
-          values.push(await upload(file));
-        } catch (e) {
-          failures.push(`${file.name}: ${e instanceof Error ? e.message : ''}`);
-        }
+      try {
+        const results = await Promise.allSettled(
+          files.map((file) => upload(file)),
+        );
+        const values: string[] = [];
+        const failures: string[] = [];
+        results.forEach((result, index) => {
+          if (result.status === 'fulfilled') values.push(result.value);
+          else {
+            const message =
+              result.reason instanceof Error ? result.reason.message : '';
+            failures.push(`${files[index]?.name ?? ''}: ${message}`);
+          }
+        });
+        if (failures.length) onError(failures.join('\n'));
+        return values;
+      } finally {
+        setBusy(false);
       }
-      setBusy(false);
-      if (failures.length) onError(failures.join('\n'));
-      return values;
     },
   };
 }

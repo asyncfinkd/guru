@@ -14,6 +14,7 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -39,25 +40,35 @@ const textButton = 'text-sm font-semibold hover:underline disabled:opacity-50';
 const input =
   'w-full rounded-md border border-line bg-surface px-3 py-2 text-sm font-normal text-ink focus:outline-none focus:ring-2 focus:ring-ink/20';
 
-/** Which service has an open step form: one at a time on the page (legacy `g2StepCloseOtherEditors`). */
+type Draft = { id: string } | { groupIndex: number; newId: string };
+type ActiveDraft = { serviceId: string; draft: Draft };
+
+/** Only one service can have its step editor open at a time. */
 const ActiveForm = createContext<{
-  active: string | null;
-  setActive: (id: string | null) => void;
+  activeForm: ActiveDraft | null;
+  openForm: (draft: ActiveDraft) => void;
+  closeForm: (serviceId?: string) => void;
 }>({
-  active: null,
-  setActive: () => {},
+  activeForm: null,
+  openForm: () => {},
+  closeForm: () => {},
 });
 
 export function StepEditorProvider({ children }: { children: ReactNode }) {
-  const [active, setActive] = useState<string | null>(null);
-  return (
-    <ActiveForm.Provider value={{ active, setActive }}>
-      {children}
-    </ActiveForm.Provider>
+  const [activeForm, setActiveForm] = useState<ActiveDraft | null>(null);
+  const value = useMemo(
+    () => ({
+      activeForm,
+      openForm: setActiveForm,
+      closeForm: (serviceId?: string) =>
+        setActiveForm((current) =>
+          !serviceId || current?.serviceId === serviceId ? null : current,
+        ),
+    }),
+    [activeForm],
   );
+  return <ActiveForm.Provider value={value}>{children}</ActiveForm.Provider>;
 }
-
-type Draft = { id: string } | { groupIndex: number; newId: string };
 
 /** The removed step kept for «Отменить» for 6 s (legacy `g2StepUndo`). */
 type Undo = {
@@ -82,11 +93,10 @@ export function StepEditor({
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { active, setActive } = useContext(ActiveForm);
-  const [draftState, setDraft] = useState<Draft | null>(null);
+  const { activeForm, openForm, closeForm } = useContext(ActiveForm);
   const [confirming, setConfirming] = useState('');
   const [undo, setUndo] = useState<Undo | null>(null);
-  const draft = active === service.id ? draftState : null;
+  const draft = activeForm?.serviceId === service.id ? activeForm.draft : null;
   const layout = service.layout as TrafficLayout;
 
   const save = useMutation({
@@ -111,11 +121,6 @@ export function StepEditor({
       qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
   });
 
-  // Another block opened its form: this one closes (legacy `g2StepCloseOtherEditors`).
-  useEffect(() => {
-    if (active !== service.id) setDraft(null);
-  }, [active, service.id]);
-
   useEffect(() => {
     if (!undo) return;
     const timer = setTimeout(() => setUndo(null), 6000);
@@ -123,12 +128,11 @@ export function StepEditor({
   }, [undo]);
 
   const open = (d: Draft) => {
-    setActive(service.id);
-    setDraft(d);
+    openForm({ serviceId: service.id, draft: d });
     setConfirming('');
   };
   const close = () => {
-    setDraft(null);
+    closeForm(service.id);
     setConfirming('');
   };
   const remove = (step: TrafficServiceStep) => {
@@ -242,8 +246,7 @@ export function StepEditor({
                           disabled={save.isPending}
                           onClick={() => {
                             if (hasData(step, website, crm)) {
-                              setActive(service.id);
-                              setDraft(null);
+                              closeForm();
                               setConfirming(step.id);
                             } else remove(step);
                           }}

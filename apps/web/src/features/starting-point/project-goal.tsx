@@ -6,7 +6,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -248,9 +248,11 @@ function GoalEntry({
   const [conflict, setConflict] = useState(false);
   // The latest saved goal; `null` until the first save of a project without goals.
   const latest = useRef<CompanyGoal | null>(goal);
-  if (goal && (!latest.current || goal.version > latest.current.version))
-    latest.current = goal;
-  const saved = useRef<Draft>(toDraft(goal));
+  useLayoutEffect(() => {
+    if (goal && (!latest.current || goal.version > latest.current.version))
+      latest.current = goal;
+  }, [goal]);
+  const saved = useRef(draft);
 
   const save = (next: Draft) => {
     if (FIELDS.every((f) => next[f] === saved.current[f])) return;

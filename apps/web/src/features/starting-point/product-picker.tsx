@@ -28,23 +28,7 @@ const fromServer = (s: ProductSelection): Selection => ({
   productId: s.product_id ?? null,
 });
 
-/** «Для какой категории / какого продукта фиксируем данные?», filters Все / Заполнены / Не заполнены and the path
- * «Проект → Категория → Продукт» (legacy `guruV194ProductSelectHtml`, one selection for every gate). `readiness`
- * is the gate's own product status; `suffix` the option label after the name (empty = the name alone). */
-export function ProductPicker({
-  projectId,
-  readiness,
-  suffix,
-  children,
-}: {
-  projectId: string;
-  readiness: (p: Product) => BlockStatus;
-  suffix: (p: Product) => string;
-  children: (selected: Product | null, products: Product[]) => ReactNode;
-}) {
-  const { t } = useTranslation();
-  const g = 'startingPoint.gate';
-  const catalog = useQuery(catalogQuery(projectId));
+function useProductSelection(projectId: string) {
   const queryClient = useQueryClient();
   const saved = useQuery(productSelectionQuery(projectId));
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -72,6 +56,65 @@ export function ProductPicker({
     window.addEventListener(PRODUCT_SELECTION_EVENT, onSelect);
     return () => window.removeEventListener(PRODUCT_SELECTION_EVENT, onSelect);
   }, []);
+  const choose = (next: Selection) => {
+    setCategoryId(next.categoryId);
+    setProductId(next.productId);
+    void api
+      .PUT('/api/projects/{id}/product-selection', {
+        params: { path: { id: projectId } },
+        body: {
+          category_id: next.categoryId || null,
+          uncategorized: next.categoryId === '',
+          product_id: next.productId,
+        },
+      })
+      .then(
+        ({ data }) =>
+          data &&
+          queryClient.setQueryData(
+            productSelectionQuery(projectId).queryKey,
+            data,
+          ),
+      );
+  };
+  return { categoryId, productId, restored, choose };
+}
+
+function filterProducts(
+  products: Product[],
+  filter: Filter,
+  readiness: (p: Product) => BlockStatus,
+) {
+  if (filter === 'all') return products;
+  const filled = filter === 'filled';
+  return products.filter((p) => (readiness(p) === 'ready') === filled);
+}
+
+function productHint(hasCategory: boolean, total: number, visible: number) {
+  if (!hasCategory) return 'pickCategoryFirst';
+  if (!total) return 'noProducts';
+  return visible ? 'chooseProduct' : 'noFiltered';
+}
+
+/** «Для какой категории / какого продукта фиксируем данные?», filters Все / Заполнены / Не заполнены and the path
+ * «Проект → Категория → Продукт» (legacy `guruV194ProductSelectHtml`, one selection for every gate). `readiness`
+ * is the gate's own product status; `suffix` the option label after the name (empty = the name alone). */
+export function ProductPicker({
+  projectId,
+  readiness,
+  suffix,
+  children,
+}: {
+  projectId: string;
+  readiness: (p: Product) => BlockStatus;
+  suffix: (p: Product) => string;
+  children: (selected: Product | null, products: Product[]) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const g = 'startingPoint.gate';
+  const catalog = useQuery(catalogQuery(projectId));
+  const { categoryId, productId, restored, choose } =
+    useProductSelection(projectId);
   const [filter, setFilter] = useState<Filter>('all');
   const readyCount = (ps: Product[]) =>
     ps.filter((p) => readiness(p) === 'ready').length;
@@ -94,36 +137,9 @@ export function ProductPicker({
       : null;
   const inCategory =
     category === null ? [] : productsInCategory(products, category);
-  const filtered = inCategory.filter((p) =>
-    filter === 'all'
-      ? true
-      : filter === 'filled'
-        ? readiness(p) === 'ready'
-        : readiness(p) !== 'ready',
-  );
+  const filtered = filterProducts(inCategory, filter, readiness);
   const selected = inCategory.find((p) => p.id === productId) ?? null;
 
-  const choose = (next: Selection) => {
-    setCategoryId(next.categoryId);
-    setProductId(next.productId);
-    void api
-      .PUT('/api/projects/{id}/product-selection', {
-        params: { path: { id: projectId } },
-        body: {
-          category_id: next.categoryId || null,
-          uncategorized: next.categoryId === '',
-          product_id: next.productId,
-        },
-      })
-      .then(
-        ({ data }) =>
-          data &&
-          queryClient.setQueryData(
-            productSelectionQuery(projectId).queryKey,
-            data,
-          ),
-      );
-  };
   const chooseCategory = (id: string | null) => {
     setFilter('all');
     choose({
@@ -133,14 +149,9 @@ export function ProductPicker({
     });
   };
   const ready = readyCount(inCategory);
-  const productPlaceholder =
-    category === null
-      ? t(`${g}.pickCategoryFirst`)
-      : !inCategory.length
-        ? t(`${g}.noProducts`)
-        : !filtered.length
-          ? t(`${g}.noFiltered`)
-          : t(`${g}.chooseProduct`);
+  const productPlaceholder = t(
+    `${g}.${productHint(category !== null, inCategory.length, filtered.length)}`,
+  );
 
   return (
     <>

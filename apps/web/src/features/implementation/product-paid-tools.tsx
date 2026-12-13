@@ -28,7 +28,7 @@ import { SearchGroupsStep } from './search-groups';
 import { SearchLaunchStep, SearchPlanStep } from './search-launch';
 import { VkRow } from './vk-row';
 
-export const CAMPAIGN_PILL: Record<SearchCampaignStatus, BlockStatus> = {
+const CAMPAIGN_PILL: Record<SearchCampaignStatus, BlockStatus> = {
   not_started: 'not_started',
   in_progress: 'in_progress',
   ready_to_launch: 'ready',

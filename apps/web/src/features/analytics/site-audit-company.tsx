@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
 import { Image, k, type Save } from './site-audit-parts';
-import { SiteCtaField, siteLook, SiteInput } from './site-audit-site';
+import { SiteCtaField, SiteInput } from './site-audit-site';
+import { siteLook } from './site-audit-site-model';
 import { charCount } from './site-audit-view';
 
 /** Pieces of the company page cards of «Структура сайта — аудит» drawn as the site the visitor sees (legacy
@@ -54,7 +55,7 @@ export function CategoryCard({
   save: Save;
 }) {
   const { t } = useTranslation();
-  const [count, setCount] = useState(charCount(c.description));
+  const [count, setCount] = useState(() => charCount(c.description));
   const path = { params: { path: { id: projectId, category_id: c.id } } };
   const move = (direction: 'up' | 'down') =>
     void save(() =>

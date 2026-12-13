@@ -274,10 +274,10 @@ export function RsyaExclusions({
           type='button'
           className={smallBtn}
           onClick={() =>
-            void navigator.clipboard.writeText(l.exclusions_copy).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            )
+            void navigator.clipboard
+              .writeText(l.exclusions_copy)
+              .then(() => setCopied(true))
+              .catch(() => setCopied(false))
           }
         >
           {t(`${k}.${copied ? 'copied' : 'copy'}`)}

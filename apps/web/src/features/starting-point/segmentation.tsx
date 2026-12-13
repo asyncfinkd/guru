@@ -1,7 +1,7 @@
 import { ApiError, type CompanySegment, unwrap } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState, useLayoutEffect } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Alert, Button, TextAreaField, TextField } from '../../components/ui';
@@ -17,7 +17,7 @@ import {
 import {
   requestPortrait,
   targetAudienceQuery,
-} from '../analytics/target-audience';
+} from '../analytics/target-audience-model';
 import { fieldError } from './field-error';
 import { SegmentationSkeleton } from './skeletons';
 import {
@@ -273,8 +273,10 @@ function SegmentEntry({
   const [state, setState] = useState<SaveState>({ kind: 'idle' });
   const [conflict, setConflict] = useState(false);
   const latest = useRef(segment);
-  if (segment.version > latest.current.version) latest.current = segment;
-  const saved = useRef<Draft>(toDraft(segment));
+  useLayoutEffect(() => {
+    if (segment.version > latest.current.version) latest.current = segment;
+  }, [segment]);
+  const saved = useRef(draft);
 
   const save = () => {
     const next = draft;

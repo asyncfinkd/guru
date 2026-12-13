@@ -1,4 +1,4 @@
-import type { Navigator, NavigatorPath, Product } from '@guru/api-client';
+import type { Navigator, Product } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
@@ -10,21 +10,9 @@ import { type NavigatorState, type Quick, quickKey } from './navigator-store';
 import { field, ghostBtn, linkBtn } from './ui';
 import { unitTitle } from './unit-title';
 import { useOpenTarget } from './use-open-target';
+import { quickIndex } from './navigator-quick-model';
 
 const k = 'navigator.quick';
-
-/** The viewed step of a quick route: the remembered step (a sidebar click or ◀ / ▶) while it is on the path, else
- * the first step not done, else the first (legacy `nowGuideCurrent`). */
-export function quickIndex(
-  path: NavigatorPath,
-  remembered: string | undefined,
-): number {
-  const at = remembered
-    ? path.steps.findIndex((s) => `${s.gate}:${s.key}` === remembered)
-    : -1;
-  if (at >= 0) return at;
-  return path.next ?? 0;
-}
 
 /** «Компания целиком» / «Продукт или услуга целиком» (docs/domain/05 «Quick routes»). */
 export function QuickRoute({
@@ -129,6 +117,67 @@ export function QuickRoute({
     go(i);
     if (target) void open(target);
   };
+  const { next, currentTarget, missing } = quickRouteLinks(
+    path,
+    current,
+    finished,
+    scope,
+    productId,
+    data,
+  );
+
+  return (
+    <div className='flex flex-col gap-2.5 text-xs'>
+      {header}
+      {picker}
+      <QuickRouteProgress
+        current={current}
+        openStep={openStep}
+        index={index}
+        title={title}
+        path={path}
+        finished={finished}
+        gateLabel={gateLabel}
+        missing={missing}
+        qk={qk}
+        currentTarget={currentTarget}
+        open={open}
+      />
+      <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
+        <summary className='cursor-pointer font-medium'>
+          {t('navigator.route.howCounted')}
+        </summary>
+        <p className='mt-1.5 text-ink-muted'>
+          {t(`${k}.howCountedText`, { percent: path.launch_readiness })}
+        </p>
+      </details>
+      <QuickRouteNavigation
+        next={next}
+        path={path}
+        openStep={openStep}
+        title={title}
+        current={current}
+        index={index}
+        go={go}
+        set={set}
+        qk={qk}
+        scope={scope}
+        data={data}
+        gateLabel={gateLabel}
+      />
+    </div>
+  );
+}
+
+function quickRouteLinks(
+  path: NonNullable<Navigator['company_path']>,
+  current: NonNullable<Navigator['company_path']>['steps'][number] | undefined,
+  finished: boolean,
+  scope: Quick,
+  productId: string | null,
+  data: Navigator | undefined,
+) {
+  const level = scope === 'product' ? 'product' : 'company';
   const next = path.next != null ? path.steps[path.next] : null;
   const currentTarget = current
     ? navTarget(current.gate, current.key, level, productId)
@@ -143,10 +192,136 @@ export function QuickRoute({
         )
       : undefined;
 
+  return { next, currentTarget, missing };
+}
+
+function QuickRouteNavigation({
+  next,
+  path,
+  openStep,
+  title,
+  current,
+  index,
+  go,
+  set,
+  qk,
+  scope,
+  data,
+  gateLabel,
+}: {
+  next:
+    NonNullable<Navigator['company_path']>['steps'][number] | null | undefined;
+  path: NonNullable<Navigator['company_path']>;
+  openStep: (i: number) => void;
+  title: (
+    gate: Parameters<typeof unitTitle>[2],
+    key: string,
+    own?: string | null,
+  ) => string;
+  current: NonNullable<Navigator['company_path']>['steps'][number] | undefined;
+  index: number;
+  go: (i: number) => void;
+  set: (change: (s: NavigatorState) => NavigatorState) => void;
+  qk: string;
+  scope: string;
+  data: Navigator | undefined;
+  gateLabel: (slug: string) => string;
+}) {
+  const { t } = useTranslation();
   return (
-    <div className='flex flex-col gap-2.5 text-xs'>
-      {header}
-      {picker}
+    <>
+      {next && path.next != null && (
+        <div className='flex flex-col gap-1'>
+          <span className='text-ink-faint'>{t(`${k}.next`)}</span>
+          <button
+            type='button'
+            className={linkBtn}
+            onClick={() => openStep(path.next ?? 0)}
+          >
+            {title(next.gate, next.key, next.title)} →
+          </button>
+        </div>
+      )}
+      {current && (
+        <div className='flex gap-1.5'>
+          <button
+            type='button'
+            className={ghostBtn}
+            disabled={index === 0}
+            onClick={() => go(index - 1)}
+          >
+            {t('navigator.route.prev')}
+          </button>
+          <button
+            type='button'
+            className={ghostBtn}
+            disabled={index + 1 >= path.steps.length}
+            onClick={() => go(index + 1)}
+          >
+            {t('navigator.route.next')}
+          </button>
+          <button
+            type='button'
+            className={ghostBtn}
+            onClick={() =>
+              set((s) => ({ ...s, quick: { ...s.quick, [qk]: '' } }))
+            }
+          >
+            {t('navigator.route.current')}
+          </button>
+        </div>
+      )}
+      {scope === 'company' && data && data.out_of_scope.length > 0 && (
+        <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
+          <summary className='cursor-pointer font-medium'>
+            {t(`${k}.outOfScope`, { n: data.out_of_scope.length })}
+          </summary>
+          <p className='mt-1.5 text-ink-muted'>{t(`${k}.outOfScopeText`)}</p>
+          <ul className='mt-1 flex list-disc flex-col gap-0.5 pl-4'>
+            {data.out_of_scope.map((u) => (
+              <li key={`${u.gate}:${u.key}`}>
+                {gateLabel(u.gate)} · {title(u.gate, u.key)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+function QuickRouteProgress({
+  current,
+  openStep,
+  index,
+  title,
+  path,
+  finished,
+  gateLabel,
+  missing,
+  qk,
+  currentTarget,
+  open,
+}: {
+  current: NonNullable<Navigator['company_path']>['steps'][number] | undefined;
+  openStep: (i: number) => void;
+  index: number;
+  title: (
+    gate: Parameters<typeof unitTitle>[2],
+    key: string,
+    own?: string | null,
+  ) => string;
+  path: NonNullable<Navigator['company_path']>;
+  finished: boolean;
+  gateLabel: (slug: string) => string;
+  missing: Navigator['missing'][number] | undefined;
+  qk: string;
+  currentTarget: ReturnType<typeof navTarget>;
+  open: ReturnType<typeof useOpenTarget>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {current ? (
         <>
           <button
@@ -208,70 +383,6 @@ export function QuickRoute({
           open={(target) => void open(target)}
         />
       )}
-      <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
-        <summary className='cursor-pointer font-medium'>
-          {t('navigator.route.howCounted')}
-        </summary>
-        <p className='mt-1.5 text-ink-muted'>
-          {t(`${k}.howCountedText`, { percent: path.launch_readiness })}
-        </p>
-      </details>
-      {next && path.next != null && (
-        <div className='flex flex-col gap-1'>
-          <span className='text-ink-faint'>{t(`${k}.next`)}</span>
-          <button
-            type='button'
-            className={linkBtn}
-            onClick={() => openStep(path.next ?? 0)}
-          >
-            {title(next.gate, next.key, next.title)} →
-          </button>
-        </div>
-      )}
-      {current && (
-        <div className='flex gap-1.5'>
-          <button
-            type='button'
-            className={ghostBtn}
-            disabled={index === 0}
-            onClick={() => go(index - 1)}
-          >
-            {t('navigator.route.prev')}
-          </button>
-          <button
-            type='button'
-            className={ghostBtn}
-            disabled={index + 1 >= path.steps.length}
-            onClick={() => go(index + 1)}
-          >
-            {t('navigator.route.next')}
-          </button>
-          <button
-            type='button'
-            className={ghostBtn}
-            onClick={() =>
-              set((s) => ({ ...s, quick: { ...s.quick, [qk]: '' } }))
-            }
-          >
-            {t('navigator.route.current')}
-          </button>
-        </div>
-      )}
-      {scope === 'company' && data && data.out_of_scope.length > 0 && (
-        <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
-          <summary className='cursor-pointer font-medium'>
-            {t(`${k}.outOfScope`, { n: data.out_of_scope.length })}
-          </summary>
-          <p className='mt-1.5 text-ink-muted'>{t(`${k}.outOfScopeText`)}</p>
-          <ul className='mt-1 flex list-disc flex-col gap-0.5 pl-4'>
-            {data.out_of_scope.map((u) => (
-              <li key={`${u.gate}:${u.key}`}>
-                {gateLabel(u.gate)} · {title(u.gate, u.key)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
+    </>
   );
 }

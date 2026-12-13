@@ -91,7 +91,7 @@ export const companiesDefault: CompaniesView = {
   direction: 'desc',
 };
 
-export type CompanyRow = Competitor & {
+type CompanyRow = Competitor & {
   typeLabel: string;
   queries: Phrase[];
   count: number;
@@ -183,14 +183,13 @@ export const queriesDefault: QueriesView = {
   sort: '',
   direction: 'desc',
 };
-export const RELEVANCE_ORDER = ['high', 'medium', 'low', 'unrated'] as const;
+const RELEVANCE_ORDER = ['high', 'medium', 'low', 'unrated'] as const;
 export type RelevanceKey = (typeof RELEVANCE_ORDER)[number];
 
-export const relevanceKey = (p: Phrase): RelevanceKey =>
-  p.relevance ?? 'unrated';
+const relevanceKey = (p: Phrase): RelevanceKey => p.relevance ?? 'unrated';
 
 /** Searched = finished or somebody was found by it; otherwise cells stay empty. */
-export const searched = (p: Phrase) => p.finished || p.counts.total > 0;
+const searched = (p: Phrase) => p.finished || p.counts.total > 0;
 
 export function queries(
   phrases: Phrase[],
@@ -287,7 +286,7 @@ export function yandexOrder<T extends Phrase>(phrases: T[]): T[] {
   );
 }
 
-export const PAGE_SIZE = 3;
+const PAGE_SIZE = 3;
 
 /** Competitors of the type filter and page; an empty type falls back to «Все». */
 export function columns<T extends Competitor>(

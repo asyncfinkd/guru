@@ -6,34 +6,18 @@ import {
   type PassportScope,
   unwrap,
 } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Card } from '../../components/ui';
 import { api, catalogQuery, errorMessage } from '../../lib/api';
 import { catalogGroups } from './catalog-groups';
-import { Rows, day } from './passport-metric-rows';
+import { Rows } from './passport-metric-rows';
+import { day } from './passport-metric-rows-model';
+import { passportMetricsQuery } from './passport-metrics-model';
 
 const k = 'passportMetrics';
 const LENGTHS: PassportPeriodLength[] = ['7', '14', '28', 'custom'];
-
-export const passportMetricsQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'passport-metrics'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/passport-metrics', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-    // A passport fetch is queued or running: ask again until its facts are in.
-    refetchInterval: (q) => (q.state.data?.fetching ? 3000 : false),
-  });
 
 function useRange() {
   const { t } = useTranslation();

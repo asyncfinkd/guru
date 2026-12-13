@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type AudienceField,
   type AudienceOffer,
@@ -6,44 +7,20 @@ import {
   type TargetAudience,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { OfferHistory } from '../starting-point/offer-history';
 import { items, preview } from './audience-view';
-
-export const targetAudienceQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'target-audience'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/target-audience', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
+import { targetAudienceQuery, PENDING_KEY } from './target-audience-model';
 
 /** DOM id of the block, for the Gate 0 «Открыть связанный портрет» link. */
 export const AUDIENCE_ANCHOR = 'gate1-target-audience';
-const PENDING_KEY = 'guru:audience-portrait';
-
-/** Remembers which portrait the Gate 1 block should show after navigation. */
-export function requestPortrait(projectId: string, portraitId: string) {
-  try {
-    sessionStorage.setItem(PENDING_KEY, `${projectId}:${portraitId}`);
-    localStorage.setItem(
-      `guru:open:${projectId}:analytics:target-audience`,
-      '1',
-    );
-  } catch {
-    // Storage unavailable: Gate 1 opens without selecting the portrait.
-  }
-}
 
 function takePendingPortrait(projectId: string): string | null {
   try {
@@ -178,13 +155,13 @@ export function TargetAudienceBlock({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!activeId || scrolled.current || !audience.data || !panelRef.current)
       return;
-    scrolled.current = true;
     // Wait for the router scroll reset and the blocks above to settle, as the Gate 0 links do.
     const panel = panelRef.current;
-    setTimeout(
-      () => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-      600,
-    );
+    const timer = setTimeout(() => {
+      scrolled.current = true;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 600);
+    return () => clearTimeout(timer);
   }, [activeId, audience.data]);
 
   if (audience.isError)
@@ -488,13 +465,14 @@ function Panel({
                 ref={selectRef}
                 className='h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink'
                 value={segment.linked ? (segment.company_segment_id ?? '') : ''}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const next = e.target.value || null;
                   const taken = data.sources.find(
                     (s) => s.id === next,
                   )?.portrait_id;
                   if (taken && taken !== segment.id) return;
-                  void onLink(next).then(() => setLinkOpen(false));
+                  const linked = await onLink(next);
+                  if (linked) setLinkOpen(false);
                 }}
               >
                 <option value=''>{t(`${k}.notLinked`)}</option>
@@ -552,6 +530,46 @@ function rawValue(segment: AudienceSegment, row: Row): string {
     : '';
 }
 
+function audienceRowValue(
+  segment: AudienceSegment,
+  row: Row,
+  t: ReturnType<typeof useTranslation>['t'],
+) {
+  const k = 'analytics.audience';
+  const raw = rawValue(segment, row);
+  const offer = segment.offer;
+  const wording: OfferWording | null =
+    row.kind === 'value' && offer
+      ? 'unified'
+      : row.kind === 'cta' && offer
+        ? (row.field as OfferWording)
+        : null;
+  const editable =
+    row.kind === 'need' ||
+    !!wording ||
+    (row.kind === 'value' && !offer && segment.value_editable);
+  const empty = !raw.trim();
+  const missing = row.kind !== 'need' && !offer && !editable && empty;
+  const list = items(raw, row.field);
+  const { text, rest } = preview(list, row.field);
+  const display = missing
+    ? t(`${k}.noData`)
+    : text || (editable ? t(`${k}.addValue`) : t(`${k}.noData`));
+
+  const mainClass = `flex min-w-0 flex-1 items-center gap-1 text-left ${empty || missing ? 'text-ink-faint' : ''}`;
+  return {
+    raw,
+    offer,
+    wording,
+    editable,
+    empty,
+    missing,
+    rest,
+    display,
+    mainClass,
+  };
+}
+
 function AudienceRow({
   row,
   segment,
@@ -575,89 +593,17 @@ function AudienceRow({
   const [editing, setEditing] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const label = t(`${k}.fields.${row.field}`);
-  const raw = rawValue(segment, row);
-  const offer = segment.offer;
-  const wording: OfferWording | null =
-    row.kind === 'value' && offer
-      ? 'unified'
-      : row.kind === 'cta' && offer
-        ? (row.field as OfferWording)
-        : null;
-  const editable =
-    row.kind === 'need' ||
-    !!wording ||
-    (row.kind === 'value' && !offer && segment.value_editable);
-  const empty = !raw.trim();
-  const missing = row.kind !== 'need' && !offer && !editable && empty;
-  const list = items(raw, row.field);
-  const { text, rest } = preview(list, row.field);
-  const display = missing
-    ? t(`${k}.noData`)
-    : text || (editable ? t(`${k}.addValue`) : t(`${k}.noData`));
-
-  let icon: ReactNode = null;
-  if (!editing) {
-    if (row.kind === 'benefit' && offer)
-      icon = (
-        <button
-          type='button'
-          className={iconClass}
-          title={t(`${k}.benefitSource`)}
-          aria-label={t(`${k}.benefitSourceAria`, { label })}
-          onClick={() => jump('offer')}
-        >
-          <Icon name='source' />
-        </button>
-      );
-    else if (wording)
-      icon = (
-        <button
-          type='button'
-          className={iconClass}
-          title={
-            wording === 'unified'
-              ? t(`${k}.refineOffer`)
-              : t(`${k}.refine`, { label })
-          }
-          aria-label={
-            wording === 'unified'
-              ? t(`${k}.refineOffer`)
-              : t(`${k}.refine`, { label })
-          }
-          onClick={() => setEditing(true)}
-        >
-          <Icon name='edit' />
-        </button>
-      );
-    else if (missing)
-      icon = (
-        <button
-          type='button'
-          className={iconClass}
-          title={segment.linked ? t(`${k}.noOffer`) : t(`${k}.notLinkedSource`)}
-          aria-label={
-            segment.linked ? t(`${k}.noOfferAria`) : t(`${k}.notLinkedAria`)
-          }
-          onClick={onMissing}
-        >
-          <Icon name='link' />
-        </button>
-      );
-    else if (!empty && editable)
-      icon = (
-        <button
-          type='button'
-          className={iconClass}
-          title={t(`${k}.edit`, { label })}
-          aria-label={t(`${k}.editAria`, { label })}
-          onClick={() => setEditing(true)}
-        >
-          <Icon name='edit' />
-        </button>
-      );
-  }
-
-  const mainClass = `flex min-w-0 flex-1 items-center gap-1 text-left ${empty || missing ? 'text-ink-faint' : ''}`;
+  const {
+    raw,
+    offer,
+    wording,
+    editable,
+    empty,
+    missing,
+    rest,
+    display,
+    mainClass,
+  } = audienceRowValue(segment, row, t);
   return (
     <div className='grid grid-cols-[7rem_1fr] gap-2 border-t border-line py-2 first:border-t-0'>
       <span className='text-xs text-ink-muted'>{label}</span>
@@ -688,42 +634,31 @@ function AudienceRow({
         ) : (
           <>
             <div className='flex items-start gap-1'>
-              {empty && editable ? (
-                <button
-                  type='button'
-                  className={mainClass}
-                  onClick={() => setEditing(true)}
-                >
-                  {display}
-                </button>
-              ) : wording ? (
-                <button
-                  type='button'
-                  className={mainClass}
-                  aria-expanded={historyOpen}
-                  onClick={() => setHistoryOpen((o) => !o)}
-                >
-                  {display}
-                </button>
-              ) : rest.length ? (
-                <button
-                  type='button'
-                  className={mainClass}
-                  aria-expanded={expanded}
-                  onClick={() => setExpanded((o) => !o)}
-                >
-                  <span className='truncate'>{display}</span>
-                  <small className='shrink-0 text-xs text-ink-muted'>
-                    {t(`${k}.more`, { count: rest.length })}
-                  </small>
-                  <Icon name='expand' />
-                </button>
-              ) : (
-                <span className={`${mainClass} whitespace-pre-line`}>
-                  {display}
-                </span>
-              )}
-              {icon}
+              <AudienceRowValue
+                empty={empty}
+                editable={editable}
+                mainClass={mainClass}
+                display={display}
+                wording={wording}
+                historyOpen={historyOpen}
+                expanded={expanded}
+                remaining={rest.length}
+                onEdit={() => setEditing(true)}
+                onToggleHistory={() => setHistoryOpen((o) => !o)}
+                onToggleExpanded={() => setExpanded((o) => !o)}
+              />
+              <AudienceRowAction
+                kind={row.kind}
+                offer={offer}
+                wording={wording}
+                label={label}
+                missing={missing}
+                linked={segment.linked}
+                empty={empty}
+                editable={editable}
+                onEdit={() => setEditing(true)}
+                onMissing={onMissing}
+              />
             </div>
             {wording && offer && historyOpen && (
               <OfferHistory
@@ -735,8 +670,8 @@ function AudienceRow({
             )}
             {expanded && rest.length > 0 && (
               <ul className='list-disc pl-5 text-xs'>
-                {rest.map((item, i) => (
-                  <li key={i}>{item}</li>
+                {withListKeys(rest).map(({ item: item, key }) => (
+                  <li key={key}>{item}</li>
                 ))}
               </ul>
             )}
@@ -745,6 +680,149 @@ function AudienceRow({
       </div>
     </div>
   );
+}
+
+function AudienceRowValue({
+  empty,
+  editable,
+  mainClass,
+  display,
+  wording,
+  historyOpen,
+  expanded,
+  remaining,
+  onEdit,
+  onToggleHistory,
+  onToggleExpanded,
+}: {
+  empty: boolean;
+  editable: boolean;
+  mainClass: string;
+  display: string;
+  wording: OfferWording | null;
+  historyOpen: boolean;
+  expanded: boolean;
+  remaining: number;
+  onEdit: () => void;
+  onToggleHistory: () => void;
+  onToggleExpanded: () => void;
+}) {
+  const { t } = useTranslation();
+  const k = 'analytics.audience';
+  return empty && editable ? (
+    <button type='button' className={mainClass} onClick={onEdit}>
+      {display}
+    </button>
+  ) : wording ? (
+    <button
+      type='button'
+      className={mainClass}
+      aria-expanded={historyOpen}
+      onClick={onToggleHistory}
+    >
+      {display}
+    </button>
+  ) : remaining ? (
+    <button
+      type='button'
+      className={mainClass}
+      aria-expanded={expanded}
+      onClick={onToggleExpanded}
+    >
+      <span className='truncate'>{display}</span>
+      <small className='shrink-0 text-xs text-ink-muted'>
+        {t(`${k}.more`, { count: remaining })}
+      </small>
+      <Icon name='expand' />
+    </button>
+  ) : (
+    <span className={`${mainClass} whitespace-pre-line`}>{display}</span>
+  );
+}
+
+function AudienceRowAction({
+  kind,
+  offer,
+  wording,
+  label,
+  missing,
+  linked,
+  empty,
+  editable,
+  onEdit,
+  onMissing,
+}: {
+  kind: Row['kind'];
+  offer: AudienceSegment['offer'];
+  wording: OfferWording | null;
+  label: string;
+  missing: boolean;
+  linked: AudienceSegment['linked'];
+  empty: boolean;
+  editable: boolean;
+  onEdit: () => void;
+  onMissing: () => void;
+}) {
+  const { t } = useTranslation();
+  const k = 'analytics.audience';
+  if (kind === 'benefit' && offer)
+    return (
+      <button
+        type='button'
+        className={iconClass}
+        title={t(`${k}.benefitSource`)}
+        aria-label={t(`${k}.benefitSourceAria`, { label })}
+        onClick={() => jump('offer')}
+      >
+        <Icon name='source' />
+      </button>
+    );
+  if (wording)
+    return (
+      <button
+        type='button'
+        className={iconClass}
+        title={
+          wording === 'unified'
+            ? t(`${k}.refineOffer`)
+            : t(`${k}.refine`, { label })
+        }
+        aria-label={
+          wording === 'unified'
+            ? t(`${k}.refineOffer`)
+            : t(`${k}.refine`, { label })
+        }
+        onClick={onEdit}
+      >
+        <Icon name='edit' />
+      </button>
+    );
+  if (missing)
+    return (
+      <button
+        type='button'
+        className={iconClass}
+        title={linked ? t(`${k}.noOffer`) : t(`${k}.notLinkedSource`)}
+        aria-label={linked ? t(`${k}.noOfferAria`) : t(`${k}.notLinkedAria`)}
+        onClick={onMissing}
+      >
+        <Icon name='link' />
+      </button>
+    );
+  if (!empty && editable)
+    return (
+      <button
+        type='button'
+        className={iconClass}
+        title={t(`${k}.edit`, { label })}
+        aria-label={t(`${k}.editAria`, { label })}
+        onClick={onEdit}
+      >
+        <Icon name='edit' />
+      </button>
+    );
+
+  return null;
 }
 
 function ApproveEditor({
@@ -791,6 +869,8 @@ function ApproveEditor({
     <div className='flex flex-col gap-2'>
       <textarea
         ref={draft}
+        // The editor mounts after the user explicitly chooses to approve an offer.
+        // react-doctor-disable-next-line react-doctor/no-autofocus
         autoFocus
         rows={3}
         className='w-full resize-y rounded-lg border border-line bg-surface px-2 py-1'

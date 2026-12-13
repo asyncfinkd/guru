@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   ApiError,
   type CompanyUsp,
@@ -72,8 +73,8 @@ export function UspBlock({ projectId }: { projectId: string }) {
             {t('startingPoint.usp.history')}
           </summary>
           <ul className='divide-y divide-line border-t border-line'>
-            {history.map((text, i) => (
-              <li key={i} className='px-4 py-2 text-sm'>
+            {withListKeys(history).map(({ item: text, key }) => (
+              <li key={key} className='px-4 py-2 text-sm'>
                 {text}
               </li>
             ))}
@@ -95,7 +96,7 @@ function UspForm({
   const serial = useSerial();
   const invalidate = useInvalidateProject(projectId);
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial));
-  const saved = useRef<Draft>(toDraft(initial));
+  const saved = useRef(draft);
   const version = useRef(initial.version);
   const [state, setState] = useState<SaveState>({ kind: 'idle' });
   const [conflict, setConflict] = useState(false);

@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
-import { passportMetricsQuery } from '../passport/passport-metrics';
+import { passportMetricsQuery } from '../passport/passport-metrics-model';
 import { trafficReadinessQuery } from './traffic-query';
 import { Pill } from './traffic-ui';
 
@@ -75,84 +75,64 @@ export function MetrikaPrimaryGoal({
     <div className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'>
       <h5 className='text-sm font-semibold'>{t(`${k}.title`)}</h5>
       <p className='text-xs text-ink-muted'>{t(`${k}.lead`)}</p>
-      {goal ? (
-        <p className='flex flex-wrap items-center gap-2 text-sm'>
-          <strong>
-            {t(`${k}.current`, { name: goal.name || '—', id: goal.id })}
-          </strong>
-          <Pill
-            status={
-              goal.state === 'works'
-                ? 'ready'
-                : goal.state === 'not_works'
-                  ? 'problem'
-                  : 'not_started'
-            }
-            label={t(`${k}.state.${stateKey}`)}
-          />
-        </p>
-      ) : (
-        <p className='text-sm text-ink-muted'>{t(`${k}.none`)}</p>
-      )}
-      {otherCounter && (
-        <Alert>
-          {t(`${k}.otherCounter`, { counter: goal.counter, bound })}
-        </Alert>
-      )}
-      {notConnected && (
-        <p className='flex flex-wrap items-center gap-2 text-xs text-ink-muted'>
-          {t(`${k}.notConnected`)}
-          <Link
-            to='/projects/$projectId/passport'
-            params={{ projectId }}
-            className='font-medium text-ink underline'
-          >
-            {t(`${k}.openPassport`)}
-          </Link>
-        </p>
-      )}
-      {list.isError && !notConnected && (
-        <Alert>{errorMessage(list.error, t('errors.generic'))}</Alert>
-      )}
-      {save.isError && (
-        <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
-      )}
-      {picking && !notConnected && (
-        <div className='flex flex-col gap-1'>
-          {list.isPending ? (
-            <p className='text-xs text-ink-muted'>{t(`${k}.loading`)}</p>
-          ) : list.data && list.data.goals.length === 0 ? (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.empty`, { counter: list.data.counter })}
-            </p>
-          ) : list.data ? (
-            <label className='flex flex-col gap-1 text-xs'>
-              <span className='text-ink-muted'>
-                {t(`${k}.select`, { counter: list.data.counter })}
-              </span>
-              <select
-                className='w-full max-w-md rounded-lg border border-line bg-surface px-2 py-1 text-sm'
-                value={goal && !otherCounter ? goal.id : ''}
-                disabled={busy}
-                onChange={(e) => {
-                  if (!e.target.value) return;
-                  save.mutate(
-                    { goal_id: e.target.value },
-                    { onSuccess: () => setPicking(false) },
-                  );
-                }}
-              >
-                <option value=''>{t(`${k}.placeholder`)}</option>
-                {list.data.goals.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {t(`${k}.option`, { name: g.name || '—', id: g.id })}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
-      )}
+      <PrimaryGoalStatus
+        goal={goal}
+        stateKey={stateKey}
+        otherCounter={otherCounter}
+        bound={bound}
+        notConnected={notConnected}
+        projectId={projectId}
+        list={list}
+        save={save}
+      />
+      <PrimaryGoalPicker
+        picking={picking}
+        notConnected={notConnected}
+        list={list}
+        goal={goal}
+        otherCounter={otherCounter}
+        busy={busy}
+        onPick={(id) =>
+          save.mutate({ goal_id: id }, { onSuccess: () => setPicking(false) })
+        }
+      />
+      <PrimaryGoalActions
+        busy={busy}
+        setPicking={setPicking}
+        picking={picking}
+        goal={goal}
+        otherCounter={otherCounter}
+        save={save}
+      />
+    </div>
+  );
+}
+
+function PrimaryGoalActions({
+  busy,
+  setPicking,
+  picking,
+  goal,
+  otherCounter,
+  save,
+}: {
+  busy: boolean;
+  setPicking: import('react').Dispatch<import('react').SetStateAction<boolean>>;
+  picking: boolean;
+  goal: MetrikaFields['primary_goal'] | null;
+  otherCounter: boolean;
+  save: {
+    isError: boolean;
+    error: unknown;
+    mutate: (body: {
+      goal_id: string;
+      state?: MetrikaGoalState | null;
+    }) => void;
+  };
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       <div className='flex flex-wrap gap-2'>
         <button
           type='button'
@@ -203,6 +183,148 @@ export function MetrikaPrimaryGoal({
       {goal?.state === 'works' && !otherCounter && (
         <p className='text-xs text-ink-muted'>{t(`${k}.passportNote`)}</p>
       )}
-    </div>
+    </>
+  );
+}
+
+function PrimaryGoalPicker({
+  picking,
+  notConnected,
+  list,
+  goal,
+  otherCounter,
+  busy,
+  onPick,
+}: {
+  picking: boolean;
+  notConnected: boolean;
+  list: {
+    isPending: boolean;
+    isError: boolean;
+    error: unknown;
+    data?: import('@guru/api-client').MetrikaGoalList;
+  };
+  goal: MetrikaFields['primary_goal'] | null;
+  otherCounter: boolean;
+  busy: boolean;
+  onPick: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {picking && !notConnected && (
+        <div className='flex flex-col gap-1'>
+          {list.isPending ? (
+            <p className='text-xs text-ink-muted'>{t(`${k}.loading`)}</p>
+          ) : list.data && list.data.goals.length === 0 ? (
+            <p className='text-xs text-ink-muted'>
+              {t(`${k}.empty`, { counter: list.data.counter })}
+            </p>
+          ) : list.data ? (
+            <label className='flex flex-col gap-1 text-xs'>
+              <span className='text-ink-muted'>
+                {t(`${k}.select`, { counter: list.data.counter })}
+              </span>
+              <select
+                className='w-full max-w-md rounded-lg border border-line bg-surface px-2 py-1 text-sm'
+                value={goal && !otherCounter ? goal.id : ''}
+                disabled={busy}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  onPick(e.target.value);
+                }}
+              >
+                <option value=''>{t(`${k}.placeholder`)}</option>
+                {list.data.goals.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {t(`${k}.option`, { name: g.name || '—', id: g.id })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+      )}
+    </>
+  );
+}
+
+function PrimaryGoalStatus({
+  goal,
+  stateKey,
+  otherCounter,
+  bound,
+  notConnected,
+  projectId,
+  list,
+  save,
+}: {
+  goal: MetrikaFields['primary_goal'] | null;
+  stateKey: string;
+  otherCounter: boolean;
+  bound: string | undefined;
+  notConnected: boolean;
+  projectId: string;
+  list: {
+    isPending: boolean;
+    isError: boolean;
+    error: unknown;
+    data?: import('@guru/api-client').MetrikaGoalList;
+  };
+  save: {
+    isError: boolean;
+    error: unknown;
+    mutate: (body: {
+      goal_id: string;
+      state?: MetrikaGoalState | null;
+    }) => void;
+  };
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {goal ? (
+        <p className='flex flex-wrap items-center gap-2 text-sm'>
+          <strong>
+            {t(`${k}.current`, { name: goal.name || '—', id: goal.id })}
+          </strong>
+          <Pill
+            status={
+              goal.state === 'works'
+                ? 'ready'
+                : goal.state === 'not_works'
+                  ? 'problem'
+                  : 'not_started'
+            }
+            label={t(`${k}.state.${stateKey}`)}
+          />
+        </p>
+      ) : (
+        <p className='text-sm text-ink-muted'>{t(`${k}.none`)}</p>
+      )}
+      {otherCounter && goal && (
+        <Alert>
+          {t(`${k}.otherCounter`, { counter: goal.counter, bound })}
+        </Alert>
+      )}
+      {notConnected && (
+        <p className='flex flex-wrap items-center gap-2 text-xs text-ink-muted'>
+          {t(`${k}.notConnected`)}
+          <Link
+            to='/projects/$projectId/passport'
+            params={{ projectId }}
+            className='font-medium text-ink underline'
+          >
+            {t(`${k}.openPassport`)}
+          </Link>
+        </p>
+      )}
+      {list.isError && !notConnected && (
+        <Alert>{errorMessage(list.error, t('errors.generic'))}</Alert>
+      )}
+      {save.isError && (
+        <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
+      )}
+    </>
   );
 }

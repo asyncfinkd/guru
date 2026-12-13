@@ -212,10 +212,10 @@ the format.
 4. `e2e` (on main and nightly): Playwright against compose stack.
 5. `docker`: build `apps/api` image (distroless), push on tag.
 
-The separate Code quality workflow reports Knip findings for the pnpm workspace
-and React Doctor findings introduced by a change in `@guru/web`. A manual run
-scans all of `@guru/web`. Run `pnpm quality:knip` or `pnpm quality:react`
-locally.
+The Code quality workflow runs Knip across the pnpm workspace and fails on
+findings. React Doctor scans all of `@guru/web` and requires a score of 100/100.
+Run `pnpm quality:knip` or `pnpm quality:react` locally for diagnostics. CI
+requests the score from React Doctor's scoring service.
 
 ## Deployment (v1)
 

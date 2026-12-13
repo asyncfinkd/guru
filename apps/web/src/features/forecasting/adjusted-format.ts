@@ -1,7 +1,10 @@
+const amountFormatter = new Intl.NumberFormat('ru-RU', {
+  maximumFractionDigits: 2,
+});
+
 import type { AdjustedChange, AdjustedUnit } from '@guru/api-client';
 
-const number = (v: number) =>
-  new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(v);
+const number = (v: number) => amountFormatter.format(v);
 
 /** A value of «После корректировок» as legacy `gsfV14Format` shows it: up to two decimals, «%» or « ₽»; `none`
  * when there is no number. */

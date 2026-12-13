@@ -21,15 +21,13 @@ import { api, errorMessage } from '../../lib/api';
 import { reveal, stepAnchor, stepTitle } from '../gates/sidebar-anchors';
 import { CompanyGoalMetricLink } from '../starting-point/company-goal-metric-link';
 import { StatusPill } from '../starting-point/status-pill';
+import { reportBaselineKey, baselineAnchor } from './report-baseline-model';
 
 const k = 'reports.baseline';
 const linkCls =
   'text-sm font-medium text-brand underline-offset-2 hover:underline';
 
-export const reportBaselineKey = (projectId: string, productId?: string) =>
-  ['project', projectId, 'report', 'baseline', productId ?? 'company'] as const;
-
-export const reportBaselineQuery = (projectId: string, productId?: string) =>
+const reportBaselineQuery = (projectId: string, productId?: string) =>
   queryOptions({
     queryKey: reportBaselineKey(projectId, productId),
     queryFn: () =>
@@ -40,10 +38,6 @@ export const reportBaselineQuery = (projectId: string, productId?: string) =>
       ),
   });
 
-/** The DOM id of the section: history events of a checkpoint open it. */
-export const baselineAnchor = (productId?: string) =>
-  productId ? 'report-baseline-product' : 'report-baseline';
-
 /** A Gate 2 block of the checkpoint's readiness: a company sidebar step or a product service. */
 const readinessTitle = (t: TFunction, key: string) =>
   key.startsWith('product-')
@@ -51,10 +45,10 @@ const readinessTitle = (t: TFunction, key: string) =>
     : stepTitle(t, 'traffic-readiness', { key });
 
 /** ru-RU, up to two decimals (legacy `g7ReportFormat`). */
-const amount = (value: string) =>
-  new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(
-    Number(value),
-  );
+const amountFormatter = new Intl.NumberFormat('ru-RU', {
+  maximumFractionDigits: 2,
+});
+const amount = (value: string) => amountFormatter.format(Number(value));
 
 /** `2026-12-06T10:00:00.123Z` → `2026-12-06 10:00:00 UTC` (legacy `g7ReportTime`). */
 const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;

@@ -1,5 +1,4 @@
 import {
-  ApiError,
   type ProductGoal,
   type ProductGoalMetric,
   type ProductGoalMode,
@@ -18,12 +17,13 @@ import {
 } from '../../components/ui';
 import { api, errorMessage, productGoalQuery } from '../../lib/api';
 import {
+  conflictDetails,
   decimalOrNull,
   isConflict,
   orNull,
   useSerial,
 } from '../../lib/autosave';
-import { blockAnchor } from './company-foundation';
+import { blockAnchor } from './company-foundation-model';
 import { fieldError } from './field-error';
 
 const METRICS: ProductGoalMetric[] = [
@@ -150,17 +150,11 @@ export function ProductGoalSection({
   );
 }
 
-function Editor({
-  projectId,
-  productId,
-  initial,
-}: {
-  projectId: string;
-  productId: string;
-  initial: ProductGoal;
-}) {
-  const { t } = useTranslation();
-  const k = 'startingPoint.productGoal';
+function useProductGoalDraft(
+  projectId: string,
+  productId: string,
+  initial: ProductGoal,
+) {
   const queryClient = useQueryClient();
   const serial = useSerial();
   const [goal, setGoal] = useState(initial);
@@ -194,16 +188,12 @@ function Editor({
           result,
         );
       } catch (err) {
-        if (isConflict(err) && err instanceof ApiError) {
-          const current = (
-            err.body?.error.details as { current?: ProductGoal } | undefined
-          )?.current;
-          if (current) {
-            latest.current = current;
-            setGoal(current);
-            draftRef.current = toDraft(current);
-            setDraftState(draftRef.current);
-          }
+        const current = conflictDetails<ProductGoal>(err)?.current;
+        if (current) {
+          latest.current = current;
+          setGoal(current);
+          draftRef.current = toDraft(current);
+          setDraftState(draftRef.current);
         }
         setError(err);
         setNote('error');
@@ -261,6 +251,27 @@ function Editor({
     set({ metric, details }, true);
   };
 
+  const setTarget = (value: string) =>
+    setDetail({ [slotOf(draftRef.current)]: value });
+
+  return {
+    goal,
+    draft,
+    note,
+    error,
+    flush,
+    set,
+    setDetail,
+    chooseMetric,
+    setTarget,
+  };
+}
+
+function describeGoalTarget(
+  draft: Draft,
+  t: ReturnType<typeof useTranslation>['t'],
+) {
+  const k = 'startingPoint.productGoal';
   const metric = draft.metric;
   const kind = !metric
     ? 'none'
@@ -269,8 +280,6 @@ function Editor({
       : MONEY.includes(metric)
         ? 'money'
         : 'rate';
-  const detail = detailOf(draft);
-  const weekly = draft.mode === 'weekly';
   const targetLabel = !metric
     ? t(`${k}.target.none`)
     : metric === 'roi'
@@ -278,6 +287,34 @@ function Editor({
       : t(`${k}.target.${metric}`) +
         t(weeklySlot(draft) ? `${k}.target.perWeek` : `${k}.target.perPeriod`) +
         (kind === 'money' ? t(`${k}.target.rub`) : '');
+  return { metric, kind, targetLabel };
+}
+
+function Editor({
+  projectId,
+  productId,
+  initial,
+}: {
+  projectId: string;
+  productId: string;
+  initial: ProductGoal;
+}) {
+  const { t } = useTranslation();
+  const k = 'startingPoint.productGoal';
+  const {
+    goal,
+    draft,
+    note,
+    error,
+    flush,
+    set,
+    setDetail,
+    chooseMetric,
+    setTarget,
+  } = useProductGoalDraft(projectId, productId, initial);
+  const { metric, kind, targetLabel } = describeGoalTarget(draft, t);
+  const detail = detailOf(draft);
+  const weekly = draft.mode === 'weekly';
   const problem = (field: string) => {
     const p = goal.plan.errors.find((e) => e.field === field);
     return (
@@ -335,9 +372,7 @@ function Editor({
           min={kind === 'rate' ? undefined : kind === 'count' ? 1 : 0}
           value={detail[slotOf(draft)]}
           error={problem('target')}
-          onChange={(e) =>
-            setDetail({ [slotOf(draftRef.current)]: e.target.value })
-          }
+          onChange={(e) => setTarget(e.target.value)}
           onBlur={flush}
         />
         {metric && metric !== 'sales' && (
@@ -440,44 +475,15 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
   const unit = metric === 'sales' ? 'Sales' : 'Leads';
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-col gap-1 rounded-lg bg-canvas p-3'>
-        <h3 className='text-sm'>{t(`${k}.plan.title`)}</h3>
-        <strong className='text-2xl font-semibold'>
-          {plan.has_plan && plan.total
-            ? amount(plan.total, metric)
-            : t(`${k}.plan.none`)}
-        </strong>
-        <p className='text-sm'>
-          {plan.has_plan && goal.start && plan.end
-            ? `${day(goal.start)} – ${day(plan.end)}${t(plan.weekly_target ? `${k}.plan.everyWeek` : `${k}.plan.wholePeriod`)}`
-            : plan.missing.length
-              ? t(`${k}.plan.fill`, {
-                  fields: plan.missing
-                    .map((m) => t(`${k}.plan.missing.${m}`))
-                    .join(', '),
-                })
-              : weeksError
-                ? t(`${k}.problems.${weeksError.problem}`)
-                : ''}
-        </p>
-        {plan.weeks.length > 0 && plan.value && (
-          <ul
-            aria-label={t(`${k}.plan.weeks`)}
-            className='mt-1 flex flex-col gap-0.5 text-xs'
-          >
-            {plan.weeks.map((w, i) => (
-              <li key={w.from}>
-                {plan.weeks_gap && i === plan.weeks.length - 1 && (
-                  <span className='block'>…</span>
-                )}
-                {day(w.from)} – {day(w.to)} ·{' '}
-                <b>≥ {amount(plan.value!, metric)}</b>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {count && (
+      <WeeklyPlanTargets
+        k={k}
+        plan={plan}
+        amount={amount}
+        metric={metric}
+        goal={goal}
+        weeksError={weeksError}
+      />
+      {count ? (
         <dl className='grid gap-2 text-sm sm:grid-cols-2'>
           <div>
             <dt className='text-xs text-ink-muted'>
@@ -498,7 +504,7 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
             <dd>{t(`${k}.finance.limit${unit}`)}</dd>
           </div>
         </dl>
-      )}
+      ) : null}
       {plan.budget_need && goal.allowed_cost && (
         <p className='rounded-lg bg-canvas p-3 text-sm'>
           {t(`${k}.budgetNote`, {
@@ -508,6 +514,63 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
         </p>
       )}
       <p className='text-xs text-ink-muted'>{t(`${k}.hint`)}</p>
+    </div>
+  );
+}
+
+function WeeklyPlanTargets({
+  k,
+  plan,
+  amount,
+  metric,
+  goal,
+  weeksError,
+}: {
+  k: string;
+  plan: ProductGoal['plan'];
+  amount: (v: string, m: ProductGoalMetric | null | undefined) => string;
+  metric: ProductGoalMetric | null | undefined;
+  goal: ProductGoal;
+  weeksError: ProductGoal['plan']['errors'][number] | undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-1 rounded-lg bg-canvas p-3'>
+      <h3 className='text-sm'>{t(`${k}.plan.title`)}</h3>
+      <strong className='text-2xl font-semibold'>
+        {plan.has_plan && plan.total
+          ? amount(plan.total, metric)
+          : t(`${k}.plan.none`)}
+      </strong>
+      <p className='text-sm'>
+        {plan.has_plan && goal.start && plan.end
+          ? `${day(goal.start)} – ${day(plan.end)}${t(plan.weekly_target ? `${k}.plan.everyWeek` : `${k}.plan.wholePeriod`)}`
+          : plan.missing.length
+            ? t(`${k}.plan.fill`, {
+                fields: plan.missing
+                  .map((m) => t(`${k}.plan.missing.${m}`))
+                  .join(', '),
+              })
+            : weeksError
+              ? t(`${k}.problems.${weeksError.problem}`)
+              : ''}
+      </p>
+      {plan.weeks.length > 0 && plan.value && (
+        <ul
+          aria-label={t(`${k}.plan.weeks`)}
+          className='mt-1 flex flex-col gap-0.5 text-xs'
+        >
+          {plan.weeks.map((w, i) => (
+            <li key={w.from}>
+              {plan.weeks_gap && i === plan.weeks.length - 1 && (
+                <span className='block'>…</span>
+              )}
+              {day(w.from)} – {day(w.to)} ·{' '}
+              <b>≥ {amount(plan.value!, metric)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { useEditableListRows } from '../../lib/editable-list-keys';
+import { withListKeys } from '../../lib/list-keys';
 import type {
   ProductPaidTools,
   SearchAdField,
@@ -340,6 +342,8 @@ function GroupEditor({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const adRows = useEditableListRows(g.ads);
+  const sitelinkRows = useEditableListRows(g.sitelinks);
   const locked = g.fixed;
   const edit = (e: Parameters<SearchMutations['edit']['mutate']>[0]['edit']) =>
     mutations.edit.mutate({ group: g.id, edit: e });
@@ -377,131 +381,15 @@ function GroupEditor({
           <dd>{jtbd.text}</dd>
         </dl>
       </Section>
-      <Section
-        title={t(`${ke}.phrasesTitle`)}
-        lead={t(`${ke}.phrasesLead`, {
-          gate1: jtbd.gate1_phrases,
-          own: g.phrase_count,
-        })}
-      >
-        <div className='overflow-x-auto'>
-          <table className='w-full text-xs'>
-            <thead className='text-left text-ink-muted'>
-              <tr>
-                {(
-                  [
-                    'phrase',
-                    'impressions',
-                    'clicks',
-                    'budget',
-                    'cpc',
-                    'index',
-                    'status',
-                    'action',
-                  ] as const
-                ).map((c) => (
-                  <th key={c} className='px-1 py-1 font-normal'>
-                    {t(`${ke}.col.${c}`)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {g.phrases.map((p) => (
-                <tr key={p.key} className='border-t border-line'>
-                  <td className='px-1 py-1'>
-                    {p.text}
-                    <span className='block text-ink-faint'>
-                      {t(`${ke}.slot.${p.slot}`, { number: p.other_group })}
-                    </span>
-                  </td>
-                  <td className='px-1 py-1'>{num(p.impressions)}</td>
-                  <td className='px-1 py-1'>{num(p.clicks, 1)}</td>
-                  <td className='px-1 py-1'>{num(p.budget, 2)}</td>
-                  <td className='px-1 py-1'>{num(p.cost.cpc, 2)}</td>
-                  <td className='px-1 py-1'>{num(p.cost.index, 2)}</td>
-                  <td className='px-1 py-1'>
-                    {p.slot === 'own' ? t(`${ke}.cost.${p.cost.status}`) : '—'}
-                  </td>
-                  <td className='px-1 py-1'>
-                    <span className='flex gap-1'>
-                      {p.slot === 'free' && (
-                        <button
-                          type='button'
-                          className={smallBtn}
-                          disabled={locked}
-                          onClick={() =>
-                            mutations.phrase.mutate({
-                              group: g.id,
-                              key: p.key,
-                              included: true,
-                            })
-                          }
-                        >
-                          {t(`${ke}.add`)}
-                        </button>
-                      )}
-                      {(p.slot === 'own' || p.slot === 'free') && (
-                        <button
-                          type='button'
-                          className={smallBtn}
-                          disabled={locked}
-                          onClick={() =>
-                            mutations.exclusion.mutate({
-                              key: p.key,
-                              excluded: true,
-                            })
-                          }
-                        >
-                          {t(`${ke}.exclude`)}
-                        </button>
-                      )}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {overpaid.map((p) => (
-          <p key={p.key} className='text-xs text-status-problem'>
-            {t(`${ke}.overpayNote`, {
-              phrase: p.text,
-              index: num(p.cost.index, 2),
-            })}{' '}
-            · {t(`${ke}.overpayAction`)}
-          </p>
-        ))}
-        <details className='rounded-lg border border-line'>
-          <summary className='cursor-pointer px-3 py-1 text-xs'>
-            {t(`${ke}.excludedTitle`, { count: excluded.length })}
-          </summary>
-          <div className='flex flex-col gap-1 border-t border-line px-3 py-2 text-xs'>
-            <p className='text-ink-muted'>{t(`${ke}.excludedLead`)}</p>
-            {excluded.length === 0 && (
-              <p className='text-ink-muted'>{t(`${ke}.excludedEmpty`)}</p>
-            )}
-            {excluded.map((p) => (
-              <span key={p.key} className='flex items-center gap-2'>
-                {p.text}
-                <button
-                  type='button'
-                  className={smallBtn}
-                  onClick={() =>
-                    mutations.exclusion.mutate({ key: p.key, excluded: false })
-                  }
-                >
-                  {t(`${ke}.restore`)}
-                </button>
-              </span>
-            ))}
-          </div>
-        </details>
-        <CopySearchPhrases
-          key={JSON.stringify(copyPhrases)}
-          phrases={copyPhrases}
-        />
-      </Section>
+      <SearchGroupPhrases
+        jtbd={jtbd}
+        g={g}
+        locked={locked}
+        mutations={mutations}
+        overpaid={overpaid}
+        excluded={excluded}
+        copyPhrases={copyPhrases}
+      />
       <Forecast
         assessment={g.assessment}
         group={g}
@@ -520,9 +408,9 @@ function GroupEditor({
         />
       </Section>
       <Section title={t(`${ke}.adsTitle`)}>
-        {g.ads.map((ad, i) => (
+        {adRows.map(({ item: ad, id }, i) => (
           <div
-            key={i}
+            key={id}
             className='flex flex-col gap-1 rounded-lg border border-line px-3 py-2'
           >
             <span className='text-xs font-medium'>
@@ -571,8 +459,8 @@ function GroupEditor({
           {t(`${ke}.calloutsIndependent`)}
         </p>
         <p className='text-xs text-ink-muted'>{t(`${ke}.calloutsRule`)}</p>
-        {g.callouts.map((c, i) => (
-          <div key={`${i}-${c}`} className='flex items-end gap-2'>
+        {withListKeys(g.callouts).map(({ item: c, key }, i) => (
+          <div key={key} className='flex items-end gap-2'>
             <div className='flex-1'>
               <Blur
                 value={c}
@@ -610,9 +498,9 @@ function GroupEditor({
         title={t(`${ke}.sitelinksTitle`)}
         lead={t(`${ke}.sitelinksLead`)}
       >
-        {g.sitelinks.map((s, i) => (
+        {sitelinkRows.map(({ item: s, id }, i) => (
           <div
-            key={i}
+            key={id}
             className='flex flex-col gap-1 rounded-lg border border-line px-3 py-2'
           >
             <span className='text-xs font-medium'>
@@ -649,45 +537,217 @@ function GroupEditor({
           </button>
         )}
       </Section>
-      <div className='flex flex-wrap items-center gap-2'>
-        {!locked && (
-          <button
-            type='button'
-            className={smallBtn}
-            disabled={!g.can_fix}
-            onClick={() =>
-              mutations.fixed.mutate(
-                { group: g.id, fixed: true },
-                { onSuccess: onClose },
-              )
-            }
-          >
-            {t(`${kg}.fix`)}
-          </button>
-        )}
-        {!locked && missing.length > 0 && (
-          <span className='text-xs text-ink-muted'>
-            {t(`${ke}.missingPrefix`)}
-            {missing.join(', ')}
-          </span>
-        )}
-        {!locked && missing.length === 0 && g.assessment.errors.length > 0 && (
-          <span className='text-xs text-status-problem'>
-            {t(`${ke}.checkPrefix`)}
-            {g.assessment.errors.map((e) => t(`${ke}.errors.${e}`)).join(', ')}
-          </span>
-        )}
-        {!locked && (
-          <button
-            type='button'
-            className={`${smallBtn} ml-auto`}
-            onClick={() => mutations.remove.mutate(g.id)}
-          >
-            {t(`${kg}.removeGroup`)}
-          </button>
-        )}
-      </div>
+      <SearchGroupReadiness
+        locked={locked}
+        g={g}
+        mutations={mutations}
+        onClose={onClose}
+        missing={missing}
+      />
     </div>
+  );
+}
+
+function SearchGroupReadiness({
+  locked,
+  g,
+  mutations,
+  onClose,
+  missing,
+}: {
+  locked: boolean;
+  g: SearchGroupView;
+  mutations: SearchMutations;
+  onClose: () => void;
+  missing: string[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-2'>
+      {!locked && (
+        <button
+          type='button'
+          className={smallBtn}
+          disabled={!g.can_fix}
+          onClick={() =>
+            mutations.fixed.mutate(
+              { group: g.id, fixed: true },
+              { onSuccess: onClose },
+            )
+          }
+        >
+          {t(`${kg}.fix`)}
+        </button>
+      )}
+      {!locked && missing.length > 0 && (
+        <span className='text-xs text-ink-muted'>
+          {t(`${ke}.missingPrefix`)}
+          {missing.join(', ')}
+        </span>
+      )}
+      {!locked && missing.length === 0 && g.assessment.errors.length > 0 && (
+        <span className='text-xs text-status-problem'>
+          {t(`${ke}.checkPrefix`)}
+          {g.assessment.errors.map((e) => t(`${ke}.errors.${e}`)).join(', ')}
+        </span>
+      )}
+      {!locked && (
+        <button
+          type='button'
+          className={`${smallBtn} ml-auto`}
+          onClick={() => mutations.remove.mutate(g.id)}
+        >
+          {t(`${kg}.removeGroup`)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SearchGroupPhrases({
+  jtbd,
+  g,
+  locked,
+  mutations,
+  overpaid,
+  excluded,
+  copyPhrases,
+}: {
+  jtbd: SearchJtbdView;
+  g: SearchGroupView;
+  locked: boolean;
+  mutations: SearchMutations;
+  overpaid: SearchGroupView['phrases'];
+  excluded: ProductPaidTools['search']['excluded'];
+  copyPhrases: string[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <Section
+      title={t(`${ke}.phrasesTitle`)}
+      lead={t(`${ke}.phrasesLead`, {
+        gate1: jtbd.gate1_phrases,
+        own: g.phrase_count,
+      })}
+    >
+      <div className='overflow-x-auto'>
+        <table className='w-full text-xs'>
+          <thead className='text-left text-ink-muted'>
+            <tr>
+              {(
+                [
+                  'phrase',
+                  'impressions',
+                  'clicks',
+                  'budget',
+                  'cpc',
+                  'index',
+                  'status',
+                  'action',
+                ] as const
+              ).map((c) => (
+                <th key={c} className='px-1 py-1 font-normal'>
+                  {t(`${ke}.col.${c}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {g.phrases.map((p) => (
+              <tr key={p.key} className='border-t border-line'>
+                <td className='px-1 py-1'>
+                  {p.text}
+                  <span className='block text-ink-faint'>
+                    {t(`${ke}.slot.${p.slot}`, { number: p.other_group })}
+                  </span>
+                </td>
+                <td className='px-1 py-1'>{num(p.impressions)}</td>
+                <td className='px-1 py-1'>{num(p.clicks, 1)}</td>
+                <td className='px-1 py-1'>{num(p.budget, 2)}</td>
+                <td className='px-1 py-1'>{num(p.cost.cpc, 2)}</td>
+                <td className='px-1 py-1'>{num(p.cost.index, 2)}</td>
+                <td className='px-1 py-1'>
+                  {p.slot === 'own' ? t(`${ke}.cost.${p.cost.status}`) : '—'}
+                </td>
+                <td className='px-1 py-1'>
+                  <span className='flex gap-1'>
+                    {p.slot === 'free' && (
+                      <button
+                        type='button'
+                        className={smallBtn}
+                        disabled={locked}
+                        onClick={() =>
+                          mutations.phrase.mutate({
+                            group: g.id,
+                            key: p.key,
+                            included: true,
+                          })
+                        }
+                      >
+                        {t(`${ke}.add`)}
+                      </button>
+                    )}
+                    {(p.slot === 'own' || p.slot === 'free') && (
+                      <button
+                        type='button'
+                        className={smallBtn}
+                        disabled={locked}
+                        onClick={() =>
+                          mutations.exclusion.mutate({
+                            key: p.key,
+                            excluded: true,
+                          })
+                        }
+                      >
+                        {t(`${ke}.exclude`)}
+                      </button>
+                    )}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {overpaid.map((p) => (
+        <p key={p.key} className='text-xs text-status-problem'>
+          {t(`${ke}.overpayNote`, {
+            phrase: p.text,
+            index: num(p.cost.index, 2),
+          })}{' '}
+          · {t(`${ke}.overpayAction`)}
+        </p>
+      ))}
+      <details className='rounded-lg border border-line'>
+        <summary className='cursor-pointer px-3 py-1 text-xs'>
+          {t(`${ke}.excludedTitle`, { count: excluded.length })}
+        </summary>
+        <div className='flex flex-col gap-1 border-t border-line px-3 py-2 text-xs'>
+          <p className='text-ink-muted'>{t(`${ke}.excludedLead`)}</p>
+          {excluded.length === 0 && (
+            <p className='text-ink-muted'>{t(`${ke}.excludedEmpty`)}</p>
+          )}
+          {excluded.map((p) => (
+            <span key={p.key} className='flex items-center gap-2'>
+              {p.text}
+              <button
+                type='button'
+                className={smallBtn}
+                onClick={() =>
+                  mutations.exclusion.mutate({ key: p.key, excluded: false })
+                }
+              >
+                {t(`${ke}.restore`)}
+              </button>
+            </span>
+          ))}
+        </div>
+      </details>
+      <CopySearchPhrases
+        key={JSON.stringify(copyPhrases)}
+        phrases={copyPhrases}
+      />
+    </Section>
   );
 }
 

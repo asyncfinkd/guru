@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import { ApprovedCampaignLink } from '../evaluation/approved-comparison';
 import type {
   ProductPaidTools,
@@ -125,6 +126,7 @@ export function SearchLaunchStep({
         <span className='flex flex-col gap-1'>
           {t(`${kl}.suggested`)}
           <input
+            aria-label={t(`${kl}.suggested`)}
             readOnly
             className={input}
             value={
@@ -190,9 +192,9 @@ export function SearchLaunchStep({
       <section className='flex flex-col gap-2'>
         <h6 className='text-sm font-semibold'>{t(`${kl}.campaignLevel`)}</h6>
         <ol className='flex flex-col gap-3'>
-          {campaign.map((lines, i) => (
+          {withListKeys(campaign).map(({ item: lines, key }, i) => (
             <Item
-              key={i}
+              key={key}
               number={i + 1}
               checkKey={`campaign:${i + 1}`}
               lines={lines}
@@ -477,45 +479,16 @@ export function SearchPlanStep({
   };
   return (
     <div className='flex flex-col gap-3 text-xs'>
-      <div className='flex flex-wrap items-end gap-2'>
-        <label className='flex flex-col gap-0.5'>
-          <span className='text-ink-muted'>{t(`${kp}.periodStart`)}</span>
-          <input
-            type='date'
-            className={input}
-            value={start}
-            min='0001-01-01'
-            max='9999-12-31'
-            disabled={pending}
-            onChange={(e) => setStart(e.target.value)}
-          />
-        </label>
-        <label className='flex flex-col gap-0.5'>
-          <span className='text-ink-muted'>{t(`${kp}.periodEnd`)}</span>
-          <input
-            type='date'
-            className={input}
-            value={end}
-            min='0001-01-01'
-            max='9999-12-31'
-            disabled={pending}
-            onChange={(e) => setEnd(e.target.value)}
-          />
-        </label>
-        <button
-          type='button'
-          className={smallBtn}
-          disabled={!dirty || invalidPeriod || pending}
-          onClick={() =>
-            mutations.planPeriod.mutate({
-              start: start || null,
-              end: end || null,
-            })
-          }
-        >
-          {t(`${kp}.savePeriod`)}
-        </button>
-      </div>
+      <SearchPeriodFields
+        start={start}
+        pending={pending}
+        setStart={setStart}
+        end={end}
+        setEnd={setEnd}
+        dirty={dirty}
+        invalidPeriod={invalidPeriod}
+        mutations={mutations}
+      />
       {invalidPeriod && (
         <p role='alert' className='text-status-problem'>
           {t(`${kp}.periodInvalid`)}
@@ -547,41 +520,38 @@ export function SearchPlanStep({
           {reasons.join(', ')}
         </p>
       )}
-      <div className='grid gap-2 sm:grid-cols-2'>
-        {CONTEXT.map(([field, label]) => {
-          const current = ctx[field as keyof typeof ctx] as string;
-          return (
-            <label key={field} className='flex flex-col gap-0.5'>
-              <span className='text-ink-muted'>{t(`${kp}.${label}`)}</span>
-              <input
-                key={current}
-                defaultValue={current}
-                maxLength={field === 'currency' ? 3 : undefined}
-                placeholder={field === 'currency' ? 'RUB' : undefined}
-                className={input}
-                disabled={pending}
-                onBlur={(e) => save(field, e.target.value, current)}
-              />
-            </label>
-          );
-        })}
-        <label className='flex flex-col gap-0.5'>
-          <span className='text-ink-muted'>{t(`${kp}.timeZone`)}</span>
-          <select
-            className={input}
-            value={ctx.time_zone}
-            disabled={pending}
-            onChange={(e) => save('time_zone', e.target.value, ctx.time_zone)}
-          >
-            {plan.time_zones.map((z) => (
-              <option key={z} value={z}>
-                {z}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <SearchPlanContext ctx={ctx} pending={pending} save={save} plan={plan} />
       <PlanGoal goal={plan.goal} />
+      <ApprovedSearchPlan
+        approved={approved}
+        pending={pending}
+        dirty={dirty}
+        plan={plan}
+        mutations={mutations}
+        projectId={projectId}
+      />
+    </div>
+  );
+}
+
+function ApprovedSearchPlan({
+  approved,
+  pending,
+  dirty,
+  plan,
+  mutations,
+  projectId,
+}: {
+  approved: ProductPaidTools['search']['plan']['approved'];
+  pending: boolean;
+  dirty: boolean;
+  plan: ProductPaidTools['search']['plan'];
+  mutations: SearchMutations;
+  projectId: string | undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {approved && (
         <details className='rounded border border-line p-2'>
           <summary className='cursor-pointer'>
@@ -597,8 +567,9 @@ export function SearchPlanStep({
                 <div key={field}>
                   <dt className='text-ink-muted'>{t(`${kp}.${label}`)}</dt>
                   <dd>
-                    {approved.snapshot.context[field as keyof typeof ctx] ||
-                      '—'}
+                    {approved.snapshot.context[
+                      field as keyof typeof approved.snapshot.context
+                    ] || '—'}
                   </dd>
                 </div>
               ))}
@@ -640,6 +611,119 @@ export function SearchPlanStep({
           versionId={approved.id}
         />
       )}
+    </>
+  );
+}
+
+function SearchPlanContext({
+  ctx,
+  pending,
+  save,
+  plan,
+}: {
+  ctx: ProductPaidTools['search']['plan']['context'];
+  pending: boolean;
+  save: (field: SearchField, value: string, current: string) => void;
+  plan: ProductPaidTools['search']['plan'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='grid gap-2 sm:grid-cols-2'>
+      {CONTEXT.map(([field, label]) => {
+        const current = ctx[field as keyof typeof ctx] as string;
+        return (
+          <label key={field} className='flex flex-col gap-0.5'>
+            <span className='text-ink-muted'>{t(`${kp}.${label}`)}</span>
+            <input
+              key={current}
+              defaultValue={current}
+              maxLength={field === 'currency' ? 3 : undefined}
+              placeholder={field === 'currency' ? 'RUB' : undefined}
+              className={input}
+              disabled={pending}
+              onBlur={(e) => save(field, e.target.value, current)}
+            />
+          </label>
+        );
+      })}
+      <label className='flex flex-col gap-0.5'>
+        <span className='text-ink-muted'>{t(`${kp}.timeZone`)}</span>
+        <select
+          className={input}
+          value={ctx.time_zone}
+          disabled={pending}
+          onChange={(e) => save('time_zone', e.target.value, ctx.time_zone)}
+        >
+          {plan.time_zones.map((z) => (
+            <option key={z} value={z}>
+              {z}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function SearchPeriodFields({
+  start,
+  pending,
+  setStart,
+  end,
+  setEnd,
+  dirty,
+  invalidPeriod,
+  mutations,
+}: {
+  start: string;
+  pending: boolean;
+  setStart: import('react').Dispatch<import('react').SetStateAction<string>>;
+  end: string;
+  setEnd: import('react').Dispatch<import('react').SetStateAction<string>>;
+  dirty: boolean;
+  invalidPeriod: boolean;
+  mutations: SearchMutations;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-end gap-2'>
+      <label className='flex flex-col gap-0.5'>
+        <span className='text-ink-muted'>{t(`${kp}.periodStart`)}</span>
+        <input
+          type='date'
+          className={input}
+          value={start}
+          min='0001-01-01'
+          max='9999-12-31'
+          disabled={pending}
+          onChange={(e) => setStart(e.target.value)}
+        />
+      </label>
+      <label className='flex flex-col gap-0.5'>
+        <span className='text-ink-muted'>{t(`${kp}.periodEnd`)}</span>
+        <input
+          type='date'
+          className={input}
+          value={end}
+          min='0001-01-01'
+          max='9999-12-31'
+          disabled={pending}
+          onChange={(e) => setEnd(e.target.value)}
+        />
+      </label>
+      <button
+        type='button'
+        className={smallBtn}
+        disabled={!dirty || invalidPeriod || pending}
+        onClick={() =>
+          mutations.planPeriod.mutate({
+            start: start || null,
+            end: end || null,
+          })
+        }
+      >
+        {t(`${kp}.savePeriod`)}
+      </button>
     </div>
   );
 }

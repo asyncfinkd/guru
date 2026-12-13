@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import type {
   ImplementationMessage,
   MessageStage,
@@ -229,12 +230,12 @@ function Stage({
         onKeyDown={onKey}
         className='grid grid-cols-1 gap-3 rounded-lg md:grid-cols-3'
       >
-        {view.variants.map((line, i) => {
+        {withListKeys(view.variants).map(({ item: line, key }, i) => {
           const hidden = i !== active;
           const picked = selected === i;
           return (
             <article
-              key={i}
+              key={key}
               aria-hidden={hidden}
               inert={hidden}
               className={`flex flex-col gap-2 rounded-lg border p-3 ${picked ? 'border-status-ready/60' : 'border-line'} ${hidden ? 'hidden opacity-50 md:flex' : ''}`}
@@ -344,6 +345,8 @@ function VariantEditor({
           required
           maxLength={240}
           rows={3}
+          // The editor mounts after the user chooses the variant to edit.
+          // react-doctor-disable-next-line react-doctor/no-autofocus
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}

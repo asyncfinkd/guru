@@ -1,7 +1,7 @@
 /** CSV export/import for «Фундамент ключевых слов» (docs/domain/01-gates-0-2.md). Pure, no IO. */
 
 export type KeywordRowOut = { value: string; source: string; status: string };
-export type ParsedKeyword = { value: string; source?: string; status?: string };
+type ParsedKeyword = { value: string; source?: string; status?: string };
 export type ParsedKeywords = {
   format: 'guru' | 'external';
   entries: ParsedKeyword[];
@@ -134,7 +134,7 @@ const HEADERS = new Set([
 ]);
 
 /** Same key as the server's duplicate check: lower-case, ё→е, punctuation → space. */
-export function normalizeKeyword(value: string): string {
+function normalizeKeyword(value: string): string {
   return value
     .toLocaleLowerCase('ru-RU')
     .replace(/ё/g, 'е')

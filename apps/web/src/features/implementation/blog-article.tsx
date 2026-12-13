@@ -1,3 +1,4 @@
+import { useEditableListRows } from '../../lib/editable-list-keys';
 import type {
   BlogArticle,
   BlogArticleField,
@@ -11,14 +12,13 @@ import { useTranslation } from 'react-i18next';
 import { uploadSiteImage } from '../../lib/api';
 import {
   BlogImage,
-  BlogUpload,
   BodyView,
   InlineField,
   kb,
-  PreviewMode,
   SettingInput,
   smallBtn,
 } from './blog-parts';
+import { BlogUpload, PreviewMode } from './blog-parts-model';
 
 const ADD: BlogBlockKind[] = ['paragraph', 'h2', 'h3', 'image'];
 const SETTINGS: BlogArticleField[] = [
@@ -64,6 +64,9 @@ export function BlogArticleEditor({
       onSave={setField(name)}
     />
   );
+  const tocRows = useEditableListRows(article.toc);
+  const faqRows = useEditableListRows(article.faq);
+  const articleProducts = new Set(article.products);
   const day = article.publication_day
     ? new Date(`${article.publication_day}T12:00:00`).toLocaleDateString(
         'ru-RU',
@@ -149,8 +152,8 @@ export function BlogArticleEditor({
               <div>{field('introduction', 3)}</div>
               <nav aria-label={t(`${kb}.tocNav`)}>
                 <ol className='flex list-decimal flex-col gap-1 pl-5'>
-                  {article.toc.map((entry, index) => (
-                    <li key={index}>
+                  {tocRows.map(({ item: entry, id }, index) => (
+                    <li key={id}>
                       <InlineField
                         label={t(`${kb}.toc`)}
                         value={entry}
@@ -170,123 +173,15 @@ export function BlogArticleEditor({
                   ))}
                 </ol>
               </nav>
-              <div className='flex flex-col gap-3'>
-                <BodyView nodes={article.body} />
-                {article.blocks.map((block, i) => (
-                  <section key={block.id} className='flex flex-col gap-2'>
-                    {editOnly(
-                      <div className='flex gap-1'>
-                        <button
-                          type='button'
-                          className={smallBtn}
-                          disabled={i === 0}
-                          aria-label={t(`${kb}.block.up`)}
-                          onClick={() =>
-                            onEdit({
-                              op: 'move_block',
-                              block: block.id,
-                              direction: 'up',
-                            })
-                          }
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type='button'
-                          className={smallBtn}
-                          disabled={i === article.blocks.length - 1}
-                          aria-label={t(`${kb}.block.down`)}
-                          onClick={() =>
-                            onEdit({
-                              op: 'move_block',
-                              block: block.id,
-                              direction: 'down',
-                            })
-                          }
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type='button'
-                          className={smallBtn}
-                          onClick={() =>
-                            onEdit({ op: 'remove_block', block: block.id })
-                          }
-                        >
-                          {t(`${kb}.block.remove`)}
-                        </button>
-                      </div>,
-                    )}
-                    {block.kind === 'image' ? (
-                      <BlogImage
-                        cover={false}
-                        src={block.src}
-                        alt={block.alt}
-                        caption={block.caption}
-                        onSrc={(value) =>
-                          onEdit({
-                            op: 'block',
-                            block: block.id,
-                            field: 'src',
-                            value,
-                          })
-                        }
-                        onCaption={(value) =>
-                          onEdit({
-                            op: 'block',
-                            block: block.id,
-                            field: 'caption',
-                            value,
-                          })
-                        }
-                      />
-                    ) : (
-                      <div
-                        className={
-                          block.kind === 'h2'
-                            ? 'text-xl font-semibold'
-                            : block.kind === 'h3'
-                              ? 'text-lg font-semibold'
-                              : ''
-                        }
-                      >
-                        <InlineField
-                          label={t(
-                            `${kb}.block.${block.kind === 'paragraph' ? 'paragraph' : 'heading'}`,
-                          )}
-                          value={block.text}
-                          onSave={(value) =>
-                            onEdit({
-                              op: 'block',
-                              block: block.id,
-                              field: 'text',
-                              value,
-                            })
-                          }
-                        />
-                      </div>
-                    )}
-                  </section>
-                ))}
-                {editOnly(
-                  <div className='flex flex-wrap gap-1'>
-                    {ADD.map((kind) => (
-                      <button
-                        key={kind}
-                        type='button'
-                        className={smallBtn}
-                        onClick={() => onEdit({ op: 'add_block', kind })}
-                      >
-                        {t(`${kb}.addBlock.${kind}`)}
-                      </button>
-                    ))}
-                  </div>,
-                )}
-              </div>
+              <ArticleBodyEditor
+                article={article}
+                editOnly={editOnly}
+                onEdit={onEdit}
+              />
               <section className='flex flex-col gap-2'>
-                {article.faq.map((item, index) => (
+                {faqRows.map(({ item: item, id }, index) => (
                   <details
-                    key={index}
+                    key={id}
                     className='rounded-lg border border-line px-3 py-2'
                   >
                     <summary className='cursor-pointer font-medium'>
@@ -378,7 +273,7 @@ export function BlogArticleEditor({
                   <label key={p.id} className='flex items-center gap-1.5'>
                     <input
                       type='checkbox'
-                      checked={article.products.includes(p.id)}
+                      checked={articleProducts.has(p.id)}
                       onChange={(e) =>
                         onEdit({
                           op: 'product',
@@ -396,6 +291,131 @@ export function BlogArticleEditor({
         </article>
       </BlogUpload>
     </PreviewMode>
+  );
+}
+
+function ArticleBodyEditor({
+  article,
+  editOnly,
+  onEdit,
+}: {
+  article: BlogArticle;
+  editOnly: (node: ReactNode) => ReactNode;
+  onEdit: (edit: BlogEdit) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-3'>
+      <BodyView nodes={article.body} />
+      {article.blocks.map((block, i) => (
+        <section key={block.id} className='flex flex-col gap-2'>
+          {editOnly(
+            <div className='flex gap-1'>
+              <button
+                type='button'
+                className={smallBtn}
+                disabled={i === 0}
+                aria-label={t(`${kb}.block.up`)}
+                onClick={() =>
+                  onEdit({
+                    op: 'move_block',
+                    block: block.id,
+                    direction: 'up',
+                  })
+                }
+              >
+                ↑
+              </button>
+              <button
+                type='button'
+                className={smallBtn}
+                disabled={i === article.blocks.length - 1}
+                aria-label={t(`${kb}.block.down`)}
+                onClick={() =>
+                  onEdit({
+                    op: 'move_block',
+                    block: block.id,
+                    direction: 'down',
+                  })
+                }
+              >
+                ↓
+              </button>
+              <button
+                type='button'
+                className={smallBtn}
+                onClick={() => onEdit({ op: 'remove_block', block: block.id })}
+              >
+                {t(`${kb}.block.remove`)}
+              </button>
+            </div>,
+          )}
+          {block.kind === 'image' ? (
+            <BlogImage
+              cover={false}
+              src={block.src}
+              alt={block.alt}
+              caption={block.caption}
+              onSrc={(value) =>
+                onEdit({
+                  op: 'block',
+                  block: block.id,
+                  field: 'src',
+                  value,
+                })
+              }
+              onCaption={(value) =>
+                onEdit({
+                  op: 'block',
+                  block: block.id,
+                  field: 'caption',
+                  value,
+                })
+              }
+            />
+          ) : (
+            <div
+              className={
+                block.kind === 'h2'
+                  ? 'text-xl font-semibold'
+                  : block.kind === 'h3'
+                    ? 'text-lg font-semibold'
+                    : ''
+              }
+            >
+              <InlineField
+                label={t(
+                  `${kb}.block.${block.kind === 'paragraph' ? 'paragraph' : 'heading'}`,
+                )}
+                value={block.text}
+                onSave={(value) =>
+                  onEdit({
+                    op: 'block',
+                    block: block.id,
+                    field: 'text',
+                    value,
+                  })
+                }
+              />
+            </div>
+          )}
+        </section>
+      ))}
+      {editOnly(
+        <div className='flex flex-wrap gap-1'>
+          {ADD.map((kind) => (
+            <button
+              key={kind}
+              type='button'
+              className={smallBtn}
+              onClick={() => onEdit({ op: 'add_block', kind })}
+            >
+              {t(`${kb}.addBlock.${kind}`)}
+            </button>
+          ))}
+        </div>,
+      )}
+    </div>
   );
 }
 

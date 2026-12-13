@@ -1,5 +1,4 @@
 import {
-  ApiError,
   type DemandMetric,
   type Keyword,
   type ProductCardCandidates,
@@ -10,6 +9,8 @@ import {
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useKeywordDraft } from '../starting-point/use-keyword-draft';
+
 import { Alert, Button } from '../../components/ui';
 import {
   api,
@@ -17,26 +18,25 @@ import {
   isSpreadsheet,
   spreadsheetRows,
 } from '../../lib/api';
-import {
-  isConflict,
-  useInvalidateProject,
-  useSerial,
-} from '../../lib/autosave';
+import { isConflict, useInvalidateProject } from '../../lib/autosave';
 import { fieldError } from '../starting-point/field-error';
 import {
   csvRows,
   keywordsCsv,
   productCardKeywordsFileName,
 } from '../starting-point/keyword-csv';
-import { ImportDialog, KeywordOverlaps } from '../starting-point/keywords';
+import {
+  ImportDialog,
+  KeywordOverlaps,
+  KeywordStatus,
+} from '../starting-point/keywords';
 import {
   CopyButton,
-  DEMAND_GRID,
-  METRICS,
-  MetricInputs,
   type Rating,
   RelevanceSelect,
+  MetricInputs,
 } from './demand-cells';
+import { DEMAND_GRID, METRICS } from './demand-cells-model';
 import { METRICS_FILES } from './product-demand-import';
 
 const ck = 'analytics.productDemand.card';
@@ -322,53 +322,9 @@ function CandidateRow({
   onRelevance: (value: Rating | null, notRelevant: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const serial = useSerial();
-  const invalidate = useInvalidateProject(projectId);
-  const [value, setValue] = useState(keyword.value);
-  const [error, setError] = useState<unknown>(null);
-  const latest = useRef(keyword);
-  if (keyword.version > latest.current.version) latest.current = keyword;
-  const saved = useRef(keyword.value);
+  const { value, setValue, error, save } = useKeywordDraft(projectId, keyword);
   const path = { params: { path: { id: projectId, keyword_id: keyword.id } } };
   const draft = keyword.status !== 'confirmed';
-  const ownedElsewhere =
-    !!keyword.owner_product_id && keyword.owner_product_id !== product.id;
-  const ownerName = (id: string) =>
-    keyword.overlaps.find((o) => o.product_id === id)?.product_name ?? id;
-
-  const save = () => {
-    const next = value;
-    if (next === saved.current) return;
-    void serial(async () => {
-      setError(null);
-      try {
-        const current = latest.current;
-        latest.current = await unwrap(
-          api.PATCH('/api/projects/{id}/keywords/{keyword_id}', {
-            params: {
-              ...path.params,
-              header: { 'If-Match': String(current.version) },
-            },
-            body: { value: next },
-          }),
-        );
-        saved.current = next;
-      } catch (err) {
-        if (isConflict(err) && err instanceof ApiError) {
-          const current = (
-            err.body?.error.details as { current?: Keyword } | undefined
-          )?.current;
-          if (current) {
-            latest.current = current;
-            saved.current = current.value;
-            setValue(current.value);
-          }
-        }
-        setError(err);
-      }
-      await invalidate();
-    });
-  };
 
   return (
     <div
@@ -419,28 +375,7 @@ function CandidateRow({
             : t(`${kw}.sources.${data.origin}`)}
         </span>
         <span className='flex flex-wrap items-center gap-2'>
-          <span
-            className={
-              ownedElsewhere
-                ? 'text-ink-muted'
-                : draft
-                  ? 'text-status-work'
-                  : 'text-status-ready'
-            }
-            title={
-              ownedElsewhere
-                ? t('startingPoint.product.keywords.ownedElsewhereTitle', {
-                    name: ownerName(keyword.owner_product_id ?? ''),
-                  })
-                : undefined
-            }
-          >
-            {ownedElsewhere
-              ? t('startingPoint.product.keywords.ownedElsewhere')
-              : draft
-                ? t(`${kw}.draft`)
-                : t(`${kw}.confirmedStatus`)}
-          </span>
+          <KeywordStatus keyword={keyword} productId={product.id} />
           {draft && (
             <Button
               variant='secondary'

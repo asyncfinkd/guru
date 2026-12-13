@@ -50,7 +50,7 @@ function PositioningForm({
   const serial = useSerial();
   const invalidate = useInvalidateProject(projectId);
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial));
-  const saved = useRef<Draft>(toDraft(initial));
+  const saved = useRef(draft);
   const version = useRef(initial.version);
   const [state, setState] = useState<SaveState>({ kind: 'idle' });
   const [conflict, setConflict] = useState(false);

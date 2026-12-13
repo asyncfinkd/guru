@@ -15,11 +15,8 @@ import { errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
 import { CompanyBlogBlock } from './company-blog';
 import { CompanyPaidTools } from './company-search';
-import {
-  CompanyToolsGuide,
-  ToolGroup,
-  companyToolsQuery,
-} from './company-tools';
+import { CompanyToolsGuide, ToolGroup } from './company-tools';
+import { companyToolsQuery } from './company-tools-model';
 import { PlanDirection, pressed } from './content-plan-direction';
 import {
   type PlanScope,

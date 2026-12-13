@@ -6,7 +6,7 @@ import {
   directImportLine,
   importBusy,
 } from './passport-direct-import';
-import { updatedText } from './passport-source-panels';
+import { updatedText } from './passport-source-panels-model';
 
 const job = (over: Partial<DirectImportJob>): DirectImportStatus => ({
   job: {

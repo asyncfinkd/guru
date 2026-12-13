@@ -7,12 +7,7 @@ import {
   type ImplementationToolView,
   unwrap,
 } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +17,7 @@ import { api, errorMessage } from '../../lib/api';
 import { orNull } from '../../lib/autosave';
 import { StatusPill } from '../starting-point/status-pill';
 import { revealExecutor } from './executor-reveal';
+import { companyToolsQuery } from './company-tools-model';
 
 const k = 'implementation.tools';
 const STAGES = ['aware', 'appeal', 'ask', 'act', 'advocate'] as const;
@@ -34,20 +30,9 @@ const PILL: Record<ImplementationToolStatus, BlockStatus> = {
   not_needed: 'not_required',
 };
 
-export const companyToolsQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'implementation', 'tools'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/implementation/tools', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
-
 /** The groups that live in «Контент-план · Компания»: «Блог / SEO-статья» under the plan, the others docked under a
  * planned activity («Открыть инструмент»). The rest stay in «Рекомендации по работе с инструментами». */
-export const PLAN_GROUPS: readonly ImplementationToolGroup[] = [
+const PLAN_GROUPS: readonly ImplementationToolGroup[] = [
   'pr',
   'article',
   'cart',

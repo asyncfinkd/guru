@@ -7,14 +7,14 @@ import {
   type CompetitorKind,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { validationField } from '../starting-point/field-error';
 import {
   canLeave,
@@ -35,19 +35,9 @@ import {
   yandexOrder,
 } from './comparison-view';
 import { useDemandSort } from './demand-sort';
+import { companyComparisonQuery } from './company-comparison-model';
 
 const KINDS: CompetitorKind[] = ['close', 'far', 'neighbor'];
-
-export const companyComparisonQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'company-comparison'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/company-comparison', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
 
 /** Same rule as the server, for the form's live hints only (docs «Domain normalization»). */
 function looksLikeDomain(value: string): string {
@@ -61,31 +51,31 @@ function looksLikeDomain(value: string): string {
 
 const copyText = async (text: string) => navigator.clipboard.writeText(text);
 
-/** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
-export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
+function findComparisonCompetitor(
+  domain: string,
+  competitors: ComparisonCompetitor[],
+) {
+  const host = looksLikeDomain(domain);
+  if (!host) return undefined;
+  return competitors.find(
+    (competitor) =>
+      (competitor.site_domain || looksLikeDomain(competitor.domain)) === host,
+  );
+}
+
+type CompetitorDraft = {
+  domain: string;
+  title: string;
+  name: string;
+  kind: CompetitorKind | '';
+};
+
+function useComparisonWrites(projectId: string) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const comparison = useQuery(companyComparisonQuery(projectId));
-  const serial = useSerial();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [demandSort] = useDemandSort(projectId);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState<unknown>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState({
-    domain: '',
-    title: '',
-    name: '',
-    kind: '' as CompetitorKind | '',
-  });
-  const [formError, setFormError] = useState('');
-
-  if (comparison.isError)
-    return <Alert>{errorMessage(comparison.error, t('errors.generic'))}</Alert>;
-  if (!comparison.data) return <Skeleton className='h-40 w-full' />;
-  const data = comparison.data;
   const k = 'analytics.comparison';
-
+  const queryClient = useQueryClient();
+  const serial = useSerial();
+  const [error, setError] = useState<unknown>(null);
   const apply = (next: CompanyComparison) => {
     queryClient.setQueryData(companyComparisonQuery(projectId).queryKey, next);
     void queryClient.invalidateQueries({
@@ -157,15 +147,43 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
     );
   };
 
-  const ordered = guideOrder(data.phrases, demandSort);
-  const phrase = currentPhrase(ordered, chosen);
-  const formTyped =
-    formOpen && [form.domain, form.title, form.name].some((v) => v.trim());
+  return {
+    apply,
+    run,
+    path,
+    patch,
+    setFound,
+    setPhrase,
+    remove,
+    error,
+    setError,
+    serial,
+  };
+}
+
+function comparisonGuideActions({
+  ordered,
+  phrase,
+  formTyped,
+  path,
+  run,
+  setChosen,
+  setNotice,
+  t,
+}: {
+  ordered: ComparisonPhrase[];
+  phrase: ComparisonPhrase | null | undefined;
+  formTyped: boolean;
+  path: { params: { path: { id: string } } };
+  run: (task: () => Promise<CompanyComparison>) => Promise<boolean>;
+  setChosen: (key: string) => void;
+  setNotice: (message: string) => void;
+  t: ReturnType<typeof useTranslation>['t'];
+}) {
+  const k = 'analytics.comparison';
   const goTo = (key: string, guard: 'form' | 'search') => {
-    if (guard === 'form' && formTyped)
-      return setNotice(t(`${k}.guide.formFirst`));
-    if (guard === 'search' && phrase && key !== phrase.key && !canLeave(phrase))
-      return setNotice(t(`${k}.guide.leaveFirst`));
+    const blocker = guideNavigationBlocker(guard, formTyped, phrase, key);
+    if (blocker) return setNotice(t(`${k}.guide.${blocker}`));
     setChosen(key);
     setNotice('');
   };
@@ -190,14 +208,71 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
     setNotice('');
   };
 
-  const existing = (() => {
-    const d = looksLikeDomain(form.domain);
-    return d
-      ? data.competitors.find(
-          (c) => (c.site_domain || looksLikeDomain(c.domain)) === d,
-        )
-      : undefined;
-  })();
+  return { goTo, finish, next };
+}
+
+function guideNavigationBlocker(
+  guard: 'form' | 'search',
+  formTyped: boolean,
+  phrase: ComparisonPhrase | undefined | null,
+  key: string,
+) {
+  if (guard === 'form' && formTyped) return 'formFirst';
+  if (guard === 'search' && phrase && key !== phrase.key && !canLeave(phrase))
+    return 'leaveFirst';
+  return null;
+}
+
+/** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
+export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const comparison = useQuery(companyComparisonQuery(projectId));
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [demandSort] = useDemandSort(projectId);
+  const [notice, setNotice] = useState('');
+  const {
+    apply,
+    run,
+    path,
+    patch,
+    setFound,
+    setPhrase,
+    remove,
+    error,
+    setError,
+    serial,
+  } = useComparisonWrites(projectId);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<CompetitorDraft>({
+    domain: '',
+    title: '',
+    name: '',
+    kind: '',
+  });
+  const [formError, setFormError] = useState('');
+
+  if (comparison.isError)
+    return <Alert>{errorMessage(comparison.error, t('errors.generic'))}</Alert>;
+  if (!comparison.data) return <Skeleton className='h-40 w-full' />;
+  const data = comparison.data;
+  const k = 'analytics.comparison';
+
+  const ordered = guideOrder(data.phrases, demandSort);
+  const phrase = currentPhrase(ordered, chosen);
+  const formTyped =
+    formOpen && [form.domain, form.title, form.name].some((v) => v.trim());
+  const { goTo, finish, next } = comparisonGuideActions({
+    ordered,
+    phrase,
+    formTyped,
+    path,
+    run,
+    setChosen,
+    setNotice,
+    t,
+  });
+
+  const existing = findComparisonCompetitor(form.domain, data.competitors);
   const existingMarked =
     !!existing && !!phrase && existing.found.includes(phrase.key);
   const resetForm = () => {
@@ -240,7 +315,6 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
 
   const typeLabel = (kind: CompetitorKind | null | undefined) =>
     t(`${k}.types.${kind ?? 'none'}`);
-  const counts = (n: ComparisonPhrase) => n.counts;
 
   return (
     <div className='flex flex-col gap-4 text-sm'>
@@ -280,208 +354,31 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
                 <Frequency value={phrase.frequency} />
               </small>
             </div>
-            <div className='flex flex-wrap gap-2'>
-              <Button
-                variant='secondary'
-                aria-expanded={formOpen}
-                onClick={() => setFormOpen((o) => !o)}
-              >
-                {t(`${k}.guide.addCompetitor`)}
-              </Button>
-              <CopyButton text={phrase.value} />
-              <Button
-                variant='secondary'
-                disabled={phrase.finished}
-                onClick={finish}
-              >
-                {phrase.finished
-                  ? t(`${k}.guide.finished`)
-                  : t(`${k}.guide.finish`)}
-              </Button>
-              <Button
-                variant='secondary'
-                disabled={!canLeave(phrase) || data.phrases.length < 2}
-                title={
-                  canLeave(phrase)
-                    ? t(`${k}.guide.nextReady`)
-                    : t(`${k}.guide.nextBlocked`)
-                }
-                onClick={next}
-              >
-                {t(`${k}.guide.next`)}
-              </Button>
-            </div>
+            <ComparisonGuideActions
+              formOpen={formOpen}
+              setFormOpen={setFormOpen}
+              k={k}
+              phrase={phrase}
+              finish={finish}
+              data={data}
+              next={next}
+            />
 
             {formOpen && (
-              <form
-                className='flex flex-col gap-3 rounded-lg bg-canvas p-3'
-                onSubmit={submit}
-              >
-                <div className='grid gap-3 sm:grid-cols-3'>
-                  <Field label={t(`${k}.form.domain`)}>
-                    <input
-                      className={inputClass}
-                      inputMode='url'
-                      required
-                      placeholder='example.ru'
-                      value={form.domain}
-                      onChange={(e) => {
-                        setForm({ ...form, domain: e.target.value });
-                        setFormError('');
-                      }}
-                    />
-                    <small
-                      className='text-xs text-ink-muted'
-                      aria-live='polite'
-                    >
-                      {!looksLikeDomain(form.domain) &&
-                      /^(?:https?:\/\/)?\d+\.?$/i.test(form.domain.trim())
-                        ? t(`${k}.form.digits`)
-                        : existing
-                          ? t(
-                              existingMarked
-                                ? `${k}.form.existingMarked`
-                                : `${k}.form.existing`,
-                              {
-                                name: existing.name || existing.site_domain,
-                              },
-                            )
-                          : ''}
-                    </small>
-                  </Field>
-                  {!existing && (
-                    <>
-                      <Field label={t(`${k}.form.title`)}>
-                        <input
-                          className={inputClass}
-                          placeholder={t(`${k}.form.titlePlaceholder`)}
-                          value={form.title}
-                          onChange={(e) =>
-                            setForm({ ...form, title: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label={t(`${k}.form.name`)}>
-                        <input
-                          className={inputClass}
-                          autoComplete='organization'
-                          placeholder={t(`${k}.form.namePlaceholder`)}
-                          value={form.name}
-                          onChange={(e) =>
-                            setForm({ ...form, name: e.target.value })
-                          }
-                        />
-                      </Field>
-                    </>
-                  )}
-                </div>
-                {!existing && (
-                  <fieldset className='flex flex-col gap-2'>
-                    <legend className='mb-1 text-xs text-ink-muted'>
-                      {t(`${k}.form.type`)}
-                    </legend>
-                    <div className='grid gap-2 sm:grid-cols-3'>
-                      {KINDS.map((kind) => (
-                        <label
-                          key={kind}
-                          className='flex gap-2 rounded-lg border border-line p-2'
-                        >
-                          <input
-                            type='radio'
-                            name='kind'
-                            checked={form.kind === kind}
-                            onChange={() => setForm({ ...form, kind })}
-                          />
-                          <span className='flex flex-col'>
-                            <b className='font-medium'>
-                              {t(`${k}.types.${kind}`)}
-                            </b>
-                            <small className='text-xs text-ink-muted'>
-                              {t(`${k}.types.${kind}Hint`)}
-                            </small>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                )}
-                {formError && (
-                  <small role='alert' className='text-xs text-danger'>
-                    {formError}
-                  </small>
-                )}
-                <div className='flex gap-2'>
-                  <Button type='submit' disabled={existingMarked}>
-                    {!existing
-                      ? t(`${k}.form.add`)
-                      : existingMarked
-                        ? t(`${k}.form.already`)
-                        : t(`${k}.form.mark`)}
-                  </Button>
-                  <Button variant='ghost' onClick={resetForm}>
-                    {t(`${k}.form.cancel`)}
-                  </Button>
-                </div>
-              </form>
+              <CompetitorAddForm
+                submit={submit}
+                k={k}
+                form={form}
+                setForm={setForm}
+                setFormError={setFormError}
+                existing={existing}
+                existingMarked={existingMarked}
+                formError={formError}
+                resetForm={resetForm}
+              />
             )}
 
-            <div className='flex flex-wrap items-center gap-2'>
-              {phrase.finished ? (
-                <>
-                  <RelevanceSelect
-                    phrase={phrase}
-                    onChange={(v) =>
-                      void setPhrase(phrase.key, { relevance: v })
-                    }
-                  />
-                  <Button
-                    variant='secondary'
-                    aria-pressed={phrase.selected}
-                    onClick={() =>
-                      void setPhrase(phrase.key, { selected: !phrase.selected })
-                    }
-                  >
-                    {phrase.selected
-                      ? t(`${k}.guide.hide`)
-                      : t(`${k}.guide.show`)}
-                  </Button>
-                </>
-              ) : (
-                <small className='text-xs text-ink-muted'>
-                  {t(`${k}.guide.afterFinish`)}
-                </small>
-              )}
-            </div>
-            {phrase.finished && (
-              <div
-                role='status'
-                className='flex flex-wrap gap-x-4 gap-y-1 text-xs'
-              >
-                <span>
-                  {t(`${k}.guide.found`)}{' '}
-                  <strong>{counts(phrase).total}</strong>
-                </span>
-                {KINDS.map((kind) => (
-                  <span key={kind}>
-                    {t(`${k}.types.${kind}`)}{' '}
-                    <strong>{counts(phrase)[kind]}</strong>
-                  </span>
-                ))}
-                {counts(phrase).unclassified > 0 && (
-                  <span>
-                    {t(`${k}.types.unknown`)}{' '}
-                    <strong>{counts(phrase).unclassified}</strong>
-                  </span>
-                )}
-              </div>
-            )}
-            <small className='text-xs text-ink-muted'>
-              {phrase.finished
-                ? phrase.relevance
-                  ? t(`${k}.guide.ratedNote`)
-                  : t(`${k}.guide.rateNote`)
-                : t(`${k}.guide.pendingNote`)}
-            </small>
+            <ComparisonPhraseResult phrase={phrase} setPhrase={setPhrase} />
           </>
         )}
         {notice && (
@@ -523,6 +420,285 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
         onField={(c, field, value) => run(() => patch(c.id, { field, value }))}
         onRemove={remove}
       />
+    </div>
+  );
+}
+
+function ComparisonPhraseResult({
+  phrase,
+  setPhrase,
+}: {
+  phrase: ComparisonPhrase;
+  setPhrase: (
+    key: string,
+    values: { relevance?: string; selected?: boolean },
+  ) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const k = 'analytics.comparison';
+  const counts = phrase.counts;
+  return (
+    <>
+      <div className='flex flex-wrap items-center gap-2'>
+        {phrase.finished ? (
+          <>
+            <RelevanceSelect
+              phrase={phrase}
+              onChange={(v) => void setPhrase(phrase.key, { relevance: v })}
+            />
+            <Button
+              variant='secondary'
+              aria-pressed={phrase.selected}
+              onClick={() =>
+                void setPhrase(phrase.key, { selected: !phrase.selected })
+              }
+            >
+              {phrase.selected ? t(`${k}.guide.hide`) : t(`${k}.guide.show`)}
+            </Button>
+          </>
+        ) : (
+          <small className='text-xs text-ink-muted'>
+            {t(`${k}.guide.afterFinish`)}
+          </small>
+        )}
+      </div>
+      {phrase.finished && (
+        <div role='status' className='flex flex-wrap gap-x-4 gap-y-1 text-xs'>
+          <span>
+            {t(`${k}.guide.found`)} <strong>{counts.total}</strong>
+          </span>
+          {KINDS.map((kind) => (
+            <span key={kind}>
+              {t(`${k}.types.${kind}`)} <strong>{counts[kind]}</strong>
+            </span>
+          ))}
+          {counts.unclassified > 0 && (
+            <span>
+              {t(`${k}.types.unknown`)} <strong>{counts.unclassified}</strong>
+            </span>
+          )}
+        </div>
+      )}
+      <small className='text-xs text-ink-muted'>
+        {phrase.finished
+          ? phrase.relevance
+            ? t(`${k}.guide.ratedNote`)
+            : t(`${k}.guide.rateNote`)
+          : t(`${k}.guide.pendingNote`)}
+      </small>{' '}
+    </>
+  );
+}
+
+function ComparisonGuideActions({
+  formOpen,
+  setFormOpen,
+  k,
+  phrase,
+  finish,
+  data,
+  next,
+}: {
+  formOpen: boolean;
+  setFormOpen: import('react').Dispatch<
+    import('react').SetStateAction<boolean>
+  >;
+  k: string;
+  phrase: ComparisonPhrase;
+  finish: () => void;
+  data: CompanyComparison;
+  next: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap gap-2'>
+      <Button
+        variant='secondary'
+        aria-expanded={formOpen}
+        onClick={() => setFormOpen((o) => !o)}
+      >
+        {t(`${k}.guide.addCompetitor`)}
+      </Button>
+      <CopyButton text={phrase.value} />
+      <Button variant='secondary' disabled={phrase.finished} onClick={finish}>
+        {phrase.finished ? t(`${k}.guide.finished`) : t(`${k}.guide.finish`)}
+      </Button>
+      <Button
+        variant='secondary'
+        disabled={!canLeave(phrase) || data.phrases.length < 2}
+        title={
+          canLeave(phrase)
+            ? t(`${k}.guide.nextReady`)
+            : t(`${k}.guide.nextBlocked`)
+        }
+        onClick={next}
+      >
+        {t(`${k}.guide.next`)}
+      </Button>
+    </div>
+  );
+}
+
+function CompetitorAddForm({
+  submit,
+  k,
+  form,
+  setForm,
+  setFormError,
+  existing,
+  existingMarked,
+  formError,
+  resetForm,
+}: {
+  submit: (e: FormEvent) => void;
+  k: string;
+  form: CompetitorDraft;
+  setForm: import('react').Dispatch<
+    import('react').SetStateAction<CompetitorDraft>
+  >;
+  setFormError: import('react').Dispatch<
+    import('react').SetStateAction<string>
+  >;
+  existing: ComparisonCompetitor | undefined;
+  existingMarked: boolean;
+  formError: string;
+  resetForm: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <form
+      className='flex flex-col gap-3 rounded-lg bg-canvas p-3'
+      onSubmit={submit}
+    >
+      <CompetitorIdentityFields
+        k={k}
+        form={form}
+        setForm={setForm}
+        setFormError={setFormError}
+        existing={existing}
+        existingMarked={existingMarked}
+      />
+      {!existing && (
+        <fieldset className='flex flex-col gap-2'>
+          <legend className='mb-1 text-xs text-ink-muted'>
+            {t(`${k}.form.type`)}
+          </legend>
+          <div className='grid gap-2 sm:grid-cols-3'>
+            {KINDS.map((kind) => (
+              <label
+                key={kind}
+                className='flex gap-2 rounded-lg border border-line p-2'
+              >
+                <input
+                  type='radio'
+                  name='kind'
+                  checked={form.kind === kind}
+                  onChange={() => setForm({ ...form, kind })}
+                />
+                <span className='flex flex-col'>
+                  <b className='font-medium'>{t(`${k}.types.${kind}`)}</b>
+                  <small className='text-xs text-ink-muted'>
+                    {t(`${k}.types.${kind}Hint`)}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {formError && (
+        <small role='alert' className='text-xs text-danger'>
+          {formError}
+        </small>
+      )}
+      <div className='flex gap-2'>
+        <Button type='submit' disabled={existingMarked}>
+          {!existing
+            ? t(`${k}.form.add`)
+            : existingMarked
+              ? t(`${k}.form.already`)
+              : t(`${k}.form.mark`)}
+        </Button>
+        <Button variant='ghost' onClick={resetForm}>
+          {t(`${k}.form.cancel`)}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function CompetitorIdentityFields({
+  k,
+  form,
+  setForm,
+  setFormError,
+  existing,
+  existingMarked,
+}: {
+  k: string;
+  form: CompetitorDraft;
+  setForm: import('react').Dispatch<
+    import('react').SetStateAction<CompetitorDraft>
+  >;
+  setFormError: import('react').Dispatch<
+    import('react').SetStateAction<string>
+  >;
+  existing: ComparisonCompetitor | undefined;
+  existingMarked: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='grid gap-3 sm:grid-cols-3'>
+      <Field label={t(`${k}.form.domain`)}>
+        <input
+          aria-label={t(`${k}.form.domain`)}
+          className={inputClass}
+          inputMode='url'
+          required
+          placeholder='example.ru'
+          value={form.domain}
+          onChange={(e) => {
+            setForm({ ...form, domain: e.target.value });
+            setFormError('');
+          }}
+        />
+        <small className='text-xs text-ink-muted' aria-live='polite'>
+          {!looksLikeDomain(form.domain) &&
+          /^(?:https?:\/\/)?\d+\.?$/i.test(form.domain.trim())
+            ? t(`${k}.form.digits`)
+            : existing
+              ? t(
+                  existingMarked
+                    ? `${k}.form.existingMarked`
+                    : `${k}.form.existing`,
+                  {
+                    name: existing.name || existing.site_domain,
+                  },
+                )
+              : ''}
+        </small>
+      </Field>
+      {!existing && (
+        <>
+          <Field label={t(`${k}.form.title`)}>
+            <input
+              className={inputClass}
+              placeholder={t(`${k}.form.titlePlaceholder`)}
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+            />
+          </Field>
+          <Field label={t(`${k}.form.name`)}>
+            <input
+              className={inputClass}
+              autoComplete='organization'
+              placeholder={t(`${k}.form.namePlaceholder`)}
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </Field>
+        </>
+      )}
     </div>
   );
 }
@@ -1123,6 +1299,7 @@ function Matches({
   const { t } = useTranslation();
   const k = 'analytics.comparison.matches';
   const [open, setOpen] = useState<string[]>([]);
+  const openIds = new Set(open);
   const [domainError, setDomainError] = useState<Record<string, string>>({});
   return (
     <details open className='rounded-lg border border-line'>
@@ -1134,7 +1311,7 @@ function Matches({
           <small className='text-xs text-ink-muted'>{t(`${k}.empty`)}</small>
         )}
         {data.competitors.map((c) => {
-          const panel = open.includes(c.id);
+          const panel = openIds.has(c.id);
           return (
             <div
               key={c.id}
@@ -1532,10 +1709,9 @@ function CompetitorColumn({
               aria-label={t(`${k}.copyLink`)}
               title={t(`${k}.copyLink`)}
               onClick={() =>
-                void copyText(`https://${c.site_domain}/`).then(
-                  () => setCopied(t(`${k}.copied`)),
-                  () => setCopied(t(`${k}.copyFailed`)),
-                )
+                void copyText(`https://${c.site_domain}/`)
+                  .then(() => setCopied(t(`${k}.copied`)))
+                  .catch(() => setCopied(t(`${k}.copyFailed`)))
               }
             >
               ⧉

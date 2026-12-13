@@ -18,7 +18,7 @@ const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
 const PROMOTION_TYPES = ['скидка', 'выгода', 'кешбэк', 'подарок'];
 
 /** A numbered row of the launch: «N. Title» and its value. */
-export function Row({
+function Row({
   n,
   title,
   children,

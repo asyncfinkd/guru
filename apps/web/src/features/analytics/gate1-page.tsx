@@ -5,31 +5,28 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Card } from '../../components/ui';
+import { CompanyFoundationPanel } from '../starting-point/company-foundation';
 import {
   blockAnchor,
-  CompanyFoundationPanel,
   jump,
   setJumpFallback,
-} from '../starting-point/company-foundation';
+} from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import { ProductFoundationPanel } from '../starting-point/product-foundation';
 import { ProductPicker } from '../starting-point/product-picker';
 import { StatusPill } from '../starting-point/status-pill';
-import {
-  CompanyComparisonBlock,
-  companyComparisonQuery,
-} from './company-comparison';
-import { CompanyDemandBlock, companyDemandQuery } from './company-demand';
-import { AuditPill, SiteAuditBlock, siteAuditQuery } from './site-audit';
+import { CompanyComparisonBlock } from './company-comparison';
+import { companyComparisonQuery } from './company-comparison-model';
+import { CompanyDemandBlock } from './company-demand';
+import { companyDemandQuery } from './company-demand-model';
+import { AuditPill, SiteAuditBlock } from './site-audit';
+import { siteAuditQuery } from './site-audit-model';
 import { ProductCardBlock } from './site-audit-product';
 import { ServicePageBlock } from './site-audit-service';
 import { ProductComparisonBlock } from './product-comparison';
 import { ProductDemandBlock } from './product-demand';
-import {
-  AUDIENCE_ANCHOR,
-  TargetAudienceBlock,
-  targetAudienceQuery,
-} from './target-audience';
+import { AUDIENCE_ANCHOR, TargetAudienceBlock } from './target-audience';
+import { targetAudienceQuery } from './target-audience-model';
 import { UnitEconomicsBlock } from './unit-economics';
 import { GateExports } from '../gates/gate-exports';
 

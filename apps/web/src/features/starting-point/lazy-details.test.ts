@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hashOpens } from './lazy-details';
+import { hashOpens } from './lazy-details-model';
 
 describe('lazy details anchors', () => {
   it('opens on its own hash and on hashes inside it', () => {

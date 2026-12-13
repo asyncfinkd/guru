@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import { navTarget } from './navigator-anchors';
-import { missingLabel, missingTarget } from './navigator-missing';
+import { missingLabel, missingTarget } from './navigator-missing-model';
 
 const lookup = (path: string): unknown =>
   path

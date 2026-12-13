@@ -34,7 +34,7 @@ const path = ({ projectId, placement, group }: Scope) => ({
 const endpoint =
   '/api/projects/{id}/implementation/company-launch/{placement}/{group}';
 
-export const companyLaunchQuery = (scope: Scope) =>
+const companyLaunchQuery = (scope: Scope) =>
   queryOptions({
     queryKey: [
       'project',
@@ -160,25 +160,20 @@ function LaunchSettings({
   );
 }
 
-function LaunchForm({
-  scope,
-  data,
-  onEditGroup,
-}: {
-  scope: Scope;
-  data: Launch;
-  onEditGroup?: (id: string) => void;
-}) {
-  const { t } = useTranslation();
+function useLaunchSettings(scope: Scope, data: Launch) {
   const client = useQueryClient();
   const queryKey = companyLaunchQuery(scope).queryKey;
-  const [settings, setSettings] = useState<Settings>(() => ({
+  const [draft, setDraft] = useState<{ settings: Settings; version: number }>();
+  const settings = draft?.settings ?? {
     ...data.settings,
     utm_template: data.settings.utm_template ?? data.recommended_utm,
-  }));
-  const [version, setVersion] = useState(data.version);
+  };
+  const version = draft?.version ?? data.version;
   const set = <K extends keyof Settings>(field: K, value: Settings[K]) =>
-    setSettings((current) => ({ ...current, [field]: value }));
+    setDraft((current) => ({
+      settings: { ...(current?.settings ?? settings), [field]: value },
+      version: current?.version ?? version,
+    }));
   const save = useMutation({
     mutationFn: () =>
       unwrap(
@@ -186,7 +181,11 @@ function LaunchForm({
       ),
     onSuccess: (next) => {
       client.setQueryData(queryKey, next);
-      setVersion(next.version);
+      setDraft((current) =>
+        current?.settings === settings
+          ? undefined
+          : current && { ...current, version: next.version },
+      );
     },
     onError: () => client.invalidateQueries({ queryKey }),
   });
@@ -201,6 +200,21 @@ function LaunchForm({
         : data.settings[key as keyof Settings];
     return (value ?? null) === (stored ?? null);
   });
+  return { settings, set, version, save, unchangedUrl, unchanged };
+}
+
+function LaunchForm({
+  scope,
+  data,
+  onEditGroup,
+}: {
+  scope: Scope;
+  data: Launch;
+  onEditGroup?: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { settings, set, version, save, unchangedUrl, unchanged } =
+    useLaunchSettings(scope, data);
   const offer = data.offers.find((item) => item.id === settings.offer_id);
   const showEdit =
     scope.placement === 'rsya' &&
@@ -220,129 +234,14 @@ function LaunchForm({
           save.mutate();
       }}
     >
-      <fieldset disabled={save.isPending} className='flex flex-col gap-3'>
-        <label className='flex flex-col gap-1'>
-          {t(`${k}.headline`)}
-          <input
-            className={input}
-            value={settings.headline}
-            maxLength={200}
-            onChange={(event) => set('headline', event.target.value)}
-          />
-        </label>
-        <label className='flex flex-col gap-1'>
-          {t(`${k}.adText`)}
-          <textarea
-            className={input}
-            rows={3}
-            value={settings.ad_text}
-            maxLength={10_000}
-            onChange={(event) => set('ad_text', event.target.value)}
-          />
-        </label>
-        <label className='flex flex-col gap-1'>
-          {t(`${k}.offer`)}
-          <select
-            className={input}
-            value={settings.offer_id ?? ''}
-            onChange={(event) => set('offer_id', event.target.value || null)}
-          >
-            <option value=''>{t(`${k}.noOffer`)}</option>
-            {settings.offer_id && !offer && (
-              <option value={settings.offer_id} disabled>
-                {t(`${k}.issues.offer_unavailable`)}
-              </option>
-            )}
-            {data.offers.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.text}
-              </option>
-            ))}
-          </select>
-        </label>
-        {scope.placement === 'search' ? (
-          <label className='flex flex-col gap-1'>
-            {t(`${k}.page`)}
-            <select
-              className={input}
-              value={settings.page_key ?? ''}
-              onChange={(event) => set('page_key', event.target.value || null)}
-            >
-              <option value=''>{t(`${k}.noPage`)}</option>
-              {settings.page_key &&
-                !data.pages.some((page) => page.key === settings.page_key) && (
-                  <option value={settings.page_key} disabled>
-                    {t(`${k}.issues.page_unavailable`)}
-                  </option>
-                )}
-              {data.pages.map((page) => (
-                <option key={page.key} value={page.key}>
-                  {page.name} · {page.url}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          data.page && (
-            <p className='break-all'>
-              {t(`${k}.groupPage`, { name: data.page.name })} · {data.page.url}
-            </p>
-          )
-        )}
-        <label className='flex flex-col gap-1'>
-          {t(`${k}.utm`)}
-          <textarea
-            className={input}
-            rows={2}
-            maxLength={2_000}
-            value={settings.utm_template ?? ''}
-            onChange={(event) => set('utm_template', event.target.value)}
-          />
-        </label>
-        <div className='grid gap-3 sm:grid-cols-2'>
-          <label className='flex flex-col gap-1'>
-            {t(`${k}.periodStart`)}
-            <input
-              type='date'
-              className={input}
-              value={settings.period_start ?? ''}
-              onChange={(event) =>
-                set('period_start', event.target.value || null)
-              }
-            />
-          </label>
-          <label className='flex flex-col gap-1'>
-            {t(`${k}.periodEnd`)}
-            <input
-              type='date'
-              className={input}
-              value={settings.period_end ?? ''}
-              onChange={(event) =>
-                set('period_end', event.target.value || null)
-              }
-            />
-          </label>
-          <label className='flex flex-col gap-1'>
-            {t(`${k}.strategy`)}
-            <input
-              className={input}
-              value={settings.strategy}
-              maxLength={200}
-              onChange={(event) => set('strategy', event.target.value)}
-            />
-          </label>
-          <label className='flex flex-col gap-1'>
-            {t(`${k}.budget`)}
-            <input
-              className={input}
-              inputMode='decimal'
-              value={settings.budget}
-              maxLength={32}
-              onChange={(event) => set('budget', event.target.value)}
-            />
-          </label>
-        </div>
-      </fieldset>
+      <LaunchCreativeFields
+        save={save}
+        settings={settings}
+        set={set}
+        offer={offer}
+        data={data}
+        scope={scope}
+      />
       {version !== data.version && <Alert>{t(`${k}.conflict`)}</Alert>}
       {save.isError && (
         <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
@@ -403,6 +302,157 @@ function LaunchForm({
       )}
       <Tracking data={data} projectId={scope.projectId} />
     </form>
+  );
+}
+
+function LaunchCreativeFields({
+  save,
+  settings,
+  set,
+  offer,
+  data,
+  scope,
+}: {
+  save: { isPending: boolean };
+  settings: {
+    ad_text: string;
+    budget: string;
+    headline: string;
+    offer_id?: string | null;
+    page_key?: string | null;
+    period_end?: string | null;
+    period_start?: string | null;
+    strategy: string;
+    utm_template?: string | null;
+  };
+  set: <K extends keyof Settings>(field: K, value: Settings[K]) => void;
+  offer: Launch['offers'][number] | undefined;
+  data: Launch;
+  scope: Scope;
+}) {
+  const { t } = useTranslation();
+  return (
+    <fieldset disabled={save.isPending} className='flex flex-col gap-3'>
+      <label className='flex flex-col gap-1'>
+        {t(`${k}.headline`)}
+        <input
+          className={input}
+          value={settings.headline}
+          maxLength={200}
+          onChange={(event) => set('headline', event.target.value)}
+        />
+      </label>
+      <label className='flex flex-col gap-1'>
+        {t(`${k}.adText`)}
+        <textarea
+          className={input}
+          rows={3}
+          value={settings.ad_text}
+          maxLength={10_000}
+          onChange={(event) => set('ad_text', event.target.value)}
+        />
+      </label>
+      <label className='flex flex-col gap-1'>
+        {t(`${k}.offer`)}
+        <select
+          className={input}
+          value={settings.offer_id ?? ''}
+          onChange={(event) => set('offer_id', event.target.value || null)}
+        >
+          <option value=''>{t(`${k}.noOffer`)}</option>
+          {settings.offer_id && !offer && (
+            <option value={settings.offer_id} disabled>
+              {t(`${k}.issues.offer_unavailable`)}
+            </option>
+          )}
+          {data.offers.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.text}
+            </option>
+          ))}
+        </select>
+      </label>
+      {scope.placement === 'search' ? (
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.page`)}
+          <select
+            className={input}
+            value={settings.page_key ?? ''}
+            onChange={(event) => set('page_key', event.target.value || null)}
+          >
+            <option value=''>{t(`${k}.noPage`)}</option>
+            {settings.page_key &&
+              !data.pages.some((page) => page.key === settings.page_key) && (
+                <option value={settings.page_key} disabled>
+                  {t(`${k}.issues.page_unavailable`)}
+                </option>
+              )}
+            {data.pages.map((page) => (
+              <option key={page.key} value={page.key}>
+                {page.name} · {page.url}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        data.page && (
+          <p className='break-all'>
+            {t(`${k}.groupPage`, { name: data.page.name })} · {data.page.url}
+          </p>
+        )
+      )}
+      <label className='flex flex-col gap-1'>
+        {t(`${k}.utm`)}
+        <textarea
+          className={input}
+          rows={2}
+          maxLength={2_000}
+          value={settings.utm_template ?? ''}
+          onChange={(event) => set('utm_template', event.target.value)}
+        />
+      </label>
+      <div className='grid gap-3 sm:grid-cols-2'>
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.periodStart`)}
+          <input
+            type='date'
+            className={input}
+            value={settings.period_start ?? ''}
+            onChange={(event) =>
+              set('period_start', event.target.value || null)
+            }
+          />
+        </label>
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.periodEnd`)}
+          <input
+            type='date'
+            className={input}
+            value={settings.period_end ?? ''}
+            onChange={(event) => set('period_end', event.target.value || null)}
+          />
+        </label>
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.strategy`)}
+          <input
+            className={input}
+            value={settings.strategy}
+            maxLength={200}
+            onChange={(event) => set('strategy', event.target.value)}
+          />
+        </label>
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.budget`)}
+          <input
+            className={input}
+            inputMode='decimal'
+            value={settings.budget}
+            maxLength={32}
+            onChange={(event) => set('budget', event.target.value)}
+          />
+        </label>
+      </div>
+    </fieldset>
   );
 }
 

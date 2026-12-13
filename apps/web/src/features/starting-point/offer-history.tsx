@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import type { OfferVersion, OfferWording } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
 
@@ -52,7 +53,7 @@ export function OfferHistory({
       aria-label={isOffer ? t(`${k}.offer`) : t(`${k}.cta`, { label })}
     >
       <ol className='flex flex-col gap-2'>
-        {entries.map((v, i) => {
+        {withListKeys(entries).map(({ item: v, key }) => {
           const date = new Date(v.approved_at);
           const need = [
             ['jtbd', v.jtbd],
@@ -67,7 +68,7 @@ export function OfferHistory({
           ].filter(([, x]) => x?.trim());
           return (
             <li
-              key={i}
+              key={key}
               className='flex flex-col gap-0.5 border-t border-line pt-2 first:border-t-0 first:pt-0'
             >
               <div className='flex items-center justify-between gap-2'>

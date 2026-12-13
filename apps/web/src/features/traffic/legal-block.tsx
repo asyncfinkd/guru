@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import {
   type LegalJurisdiction,
   type LegalStep,
@@ -117,6 +118,7 @@ export function LegalBlock({
     onSuccess,
   });
   const [chips, setChips] = useState<LegalJurisdiction[]>(legal.jurisdictions);
+  const selectedJurisdictions = new Set(chips);
   useEffect(() => setChips(legal.jurisdictions), [legal.jurisdictions]);
   const check = useMutation({
     mutationFn: () =>
@@ -190,72 +192,14 @@ export function LegalBlock({
       </summary>
       <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>
         {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
-        <section className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'>
-          <fieldset className='flex flex-wrap items-center gap-2'>
-            <legend className='mb-1 text-sm font-semibold'>
-              {t(`${k}.scope`)}
-            </legend>
-            {jurisdictions.map((j) => (
-              <label
-                key={j}
-                title={t(`${k}.laws.${j}`)}
-                className='flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs'
-              >
-                <input
-                  type='checkbox'
-                  checked={chips.includes(j)}
-                  disabled={busy}
-                  onChange={() => onChip(j)}
-                />
-                {t(`${k}.jurisdictions.${j}`)}
-              </label>
-            ))}
-            {!legal.explicit && (
-              <button
-                type='button'
-                className={`${btn} border-line`}
-                disabled={busy || chips.length === 0}
-                onClick={() => scope.mutate(chips)}
-              >
-                {t(`${k}.confirm`)}
-              </button>
-            )}
-          </fieldset>
-          <p className='text-sm'>
-            {legal.explicit
-              ? `${legal.jurisdictions.map((j) => t(`${k}.laws.${j}`)).join('; ')}.`
-              : t(`${k}.defaultScope`)}
-          </p>
-          {legal.pending_question && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.clarify`)}{' '}
-              <Gate0Link
-                projectId={projectId}
-                label={t(
-                  `startingPoint.platform.questions.${legal.pending_question}.label`,
-                )}
-              />
-            </p>
-          )}
-          {legal.agreement_label && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.agreement`, {
-                label: t(
-                  `startingPoint.platform.labels.${legal.agreement_label === 'unknown' ? 'unknown_rules' : legal.agreement_label}`,
-                ),
-              })}{' '}
-              <Gate0Link
-                projectId={projectId}
-                label={t(`${k}.agreementLink`)}
-              />
-            </p>
-          )}
-          {legal.hidden.length > 0 && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.hidden`, { names: legal.hidden.join(', ') })}
-            </p>
-          )}
-        </section>
+        <LegalJurisdictions
+          selectedJurisdictions={selectedJurisdictions}
+          busy={busy}
+          onChip={onChip}
+          legal={legal}
+          onConfirm={() => scope.mutate(chips)}
+          projectId={projectId}
+        />
         <AiReview projectId={projectId} data={data} />
         <details open className='flex flex-col gap-4'>
           <summary className='cursor-pointer text-sm font-medium'>
@@ -306,6 +250,89 @@ export function LegalBlock({
         />
       </div>
     </details>
+  );
+}
+
+function LegalJurisdictions({
+  selectedJurisdictions,
+  busy,
+  onChip,
+  legal,
+  onConfirm,
+  projectId,
+}: {
+  selectedJurisdictions: Set<LegalJurisdiction>;
+  busy: boolean;
+  onChip: (j: LegalJurisdiction) => void;
+  legal: TrafficReadiness['legal'];
+  onConfirm: () => void;
+  projectId: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'>
+      <fieldset className='flex flex-wrap items-center gap-2'>
+        <legend className='mb-1 text-sm font-semibold'>
+          {t(`${k}.scope`)}
+        </legend>
+        {jurisdictions.map((j) => (
+          <label
+            key={j}
+            title={t(`${k}.laws.${j}`)}
+            className='flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs'
+          >
+            <input
+              type='checkbox'
+              checked={selectedJurisdictions.has(j)}
+              disabled={busy}
+              onChange={() => onChip(j)}
+            />
+            {t(`${k}.jurisdictions.${j}`)}
+          </label>
+        ))}
+        {!legal.explicit && (
+          <button
+            type='button'
+            className={`${btn} border-line`}
+            disabled={busy || selectedJurisdictions.size === 0}
+            onClick={onConfirm}
+          >
+            {t(`${k}.confirm`)}
+          </button>
+        )}
+      </fieldset>
+      <p className='text-sm'>
+        {legal.explicit
+          ? `${legal.jurisdictions.map((j) => t(`${k}.laws.${j}`)).join('; ')}.`
+          : t(`${k}.defaultScope`)}
+      </p>
+      {legal.pending_question && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.clarify`)}{' '}
+          <Gate0Link
+            projectId={projectId}
+            label={t(
+              `startingPoint.platform.questions.${legal.pending_question}.label`,
+            )}
+          />
+        </p>
+      )}
+      {legal.agreement_label && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.agreement`, {
+            label: t(
+              `startingPoint.platform.labels.${legal.agreement_label === 'unknown' ? 'unknown_rules' : legal.agreement_label}`,
+            ),
+          })}{' '}
+          <Gate0Link projectId={projectId} label={t(`${k}.agreementLink`)} />
+        </p>
+      )}
+      {legal.hidden.length > 0 && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.hidden`, { names: legal.hidden.join(', ') })}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -419,6 +446,7 @@ function LegalStepItem({
   const resultKey = pageResultKey(step);
   const action = pageAction(step);
   const page = step.page;
+  const foundRequirements = new Set(page?.found);
   const markerNames = (list: string[]) =>
     list.map((m) => t(`${k}.markers.${m}`)).join(', ');
   const runButton = (label: string) => (
@@ -457,332 +485,443 @@ function LegalStepItem({
             )}
           </div>
           {step.what && <p className='text-sm text-ink-muted'>{step.what}</p>}
-          <details className='text-sm'>
-            <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
-              {t('traffic.how')}
-            </summary>
-            <ol className='mt-2 flex list-decimal flex-col gap-1 pl-5'>
-              {step.guide.map((part, i) => (
-                <li key={i}>
-                  {part.text}{' '}
-                  {part.links.map((l) => (
-                    <GuideLink
-                      key={l.label}
-                      link={l}
-                      serviceId='company-safety'
-                      projectId={projectId}
-                    />
-                  ))}
-                </li>
-              ))}
-            </ol>
-            {step.source_url && (
-              <a
-                href={step.source_url}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='mt-1 inline-block text-xs underline'
-              >
-                {t('traffic.help')}
-              </a>
-            )}
-          </details>
+          <LegalStepGuide step={step} projectId={projectId} />
 
-          {step.kind === 'scope' && (
-            <p className='text-xs text-ink-muted'>{t(`${k}.scopeNote`)}</p>
-          )}
-          {step.kind === 'https' && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.httpsContext`)}{' '}
-              <strong className='text-ink'>
-                {t(
-                  `${k}.${step.state === 'ready' ? 'httpsDone' : 'httpsNotDone'}`,
-                )}
-              </strong>
-            </p>
-          )}
-          {step.kind === 'policy' && (
-            <>
-              <p className='text-xs text-ink-muted'>
-                {t(`${k}.policyContext`)}{' '}
-                {data.legal.privacy_url ? (
-                  <a
-                    href={data.legal.privacy_url}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='text-ink underline'
-                  >
-                    {data.legal.privacy_url}
-                  </a>
-                ) : (
-                  <strong className='text-ink'>{t(`${k}.noPolicy`)}</strong>
-                )}
-              </p>
-              <div>{doneButton}</div>
-              {!data.legal.privacy_url && (
-                <p className='text-xs text-status-work'>
-                  {t(`${k}.policyHint`)}{' '}
-                  <Gate0Link
-                    projectId={projectId}
-                    label={t(`${k}.policyField`)}
-                  />
-                </p>
-              )}
-            </>
-          )}
-          {(step.kind === 'check' || step.kind === 'manual') && (
-            <>
-              {step.kind === 'manual' && (
-                <p className='text-sm'>
-                  {t(`${k}.${done ? 'manualDone' : 'manualPending'}`)}
-                </p>
-              )}
-              {step.kind === 'manual' && !done && step.action && (
-                <div>
-                  <GuideLink
-                    link={step.action}
-                    serviceId='company-safety'
-                    projectId={projectId}
-                  />
-                </div>
-              )}
-              <div>{doneButton}</div>
-            </>
-          )}
-          {step.kind === 'result' && (
-            <>
-              <p className='text-xs text-ink-muted'>
-                {t('traffic.siteContext')}{' '}
-                {data.website ? (
-                  <a
-                    href={data.website}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='text-ink underline'
-                  >
-                    {data.website}
-                  </a>
-                ) : (
-                  <strong className='text-ink'>{t('traffic.noUrl')}</strong>
-                )}
-              </p>
-              <div className='flex flex-wrap gap-2'>
-                {(['done', 'failed'] as const).map((r) => (
-                  <button
-                    key={r}
-                    type='button'
-                    aria-pressed={step.result === r}
-                    disabled={
-                      disabled ||
-                      (r === 'done' &&
-                        step.result !== 'done' &&
-                        !gate.canConfirm)
-                    }
-                    onClick={() => onMark(step.result === r ? null : r)}
-                    className={`${btn} ${
-                      step.result === r
-                        ? r === 'done'
-                          ? 'border-status-ready/40 text-status-ready'
-                          : 'border-status-problem/40 text-status-problem'
-                        : 'border-line'
-                    }`}
-                  >
-                    {t(`${k}.${r === 'done' ? 'works' : 'broken'}`)}
-                  </button>
-                ))}
-              </div>
-              {gate.blocker && step.result !== 'done' && (
-                <p className='text-xs text-ink-muted'>
-                  {t(`${k}.testHint`, {
-                    n: gate.blocker.number,
-                    title: gate.blocker.title,
-                    status: t(`${k}.blocker.${gate.blocker.label}`),
-                  })}{' '}
-                  <button
-                    type='button'
-                    className='underline underline-offset-2'
-                    onClick={() => {
-                      const el = document.getElementById(
-                        `g2-company-safety-${gate.blocker?.id}`,
-                      );
-                      el?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'center',
-                      });
-                    }}
-                  >
-                    {t(`${k}.openStep`, { n: gate.blocker.number })}
-                  </button>
-                </p>
-              )}
-              {!step.result && (
-                <p className='text-xs text-ink-muted'>
-                  {t(`${k}.testPending`)}
-                </p>
-              )}
-            </>
-          )}
-          {step.kind === 'page' && step.page && (
-            <>
-              <p className='text-xs text-ink-muted'>
-                {step.gate1_card && (
-                  <>
-                    <Gate1CardLink
-                      projectId={projectId}
-                      card={step.gate1_card}
-                    />
-                    {' · '}
-                  </>
-                )}
-                {t(`${k}.address`)}{' '}
-                <Gate0Link
-                  projectId={projectId}
-                  label={t(`${k}.urlField`, { name: step.page.name })}
-                />
-              </p>
-              {resultKey && (
-                <p className='text-sm'>
-                  {t(`${k}.states.${resultKey}`, {
-                    name: step.page.name,
-                    count: step.page.markers.length,
-                    code: step.page.check?.code ?? '',
-                    found: step.page.found.length,
-                    total: step.page.markers.length,
-                    missing: markerNames(step.page.missing),
-                  })}
-                </p>
-              )}
-              {action === 'run' && (
-                <div>{runButton(t(`${k}.actions.${step.page.state}`))}</div>
-              )}
-              {action === 'run' && run.error && (
-                <p role='alert' className='text-xs text-status-problem'>
-                  {run.error}
-                </p>
-              )}
-              {action === 'gate0' && (
-                <div>
-                  <Gate0Link
-                    projectId={projectId}
-                    label={t(`${k}.actions.${step.page.state}`)}
-                  />
-                </div>
-              )}
-              {action === 'open' && (
-                <div>
-                  <a
-                    href={step.page.url}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className={linkCls}
-                  >
-                    {t(`${k}.actions.${step.page.state}`)} ↗
-                  </a>
-                </div>
-              )}
-            </>
-          )}
-          {step.kind === 'cookie' && step.gate1_card && (
-            <p className='text-xs text-ink-muted'>
-              <Gate1CardLink projectId={projectId} card={step.gate1_card} />
-            </p>
-          )}
-          {step.kind === 'cookie' && (
-            <p className='text-sm'>{t(`${k}.cookie`)}</p>
-          )}
+          <LegalStepChecklist
+            step={step}
+            data={data}
+            doneButton={doneButton}
+            projectId={projectId}
+            done={done}
+            disabled={disabled}
+            gate={gate}
+            onMark={onMark}
+          />
+          <LegalPageCheck
+            step={step}
+            projectId={projectId}
+            resultKey={resultKey}
+            markerNames={markerNames}
+            action={action}
+            runButton={runButton}
+            run={run}
+          />
 
           {step.requirements.length > 0 && (
-            <details className='text-sm'>
-              <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
-                {t(`${k}.details`)}
-              </summary>
-              <div className='mt-2 flex flex-col gap-2'>
-                <h6 className='text-xs font-semibold'>
-                  {t(`${k}.requirements`)}
-                </h6>
-                <ul className='flex list-disc flex-col gap-1 pl-5'>
-                  {step.requirements.map((r, i) => (
-                    <li key={i}>
-                      <strong>
-                        {t(`${k}.jurisdictions.${r.jurisdiction}`)}.
-                      </strong>{' '}
-                      {r.law}{' '}
-                      {r.source && (
-                        <a
-                          href={r.source}
-                          target='_blank'
-                          rel='noopener noreferrer'
-                          className={linkCls}
-                        >
-                          {t(`${k}.source`)}
-                        </a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {step.kind === 'page' && step.page && (
-                  <>
-                    <h6 className='text-xs font-semibold'>
-                      {t(`${k}.pageCheck`)}
-                    </h6>
-                    <p>
-                      {t(`${k}.pageCheckLine`, {
-                        url: step.page.url || t(`${k}.noAddress`),
-                        checked: step.page.check
-                          ? at(step.page.check.checked_at)
-                          : t(`${k}.checkNever`),
-                        answer: t(`${k}.answer.${checkAnswer(step.page)}`, {
-                          code: step.page.check?.code ?? '',
-                        }),
-                      })}
-                    </p>
-                    {step.page.markers.length > 0 && (
-                      <ul className='flex flex-col gap-0.5'>
-                        {step.page.markers.map((m) => (
-                          <li key={m} data-found={page?.found.includes(m)}>
-                            {page?.found.includes(m) ? '✓' : '—'}{' '}
-                            {t(`${k}.markers.${m}`)}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <p className='text-xs text-ink-muted'>
-                      {t(`${k}.markerNote`)}
-                    </p>
-                    {step.page.url && step.page.same_host && (
-                      <div>{runButton(t(`${k}.rerun`))}</div>
-                    )}
-                    {step.page.can_confirm && (
-                      <div>
-                        <button
-                          type='button'
-                          disabled={disabled}
-                          onClick={() =>
-                            onMark(step.page?.manual ? null : 'done')
-                          }
-                          className={`${btn} border-line`}
-                        >
-                          {t(
-                            `${k}.${step.page.manual ? 'unconfirm' : step.page.service_contract ? 'confirmContract' : 'confirmManual'}`,
-                          )}
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-                {step.kind === 'manual' && step.check && (
-                  <>
-                    <h6 className='text-xs font-semibold'>
-                      {t(`${k}.whatToCheck`)}
-                    </h6>
-                    <p>{step.check}</p>
-                  </>
-                )}
-              </div>
-            </details>
+            <LegalRequirements
+              step={step}
+              page={page}
+              foundRequirements={foundRequirements}
+              runButton={runButton}
+              disabled={disabled}
+              onMark={onMark}
+            />
           )}
         </div>
       </div>
     </li>
+  );
+}
+
+function LegalPageCheck({
+  step,
+  projectId,
+  resultKey,
+  markerNames,
+  action,
+  runButton,
+  run,
+}: {
+  step: LegalStep;
+  projectId: string;
+  resultKey: ReturnType<typeof pageResultKey>;
+  markerNames: (list: string[]) => string;
+  action: ReturnType<typeof pageAction>;
+  runButton: (label: string) => import('react').JSX.Element;
+  run: Run;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {step.kind === 'page' && step.page && (
+        <>
+          <p className='text-xs text-ink-muted'>
+            {step.gate1_card && (
+              <>
+                <Gate1CardLink projectId={projectId} card={step.gate1_card} />
+                {' · '}
+              </>
+            )}
+            {t(`${k}.address`)}{' '}
+            <Gate0Link
+              projectId={projectId}
+              label={t(`${k}.urlField`, { name: step.page.name })}
+            />
+          </p>
+          {resultKey && (
+            <p className='text-sm'>
+              {t(`${k}.states.${resultKey}`, {
+                name: step.page.name,
+                count: step.page.markers.length,
+                code: step.page.check?.code ?? '',
+                found: step.page.found.length,
+                total: step.page.markers.length,
+                missing: markerNames(step.page.missing),
+              })}
+            </p>
+          )}
+          {action === 'run' && (
+            <div>{runButton(t(`${k}.actions.${step.page.state}`))}</div>
+          )}
+          {action === 'run' && run.error && (
+            <p role='alert' className='text-xs text-status-problem'>
+              {run.error}
+            </p>
+          )}
+          {action === 'gate0' && (
+            <div>
+              <Gate0Link
+                projectId={projectId}
+                label={t(`${k}.actions.${step.page.state}`)}
+              />
+            </div>
+          )}
+          {action === 'open' && (
+            <div>
+              <a
+                href={step.page.url}
+                target='_blank'
+                rel='noopener noreferrer'
+                className={linkCls}
+              >
+                {t(`${k}.actions.${step.page.state}`)} ↗
+              </a>
+            </div>
+          )}
+        </>
+      )}
+      {step.kind === 'cookie' && step.gate1_card && (
+        <p className='text-xs text-ink-muted'>
+          <Gate1CardLink projectId={projectId} card={step.gate1_card} />
+        </p>
+      )}
+      {step.kind === 'cookie' && <p className='text-sm'>{t(`${k}.cookie`)}</p>}
+    </>
+  );
+}
+
+function LegalStepChecklist({
+  step,
+  data,
+  doneButton,
+  projectId,
+  done,
+  disabled,
+  gate,
+  onMark,
+}: {
+  step: LegalStep;
+  data: TrafficReadiness;
+  doneButton: import('react').JSX.Element;
+  projectId: string;
+  done: boolean;
+  disabled: boolean;
+  gate: ReturnType<typeof testGate>;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {step.kind === 'scope' && (
+        <p className='text-xs text-ink-muted'>{t(`${k}.scopeNote`)}</p>
+      )}
+      {step.kind === 'https' && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.httpsContext`)}{' '}
+          <strong className='text-ink'>
+            {t(`${k}.${step.state === 'ready' ? 'httpsDone' : 'httpsNotDone'}`)}
+          </strong>
+        </p>
+      )}
+      {step.kind === 'policy' && (
+        <>
+          <p className='text-xs text-ink-muted'>
+            {t(`${k}.policyContext`)}{' '}
+            {data.legal.privacy_url ? (
+              <a
+                href={data.legal.privacy_url}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='text-ink underline'
+              >
+                {data.legal.privacy_url}
+              </a>
+            ) : (
+              <strong className='text-ink'>{t(`${k}.noPolicy`)}</strong>
+            )}
+          </p>
+          <div>{doneButton}</div>
+          {!data.legal.privacy_url && (
+            <p className='text-xs text-status-work'>
+              {t(`${k}.policyHint`)}{' '}
+              <Gate0Link projectId={projectId} label={t(`${k}.policyField`)} />
+            </p>
+          )}
+        </>
+      )}
+      {(step.kind === 'check' || step.kind === 'manual') && (
+        <>
+          {step.kind === 'manual' && (
+            <p className='text-sm'>
+              {t(`${k}.${done ? 'manualDone' : 'manualPending'}`)}
+            </p>
+          )}
+          {step.kind === 'manual' && !done && step.action && (
+            <div>
+              <GuideLink
+                link={step.action}
+                serviceId='company-safety'
+                projectId={projectId}
+              />
+            </div>
+          )}
+          <div>{doneButton}</div>
+        </>
+      )}
+      {step.kind === 'result' && (
+        <LegalResultReview
+          data={data}
+          step={step}
+          disabled={disabled}
+          gate={gate}
+          onMark={onMark}
+        />
+      )}
+    </>
+  );
+}
+
+function LegalStepGuide({
+  step,
+  projectId,
+}: {
+  step: LegalStep;
+  projectId: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='text-sm'>
+      <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
+        {t('traffic.how')}
+      </summary>
+      <ol className='mt-2 flex list-decimal flex-col gap-1 pl-5'>
+        {withListKeys(step.guide).map(({ item: part, key }) => (
+          <li key={key}>
+            {part.text}{' '}
+            {part.links.map((l) => (
+              <GuideLink
+                key={l.label}
+                link={l}
+                serviceId='company-safety'
+                projectId={projectId}
+              />
+            ))}
+          </li>
+        ))}
+      </ol>
+      {step.source_url && (
+        <a
+          href={step.source_url}
+          target='_blank'
+          rel='noopener noreferrer'
+          className='mt-1 inline-block text-xs underline'
+        >
+          {t('traffic.help')}
+        </a>
+      )}
+    </details>
+  );
+}
+
+function LegalResultReview({
+  data,
+  step,
+  disabled,
+  gate,
+  onMark,
+}: {
+  data: TrafficReadiness;
+  step: LegalStep;
+  disabled: boolean;
+  gate: ReturnType<typeof testGate>;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p className='text-xs text-ink-muted'>
+        {t('traffic.siteContext')}{' '}
+        {data.website ? (
+          <a
+            href={data.website}
+            target='_blank'
+            rel='noopener noreferrer'
+            className='text-ink underline'
+          >
+            {data.website}
+          </a>
+        ) : (
+          <strong className='text-ink'>{t('traffic.noUrl')}</strong>
+        )}
+      </p>
+      <div className='flex flex-wrap gap-2'>
+        {(['done', 'failed'] as const).map((r) => (
+          <button
+            key={r}
+            type='button'
+            aria-pressed={step.result === r}
+            disabled={
+              disabled ||
+              (r === 'done' && step.result !== 'done' && !gate.canConfirm)
+            }
+            onClick={() => onMark(step.result === r ? null : r)}
+            className={`${btn} ${
+              step.result === r
+                ? r === 'done'
+                  ? 'border-status-ready/40 text-status-ready'
+                  : 'border-status-problem/40 text-status-problem'
+                : 'border-line'
+            }`}
+          >
+            {t(`${k}.${r === 'done' ? 'works' : 'broken'}`)}
+          </button>
+        ))}
+      </div>
+      {gate.blocker && step.result !== 'done' && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.testHint`, {
+            n: gate.blocker.number,
+            title: gate.blocker.title,
+            status: t(`${k}.blocker.${gate.blocker.label}`),
+          })}{' '}
+          <button
+            type='button'
+            className='underline underline-offset-2'
+            onClick={() => {
+              const el = document.getElementById(
+                `g2-company-safety-${gate.blocker?.id}`,
+              );
+              el?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
+            }}
+          >
+            {t(`${k}.openStep`, { n: gate.blocker.number })}
+          </button>
+        </p>
+      )}
+      {!step.result && (
+        <p className='text-xs text-ink-muted'>{t(`${k}.testPending`)}</p>
+      )}
+    </>
+  );
+}
+
+function LegalRequirements({
+  step,
+  page,
+  foundRequirements,
+  runButton,
+  disabled,
+  onMark,
+}: {
+  step: LegalStep;
+  page: LegalStep['page'];
+  foundRequirements: ReadonlySet<
+    NonNullable<LegalStep['page']>['found'][number]
+  >;
+  runButton: (label: string) => import('react').JSX.Element;
+  disabled: boolean;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='text-sm'>
+      <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
+        {t(`${k}.details`)}
+      </summary>
+      <div className='mt-2 flex flex-col gap-2'>
+        <h6 className='text-xs font-semibold'>{t(`${k}.requirements`)}</h6>
+        <ul className='flex list-disc flex-col gap-1 pl-5'>
+          {withListKeys(step.requirements).map(({ item: r, key }) => (
+            <li key={key}>
+              <strong>{t(`${k}.jurisdictions.${r.jurisdiction}`)}.</strong>{' '}
+              {r.law}{' '}
+              {r.source && (
+                <a
+                  href={r.source}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className={linkCls}
+                >
+                  {t(`${k}.source`)}
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+        {step.kind === 'page' && step.page && (
+          <>
+            <h6 className='text-xs font-semibold'>{t(`${k}.pageCheck`)}</h6>
+            <p>
+              {t(`${k}.pageCheckLine`, {
+                url: step.page.url || t(`${k}.noAddress`),
+                checked: step.page.check
+                  ? at(step.page.check.checked_at)
+                  : t(`${k}.checkNever`),
+                answer: t(`${k}.answer.${checkAnswer(step.page)}`, {
+                  code: step.page.check?.code ?? '',
+                }),
+              })}
+            </p>
+            {step.page.markers.length > 0 && (
+              <ul className='flex flex-col gap-0.5'>
+                {step.page.markers.map((m) => (
+                  <li key={m} data-found={page && foundRequirements.has(m)}>
+                    {foundRequirements.has(m) ? '✓' : '—'}{' '}
+                    {t(`${k}.markers.${m}`)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className='text-xs text-ink-muted'>{t(`${k}.markerNote`)}</p>
+            {step.page.url && step.page.same_host && (
+              <div>{runButton(t(`${k}.rerun`))}</div>
+            )}
+            {step.page.can_confirm && (
+              <div>
+                <button
+                  type='button'
+                  disabled={disabled}
+                  onClick={() => onMark(step.page?.manual ? null : 'done')}
+                  className={`${btn} border-line`}
+                >
+                  {t(
+                    `${k}.${step.page.manual ? 'unconfirm' : step.page.service_contract ? 'confirmContract' : 'confirmManual'}`,
+                  )}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        {step.kind === 'manual' && step.check && (
+          <>
+            <h6 className='text-xs font-semibold'>{t(`${k}.whatToCheck`)}</h6>
+            <p>{step.check}</p>
+          </>
+        )}
+      </div>
+    </details>
   );
 }

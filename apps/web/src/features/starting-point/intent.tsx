@@ -83,6 +83,7 @@ export function IntentCell(props: {
   };
   const primary = intent.primary;
   const secondary = intent.secondary;
+  const secondaryIntents = new Set(secondary);
 
   return (
     <div className='inline-block'>
@@ -158,7 +159,7 @@ export function IntentCell(props: {
                 {t(`${k}.secondaryHint`)}
               </p>
               {INTENTS.filter((i) => i !== primary).map((i) => {
-                const checked = secondary.includes(i);
+                const checked = secondaryIntents.has(i);
                 return (
                   <label key={i} className='flex items-start gap-2 text-xs'>
                     <input

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
+import { hashOpens } from './lazy-details-model';
 
 const STORAGE_PREFIX = 'guru:open:';
 
@@ -18,16 +19,6 @@ function writeOpen(storageKey: string, open: boolean) {
   } catch {
     // Storage may be unavailable (private mode, quota); the block still works, it just isn't remembered.
   }
-}
-
-/** Whether the address hash points at `anchor` itself (`#anchor`) or into it (`#anchor-…`). */
-export function hashOpens(
-  hash: string,
-  anchor: string | undefined,
-): 'self' | 'inside' | null {
-  if (!anchor) return null;
-  if (hash === `#${anchor}`) return 'self';
-  return hash.startsWith(`#${anchor}-`) ? 'inside' : null;
 }
 
 /**

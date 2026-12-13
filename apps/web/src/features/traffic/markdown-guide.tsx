@@ -1,3 +1,4 @@
+import { withListKeys } from '../../lib/list-keys';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,18 +13,18 @@ const link = 'font-medium underline underline-offset-2';
 function Inlines({ parts }: { parts: Inline[] }) {
   return (
     <>
-      {parts.map((p, i) =>
+      {withListKeys(parts).map(({ item: p, key }) =>
         p.kind === 'text' ? (
-          <Fragment key={i}>{p.text}</Fragment>
+          <Fragment key={key}>{p.text}</Fragment>
         ) : p.kind === 'strong' ? (
-          <strong key={i}>{p.text}</strong>
+          <strong key={key}>{p.text}</strong>
         ) : p.kind === 'code' ? (
-          <code key={i} className='rounded bg-canvas px-1 text-xs'>
+          <code key={key} className='rounded bg-canvas px-1 text-xs'>
             {p.text}
           </code>
         ) : (
           <a
-            key={i}
+            key={key}
             href={p.href}
             target='_blank'
             rel='noopener noreferrer'
@@ -40,8 +41,8 @@ function Inlines({ parts }: { parts: Inline[] }) {
 function Lines({ lines }: { lines: Inline[][] }) {
   return (
     <>
-      {lines.map((l, i) => (
-        <Fragment key={i}>
+      {withListKeys(lines).map(({ item: l, key }, i) => (
+        <Fragment key={key}>
           {i > 0 && <br />}
           <Inlines parts={l} />
         </Fragment>
@@ -98,26 +99,26 @@ function Blocks({
 }) {
   return (
     <>
-      {blocks.map((b, i) => {
+      {withListKeys(blocks).map(({ item: b, key }) => {
         switch (b.kind) {
           case 'heading': {
             const Tag = `h${b.level}` as 'h3';
             return (
-              <Tag key={i} className={headingClass[b.level]}>
+              <Tag key={key} className={headingClass[b.level]}>
                 <Inlines parts={b.text} />
               </Tag>
             );
           }
           case 'paragraph':
             return (
-              <p key={i}>
+              <p key={key}>
                 <Lines lines={b.lines} />
               </p>
             );
           case 'code':
             return (
               <pre
-                key={i}
+                key={key}
                 className='overflow-x-auto rounded bg-canvas p-3 text-xs'
               >
                 <code>{b.text}</code>
@@ -126,7 +127,7 @@ function Blocks({
           case 'project':
             return (
               <ProjectBox
-                key={i}
+                key={key}
                 note={b.note}
                 projectId={projectId}
                 website={website}
@@ -134,7 +135,7 @@ function Blocks({
             );
           case 'table':
             return (
-              <div key={i} className='overflow-x-auto'>
+              <div key={key} className='overflow-x-auto'>
                 <table className='w-full border-collapse text-left text-xs'>
                   <thead>
                     <tr>
@@ -182,14 +183,14 @@ function Blocks({
             ));
             return b.ordered ? (
               <ol
-                key={i}
+                key={key}
                 start={b.start}
                 className='flex list-decimal flex-col gap-1 pl-5'
               >
                 {items}
               </ol>
             ) : (
-              <ul key={i} className='flex list-disc flex-col gap-1 pl-5'>
+              <ul key={key} className='flex list-disc flex-col gap-1 pl-5'>
                 {items}
               </ul>
             );

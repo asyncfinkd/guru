@@ -1,3 +1,4 @@
+import { useClipboard } from '../../lib/clipboard';
 import {
   type BlockStatus,
   type GenericPageAudit,
@@ -8,13 +9,12 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
 import {
   AuditPill,
   CtaPicker,
   Decisions,
-  isCtaKey,
   k,
   LocField,
   PageTop,
@@ -24,6 +24,7 @@ import {
   SiteCaption,
   Text,
 } from './site-audit-parts';
+import { isCtaKey } from './site-audit-parts-model';
 import { PageSemanticsSection } from './site-audit-semantics';
 import {
   siteBox,
@@ -126,86 +127,6 @@ export function GenericPageCard({
     </label>
   );
 
-  const legalSection = (s: Section, index: number) => {
-    const hero = index === 0;
-    const checklist = t(`${c}.checklists.${s.key}`, {
-      returnObjects: true,
-      defaultValue: [],
-    }) as string[];
-    return (
-      <SectionFrame
-        key={s.key}
-        title={t(`${c}.sections.${s.key}`)}
-        tilda=''
-        status={s.status}
-        label={s.off ? t(`${k}.notNeededSection`) : undefined}
-        block={`${page.card}:${s.key}`}
-      >
-        <CopyAll texts={s.fields.map(value)} />
-        <LegalPage
-          title={
-            hero ? null : t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, '')
-          }
-          fields={s.fields.map((key) => ({
-            key,
-            label: t(`${c}.fields.${key}.label`),
-          }))}
-          value={value}
-          setField={setField}
-        />
-        <details className='rounded-lg border border-line'>
-          <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
-            {t(`${lg}.purpose`)}
-          </summary>
-          <div className='flex flex-col gap-2 border-t border-line p-3 text-xs'>
-            <p>{hero ? t(`${lg}.heroTask`) : t(`${c}.tasks.${s.key}`)}</p>
-            <a
-              className='self-start underline'
-              href={hero ? HELP.cover : HELP.text}
-              target='_blank'
-              rel='noopener noreferrer'
-            >
-              {t(`${lg}.${hero ? 'cover' : 'text'}`)}
-            </a>
-            <p>
-              {t(`${c}.standards.${s.key}`, {
-                defaultValue: t(
-                  `${lg}.${hero ? 'heroStandard' : 'textStandard'}`,
-                ),
-              })}
-            </p>
-            {checklist.length > 0 && (
-              <ul className='list-disc pl-5'>
-                {checklist.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            )}
-            {choice(
-              `${s.key}__mode`,
-              t(`${lg}.mode`),
-              t(`${lg}.modes`, { returnObjects: true }) as Record<
-                string,
-                string
-              >,
-              'needed',
-            )}
-            {flagged(
-              `${s.key}__result`,
-              t(`${lg}.result.label`),
-              t(`${lg}.result.hint`),
-            )}
-            {flagged(
-              `${s.key}__proof`,
-              t(`${lg}.proof.label`),
-              t(`${lg}.proof.hint`),
-              false,
-            )}
-          </div>
-        </details>
-      </SectionFrame>
-    );
-  };
   const setting = (name: string) => (
     <LocField
       base={`${k}.home.fields`}
@@ -310,7 +231,17 @@ export function GenericPageCard({
               <div className='flex flex-col gap-4'>
                 {sections.map((s, i) =>
                   legal ? (
-                    legalSection(s, i)
+                    <GenericLegalSection
+                      key={s.key}
+                      s={s}
+                      index={i}
+                      c={c}
+                      card={page.card}
+                      value={value}
+                      setField={setField}
+                      choice={choice}
+                      flagged={flagged}
+                    />
                   ) : (
                     <SectionFrame
                       key={s.key}
@@ -355,51 +286,12 @@ export function GenericPageCard({
                   {setting('seo_description')}
                   {setting('seo_keywords')}
                 </SectionFrame>
-                {cta && (
-                  <SectionFrame
-                    title={t(`${lg}.cta`)}
-                    tilda=''
-                    status={cta.status}
-                  >
-                    {choice(
-                      'cta_mode',
-                      t(`${lg}.ctaMode`),
-                      t(`${lg}.ctaModes`, { returnObjects: true }) as Record<
-                        string,
-                        string
-                      >,
-                      'needed',
-                    )}
-                    <small className='text-xs text-ink-muted'>
-                      {t(`${lg}.ctaModeHint`)}
-                    </small>
-                    {!cta.off &&
-                      flagged(
-                        'final_cta',
-                        t(`${lg}.ctaText.label`),
-                        t(`${lg}.ctaText.hint`),
-                      )}
-                  </SectionFrame>
-                )}
-                {legal && (
-                  <details className='rounded-lg border border-line'>
-                    <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
-                      {t(`${lg}.related`)}
-                    </summary>
-                    <p className='border-t border-line p-3 text-xs'>
-                      {Object.entries(
-                        t(`${lg}.relatedNames`, {
-                          returnObjects: true,
-                        }) as Record<string, string>,
-                      )
-                        .filter(
-                          ([kind]) => !legal.rules.some((r) => r.page === kind),
-                        )
-                        .map(([, name]) => name)
-                        .join(' · ')}
-                    </p>
-                  </details>
-                )}
+                <GenericPageNextSteps
+                  cta={cta}
+                  choice={choice}
+                  flagged={flagged}
+                  legal={legal}
+                />
               </div>
             )}
             {page.card === 'data-consent' && (
@@ -430,21 +322,232 @@ export function GenericPageCard({
   );
 }
 
+function GenericPageNextSteps({
+  cta,
+  choice,
+  flagged,
+  legal,
+}: {
+  cta: Section | undefined;
+  choice: (
+    key: string,
+    label: string,
+    options: Record<string, string>,
+    fallback: string,
+  ) => import('react').JSX.Element;
+  flagged: (
+    key: string,
+    label: string,
+    hint: string,
+    multiline?: boolean,
+  ) => import('react').JSX.Element;
+  legal: GenericPageAudit['legal'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {cta && (
+        <SectionFrame title={t(`${lg}.cta`)} tilda='' status={cta.status}>
+          {choice(
+            'cta_mode',
+            t(`${lg}.ctaMode`),
+            t(`${lg}.ctaModes`, { returnObjects: true }) as Record<
+              string,
+              string
+            >,
+            'needed',
+          )}
+          <small className='text-xs text-ink-muted'>
+            {t(`${lg}.ctaModeHint`)}
+          </small>
+          {!cta.off &&
+            flagged(
+              'final_cta',
+              t(`${lg}.ctaText.label`),
+              t(`${lg}.ctaText.hint`),
+            )}
+        </SectionFrame>
+      )}
+      {legal && (
+        <details className='rounded-lg border border-line'>
+          <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
+            {t(`${lg}.related`)}
+          </summary>
+          <p className='border-t border-line p-3 text-xs'>
+            {Object.entries(
+              t(`${lg}.relatedNames`, {
+                returnObjects: true,
+              }) as Record<string, string>,
+            )
+              .filter(([kind]) => !legal.rules.some((r) => r.page === kind))
+              .map(([, name]) => name)
+              .join(' · ')}
+          </p>
+        </details>
+      )}
+    </>
+  );
+}
+
+function GenericLegalSection({
+  s,
+  index,
+  c,
+  card,
+  value,
+  setField,
+  choice,
+  flagged,
+}: {
+  s: Section;
+  index: number;
+  c: string;
+  card: GenericPageAudit['card'];
+  value: (key: string) => string;
+  setField: SetField;
+  choice: (
+    key: string,
+    label: string,
+    options: Record<string, string>,
+    fallback: string,
+  ) => ReactNode;
+  flagged: (
+    key: string,
+    label: string,
+    hint: string,
+    multiline?: boolean,
+  ) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const hero = index === 0;
+  const checklist = t(`${c}.checklists.${s.key}`, {
+    returnObjects: true,
+    defaultValue: [],
+  }) as string[];
+  return (
+    <SectionFrame
+      title={t(`${c}.sections.${s.key}`)}
+      tilda=''
+      status={s.status}
+      label={s.off ? t(`${k}.notNeededSection`) : undefined}
+      block={`${card}:${s.key}`}
+    >
+      <CopyAll texts={s.fields.map(value)} />
+      <LegalPage
+        title={
+          hero ? null : t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, '')
+        }
+        fields={s.fields.map((key) => ({
+          key,
+          label: t(`${c}.fields.${key}.label`),
+        }))}
+        value={value}
+        setField={setField}
+      />
+      <GenericPagePurpose
+        hero={hero}
+        c={c}
+        s={s}
+        checklist={checklist}
+        choice={choice}
+        flagged={flagged}
+      />
+    </SectionFrame>
+  );
+}
+
+function GenericPagePurpose({
+  hero,
+  c,
+  s,
+  checklist,
+  choice,
+  flagged,
+}: {
+  hero: boolean;
+  c: string;
+  s: GenericPageAudit['sections'][number];
+  checklist: string[];
+  choice: (
+    key: string,
+    label: string,
+    options: Record<string, string>,
+    fallback: string,
+  ) => ReactNode;
+  flagged: (
+    key: string,
+    label: string,
+    hint: string,
+    multiline?: boolean,
+  ) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='rounded-lg border border-line'>
+      <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
+        {t(`${lg}.purpose`)}
+      </summary>
+      <div className='flex flex-col gap-2 border-t border-line p-3 text-xs'>
+        <p>{hero ? t(`${lg}.heroTask`) : t(`${c}.tasks.${s.key}`)}</p>
+        <a
+          className='self-start underline'
+          href={hero ? HELP.cover : HELP.text}
+          target='_blank'
+          rel='noopener noreferrer'
+        >
+          {t(`${lg}.${hero ? 'cover' : 'text'}`)}
+        </a>
+        <p>
+          {t(`${c}.standards.${s.key}`, {
+            defaultValue: t(`${lg}.${hero ? 'heroStandard' : 'textStandard'}`),
+          })}
+        </p>
+        {checklist.length > 0 && (
+          <ul className='list-disc pl-5'>
+            {checklist.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        )}
+        {choice(
+          `${s.key}__mode`,
+          t(`${lg}.mode`),
+          t(`${lg}.modes`, { returnObjects: true }) as Record<string, string>,
+          'needed',
+        )}
+        {flagged(
+          `${s.key}__result`,
+          t(`${lg}.result.label`),
+          t(`${lg}.result.hint`),
+        )}
+        {flagged(
+          `${s.key}__proof`,
+          t(`${lg}.proof.label`),
+          t(`${lg}.proof.hint`),
+          false,
+        )}
+      </div>
+    </details>
+  );
+}
+
 /** «Копировать все»: the section's texts, one per paragraph. */
 function CopyAll({ texts }: { texts: string[] }) {
   const { t } = useTranslation();
-  const [done, setDone] = useState(false);
+  const { copy, status } = useClipboard();
   return (
     <button
       type='button'
       className='self-end rounded border border-line px-2 py-0.5 text-xs'
       onClick={() =>
-        void navigator.clipboard
-          .writeText(texts.filter((x) => x.trim()).join('\n\n'))
-          .then(() => setDone(true))
+        void copy(texts.filter((text) => text.trim()).join('\n\n'))
       }
     >
-      {done ? t(`${lg}.copied`) : t(`${lg}.copyAll`)}
+      {t(
+        status === 'error'
+          ? 'errors.clipboard'
+          : `${lg}.${status === 'copied' ? 'copied' : 'copyAll'}`,
+      )}
     </button>
   );
 }
@@ -583,7 +686,7 @@ function FormsCheck({
 }
 
 /** A text with «Статус элемента»: «Требует улучшения» adds the note, «Не работает» / «Отсутствует» edit it. */
-export function Flagged({
+function Flagged({
   name,
   label,
   hint,

@@ -1,6 +1,5 @@
 import {
   type BlockStatus,
-  type PageSemantics,
   type PageSemanticSources,
   type SemanticLinkState,
   type SemanticMetrics,
@@ -9,14 +8,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -25,31 +17,7 @@ import { csvRows } from '../starting-point/keyword-csv';
 import { demandCsv } from './demand-view';
 import { AuditPill, k } from './site-audit-parts';
 import { semanticsFileName } from './site-audit-view';
-
-type Mode = 'add' | 'replace';
-
-/** «Семантика страницы» of every page and its writes (each answers with the whole block). */
-export const PageSemanticsCtx = createContext<{
-  projectId: string;
-  pages: PageSemantics[];
-  /** «Выбрать из «Семантики и спроса»» of a product's page. */
-  pick: (page: string, key: string) => Promise<unknown>;
-  /** «Не релевантна» of a product page's query (the mark lives in «Семантика и спрос»). */
-  notRelevant: (page: string, key: string, value: boolean) => Promise<unknown>;
-  save: (page: string, keywords: string[]) => Promise<unknown>;
-  analyze: (page: string) => Promise<unknown>;
-  preview: (rows: string[][]) => Promise<SemanticsPreview | null>;
-  apply: (page: string, mode: Mode, rows: string[][]) => Promise<unknown>;
-}>({
-  projectId: '',
-  pages: [],
-  pick: async () => null,
-  notRelevant: async () => null,
-  save: async () => null,
-  analyze: async () => null,
-  preview: async () => null,
-  apply: async () => null,
-});
+import { PageSemanticsCtx, type Mode } from './site-audit-semantics-model';
 
 const METRICS = [
   'vol',
@@ -75,7 +43,7 @@ function download(name: string, text: string) {
 type Row = { id: number; value: string };
 
 /** «Выбрать из «Семантики и спроса»»: the page's product phrases and how its picked queries stand today. */
-export const pageSemanticSourcesQuery = (projectId: string, page: string) => ({
+const pageSemanticSourcesQuery = (projectId: string, page: string) => ({
   queryKey: ['project', projectId, 'page-semantic-sources', page],
   queryFn: () =>
     unwrap(
@@ -213,61 +181,16 @@ export function PageSemanticsSection({
               </ToolButton>
             )}
           </div>
-          <div className='flex flex-wrap items-center gap-2'>
-            <button
-              type='button'
-              className='rounded border border-line px-2 py-0.5 text-sm text-ink-muted hover:text-ink'
-              aria-label={t(`${s}.add`)}
-              title={t(`${s}.add`)}
-              onClick={add}
-            >
-              +
-            </button>
-            <ToolButton onClick={() => fileRef.current?.click()}>
-              {t(`${s}.import`)}
-            </ToolButton>
-            <ToolButton
-              onClick={() =>
-                download(
-                  semanticsFileName(name),
-                  demandCsv(
-                    [
-                      t(`${s}.csv.phrase`),
-                      ...METRICS.map((f) => t(`${s}.csv.${f}`)),
-                    ],
-                    keywords.map((kw) => ({
-                      phrase: kw.value,
-                      values: METRICS.map((f) => kw.metrics?.[f] ?? ''),
-                    })),
-                  ),
-                )
-              }
-            >
-              {t(`${s}.export`)}
-            </ToolButton>
-            <ToolButton
-              onClick={() =>
-                void navigator.clipboard.writeText(values.join('\n')).then(
-                  () => setNotice(t(`${s}.copied`, { count: values.length })),
-                  () => setNotice(t(`${s}.copyFailed`)),
-                )
-              }
-            >
-              {t(`${s}.copy`)}
-            </ToolButton>
-            <input
-              ref={fileRef}
-              type='file'
-              hidden
-              accept='.csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-              aria-label={t(`${s}.file`)}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void readFile(file);
-              }}
-            />
-          </div>
+          <SemanticsToolbar
+            s={s}
+            add={add}
+            fileRef={fileRef}
+            name={name}
+            keywords={keywords}
+            values={values}
+            setNotice={setNotice}
+            readFile={readFile}
+          />
         </div>
         {linkable && picking && (
           <SourcePicker
@@ -389,6 +312,82 @@ export function PageSemanticsSection({
           document.body,
         )}
     </details>
+  );
+}
+
+function SemanticsToolbar({
+  s,
+  add,
+  fileRef,
+  name,
+  keywords,
+  values,
+  setNotice,
+  readFile,
+}: {
+  s: string;
+  add: () => void;
+  fileRef: import('react').RefObject<HTMLInputElement | null>;
+  name: string;
+  keywords: import('@guru/api-client').PageSemantics['keywords'];
+  values: string[];
+  setNotice: import('react').Dispatch<import('react').SetStateAction<string>>;
+  readFile: (file: File) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-2'>
+      <button
+        type='button'
+        className='rounded border border-line px-2 py-0.5 text-sm text-ink-muted hover:text-ink'
+        aria-label={t(`${s}.add`)}
+        title={t(`${s}.add`)}
+        onClick={add}
+      >
+        +
+      </button>
+      <ToolButton onClick={() => fileRef.current?.click()}>
+        {t(`${s}.import`)}
+      </ToolButton>
+      <ToolButton
+        onClick={() =>
+          download(
+            semanticsFileName(name),
+            demandCsv(
+              [t(`${s}.csv.phrase`), ...METRICS.map((f) => t(`${s}.csv.${f}`))],
+              keywords.map((kw) => ({
+                phrase: kw.value,
+                values: METRICS.map((f) => kw.metrics?.[f] ?? ''),
+              })),
+            ),
+          )
+        }
+      >
+        {t(`${s}.export`)}
+      </ToolButton>
+      <ToolButton
+        onClick={() =>
+          void navigator.clipboard.writeText(values.join('\n')).then(
+            () => setNotice(t(`${s}.copied`, { count: values.length })),
+            () => setNotice(t(`${s}.copyFailed`)),
+          )
+        }
+      >
+        {t(`${s}.copy`)}
+      </ToolButton>
+      <input
+        ref={fileRef}
+        type='file'
+        hidden
+        accept='.csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        aria-label={t(`${s}.file`)}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void readFile(file);
+        }}
+      />
+    </div>
   );
 }
 

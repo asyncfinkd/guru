@@ -5,7 +5,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, TextAreaField, TextField } from '../../components/ui';
@@ -133,8 +133,10 @@ function OfferEntry({
   const [state, setState] = useState<SaveState>({ kind: 'idle' });
   const [conflict, setConflict] = useState(false);
   const latest = useRef(offer);
-  if (offer.version > latest.current.version) latest.current = offer;
-  const saved = useRef<Draft>(toDraft(offer));
+  useLayoutEffect(() => {
+    if (offer.version > latest.current.version) latest.current = offer;
+  }, [offer]);
+  const saved = useRef(draft);
 
   const save = (next: Draft) => {
     if (

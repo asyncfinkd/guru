@@ -17,12 +17,12 @@ import {
   useJournalChange,
 } from './journal-query';
 import { openPrintable, printableTable } from './print';
+import { taskAnchor } from './task-journal-model';
 
 const k = 'reports.journal';
 
 /** The DOM id of a section (`<details>`) and of a row: the sidebar steps open them. */
-export const sectionAnchor = (section: string) => `journal-section-${section}`;
-export const taskAnchor = (id: string) => `journal-task-${id}`;
+const sectionAnchor = (section: string) => `journal-section-${section}`;
 
 const cellCls =
   'rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint focus:border-brand focus:outline-none';

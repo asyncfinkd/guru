@@ -1,12 +1,12 @@
-import { ApiError, type ProductDescription, unwrap } from '@guru/api-client';
+import { type ProductDescription, unwrap } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Button, TextAreaField } from '../../components/ui';
 import { api, errorMessage, productDescriptionQuery } from '../../lib/api';
 import {
-  isConflict,
+  conflictDetails,
   isFieldError,
   useInvalidateProject,
   useSerial,
@@ -63,9 +63,12 @@ function DescriptionForm({
   if (data !== seen) {
     setSeen(data);
     setServer(data);
-    version.current = data.version;
     if (text === server.draft) setText(data.draft);
   }
+
+  useLayoutEffect(() => {
+    version.current = Math.max(version.current, data.version);
+  }, [data.version]);
 
   const adopt = (next: ProductDescription, replaceText: boolean) => {
     version.current = next.version;
@@ -81,12 +84,9 @@ function DescriptionForm({
       try {
         adopt(await request(), replaceText);
       } catch (e) {
-        if (isConflict(e) && e instanceof ApiError) {
-          const current = (
-            e.body?.error.details as
-              { current?: ProductDescription } | undefined
-          )?.current;
-          if (current) adopt(current, true);
+        const conflict = conflictDetails<ProductDescription>(e);
+        if (conflict) {
+          if (conflict.current) adopt(conflict.current, true);
           setConflict(true);
         } else {
           setError(e);
@@ -197,29 +197,54 @@ function DescriptionForm({
           })}
         </p>
       </div>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <p className='text-xs text-ink-muted' aria-live='polite'>
-          {note}
-        </p>
-        <div className='flex gap-2'>
-          <Button
-            variant='secondary'
-            className='!h-8'
-            disabled={!server.sources.length}
-            onClick={generate}
-          >
-            {t('startingPoint.product.description.generate')}
-          </Button>
-          <Button className='!h-8' disabled={!canApprove} onClick={approve}>
-            {server.approved && !canApprove
-              ? t('startingPoint.product.description.approved')
-              : t('startingPoint.product.description.approve')}
-          </Button>
-        </div>
-      </div>
+      <DescriptionActions
+        note={note}
+        server={server}
+        generate={generate}
+        canApprove={canApprove}
+        approve={approve}
+      />
       {!!error && !isFieldError(error) && (
         <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
       )}
     </section>
+  );
+}
+
+function DescriptionActions({
+  note,
+  server,
+  generate,
+  canApprove,
+  approve,
+}: {
+  note: string;
+  server: ProductDescription;
+  generate: () => void;
+  canApprove: boolean;
+  approve: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center justify-between gap-2'>
+      <p className='text-xs text-ink-muted' aria-live='polite'>
+        {note}
+      </p>
+      <div className='flex gap-2'>
+        <Button
+          variant='secondary'
+          className='!h-8'
+          disabled={!server.sources.length}
+          onClick={generate}
+        >
+          {t('startingPoint.product.description.generate')}
+        </Button>
+        <Button className='!h-8' disabled={!canApprove} onClick={approve}>
+          {server.approved && !canApprove
+            ? t('startingPoint.product.description.approved')
+            : t('startingPoint.product.description.approve')}
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -13,32 +13,51 @@ import { companyFoundationQuery, errorMessage } from '../../lib/api';
 import { history } from '../analytics/audience-view';
 import { HistoryIcon, OfferHistory } from './offer-history';
 import { StatusPill } from './status-pill';
-
-/** DOM id of a Gate 0 block, for «→ Gate 0 · …» links. */
-export const blockAnchor = (key: string) => `gate0-block-${key}`;
-
-let fallback: ((key: string) => void) | null = null;
-
-/** Set by a page other than Gate 0 (the panel on Gate 1): how to reach a block that is not on it. Returns the unset. */
-export function setJumpFallback(fn: (key: string) => void) {
-  fallback = fn;
-  return () => {
-    if (fallback === fn) fallback = null;
-  };
-}
-
-/** Open a Gate 0 block (a section, or a disclosure it opens) and bring it into view. */
-export function jump(key: string) {
-  const el = document.getElementById(blockAnchor(key));
-  if (!el) {
-    fallback?.(key);
-    return;
-  }
-  if (el instanceof HTMLDetailsElement) el.open = true;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
+import { jump } from './company-foundation-model';
 
 export type Extra = { label: string; value: string; wording?: OfferWording };
+
+function FoundationDetails({
+  extras,
+  more,
+}: {
+  extras?: Extra[];
+  more?: { title: string; items: Extra[] };
+}) {
+  const { t } = useTranslation();
+  const k = 'startingPoint.foundation';
+  return (
+    <>
+      {extras && (
+        <div className='flex flex-wrap gap-x-4 gap-y-1'>
+          {extras.map((x) => (
+            <span key={x.label} className='flex flex-col text-xs'>
+              <small className='text-ink-muted'>{x.label}</small>
+              <span className={x.value ? '' : 'text-ink-faint'}>
+                {x.value || t(`${k}.notFilled`)}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+      {more && more.items.length > 0 && (
+        <details className='text-xs'>
+          <summary className='cursor-pointer text-ink-muted'>
+            {more.title}
+          </summary>
+          <div className='mt-1 flex flex-wrap gap-x-4 gap-y-1'>
+            {more.items.map((x) => (
+              <span key={x.label} className='flex flex-col'>
+                <small className='text-ink-muted'>{x.label}</small>
+                <span>{x.value}</span>
+              </span>
+            ))}
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
 
 export function Row(props: {
   label: string;
@@ -99,33 +118,7 @@ export function Row(props: {
             {shown}
           </span>
         )}
-        {props.extras && (
-          <div className='flex flex-wrap gap-x-4 gap-y-1'>
-            {props.extras.map((x) => (
-              <span key={x.label} className='flex flex-col text-xs'>
-                <small className='text-ink-muted'>{x.label}</small>
-                <span className={x.value ? '' : 'text-ink-faint'}>
-                  {x.value || t(`${k}.notFilled`)}
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
-        {props.more && props.more.items.length > 0 && (
-          <details className='text-xs'>
-            <summary className='cursor-pointer text-ink-muted'>
-              {props.more.title}
-            </summary>
-            <div className='mt-1 flex flex-wrap gap-x-4 gap-y-1'>
-              {props.more.items.map((x) => (
-                <span key={x.label} className='flex flex-col'>
-                  <small className='text-ink-muted'>{x.label}</small>
-                  <span>{x.value}</span>
-                </span>
-              ))}
-            </div>
-          </details>
-        )}
+        <FoundationDetails extras={props.extras} more={props.more} />
         {props.ctas?.map((x) => {
           const ctaHistory =
             versions && x.wording && history(versions, x.wording).length > 0;

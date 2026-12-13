@@ -37,7 +37,7 @@ export const emptyForm: FormState = {
   productId: null,
 };
 
-export const initialState: NavigatorState = {
+const initialState: NavigatorState = {
   view: 'form',
   form: emptyForm,
   active: null,

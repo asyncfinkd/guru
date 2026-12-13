@@ -7,13 +7,12 @@ import {
   type PageNeeded,
   type SiteAudit,
   type SiteDecision,
-  type TildaBlock,
 } from '@guru/api-client';
 import {
-  createContext,
   type ReactNode,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -21,7 +20,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { apiUrl } from '../../lib/api';
-import { jump } from '../starting-point/company-foundation';
+import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
 import {
   imageSrc,
@@ -30,6 +29,13 @@ import {
   tildaCodes,
   uploadedName,
 } from './site-audit-view';
+import {
+  TildaBlocks,
+  CtaChoices,
+  ProductCtaChoices,
+  isCtaKey,
+  ImageUpload,
+} from './site-audit-parts-model';
 
 /** Shared parts of the «Структура сайта — аудит» page cards (docs/domain/01-gates-0-2.md). */
 export const k = 'analytics.siteAudit';
@@ -107,16 +113,6 @@ export function PageTop({
   );
 }
 
-/** A page section: title, Tilda label, status (or a custom label). */
-/** Saved Tilda codes of the block and how to save a block's rows (docs «Tilda codes»). */
-export const TildaBlocks = createContext<{
-  blocks: TildaBlock[];
-  save: (block: string, rows: string[]) => Promise<unknown>;
-}>({
-  blocks: [],
-  save: async () => null,
-});
-
 export function SectionFrame({
   title,
   tilda,
@@ -162,60 +158,16 @@ export function SectionFrame({
           : 'rounded-lg border border-line'
       }
     >
-      <summary
-        className={
-          site
-            ? 'flex min-h-[50px] cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3'
-            : 'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2'
-        }
-      >
-        <span
-          className={
-            site
-              ? `text-sm leading-[1.35] font-[650] tracking-[-0.01em] ${caps ? 'uppercase' : ''}`
-              : 'font-medium'
-          }
-        >
-          {title}
-        </span>
-        <span className='ml-auto flex flex-wrap items-center justify-end gap-2'>
-          {shown && (
-            <small
-              className={
-                site && caps
-                  ? 'rounded-full border border-line px-[9px] py-1 text-[11px] font-semibold text-ink-muted'
-                  : site
-                    ? 'text-[11px] font-semibold text-ink-muted'
-                    : 'text-xs text-ink-faint'
-              }
-            >
-              {shown}
-            </small>
-          )}
-          {siteBlock && (
-            <button
-              type='button'
-              className='rounded border border-line px-1.5 text-xs text-ink-muted hover:text-ink'
-              title={t(`${k}.tildaEditor.edit`)}
-              aria-label={t(`${k}.tildaEditor.edit`)}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setEditing(true);
-              }}
-            >
-              ✎
-            </button>
-          )}
-          {label ? (
-            <span className='shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted'>
-              {label}
-            </span>
-          ) : (
-            <StatusPill status={status} />
-          )}
-        </span>
-      </summary>
+      <SectionTitleBar
+        site={site}
+        caps={caps}
+        title={title}
+        shown={shown}
+        siteBlock={siteBlock}
+        setEditing={setEditing}
+        label={label}
+        status={status}
+      />
       {editing &&
         siteBlock &&
         createPortal(
@@ -240,6 +192,84 @@ export function SectionFrame({
   );
 }
 
+function SectionTitleBar({
+  site,
+  caps,
+  title,
+  shown,
+  siteBlock,
+  setEditing,
+  label,
+  status,
+}: {
+  site: boolean;
+  caps: boolean;
+  title: string;
+  shown: string;
+  siteBlock: string | undefined;
+  setEditing: import('react').Dispatch<import('react').SetStateAction<boolean>>;
+  label?: string;
+  status: BlockStatus;
+}) {
+  const { t } = useTranslation();
+  return (
+    <summary
+      className={
+        site
+          ? 'flex min-h-[50px] cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3'
+          : 'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2'
+      }
+    >
+      <span
+        className={
+          site
+            ? `text-sm leading-[1.35] font-[650] tracking-[-0.01em] ${caps ? 'uppercase' : ''}`
+            : 'font-medium'
+        }
+      >
+        {title}
+      </span>
+      <span className='ml-auto flex flex-wrap items-center justify-end gap-2'>
+        {shown && (
+          <small
+            className={
+              site && caps
+                ? 'rounded-full border border-line px-[9px] py-1 text-[11px] font-semibold text-ink-muted'
+                : site
+                  ? 'text-[11px] font-semibold text-ink-muted'
+                  : 'text-xs text-ink-faint'
+            }
+          >
+            {shown}
+          </small>
+        )}
+        {siteBlock && (
+          <button
+            type='button'
+            className='rounded border border-line px-1.5 text-xs text-ink-muted hover:text-ink'
+            title={t(`${k}.tildaEditor.edit`)}
+            aria-label={t(`${k}.tildaEditor.edit`)}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setEditing(true);
+            }}
+          >
+            ✎
+          </button>
+        )}
+        {label ? (
+          <span className='shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted'>
+            {label}
+          </span>
+        ) : (
+          <StatusPill status={status} />
+        )}
+      </span>
+    </summary>
+  );
+}
+
 /** «Блоки Tilda · <block>» (legacy `guruTildaOpenV528`): rows of codes saved as they change, reordered by the
  * handle (drag or ↑ / ↓), «+ Добавить код», ×, «Закрыть». */
 function TildaDialog({
@@ -258,10 +288,11 @@ function TildaDialog({
   const [rows, setRows] = useState(() =>
     (initial.length ? initial : ['']).map((value, i) => ({ id: i, value })),
   );
-  const [nextId, setNextId] = useState(rows.length);
+  const nextId = useRef(rows.length);
   const [written, setWritten] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
-  const last = useRef(JSON.stringify(initial));
+  const [initialSnapshot] = useState(() => JSON.stringify(initial));
+  const last = useRef(initialSnapshot);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const invalid = blocks.find((b) => b.block === block)?.invalid;
 
@@ -405,8 +436,10 @@ function TildaDialog({
               title={t(`${k}.tildaEditor.remove`)}
               onClick={() => {
                 const next = rows.filter((r) => r.id !== row.id);
-                change(next.length ? next : [{ id: nextId, value: '' }], true);
-                if (!next.length) setNextId(nextId + 1);
+                change(
+                  next.length ? next : [{ id: nextId.current++, value: '' }],
+                  true,
+                );
               }}
             >
               ×
@@ -425,8 +458,7 @@ function TildaDialog({
         type='button'
         className='mt-2 rounded border border-line px-2 py-1 text-xs'
         onClick={() => {
-          setRows([...rows, { id: nextId, value: '' }]);
-          setNextId(nextId + 1);
+          setRows([...rows, { id: nextId.current++, value: '' }]);
         }}
       >
         {t(`${k}.tildaEditor.add`)}
@@ -555,22 +587,6 @@ export function Group({
   );
 }
 
-/** An inline text of the page model; saves on blur when changed. */
-/** CTAs of «Стратегическая основа · Компания» offered by every CTA and button field of the block. */
-export const CtaChoices = createContext<CtaChoice[]>([]);
-/** On a product page («Карточка товара»): that product's offer CTAs instead of the company's. */
-export const ProductCtaChoices = createContext<CtaChoice[] | null>(null);
-
-/** A page field that takes a CTA (legacy `guruStrategicCtaIsPageKeyV1`): its key names a CTA or a button. */
-export function isCtaKey(key: string): boolean {
-  return (
-    /(?:cta|button)/i.test(key) &&
-    !/(?:target|url|link|mode|status|present|implemented|flag|note|check|enabled|needed)/i.test(
-      key,
-    )
-  );
-}
-
 export function Text({
   label,
   hint,
@@ -607,6 +623,16 @@ export function Text({
   const blur = (next: string) => {
     if (next !== value) onSave(next);
   };
+  const inputProps = {
+    'aria-label': label,
+    placeholder: placeholder || label,
+    defaultValue: value,
+    onBlur: (
+      e: import('react').FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) => blur(e.target.value),
+    onClick: pickCta ? () => setOpen(true) : undefined,
+    'aria-haspopup': pickCta ? ('dialog' as const) : undefined,
+  };
   return (
     <label
       className={
@@ -623,26 +649,10 @@ export function Text({
             key={value}
             className={site ? `${cls} min-h-[52px] resize-y` : cls}
             rows={site ? 1 : rows}
-            aria-label={label}
-            placeholder={placeholder || label}
-            defaultValue={value}
-            onBlur={(e) => blur(e.target.value)}
-            onClick={pickCta ? () => setOpen(true) : undefined}
-            aria-haspopup={pickCta ? 'dialog' : undefined}
-            aria-expanded={pickCta ? open : undefined}
+            {...inputProps}
           />
         ) : (
-          <input
-            key={value}
-            className={cls}
-            aria-label={label}
-            placeholder={placeholder || label}
-            defaultValue={value}
-            onBlur={(e) => blur(e.target.value)}
-            onClick={pickCta ? () => setOpen(true) : undefined}
-            aria-haspopup={pickCta ? 'dialog' : undefined}
-            aria-expanded={pickCta ? open : undefined}
-          />
+          <input key={value} className={cls} {...inputProps} />
         )}
         {pickCta && (
           <CtaPicker
@@ -689,10 +699,6 @@ export function SiteCaption({
   );
 }
 
-export const ImageUpload = createContext<
-  ((file: File) => Promise<string>) | null
->(null);
-
 /** «Добавить изображение · по желанию» (legacy `guruHomeImageHtmlV509`): click the preview to upload a file, or
  * paste a direct link under `summary`. */
 export function Image({
@@ -714,6 +720,7 @@ export function Image({
 }) {
   const { t } = useTranslation();
   const upload = useContext(ImageUpload);
+  const fileId = useId();
   const [broken, setBroken] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -749,6 +756,7 @@ export function Image({
   );
   const file = (
     <input
+      id={fileId}
       type='file'
       className='sr-only'
       accept='image/png,image/jpeg,image/webp,image/gif'
@@ -770,24 +778,17 @@ export function Image({
     return (
       <div className={`relative flex min-w-0 flex-col ${className}`}>
         <label
+          htmlFor={fileId}
           className='grid min-h-40 w-full flex-1 cursor-pointer place-content-center gap-1 overflow-hidden rounded-[10px] bg-ink/[0.07] p-3 text-center text-xs font-bold text-ink-muted hover:bg-ink/10'
           title={t(`${k}.image.upload`)}
         >
-          {src && !broken ? (
-            <>
-              <img
-                src={src}
-                alt=''
-                className='max-h-64 w-full rounded-lg object-cover'
-                onError={() => setBroken(true)}
-              />
-              {name && <small className='font-normal'>{name}</small>}
-            </>
-          ) : (
-            <span>
-              {busy ? t(`${k}.image.uploading`) : t(`${k}.image.add`)}
-            </span>
-          )}
+          <ImagePreview
+            src={broken ? null : src}
+            name={name}
+            busy={busy}
+            onError={() => setBroken(true)}
+            site
+          />
           {file}
         </label>
         {failed}
@@ -804,22 +805,16 @@ export function Image({
   return (
     <div className='flex flex-col gap-1'>
       <label
+        htmlFor={fileId}
         className='flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint hover:border-ink-faint'
         title={t(`${k}.image.upload`)}
       >
-        {src && !broken ? (
-          <>
-            <img
-              src={src}
-              alt=''
-              className='max-h-40 rounded-lg object-contain'
-              onError={() => setBroken(true)}
-            />
-            {name && <small>{name}</small>}
-          </>
-        ) : (
-          <span>{busy ? t(`${k}.image.uploading`) : t(`${k}.image.add`)}</span>
-        )}
+        <ImagePreview
+          src={broken ? null : src}
+          name={name}
+          busy={busy}
+          onError={() => setBroken(true)}
+        />
         {file}
       </label>
       {failed}
@@ -830,6 +825,41 @@ export function Image({
         <div className='pt-1'>{url}</div>
       </details>
     </div>
+  );
+}
+
+function ImagePreview({
+  src,
+  name,
+  busy,
+  onError,
+  site = false,
+}: {
+  src: string | null;
+  name: string | null;
+  busy: boolean;
+  onError: () => void;
+  site?: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!src)
+    return <span>{t(busy ? `${k}.image.uploading` : `${k}.image.add`)}</span>;
+  return (
+    <>
+      <img
+        src={src}
+        alt=''
+        className={
+          site
+            ? 'max-h-64 w-full rounded-lg object-cover'
+            : 'max-h-40 rounded-lg object-contain'
+        }
+        onError={onError}
+      />
+      {name && (
+        <small className={site ? 'font-normal' : undefined}>{name}</small>
+      )}
+    </>
   );
 }
 
@@ -972,15 +1002,15 @@ export function PaginationPreview({ total }: { total: number }) {
       </span>
       {p.pages > 1 && (
         <nav aria-label={t(`${links}.pagesNav`)} className='flex gap-1'>
-          {Array.from({ length: p.pages }, (_, i) => (
+          {Array.from({ length: p.pages }, (_, i) => i + 1).map((page) => (
             <button
-              key={i}
+              key={page}
               type='button'
               className='rounded border border-line px-1.5'
-              aria-current={!view.more && i + 1 === p.page ? 'page' : undefined}
-              onClick={() => setView({ page: i + 1, shown: 0, more: false })}
+              aria-current={!view.more && page === p.page ? 'page' : undefined}
+              onClick={() => setView({ page, shown: 0, more: false })}
             >
-              {i + 1}
+              {page}
             </button>
           ))}
         </nav>
@@ -1058,10 +1088,10 @@ export function CtaPicker({
         ⌄
       </button>
       {open && (
-        <span
-          role='dialog'
+        <dialog
+          open
           aria-label={t(`${k}.ctaPicker.label`)}
-          className='absolute top-full left-0 z-20 mt-1 flex w-72 flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg'
+          className='absolute top-full left-0 z-20 m-0 mt-1 flex w-72 flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg'
         >
           <strong className='text-xs'>
             {t(own ? `${k}.ctaPicker.productTitle` : `${k}.ctaPicker.title`)}
@@ -1090,7 +1120,7 @@ export function CtaPicker({
               {t(`${k}.ctaPicker.empty`)}
             </p>
           )}
-        </span>
+        </dialog>
       )}
     </span>
   );

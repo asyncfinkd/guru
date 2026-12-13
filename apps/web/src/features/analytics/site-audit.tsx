@@ -9,7 +9,7 @@ import {
   type SiteDecision,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -26,7 +26,8 @@ import { GenericPageCard } from './site-audit-generic';
 import { LandingCard } from './site-audit-landing';
 import { CategoriesCard } from './site-audit-categories';
 import { HubCard } from './site-audit-hub';
-import { PageSemanticsCtx, PageSemanticsSection } from './site-audit-semantics';
+import { PageSemanticsSection } from './site-audit-semantics';
+import { PageSemanticsCtx } from './site-audit-semantics-model';
 import {
   CategoryCard,
   FactCard,
@@ -36,8 +37,6 @@ import {
 } from './site-audit-company';
 import {
   AuditPill,
-  CtaChoices,
-  ImageUpload,
   Decisions,
   Group,
   Image,
@@ -47,8 +46,8 @@ import {
   type Save,
   SectionFrame,
   type SetField,
-  TildaBlocks,
 } from './site-audit-parts';
+import { CtaChoices, ImageUpload, TildaBlocks } from './site-audit-parts-model';
 import {
   siteCard,
   SiteFrame,
@@ -57,17 +56,7 @@ import {
   SiteText,
 } from './site-audit-site';
 import { facts, firstOpen, joinFacts } from './site-audit-view';
-
-export const siteAuditQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'site-audit'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/site-audit', {
-          params: { path: { id: projectId } },
-        }),
-      ),
-  });
+import { siteAuditQuery } from './site-audit-model';
 
 const h = `${k}.home`;
 
@@ -692,12 +681,12 @@ function About({ home, setField }: { home: HomeAudit; setField: SetField }) {
       {three ? (
         <div className='rounded-[14px] border border-line p-3'>
           <SiteGrid cols={2}>
-            {three.map((value, i) => (
+            {(['first', 'second', 'third'] as const).map((slot, i) => (
               <FactCard
-                key={i}
+                key={slot}
                 label={t(`${h}.fact`, { n: i + 1 })}
                 hint={t(`${h}.fields.about_facts.hint`)}
-                value={value}
+                value={three[i] ?? ''}
                 placeholder={t(`${h}.factPlaceholder`, { n: i + 1 })}
                 onSave={(v) =>
                   setField(

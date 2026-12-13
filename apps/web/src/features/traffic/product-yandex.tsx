@@ -19,7 +19,7 @@ import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { ProductMetrikaGoalDetails } from './product-metrika-goal-details';
 import { ProductUtmControl } from './product-utm';
-import { productTrafficQuery } from './product-services';
+import { productTrafficQuery } from './product-services-model';
 import { Pill } from './traffic-ui';
 
 const k = 'traffic.productYandex';
@@ -581,67 +581,19 @@ export function Sources({
 
   if (service === 'product-yandex-webmaster')
     return (
-      <div className='flex flex-col gap-1'>
-        {url}
-        <p className='text-xs text-ink-muted'>
-          {t(`${k}.technical.label`)}{' '}
-          {t(
-            `${k}.technical.${y.webmaster_technical?.result ?? 'not_checked'}`,
-          )}
-        </p>
-        {y.webmaster_technical && (
-          <div className='text-ink-muted'>
-            <WebmasterIssues page={y.webmaster_technical} />
-          </div>
-        )}
-        {data.url &&
-          !disabled &&
-          (!y.webmaster_technical ||
-            y.webmaster_technical.result === 'unknown') && (
-            <button
-              type='button'
-              className='self-start rounded-lg border border-line px-3 py-1.5 text-xs'
-              onClick={onWebmasterCheck}
-              disabled={webmasterPending}
-            >
-              {t(`${k}.technical.${webmasterPending ? 'checking' : 'check'}`)}
-            </button>
-          )}
-        {recrawlControl}
-
-        <label className='flex flex-col gap-1 text-xs'>
-          <span className='text-ink-muted'>{t(`${k}.indexed`)}</span>
-          <select
-            className={input}
-            value={y.indexed ?? ''}
-            disabled={disabled}
-            onChange={(e) =>
-              onValues({
-                indexed: (e.target.value ||
-                  null) as ProductYandexIndexed | null,
-              })
-            }
-          >
-            <option value=''>{t(`${k}.notChecked`)}</option>
-            <option value='yes'>{t(`${k}.yes`)}</option>
-            <option value='no'>{t(`${k}.no`)}</option>
-          </select>
-        </label>
-        <label className='flex flex-col gap-1 text-xs'>
-          <span className='text-ink-muted'>{t(`${k}.checkedNote`)}</span>
-          <input
-            className={input}
-            value={note ?? y.checked_note}
-            disabled={disabled}
-            onChange={(e) => setNote(e.target.value)}
-            onBlur={(e) => {
-              if (e.currentTarget.value.trim() !== y.checked_note)
-                onValues({ checked_note: e.currentTarget.value });
-              setNote(null);
-            }}
-          />
-        </label>
-      </div>
+      <WebmasterStepSources
+        url={url}
+        y={y}
+        data={data}
+        disabled={disabled}
+        onWebmasterCheck={onWebmasterCheck}
+        webmasterPending={webmasterPending}
+        recrawlControl={recrawlControl}
+        input={input}
+        onValues={onValues}
+        note={note}
+        setNote={setNote}
+      />
     );
   if (service === 'product-yandex-direct')
     return (
@@ -727,6 +679,100 @@ export function Sources({
   );
 }
 
+function WebmasterStepSources({
+  url,
+  y,
+  data,
+  disabled,
+  onWebmasterCheck,
+  webmasterPending,
+  recrawlControl,
+  input,
+  onValues,
+  note,
+  setNote,
+}: {
+  url: import('react').JSX.Element;
+  y: ProductTrafficReadiness['yandex'];
+  data: ProductTrafficReadiness;
+  disabled: boolean;
+  onWebmasterCheck: () => void;
+  webmasterPending: boolean;
+  recrawlControl?: ReactNode;
+  input: string;
+  onValues: (patch: {
+    main_action?: string | null;
+    indexed?: ProductYandexIndexed | null;
+    checked_note?: string | null;
+  }) => void;
+  note: string | null;
+  setNote: import('react').Dispatch<
+    import('react').SetStateAction<string | null>
+  >;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-1'>
+      {url}
+      <p className='text-xs text-ink-muted'>
+        {t(`${k}.technical.label`)}{' '}
+        {t(`${k}.technical.${y.webmaster_technical?.result ?? 'not_checked'}`)}
+      </p>
+      {y.webmaster_technical && (
+        <div className='text-ink-muted'>
+          <WebmasterIssues page={y.webmaster_technical} />
+        </div>
+      )}
+      {data.url &&
+        !disabled &&
+        (!y.webmaster_technical ||
+          y.webmaster_technical.result === 'unknown') && (
+          <button
+            type='button'
+            className='self-start rounded-lg border border-line px-3 py-1.5 text-xs'
+            onClick={onWebmasterCheck}
+            disabled={webmasterPending}
+          >
+            {t(`${k}.technical.${webmasterPending ? 'checking' : 'check'}`)}
+          </button>
+        )}
+      {recrawlControl}
+
+      <label className='flex flex-col gap-1 text-xs'>
+        <span className='text-ink-muted'>{t(`${k}.indexed`)}</span>
+        <select
+          className={input}
+          value={y.indexed ?? ''}
+          disabled={disabled}
+          onChange={(e) =>
+            onValues({
+              indexed: (e.target.value || null) as ProductYandexIndexed | null,
+            })
+          }
+        >
+          <option value=''>{t(`${k}.notChecked`)}</option>
+          <option value='yes'>{t(`${k}.yes`)}</option>
+          <option value='no'>{t(`${k}.no`)}</option>
+        </select>
+      </label>
+      <label className='flex flex-col gap-1 text-xs'>
+        <span className='text-ink-muted'>{t(`${k}.checkedNote`)}</span>
+        <input
+          className={input}
+          value={note ?? y.checked_note}
+          disabled={disabled}
+          onChange={(e) => setNote(e.target.value)}
+          onBlur={(e) => {
+            if (e.currentTarget.value.trim() !== y.checked_note)
+              onValues({ checked_note: e.currentTarget.value });
+            setNote(null);
+          }}
+        />
+      </label>
+    </div>
+  );
+}
+
 /** Метрика step 2 «Существующая цель компании» (issue #4): the product goal is picked from the active goals of the
  * counter bound in the passport, independent of the company «Главная цель». A blocked list says why and where to go. */
 function ProductGoal({
@@ -802,6 +848,55 @@ function ProductGoal({
         (!configuredCounter || counter === configuredCounter) && (
           <ProductMetrikaGoalDetails goal={selectedGoal} counter={counter} />
         )}
+      <ProductGoalMessages
+        list={list}
+        selectedGoal={selectedGoal}
+        counter={counter}
+        notConnected={notConnected}
+        projectId={projectId}
+        link={link}
+        goals={goals}
+        usable={usable}
+        goal={goal}
+        save={save}
+      />
+    </div>
+  );
+}
+
+function ProductGoalMessages({
+  list,
+  selectedGoal,
+  counter,
+  notConnected,
+  projectId,
+  link,
+  goals,
+  usable,
+  goal,
+  save,
+}: {
+  list: {
+    isPending: boolean;
+    isError: boolean;
+    error: unknown;
+    isSuccess: boolean;
+    refetch: () => Promise<unknown>;
+  };
+  selectedGoal:
+    import('@guru/api-client').MetrikaGoalList['goals'][number] | undefined;
+  counter: string;
+  notConnected: boolean;
+  projectId: string;
+  link: string;
+  goals: { id: string; name: string }[];
+  usable: boolean;
+  goal: ProductTrafficReadiness['yandex']['goal'] | null;
+  save: { isError: boolean; error: unknown };
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {list.isPending && (
         <p className='text-ink-muted'>{t(`${k}.goal.loading`)}</p>
       )}
@@ -851,7 +946,7 @@ function ProductGoal({
           </button>
         </p>
       )}
-      {usable && goal !== null && !selectedGoal && (
+      {usable && goal && !selectedGoal && (
         <p className='text-status-work'>
           {t(`${k}.goal.gone`, {
             name: goal.name || '—',
@@ -864,7 +959,7 @@ function ProductGoal({
       {save.isError && (
         <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
       )}
-    </div>
+    </>
   );
 }
 

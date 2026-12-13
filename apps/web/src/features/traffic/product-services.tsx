@@ -6,34 +6,20 @@ import {
   type ProductTrafficStep,
   unwrap,
 } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { reveal } from '../gates/sidebar-anchors';
 import { ProductYandexGroup } from './product-yandex';
 import { Pill } from './traffic-ui';
 import { productHint, productNumbers } from './traffic-view';
+import { productTrafficQuery } from './product-services-model';
 
 const k = 'traffic.product';
-
-export const productTrafficQuery = (projectId: string, productId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'product', productId, 'traffic-readiness'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/products/{product_id}/traffic-readiness', {
-          params: { path: { id: projectId, product_id: productId } },
-        }),
-      ),
-  });
 
 const routes: ProductTrafficRoute[] = ['website', 'messenger', 'lead_form'];
 
@@ -190,34 +176,11 @@ function ProductService({
       id={`g2-${service.id}`}
       className={`rounded-xl border border-line bg-surface ${notNeeded ? 'opacity-70' : ''}`}
     >
-      <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
-        <span className='flex min-w-0 flex-1 flex-col gap-1'>
-          <span className='flex flex-wrap items-center gap-2'>
-            <span className='text-sm font-medium'>
-              {t(`${k}.title`, { title: service.title })}
-            </span>
-            <Pill
-              status={service.status}
-              label={notNeeded ? t(`${k}.notNeeded`) : undefined}
-            />
-          </span>
-          <small className='text-xs text-ink-muted'>
-            {t(`${k}.steps`, { done: service.done, total: service.total })}
-          </small>
-        </span>
-        {data.url ? (
-          <a
-            href={data.url}
-            target='_blank'
-            rel='noopener noreferrer'
-            className='text-xs font-medium text-ink underline-offset-2 hover:underline'
-          >
-            {t(`${k}.openRoute`)}
-          </a>
-        ) : (
-          <small className='text-xs text-ink-muted'>{t(`${k}.noUrl`)}</small>
-        )}
-      </summary>
+      <ProductServiceSummary
+        service={service}
+        notNeeded={notNeeded}
+        data={data}
+      />
       <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>
         {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
         {service.sections.map((section) => (
@@ -269,6 +232,48 @@ function ProductService({
         )}
       </div>
     </details>
+  );
+}
+
+function ProductServiceSummary({
+  service,
+  notNeeded,
+  data,
+}: {
+  service: ProductTrafficService;
+  notNeeded: boolean;
+  data: ProductTrafficReadiness;
+}) {
+  const { t } = useTranslation();
+  return (
+    <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
+      <span className='flex min-w-0 flex-1 flex-col gap-1'>
+        <span className='flex flex-wrap items-center gap-2'>
+          <span className='text-sm font-medium'>
+            {t(`${k}.title`, { title: service.title })}
+          </span>
+          <Pill
+            status={service.status}
+            label={notNeeded ? t(`${k}.notNeeded`) : undefined}
+          />
+        </span>
+        <small className='text-xs text-ink-muted'>
+          {t(`${k}.steps`, { done: service.done, total: service.total })}
+        </small>
+      </span>
+      {data.url ? (
+        <a
+          href={data.url}
+          target='_blank'
+          rel='noopener noreferrer'
+          className='text-xs font-medium text-ink underline-offset-2 hover:underline'
+        >
+          {t(`${k}.openRoute`)}
+        </a>
+      ) : (
+        <small className='text-xs text-ink-muted'>{t(`${k}.noUrl`)}</small>
+      )}
+    </summary>
   );
 }
 
@@ -352,91 +357,18 @@ function ProductStep({
           {step.marked && !step.ready && (
             <p className='text-xs text-status-work'>{t(`${k}.invalid`)}</p>
           )}
-          {tech && (
-            <>
-              <p className='text-xs text-ink-muted'>{t(`${k}.notChecked`)}</p>
-              <p className='text-xs text-ink-muted'>{t(`${k}.techData`)}</p>
-              {!data.url && (
-                <p className='text-xs text-ink-muted'>{t(`${k}.noPages`)}</p>
-              )}
-            </>
-          )}
-          {step.extra === 'route' && (
-            <label className='flex flex-col gap-1 text-xs'>
-              <span className='text-ink-muted'>{t(`${k}.route`)}</span>
-              <select
-                className='w-56 rounded-lg border border-line bg-surface px-2 py-1 text-sm'
-                value={route}
-                disabled={disabled}
-                onChange={(e) => onRoute(e.target.value as ProductTrafficRoute)}
-              >
-                {routes.map((r) => (
-                  <option key={r} value={r}>
-                    {t(`${k}.routes.${r}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {step.extra === 'url' && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.urlContext`)}{' '}
-              {data.url ? (
-                <a
-                  href={data.url}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  className='text-ink underline'
-                >
-                  {data.url}
-                </a>
-              ) : (
-                <>
-                  <strong className='text-ink'>{t(`${k}.noUrl`)}</strong>{' '}
-                  <Gate0Link
-                    projectId={projectId}
-                    label={t(`${k}.openPlatform`)}
-                  />
-                </>
-              )}
-            </p>
-          )}
-          {step.extra === 'pixel' && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.pixelContext`)}{' '}
-              <a
-                href='#g2-company-vk-ads'
-                className='text-ink underline underline-offset-2'
-              >
-                {data.pixel_id || t(`${k}.pixelNone`)} ↗
-              </a>
-            </p>
-          )}
-          {step.extra === 'event' && (
-            <label className='flex flex-col gap-1 text-xs'>
-              <span className='text-ink-muted'>{t(`${k}.event`)}</span>
-              <input
-                type='text'
-                className='w-72 rounded-lg border border-line bg-surface px-2 py-1 text-sm'
-                value={draft ?? data.vk_event}
-                disabled={disabled}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={(e) => {
-                  if (e.currentTarget.value.trim() !== data.vk_event)
-                    onEvent(e.currentTarget.value);
-                  setDraft(null);
-                }}
-              />
-            </label>
-          )}
-          {step.extra === 'crm' && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.crmContext`)}{' '}
-              <strong className='text-ink'>
-                {data.crm || t(`${k}.crmNone`)}
-              </strong>
-            </p>
-          )}
+          <ProductStepInputs
+            tech={tech}
+            data={data}
+            step={step}
+            route={route}
+            disabled={disabled}
+            onRoute={onRoute}
+            projectId={projectId}
+            draft={draft}
+            setDraft={setDraft}
+            onEvent={onEvent}
+          />
           <details className='text-sm'>
             <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
               {t('traffic.how')}
@@ -476,6 +408,121 @@ function ProductStep({
         </div>
       </div>
     </li>
+  );
+}
+
+function ProductStepInputs({
+  tech,
+  data,
+  step,
+  route,
+  disabled,
+  onRoute,
+  projectId,
+  draft,
+  setDraft,
+  onEvent,
+}: {
+  tech: ProductTrafficStep['technical'];
+  data: ProductTrafficReadiness;
+  step: ProductTrafficStep;
+  route: ProductTrafficRoute;
+  disabled: boolean;
+  onRoute: (r: ProductTrafficRoute) => void;
+  projectId: string;
+  draft: string | null;
+  setDraft: import('react').Dispatch<
+    import('react').SetStateAction<string | null>
+  >;
+  onEvent: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {tech && (
+        <>
+          <p className='text-xs text-ink-muted'>{t(`${k}.notChecked`)}</p>
+          <p className='text-xs text-ink-muted'>{t(`${k}.techData`)}</p>
+          {!data.url && (
+            <p className='text-xs text-ink-muted'>{t(`${k}.noPages`)}</p>
+          )}
+        </>
+      )}
+      {step.extra === 'route' && (
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='text-ink-muted'>{t(`${k}.route`)}</span>
+          <select
+            className='w-56 rounded-lg border border-line bg-surface px-2 py-1 text-sm'
+            value={route}
+            disabled={disabled}
+            onChange={(e) => onRoute(e.target.value as ProductTrafficRoute)}
+          >
+            {routes.map((r) => (
+              <option key={r} value={r}>
+                {t(`${k}.routes.${r}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {step.extra === 'url' && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.urlContext`)}{' '}
+          {data.url ? (
+            <a
+              href={data.url}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='text-ink underline'
+            >
+              {data.url}
+            </a>
+          ) : (
+            <>
+              <strong className='text-ink'>{t(`${k}.noUrl`)}</strong>{' '}
+              <Gate0Link projectId={projectId} label={t(`${k}.openPlatform`)} />
+            </>
+          )}
+        </p>
+      )}
+      {step.extra === 'pixel' && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.pixelContext`)}{' '}
+          <button
+            type='button'
+            onClick={() =>
+              reveal({ id: 'g2-company-vk-ads', parent: 'g2-group-vk' })
+            }
+            className='text-ink underline underline-offset-2'
+          >
+            {data.pixel_id || t(`${k}.pixelNone`)} ↗
+          </button>
+        </p>
+      )}
+      {step.extra === 'event' && (
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='text-ink-muted'>{t(`${k}.event`)}</span>
+          <input
+            type='text'
+            className='w-72 rounded-lg border border-line bg-surface px-2 py-1 text-sm'
+            value={draft ?? data.vk_event}
+            disabled={disabled}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={(e) => {
+              if (e.currentTarget.value.trim() !== data.vk_event)
+                onEvent(e.currentTarget.value);
+              setDraft(null);
+            }}
+          />
+        </label>
+      )}
+      {step.extra === 'crm' && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.crmContext`)}{' '}
+          <strong className='text-ink'>{data.crm || t(`${k}.crmNone`)}</strong>
+        </p>
+      )}
+    </>
   );
 }
 
