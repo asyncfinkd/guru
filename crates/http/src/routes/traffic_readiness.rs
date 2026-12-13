@@ -743,6 +743,7 @@ pub(crate) async fn build(
         },
     )
     .await?;
+    let disabled = guru_domain::marketing_view::disabled_tools(&infra, &channels);
     Ok(TrafficReadiness {
         website,
         crm,
@@ -762,7 +763,7 @@ pub(crate) async fn build(
         related: layout::EDITABLE
             .iter()
             .chain(&["company-domain", "company-safety"])
-            .map(|id| ((*id).to_owned(), related::rows(id, &infra)))
+            .map(|id| ((*id).to_owned(), related::rows(id, &infra, &disabled)))
             .collect(),
     })
 }

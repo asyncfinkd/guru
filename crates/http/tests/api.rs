@@ -9338,6 +9338,13 @@ async fn gate0_excludes_disabled_ads_across_gates_and_restores_vk(pool: PgPool) 
     configure("not_needed", "0").await;
 
     let readiness = get("traffic-readiness".into()).await;
+    let related = readiness["related"]["company-leads"].as_array().unwrap();
+    assert!(!related.iter().any(|r| r["source_label"] == "Коллтрекинг"));
+    assert!(
+        related
+            .iter()
+            .any(|r| r["source_label"] == "Уведомления о заявках")
+    );
     let company = readiness["services"].as_array().unwrap();
     for id in [
         "company-ga4",
