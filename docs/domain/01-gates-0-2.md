@@ -1016,6 +1016,11 @@ competitors, are the site pages right, what may a lead cost.
 
 ### Спрос · Компания
 
+The company demand summary displays the number of unrated queries from the
+entire company comparison list. Its button opens the existing comparison query
+list filtered to «Не оценена». An unavailable comparison source is shown
+separately from a count of zero.
+
 - **Rows:** one per _confirmed_ company phrase of «Фундамент ключевых слов ·
   Компания», in list order, matched by normalized phrase. A repeated phrase
   (same normalized key) is listed under «Повторяющиеся подтверждённые фразы не
