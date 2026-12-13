@@ -142,9 +142,13 @@ export function Disclosure({
   open,
   ref,
   onToggle,
+  onManualToggle,
   children,
   ...props
-}: ComponentPropsWithRef<'details'> & { preference?: string }) {
+}: ComponentPropsWithRef<'details'> & {
+  preference?: string;
+  onManualToggle?: (details: HTMLDetailsElement) => void;
+}) {
   const name = preference ?? id;
   const [saved, remember] = useDisclosurePreference<boolean>(name);
   const [details, manual] = useDetailsActivation();
@@ -160,7 +164,10 @@ export function Disclosure({
         // A nested disclosure's React toggle bubbles even though the native event does not.
         if (event.target !== event.currentTarget) return;
         const next = event.currentTarget.open;
-        if (manual.current === next) remember(next);
+        if (manual.current === next) {
+          remember(next);
+          onManualToggle?.(event.currentTarget);
+        }
         manual.current = undefined;
         onToggle?.(event);
       }}

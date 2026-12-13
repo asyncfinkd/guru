@@ -22,9 +22,11 @@ const LAUNCH_STATUSES = ['draft', 'ready', 'launched', 'paused'] as const;
 export function MasterCard({
   scope,
   data,
+  defaultOpen,
 }: {
   scope: ToolsScope;
   data: ProductPaidTools;
+  defaultOpen: boolean;
 }) {
   const { t } = useTranslation();
   const m = data.master;
@@ -66,7 +68,7 @@ export function MasterCard({
   return (
     <RememberedDetails
       id='g4-product-direct-master'
-      open
+      open={defaultOpen}
       className='rounded-lg border border-line'
     >
       <summary className='flex cursor-pointer items-center justify-between gap-3 px-3 py-2'>
