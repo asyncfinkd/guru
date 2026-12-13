@@ -134,12 +134,12 @@ ssh -t root@13.140.172.130 'set -a; . /etc/guru/guru.env; set +a; /opt/guru/bin/
   `deploy/setup-board-notify.sh` (idempotent, run from your machine). Secrets
   only in `/etc/guru/board-notify.env` (root:guru 640): `PROJECT_TOKEN` (classic
   PAT, `read:project`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; the script
-  creates the file empty and starts the timer only once all three are set.
-  To fill it, run `deploy/board-notify-secrets.sh`: it asks on the server
-  (hidden input) for the GitHub token and the bot token, checks the token can
-  read the board, finds the group's chat id from the bot's `getUpdates`,
-  writes the file and starts the timer. Logs `journalctl -u guru-board-notify`;
-  schedule `systemctl list-timers guru-board-notify.timer`; to stop,
+  creates the file empty and starts the timer only once all three are set. To
+  fill it, run `deploy/board-notify-secrets.sh`: it asks on the server (hidden
+  input) for the GitHub token and the bot token, checks the token can read the
+  board, finds the group's chat id from the bot's `getUpdates`, writes the file
+  and starts the timer. Logs `journalctl -u guru-board-notify`; schedule
+  `systemctl list-timers guru-board-notify.timer`; to stop,
   `systemctl disable --now guru-board-notify.timer`.
 - Status: `systemctl status guru-api`; health
   `curl http://127.0.0.1:8081/readyz`.
