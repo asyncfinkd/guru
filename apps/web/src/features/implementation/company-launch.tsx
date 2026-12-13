@@ -17,12 +17,15 @@ import { type NavTarget } from '../navigator/navigator-anchors';
 import { StatusPill } from '../starting-point/status-pill';
 import { useOpenTarget } from '../navigator/use-open-target';
 import { smallBtn } from './blog-parts';
+import { type RsyaImageEdit, RsyaImages, rsyaImageLimit } from './rsya-images';
 
 const k = 'implementation.companyLaunch';
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
 type Placement = Schemas['CompanyLaunchPlacement'];
 type Launch = Schemas['CompanyLaunch'];
 type Settings = Schemas['CompanyLaunchSettings'];
+type AdImages = Schemas['CompanyLaunchImages'];
+const emptyImages: AdImages = { images: [], preview_image: '' };
 type Scope = { projectId: string; placement: Placement; group: string };
 type LaunchGroup = {
   id: string;
@@ -210,16 +213,34 @@ function useLaunchSettings(scope: Scope, data: Launch) {
   const client = useQueryClient();
   const queryKey = companyLaunchQuery(scope).queryKey;
   const [draft, setDraft] = useState<{ settings: Settings; version: number }>();
-  const settings = draft?.settings ?? {
-    ...data.settings,
-    utm_template: data.settings.utm_template ?? data.recommended_utm,
-  };
+  const settings = draft?.settings ?? launchSettings(data);
   const version = draft?.version ?? data.version;
-  const set = <K extends keyof Settings>(field: K, value: Settings[K]) =>
+  const update = (edit: (current: Settings) => Settings) => {
+    const stored = client.getQueryData<Launch>(queryKey) ?? data;
     setDraft((current) => ({
-      settings: { ...(current?.settings ?? settings), [field]: value },
-      version: current?.version ?? version,
+      settings: edit(current?.settings ?? launchSettings(stored)),
+      version: current?.version ?? stored.version,
     }));
+  };
+  const set = <K extends keyof Settings>(field: K, value: Settings[K]) =>
+    update((current) => ({ ...current, [field]: value }));
+  const editImage = (edit: RsyaImageEdit) => {
+    const newId = edit.op === 'image_add' ? crypto.randomUUID() : '';
+    const imageId =
+      edit.op === 'image_set' || edit.op === 'item_remove'
+        ? settings.ad_images?.images[edit.index]?.id
+        : undefined;
+    update((current) => ({
+      ...current,
+      ad_images: applyImageEdit(
+        current.ad_images ?? emptyImages,
+        edit,
+        imageId,
+        newId,
+      ),
+    }));
+    return Promise.resolve();
+  };
   const save = useMutation({
     mutationFn: () =>
       unwrap(
@@ -246,7 +267,51 @@ function useLaunchSettings(scope: Scope, data: Launch) {
         : data.settings[key as keyof Settings];
     return (value ?? null) === (stored ?? null);
   });
-  return { settings, set, version, save, unchangedUrl, unchanged };
+  return { settings, set, editImage, version, save, unchangedUrl, unchanged };
+}
+
+function launchSettings(data: Launch): Settings {
+  return {
+    ...data.settings,
+    utm_template: data.settings.utm_template ?? data.recommended_utm,
+  };
+}
+
+function applyImageEdit(
+  ad: AdImages,
+  edit: RsyaImageEdit,
+  imageId: string | undefined,
+  newId: string,
+): AdImages {
+  switch (edit.op) {
+    case 'image_add':
+      if (ad.images.length >= rsyaImageLimit) return ad;
+      return {
+        images: [...ad.images, { ...edit.image, id: newId }],
+        preview_image: ad.preview_image || newId,
+      };
+    case 'image_set':
+      return {
+        ...ad,
+        images: ad.images.map((image) =>
+          image.id === imageId ? { ...edit.image, id: image.id } : image,
+        ),
+      };
+    case 'item_remove': {
+      const images = ad.images.filter((image) => image.id !== imageId);
+      return {
+        images,
+        preview_image:
+          imageId === ad.preview_image
+            ? (images[0]?.id ?? '')
+            : ad.preview_image,
+      };
+    }
+    case 'preview':
+      return ad.images.some((image) => image.id === edit.image)
+        ? { ...ad, preview_image: edit.image }
+        : ad;
+  }
 }
 
 function LaunchForm({
@@ -259,7 +324,7 @@ function LaunchForm({
   onEditGroup?: (id: string) => void;
 }) {
   const { t } = useTranslation();
-  const { settings, set, version, save, unchangedUrl, unchanged } =
+  const { settings, set, editImage, version, save, unchangedUrl, unchanged } =
     useLaunchSettings(scope, data);
   const offer = data.offers.find((item) => item.id === settings.offer_id);
   const showEdit =
@@ -284,6 +349,7 @@ function LaunchForm({
         save={save}
         settings={settings}
         set={set}
+        editImage={editImage}
         offer={offer}
         data={data}
         scope={scope}
@@ -355,28 +421,22 @@ function LaunchCreativeFields({
   save,
   settings,
   set,
+  editImage,
   offer,
   data,
   scope,
 }: {
   save: { isPending: boolean };
-  settings: {
-    ad_text: string;
-    budget: string;
-    headline: string;
-    offer_id?: string | null;
-    page_key?: string | null;
-    period_end?: string | null;
-    period_start?: string | null;
-    strategy: string;
-    utm_template?: string | null;
-  };
+  settings: Settings;
   set: <K extends keyof Settings>(field: K, value: Settings[K]) => void;
+  editImage: (edit: RsyaImageEdit) => Promise<void>;
   offer: Launch['offers'][number] | undefined;
   data: Launch;
   scope: Scope;
 }) {
   const { t } = useTranslation();
+  const adImages = settings.ad_images ?? emptyImages;
+  const savedImages = data.settings.ad_images?.images ?? [];
   return (
     <fieldset disabled={save.isPending} className='flex flex-col gap-3'>
       <label className='flex flex-col gap-1'>
@@ -398,6 +458,16 @@ function LaunchCreativeFields({
           onChange={(event) => set('ad_text', event.target.value)}
         />
       </label>
+      {scope.placement === 'rsya' && (
+        <RsyaImages
+          projectId={scope.projectId}
+          ad={{ id: scope.group, ...adImages }}
+          checks={adImages.images.map(
+            (image) => data.image_checks?.[savedImages.indexOf(image)],
+          )}
+          send={editImage}
+        />
+      )}
       <label className='flex flex-col gap-1'>
         {t(`${k}.offer`)}
         <select

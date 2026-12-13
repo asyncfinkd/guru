@@ -5,29 +5,36 @@ import { useTranslation } from 'react-i18next';
 import { apiUrl } from '../../lib/api';
 import { imageSrc } from '../analytics/site-audit-view';
 import { smallBtn } from './blog-parts';
-import type { ToolsScope } from './paid-tools-query';
 import { measureLink, rk, uploadAdImage } from './rsya-query';
 
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
 
+export const rsyaImageLimit = 5;
+
+export type RsyaImageEdit =
+  | Extract<RsyaGroupEdit, { op: 'image_add' | 'image_set' | 'preview' }>
+  | (Extract<RsyaGroupEdit, { op: 'item_remove' }> & { list: 'images' });
+
 /** «Изображения · n/5»: uploaded files (sent as they are) and direct links, each with its Direct checks. */
 export function RsyaImages({
-  scope,
-  ad: view,
+  projectId,
+  ad,
+  checks,
   send,
 }: {
-  scope: ToolsScope;
-  ad: RsyaAdView;
-  send: (edit: RsyaGroupEdit) => Promise<unknown>;
+  projectId: string;
+  ad: Pick<RsyaAdView['ad'], 'id' | 'images' | 'preview_image'>;
+  checks: (RsyaAdView['images'][number] | undefined)[];
+  send: (edit: RsyaImageEdit) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const k = `${rk}.ads`;
-  const a = view.ad;
+  const a = ad;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [link, setLink] = useState('');
-  const room = 5 - a.images.length;
-  const run = (edit: RsyaGroupEdit) => void send(edit).catch(() => undefined);
+  const room = rsyaImageLimit - a.images.length;
+  const run = (edit: RsyaImageEdit) => void send(edit).catch(() => undefined);
   const upload = async (files: File[], index?: number) => {
     setProblem('');
     setBusy(true);
@@ -37,7 +44,7 @@ export function RsyaImages({
           id: '',
           // Updating the group must finish before the next image is added.
           // react-doctor-disable-next-line react-doctor/async-await-in-loop
-          ...(await uploadAdImage(scope.projectId, file)),
+          ...(await uploadAdImage(projectId, file)),
         };
         // One at a time: every edit reads the stored group.
         await send(
@@ -96,7 +103,7 @@ export function RsyaImages({
         })}
       </span>
       {a.images.map((im, i) => {
-        const check = view.images[i];
+        const check = checks[i];
         const src = imageSrc(im.url, apiUrl);
         return (
           <div
@@ -154,9 +161,9 @@ export function RsyaImages({
                     <li key={issue}>{t(`${rk}.image.${issue}`)}</li>
                   ))}
                 </ul>
-              ) : (
+              ) : check ? (
                 <span>{t(`${k}.imageOk`)}</span>
-              )}
+              ) : null}
               <div className='flex flex-wrap items-center gap-2'>
                 <button
                   type='button'

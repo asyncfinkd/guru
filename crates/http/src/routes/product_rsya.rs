@@ -150,6 +150,15 @@ pub struct RsyaImageView {
     pub issues: Vec<ImageIssue>,
 }
 
+impl From<&domain::Image> for RsyaImageView {
+    fn from(image: &domain::Image) -> Self {
+        Self {
+            family: domain::image_family(image.width, image.height),
+            issues: domain::image_issues(image),
+        }
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RsyaAdView {
     pub ad: Ad,
@@ -467,14 +476,7 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
                 RsyaAdView {
                     ready: issues.is_empty(),
                     issues,
-                    images: a
-                        .images
-                        .iter()
-                        .map(|im| RsyaImageView {
-                            family: domain::image_family(im.width, im.height),
-                            issues: domain::image_issues(im),
-                        })
-                        .collect(),
+                    images: a.images.iter().map(RsyaImageView::from).collect(),
                     callout_length: a.callout_length(),
                     callout_warning: domain::callout_warning(a.callout_length()),
                     sitelink_duplicates: (0..a.sitelinks.len())

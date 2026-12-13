@@ -9,6 +9,7 @@ use chrono::{Datelike, NaiveDate};
 use guru_db::company_launch::{self as db, Group, GroupKey};
 use guru_domain::metrika_company::{Fields, PrimaryGoal, confirmed_goal, goal_id_valid};
 use guru_domain::money::valid_money;
+use guru_domain::rsya_build::{Image, MAX_IMAGES, validate_image_fields};
 use guru_domain::text::optional_text;
 use guru_domain::yandex::Source;
 use rust_decimal::Decimal;
@@ -21,6 +22,7 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::company_rsya::{CompanyRsyaOffer, CompanyRsyaPage, company_pages};
+use crate::routes::product_rsya::RsyaImageView;
 use crate::routes::starting_point::{require_project, text_error};
 use crate::routes::traffic_readiness::{company_site, metrika_fields};
 use crate::routes::yandex::{self, DirectPassport};
@@ -59,6 +61,9 @@ impl CompanyLaunchPlacement {
 pub struct CompanyLaunchSettings {
     pub headline: String,
     pub ad_text: String,
+    /// Omit to keep the group's saved images. An empty list clears them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ad_images: Option<CompanyLaunchImages>,
     pub offer_id: Option<Uuid>,
     /// Search page selection. РСЯ reads the page from its group.
     pub page_key: Option<String>,
@@ -68,6 +73,12 @@ pub struct CompanyLaunchSettings {
     pub period_end: Option<NaiveDate>,
     pub strategy: String,
     pub budget: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
+pub struct CompanyLaunchImages {
+    pub images: Vec<Image>,
+    pub preview_image: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -85,6 +96,8 @@ pub enum CompanyLaunchIssue {
     OfferUnavailable,
     HeadlineMissing,
     AdTextMissing,
+    ImageMissing,
+    ImagesNeedReview,
     SegmentMissing,
     PeriodIncomplete,
 }
@@ -113,6 +126,9 @@ pub struct CompanyLaunch {
     pub goal: Option<PrimaryGoal>,
     pub goal_issue: Option<CompanyLaunchGoalIssue>,
     pub issues: Vec<CompanyLaunchIssue>,
+    /// One validation result per saved РСЯ image.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_checks: Option<Vec<RsyaImageView>>,
 }
 
 struct Workspace {
@@ -242,6 +258,22 @@ impl Workspace {
         if self.settings.ad_text.trim().is_empty() {
             issues.push(AdTextMissing);
         }
+        let image_checks = (placement == CompanyLaunchPlacement::Rsya).then(|| {
+            let checks: Vec<_> = self
+                .settings
+                .ad_images
+                .as_ref()
+                .into_iter()
+                .flat_map(|ad| &ad.images)
+                .map(RsyaImageView::from)
+                .collect();
+            if checks.is_empty() {
+                issues.push(ImageMissing);
+            } else if checks.iter().any(|check| !check.issues.is_empty()) {
+                issues.push(ImagesNeedReview);
+            }
+            checks
+        });
         if self.settings.period_start.is_some() != self.settings.period_end.is_some() {
             issues.push(PeriodIncomplete);
         }
@@ -272,6 +304,7 @@ impl Workspace {
             goal,
             goal_issue,
             issues,
+            image_checks,
         }
     }
 
@@ -299,7 +332,49 @@ impl Workspace {
                 "Выберите доступный оффер компании.",
             ));
         }
+        if let Some(ad) = &settings.ad_images {
+            if placement != CompanyLaunchPlacement::Rsya {
+                return Err(ApiError::validation(
+                    "ad_images",
+                    "Изображения доступны для РСЯ.",
+                ));
+            }
+            ad.validate()?;
+        }
         settings.validate()
+    }
+}
+
+impl CompanyLaunchImages {
+    fn validate(&self) -> ApiResult<()> {
+        if self.images.len() > MAX_IMAGES {
+            return Err(ApiError::validation(
+                "ad_images",
+                "Добавьте не более пяти изображений.",
+            ));
+        }
+        let mut ids = HashSet::new();
+        for image in &self.images {
+            if validate_image_fields(image).is_err() {
+                return Err(ApiError::validation(
+                    "ad_images",
+                    "Сократите название или ссылку изображения.",
+                ));
+            }
+            if Uuid::parse_str(&image.id).is_err() || !ids.insert(image.id.as_str()) {
+                return Err(ApiError::validation(
+                    "ad_images",
+                    "Проверьте идентификаторы изображений.",
+                ));
+            }
+        }
+        if !self.preview_image.is_empty() && !ids.contains(self.preview_image.as_str()) {
+            return Err(ApiError::validation(
+                "ad_images",
+                "Выберите превью из сохранённых изображений.",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -454,13 +529,17 @@ pub async fn save_company_launch(
     if input.version != workspace.version {
         return Err(ApiError::Conflict(serde_json::Value::Null));
     }
-    workspace.validate(placement, &input.settings)?;
-    let settings = serde_json::to_value(&input.settings)
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let mut next = input.settings;
+    workspace.validate(placement, &next)?;
+    if next.ad_images.is_none() {
+        next.ad_images = workspace.settings.ad_images.take();
+    }
+    let settings =
+        serde_json::to_value(&next).map_err(|error| ApiError::Internal(error.to_string()))?;
     if !db::save(&state.pool, project, key, input.version, &settings).await? {
         return Err(ApiError::Conflict(serde_json::Value::Null));
     }
     workspace.version += 1;
-    workspace.settings = input.settings;
+    workspace.settings = next;
     Ok(Json(workspace.view(placement)))
 }

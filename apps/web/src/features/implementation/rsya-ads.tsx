@@ -86,8 +86,9 @@ export function RsyaAd({
       />
       <TextList ad={a.id} list='texts' values={a.texts} max={3} send={send} />
       <RsyaImages
-        scope={scope}
-        ad={view}
+        projectId={scope.projectId}
+        ad={a}
+        checks={view.images}
         send={(edit) => mutations.edit.mutateAsync({ group: group.id, edit })}
       />
       <RememberedDetails

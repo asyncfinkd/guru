@@ -552,6 +552,11 @@ adds missing tracking parameters. Headline, ad text, offer and optional campaign
 values are versioned for each group. The cabinet, counter and confirmed company
 goal come from the current Gate 2 evidence.
 
+Company РСЯ ads use the product image editor for uploads and direct image links.
+The existing launch draft saves the images and preview choice on the selected
+group. Missing images and individual image validation issues keep the group in
+progress while its draft can still be saved.
+
 Each company placement header shows its local preparation status. A confirmed
 empty group list is «Не начато». All saved groups need complete launch settings,
 a final landing URL and confirmed measurement for «Готово». Incomplete groups
