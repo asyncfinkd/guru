@@ -653,8 +653,8 @@ pub async fn direct_import_receipt(
     pool: &PgPool,
     project: Uuid,
     account: &str,
-    from: NaiveDate,
-    to: NaiveDate,
+    window: (NaiveDate, NaiveDate),
+    login: &str,
 ) -> Result<Option<Json<Value>>, sqlx::Error> {
     sqlx::query_scalar(
         "select r.result from direct_import_receipts r
@@ -665,14 +665,39 @@ pub async fn direct_import_receipt(
                     select 1 from evaluation_imports i
                     where i.id = u.id and i.project_id = r.project_id and i.source = 'api'
                       and i.kind = 'report' and i.status in ('imported', 'updated')
+                      and i.meta->'meta'->>'account_id' = $5
                 )
             )",
     )
     .bind(project)
     .bind(account)
-    .bind(from)
-    .bind(to)
+    .bind(window.0)
+    .bind(window.1)
+    .bind(login)
     .fetch_optional(pool)
+    .await
+}
+
+/// Detect a possible legacy split without treating an external campaign ID as proof of ownership.
+pub async fn has_direct_account_overlap(
+    pool: &PgPool,
+    project: Uuid,
+    representative: &str,
+    advertiser: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "select exists (
+            select 1 from evaluation_campaigns old
+            join evaluation_campaigns current on current.project_id = old.project_id
+              and current.family = old.family and current.external_id = old.external_id
+            where old.project_id = $1 and old.family = 'yandex_direct'
+              and old.account_id = $2 and current.account_id = $3 and $2 <> $3
+        )",
+    )
+    .bind(project)
+    .bind(representative)
+    .bind(advertiser)
+    .fetch_one(pool)
     .await
 }
 
