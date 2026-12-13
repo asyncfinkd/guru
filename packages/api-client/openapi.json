@@ -36615,6 +36615,13 @@
           }
         }
       },
+      "IndexSource": {
+        "type": "string",
+        "enum": [
+          "search_list",
+          "important_pages"
+        ]
+      },
       "InfraInput": {
         "type": "object",
         "properties": {
@@ -45386,6 +45393,32 @@
           }
         }
       },
+      "ProductIndexEvidence": {
+        "type": "object",
+        "required": [
+          "indexed",
+          "source",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exclusion_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "indexed": {
+            "$ref": "#/components/schemas/ProductIndexed"
+          },
+          "source": {
+            "$ref": "#/components/schemas/IndexSource"
+          }
+        }
+      },
       "ProductIndexed": {
         "type": "string",
         "description": "«Страница в индексе».",
@@ -46512,6 +46545,36 @@
           "utm_changed"
         ]
       },
+      "ProductWebmasterIndex": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductIndexEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProductWebmasterIndexState"
+          }
+        }
+      },
+      "ProductWebmasterIndexState": {
+        "type": "string",
+        "enum": [
+          "not_checked",
+          "checking",
+          "confirmed",
+          "unconfirmed"
+        ]
+      },
       "ProductWebmasterRecrawl": {
         "type": "object",
         "required": [
@@ -46682,6 +46745,17 @@
             "items": {
               "$ref": "#/components/schemas/ProductYandexService"
             }
+          },
+          "webmaster_index": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductWebmasterIndex",
+                "description": "Search presence for the selected Gate 0 URL after a project Webmaster refresh."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "webmaster_recrawl": {
             "oneOf": [

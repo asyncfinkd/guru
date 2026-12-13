@@ -573,6 +573,15 @@ pub async fn fetch_passport_metrics(
         loaded.goal.as_deref(),
     );
     fetch::enqueue(&state.pool, user.id, id, kind, &basis).await?;
+    if source == Source::Webmaster
+        && let Some(host) = connected.iter().find_map(|(source, bound)| {
+            (*source == Source::Webmaster)
+                .then_some(bound.as_deref())
+                .flatten()
+        })
+    {
+        crate::jobs::webmaster_product_index::enqueue(&state.pool, id, user.id, host).await?;
+    }
     let loaded = load(&state, &user, id, false).await?;
     Ok((StatusCode::ACCEPTED, Json(view(&loaded, today()))))
 }

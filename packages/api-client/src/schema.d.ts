@@ -9078,6 +9078,8 @@ export interface components {
             status?: string | null;
             value: string;
         };
+        /** @enum {string} */
+        IndexSource: "search_list" | "important_pages";
         InfraInput: {
             comment?: string | null;
             /** @description Default row key, or `null` with `name` for a custom row. */
@@ -11835,6 +11837,13 @@ export interface components {
             target?: string | null;
             weeks?: string | null;
         };
+        ProductIndexEvidence: {
+            /** Format: date-time */
+            checked_at: string;
+            exclusion_reason?: string | null;
+            indexed: components["schemas"]["ProductIndexed"];
+            source: components["schemas"]["IndexSource"];
+        };
         /**
          * @description «Страница в индексе».
          * @enum {string}
@@ -12163,6 +12172,12 @@ export interface components {
         };
         /** @enum {string} */
         ProductUtmIssue: "http_status" | "landing_changed" | "utm_changed";
+        ProductWebmasterIndex: {
+            evidence?: components["schemas"]["ProductIndexEvidence"] | null;
+            state: components["schemas"]["ProductWebmasterIndexState"];
+        };
+        /** @enum {string} */
+        ProductWebmasterIndexState: "not_checked" | "checking" | "confirmed" | "unconfirmed";
         ProductWebmasterRecrawl: {
             status: components["schemas"]["ProductWebmasterRecrawlStatus"];
             /** Format: uuid */
@@ -12208,6 +12223,7 @@ export interface components {
             /** @description «N из M разделов готово · K не требуется». */
             ready: number;
             services: components["schemas"]["ProductYandexService"][];
+            webmaster_index?: components["schemas"]["ProductWebmasterIndex"] | null;
             webmaster_recrawl?: components["schemas"]["ProductWebmasterRecrawl"] | null;
             webmaster_technical?: components["schemas"]["WebmasterPageResult"] | null;
         };

@@ -157,6 +157,12 @@ function usePassportSourceActions(projectId: string) {
         }),
       );
       qc.setQueryData(passportMetricsQuery(projectId).queryKey, next);
+      if (source === 'webmaster') {
+        await qc.invalidateQueries({
+          queryKey: ['project', projectId, 'product'],
+          predicate: ({ queryKey }) => queryKey[4] === 'traffic-readiness',
+        });
+      }
     } catch {
       await qc.invalidateQueries({
         queryKey: passportMetricsQuery(projectId).queryKey,
