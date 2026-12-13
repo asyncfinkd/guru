@@ -1,4 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6.55.0/schema.json",
-  "entry": ["docs/mockups/src/chrome.js"]
+  "workspaces": {
+    ".": {
+      "entry": ["docs/mockups/src/chrome.js"]
+    }
+  }
 }
