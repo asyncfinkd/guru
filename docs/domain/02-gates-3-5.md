@@ -717,6 +717,10 @@ per JTBD); API
   динамический ретаргетинг» «Нет реализации». «Gate 0: …» is the channel's
   status in «Текущее состояние маркетинговой системы» («Не указан» without one);
   a card whose channel is «Не требуется» is hidden.
+- **Single РСЯ card:** manually opening the Direct networks row also opens the
+  РСЯ card when it is the only available tool in that row. The card can still be
+  closed separately. When Мастер кампаний is also available, the row leaves the
+  choice to the user.
 - **Direct links:** `#g4-product-direct-search` and `#g4-product-direct-rsya`
   resolve after the selected product's paid tools load. The link opens the
   target and its ancestor disclosures, including the РСЯ platform row when

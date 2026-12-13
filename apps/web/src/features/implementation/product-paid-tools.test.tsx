@@ -1,6 +1,12 @@
 import type { ProductPaidTools as PaidToolsData } from '@guru/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 import { paidToolsQuery } from './paid-tools-query';
@@ -9,7 +15,11 @@ import { ProductPaidTools } from './product-paid-tools';
 vi.mock('./rsya-groups', () => ({ RsyaGroupsStep: () => null }));
 vi.mock('./rsya-launch', () => ({ RsyaLaunchStep: () => null }));
 vi.mock('./master-card', () => ({
-  MasterCard: () => <div>Мастер кампаний</div>,
+  MasterCard: ({ defaultOpen }: { defaultOpen: boolean }) => (
+    <details open={defaultOpen}>
+      <summary>Мастер кампаний</summary>
+    </details>
+  ),
 }));
 vi.mock('./search-groups', () => ({ SearchGroupsStep: () => null }));
 vi.mock('./search-launch', () => ({
@@ -45,7 +55,7 @@ it('mirrors the current РСЯ card status only when it is the sole card in the 
       ],
       rsya: {
         status,
-        groups: [],
+        groups: [{ id: 'saved-group' }],
         ad_count: 0,
         launch: { count: { ready: 0, total: 0 } },
       },
@@ -63,6 +73,19 @@ it('mirrors the current РСЯ card status only when it is the sole card in the 
   expect(rowSummary.getByText('В работе')).toBeInTheDocument();
   expect(cardSummary.getByText('В работе')).toBeInTheDocument();
 
+  const rowHeader = row.querySelector('summary')!;
+  const cardHeader = card.querySelector('summary')!;
+  expect(card).not.toHaveAttribute('open');
+  fireEvent.click(rowHeader);
+  await waitFor(() => expect(card).toHaveAttribute('open'));
+
+  fireEvent.click(cardHeader);
+  await waitFor(() => expect(card).not.toHaveAttribute('open'));
+  expect(row).toHaveAttribute('open');
+
+  fireEvent.click(rowHeader);
+  await waitFor(() => expect(row).not.toHaveAttribute('open'));
+
   act(() => client.setQueryData(query.queryKey, data('ready', false)));
   await waitFor(() =>
     expect(rowSummary.getByText('Готово')).toBeInTheDocument(),
@@ -70,7 +93,11 @@ it('mirrors the current РСЯ card status only when it is the sole card in the 
   expect(cardSummary.getByText('Готово')).toBeInTheDocument();
 
   act(() => client.setQueryData(query.queryKey, data('ready', true)));
-  await within(row).findByText('Мастер кампаний');
+  const master = await within(row).findByText('Мастер кампаний');
+  fireEvent.click(rowHeader);
+  await waitFor(() => expect(row).toHaveAttribute('open'));
+  expect(card).not.toHaveAttribute('open');
+  expect(master.parentElement).not.toHaveAttribute('open');
   expect(
     rowSummary.queryByText(/Готово|В работе|Не начато/),
   ).not.toBeInTheDocument();

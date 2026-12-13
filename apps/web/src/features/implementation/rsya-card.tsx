@@ -13,8 +13,8 @@ import { rk, useRsyaMutations } from './rsya-query';
 
 /**
  * «Яндекс Директ / РСЯ · Продукт/Услуга» (docs/domain/02-gates-3-5.md «Яндекс Директ / РСЯ · Продукт/Услуга»):
- * «1 JTBD и группы» (one ad group per JTBD with combinatorial ads; open) and «2 Запуск» (closed). Opening a card
- * without groups creates the first one, for the first free JTBD or none, as legacy does when it renders the card.
+ * «1 JTBD и группы» and «2 Запуск». A click on the inner card can seed the first group;
+ * restoring or revealing the card only changes what is displayed.
  */
 export function RsyaCard({
   scope,
@@ -37,7 +37,7 @@ export function RsyaCard({
     <RememberedDetails
       id='g4-product-direct-rsya'
       className='rounded-lg border border-line'
-      onToggle={(e) => seed(e.currentTarget.open)}
+      onManualToggle={(card) => seed(card.open)}
     >
       <summary className='flex cursor-pointer items-center justify-between gap-3 px-3 py-2'>
         <span className='flex flex-col'>

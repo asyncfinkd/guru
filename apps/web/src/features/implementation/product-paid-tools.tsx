@@ -81,11 +81,13 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
   const showSearch = !hidden(ch, 'direct-search');
   const showRsya = !hidden(ch, 'direct-rsya');
   const showMaster = !hidden(ch, 'direct-master');
+  const onlyRsya = showRsya && !showMaster;
   const directRow = (showRsya || showMaster) && (
     <NavRow
       key='direct-networks'
       parts={['rsya.platform', 'rsya.tool', 'rsya.formats']}
-      rsyaStatus={showRsya && !showMaster ? data.rsya.status : undefined}
+      rsyaStatus={onlyRsya ? data.rsya.status : undefined}
+      openSingleRsya={onlyRsya}
     >
       {showRsya && (
         <RsyaCard
@@ -96,7 +98,9 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
             .join(' · ')}
         />
       )}
-      {showMaster && <MasterCard scope={scope} data={data} />}
+      {showMaster && (
+        <MasterCard scope={scope} data={data} defaultOpen={!showRsya} />
+      )}
     </NavRow>
   );
   const showVk = !hidden(ch, 'vk-target');
@@ -149,16 +153,25 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
 function NavRow({
   parts,
   rsyaStatus,
+  openSingleRsya,
   children,
 }: {
   parts: string[];
   rsyaStatus?: ProductPaidTools['rsya']['status'];
+  openSingleRsya: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
     <RememberedDetails
       preference='direct-networks'
+      onManualToggle={(row) => {
+        if (!openSingleRsya || !row.open) return;
+        const card = row.querySelector<HTMLDetailsElement>(
+          '#g4-product-direct-rsya',
+        );
+        if (card) card.open = true;
+      }}
       className='rounded-lg border border-line'
     >
       <summary className='flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2'>
