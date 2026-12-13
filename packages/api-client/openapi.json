@@ -5402,6 +5402,199 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/direct-ad-links/{placement}/{group}": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "get_links",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from_direct",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectAdLinkView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "save_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from_direct",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectAdLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectAdLinkView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/message": {
       "get": {
         "tags": [
@@ -28968,6 +29161,105 @@
           }
         }
       },
+      "DirectAdCandidate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DirectAdSelection"
+          },
+          {
+            "type": "object",
+            "required": [
+              "campaign_id",
+              "campaign_name"
+            ],
+            "properties": {
+              "campaign_id": {
+                "type": "string"
+              },
+              "campaign_name": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "DirectAdLinkInput": {
+        "type": "object",
+        "required": [
+          "local_ad",
+          "selection"
+        ],
+        "properties": {
+          "local_ad": {
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/DirectAdSelection"
+          }
+        }
+      },
+      "DirectAdLinkReason": {
+        "type": "string",
+        "enum": [
+          "page_missing",
+          "ad_missing",
+          "account_unavailable",
+          "no_confirmation",
+          "no_ad_evidence",
+          "inventory_unavailable"
+        ]
+      },
+      "DirectAdLinkView": {
+        "type": "object",
+        "required": [
+          "ads",
+          "candidates"
+        ],
+        "properties": {
+          "ads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectLocalAd"
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectAdCandidate"
+            }
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectAdLinkReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DirectAdSelection": {
+        "type": "object",
+        "required": [
+          "registry_id",
+          "group_id",
+          "ad_id"
+        ],
+        "properties": {
+          "ad_id": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "registry_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "DirectCampaignState": {
         "type": "string",
         "enum": [
@@ -29224,6 +29516,40 @@
           },
           "status": {
             "$ref": "#/components/schemas/DirectLaunchStatus"
+          }
+        }
+      },
+      "DirectLocalAd": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "outdated"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "linked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectAdSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

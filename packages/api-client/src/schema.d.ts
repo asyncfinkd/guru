@@ -1325,6 +1325,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/direct-ad-links/{placement}/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_links"];
+        put: operations["save_link"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/message": {
         parameters: {
             query?: never;
@@ -7052,6 +7068,27 @@ export interface components {
             /** Format: int32 */
             row: number;
         };
+        DirectAdCandidate: components["schemas"]["DirectAdSelection"] & {
+            campaign_id: string;
+            campaign_name: string;
+        };
+        DirectAdLinkInput: {
+            local_ad: string;
+            selection: components["schemas"]["DirectAdSelection"];
+        };
+        /** @enum {string} */
+        DirectAdLinkReason: "page_missing" | "ad_missing" | "account_unavailable" | "no_confirmation" | "no_ad_evidence" | "inventory_unavailable";
+        DirectAdLinkView: {
+            ads: components["schemas"]["DirectLocalAd"][];
+            candidates: components["schemas"]["DirectAdCandidate"][];
+            reason?: components["schemas"]["DirectAdLinkReason"] | null;
+        };
+        DirectAdSelection: {
+            ad_id: string;
+            group_id: string;
+            /** Format: uuid */
+            registry_id: string;
+        };
         /** @enum {string} */
         DirectCampaignState: "on" | "suspended" | "off" | "ended" | "archived" | "converted" | "unknown";
         /** @description One report of a finished import. */
@@ -7137,6 +7174,13 @@ export interface components {
         DirectLaunchView: {
             campaigns: components["schemas"]["DirectLaunchCampaign"][];
             status: components["schemas"]["DirectLaunchStatus"];
+        };
+        DirectLocalAd: {
+            id: string;
+            linked?: components["schemas"]["DirectAdSelection"] | null;
+            number: number;
+            outdated: boolean;
+            title: string;
         };
         DirectPassport: {
             cabinet: components["schemas"]["DirectPassportStatus"];
@@ -19277,6 +19321,102 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_links: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                from_direct?: boolean | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectAdLinkView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_link: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                from_direct?: boolean | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectAdLinkInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectAdLinkView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

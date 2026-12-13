@@ -1,6 +1,7 @@
 import { useDisclosurePreference } from '../../components/disclosure';
 import type { EvaluationTool, GateDefinition } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
+import { useLocation } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,7 +12,12 @@ import {
   productSelectionQuery,
   projectQuery,
 } from '../../lib/api';
-import { type ActiveView, resolveActive, sameView } from './active-tool';
+import {
+  type ActiveView,
+  directRegistryView,
+  resolveActive,
+  sameView,
+} from './active-tool';
 import { EvaluationPicker } from './evaluation-picker';
 import { evaluationToolsQuery } from './import-api';
 import { type Ctx, ToolGroups } from './tool-groups';
@@ -46,7 +52,8 @@ export function Gate4Page({
   );
   const [scopeChoice, saveScope] =
     useDisclosurePreference<ActiveView['scope']>('active-tool-scope');
-  const [temporary, setTemporary] = useState<ActiveView | null>(null);
+  const hash = useLocation({ select: (location) => location.hash });
+  const [temporary, setTemporary] = useState(() => directRegistryView(hash));
   const choice =
     scopeChoice === 'product' && selectedProduct ? product : company;
   const target =

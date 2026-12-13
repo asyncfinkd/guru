@@ -330,14 +330,13 @@ impl<'a> Sources<'a> {
 }
 
 /// Only inspect a campaign proven for the project's connected advertiser.
-async fn read_direct_evidence(
+pub(super) async fn direct_inventory(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,
-    sources: &mut Sources<'_>,
-) -> ApiResult<()> {
+    campaign: &CampaignRow,
+) -> ApiResult<Vec<guru_integrations::yandex::direct::AdLink>> {
     let source = crate::routes::yandex::reload_view(state, user, project, Source::Direct).await?;
-    let campaign = sources.campaign;
     let resource = source.resource.filter(|resource| {
         source.state == ConnectionState::Connected
             && (resource.owner.eq_ignore_ascii_case(&campaign.account_id) || resource.id == campaign.account_id)
@@ -347,6 +346,7 @@ async fn read_direct_evidence(
         .await?
         .ok_or(ApiError::NotFound)?;
     if account.resource_id.as_deref() != Some(&resource.id)
+        || account.resource_target.as_deref() != Some(resource.site.as_str())
         || account.resource_client_login.as_deref().unwrap_or_default() != resource.client_login
         || !account.resource_campaigns.contains(&campaign.external_id)
     {
@@ -355,11 +355,20 @@ async fn read_direct_evidence(
     let ids = [campaign.external_id.clone()];
     let client = (!resource.client_login.is_empty()).then_some(resource.client_login.as_str());
     let yandex = &state.integrations.yandex;
-    let ads = crate::routes::yandex::with_token(state, &account, |token| {
+    crate::routes::yandex::with_token(state, &account, |token| {
         let ids = &ids;
         async move { yandex.direct_ads(&token, ids, client).await }
     })
-    .await?;
+    .await
+}
+
+async fn read_direct_evidence(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    sources: &mut Sources<'_>,
+) -> ApiResult<()> {
+    let ads = direct_inventory(state, user, project, sources.campaign).await?;
     let mut observed = BTreeMap::<_, Evidence>::new();
     for ad in ads {
         let url = destination(&ad.href);
@@ -383,6 +392,28 @@ async fn read_direct_evidence(
         }
     }
     Ok(())
+}
+
+/// Ad and parent group pairs observed in the registry's confirmed placement reports.
+pub(super) fn reported_ads(
+    data: &EvaluationData,
+    campaign: Uuid,
+    placement: &str,
+) -> Vec<(String, String, BTreeSet<String>)> {
+    let Ok(sources) = Sources::build(data, campaign, placement) else {
+        return Vec::new();
+    };
+    sources
+        .evidence
+        .into_iter()
+        .filter_map(|((level, ad), evidence)| {
+            (level == EvalLandingLevel::Ad && !evidence.group_id.is_empty()).then_some((
+                evidence.group_id,
+                ad,
+                evidence.urls,
+            ))
+        })
+        .collect()
 }
 
 pub(super) async fn pages(

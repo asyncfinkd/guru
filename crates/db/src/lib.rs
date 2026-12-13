@@ -10,6 +10,7 @@ pub mod company_search;
 pub mod comparison;
 pub mod content_plan;
 pub mod demand;
+pub mod direct_ad_links;
 pub mod evaluation;
 pub mod evaluation_landings;
 pub mod evaluation_plans;

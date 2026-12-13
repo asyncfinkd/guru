@@ -13,6 +13,7 @@ import { StatusPill } from '../starting-point/status-pill';
 import { rub } from './paid-tools-query';
 import { RsyaPlanForm } from './rsya-plan';
 import { type RsyaMutations, rk } from './rsya-query';
+import { DirectAdLinks, type DirectAdScope } from './direct-ad-links';
 import { FieldInput, RsyaExclusions, RsyaStrategy } from './rsya-strategy';
 
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
@@ -48,10 +49,12 @@ export function RsyaLaunchStep({
   data,
   mutations,
   projectId,
+  productId,
 }: {
   data: ProductPaidTools;
   mutations: RsyaMutations;
   projectId?: string;
+  productId?: string;
 }) {
   const { t } = useTranslation();
   const k = `${rk}.launch`;
@@ -262,7 +265,16 @@ export function RsyaLaunchStep({
           />
         </label>
         {l.groups.map((g) => (
-          <LaunchGroup key={g.id} data={data} group={g} />
+          <LaunchGroup
+            key={g.id}
+            data={data}
+            group={g}
+            adScope={
+              projectId && productId
+                ? { projectId, productId, placement: 'rsya', group: g.id }
+                : undefined
+            }
+          />
         ))}
       </section>
     </div>
@@ -273,9 +285,11 @@ export function RsyaLaunchStep({
 export function LaunchGroup({
   data,
   group: g,
+  adScope,
 }: {
   data: ProductPaidTools;
   group: RsyaLaunchGroup;
+  adScope?: DirectAdScope;
 }) {
   const { t } = useTranslation();
   const k = `${rk}.launch`;
@@ -380,6 +394,12 @@ export function LaunchGroup({
             </Row>
           </div>
         ))}
+        {adScope && (
+          <DirectAdLinks
+            scope={adScope}
+            context={JSON.stringify([l.landing_url, g.ads])}
+          />
+        )}
       </div>
     </RememberedDetails>
   );

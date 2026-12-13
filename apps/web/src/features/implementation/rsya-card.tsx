@@ -78,6 +78,7 @@ export function RsyaCard({
             data={data}
             mutations={mutations}
             projectId={scope.projectId}
+            productId={scope.productId}
           />
         </Step>
       </div>
