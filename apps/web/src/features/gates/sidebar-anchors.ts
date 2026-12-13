@@ -29,6 +29,8 @@ export function stepAnchor(slug: GateSlug, key: string): StepAnchor | null {
       return { id: `analytics-${key}` };
     case 'traffic-readiness':
       if (key === 'company-vk') return { id: 'g2-group-vk' };
+      if (key === 'company-vk-ads')
+        return { id: 'g2-company-vk-ads', parent: 'g2-group-vk' };
       // «Яндекс Метрика · Компания» is two live units: «счётчик» opens step 1.2, «конверсионная цель» section 3.
       if (key === 'company-counter')
         return { id: `${METRIKA}-s12-title`, parent: 'g2-group-yandex' };

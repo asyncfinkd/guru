@@ -482,7 +482,7 @@ async fn load(
         .iter()
         .find(|s| s.id == company::VK_ADS.id)
         .map(|s| s.status);
-    let vk_needed = !off("VK Ads") && !company::platform_not_needed(&channels, "VK Ads");
+    let vk_needed = company::needed(&company::VK_ADS, &infra, &channels);
     let seo_off = channels
         .iter()
         .find(|c| c.platform == "SEO" && c.kind == "Страницы сайта")
@@ -556,6 +556,7 @@ fn link(l: domain::StepLink, url: &str) -> Option<ProductLink> {
 fn service_view(c: &Context, s: &domain::Service) -> ProductService {
     let e = c.evaluate(s);
     let inputs = c.inputs();
+    let applicable = e.status != ServiceStatus::NotNeeded;
     let step = |st: &domain::Step| {
         let i = s
             .steps
@@ -578,7 +579,7 @@ fn service_view(c: &Context, s: &domain::Service) -> ProductService {
             ready: e.ready[i],
             marked,
             stale: saved.is_some() && !marked,
-            can_mark: domain::can_mark(s, st, &inputs),
+            can_mark: applicable && domain::can_mark(s, st, &inputs),
             title: st.title.to_owned(),
             technical: st.technical.map(|t| ProductTechnical {
                 purpose: t.purpose.to_owned(),
@@ -598,8 +599,8 @@ fn service_view(c: &Context, s: &domain::Service) -> ProductService {
         id: s.id.to_owned(),
         title: s.title.to_owned(),
         status: e.status,
-        done: e.ready.iter().filter(|r| **r).count(),
-        total: s.steps.len(),
+        done: e.ready.iter().filter(|r| applicable && **r).count(),
+        total: if applicable { s.steps.len() } else { 0 },
         route: c.route().0,
         sections: s
             .groups
@@ -656,7 +657,11 @@ fn view(c: &Context) -> ProductTrafficReadiness {
             .filter(|s| s.status == ServiceStatus::Ready)
             .count()
             + yandex.ready,
-        total: domain::READINESS_UNITS,
+        total: services
+            .iter()
+            .filter(|s| s.status != ServiceStatus::NotNeeded)
+            .count()
+            + yandex.counted,
         services,
         yandex,
     }

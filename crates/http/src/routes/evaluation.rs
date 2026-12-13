@@ -13,8 +13,6 @@ use guru_domain::evaluation_tools::{
     self as domain, Category, ImportStatus, Platform, Scope, Tool,
 };
 use guru_domain::implementation_tools::Tool as Gate3Tool;
-use guru_domain::marketing::{channel_rows, infra_rows};
-use guru_domain::marketing_view::disabled_tools;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -23,7 +21,6 @@ use crate::AppState;
 use crate::error::{ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::evaluation_data::{EvaluationScopeQuery, Scoped};
-use crate::routes::marketing::entries;
 use crate::routes::starting_point::{BlockStatus, require_project};
 
 pub fn router() -> Router<AppState> {
@@ -165,12 +162,10 @@ pub async fn get_evaluation_tools(
     Query(q): Query<EvaluationScopeQuery>,
 ) -> ApiResult<Json<EvaluationTools>> {
     require_project(&state, &user, id).await?;
-    let marketing = guru_db::marketing::get(&state.pool, user.id, id).await?;
-    let (infra, channels, _) = entries(marketing.as_ref());
-    let disabled = disabled_tools(&infra_rows(&infra), &channel_rows(&channels));
+    let disabled = super::marketing::disabled_for_project(&state, &user, id).await?;
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
     let state_of = |product: Option<Uuid>| {
-        let scoped = Scoped::new(&data, product);
+        let scoped = Scoped::active(&data, product, &disabled);
         (scoped.facts(), scoped.loaded_tools())
     };
     let (company_facts, company_loaded) = state_of(None);

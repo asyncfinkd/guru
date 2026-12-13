@@ -13,9 +13,6 @@ pub const LANDING_ID: &str = "product-landing";
 pub const LEAD_ID: &str = "product-lead";
 pub const VK_ID: &str = "product-vk";
 pub const EVENT_MAX_CHARS: usize = 200;
-/// «Готовность выбранного продукта · N из 6 готово»: landing, Метрика / Вебмастер / Директ · Продукт, События VK
-/// Рекламы and the lead test (legacy `G2S4_PRODUCT_UNITS` + the Yandex product services).
-pub const READINESS_UNITS: usize = 6;
 
 /// «Куда ведёт трафик» (legacy `g2wRoute`, default «Сайт»).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

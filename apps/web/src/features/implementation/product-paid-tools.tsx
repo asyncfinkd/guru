@@ -98,7 +98,8 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
       {showMaster && <MasterCard scope={scope} data={data} />}
     </NavRow>
   );
-  const vkRow = !hidden(ch, 'vk-target') && <VkRow key='vk' scope={scope} />;
+  const showVk = !hidden(ch, 'vk-target');
+  const vkRow = showVk && <VkRow key='vk' scope={scope} />;
   const searchCard = showSearch && (
     <SearchCard
       key='direct-search'
@@ -117,21 +118,28 @@ function Tools({ scope, data }: { scope: ToolsScope; data: ProductPaidTools }) {
   return (
     <>
       {rows}
-      <div
-        id='g4-product-vk-retargeting'
-        className='flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2'
-      >
-        <div className='flex flex-col'>
-          <span className='font-medium'>{t(`${kt}.cards.retarget.title`)}</span>
-          <span className='text-xs text-ink-muted'>
-            {t(`${kt}.cards.retarget.subtitle`)}
-          </span>
-          <span className='text-xs text-ink-faint'>
-            {t(`${kt}.cards.retarget.materials`)}
-          </span>
+      {showVk && (
+        <div
+          id='g4-product-vk-retargeting'
+          className='flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2'
+        >
+          <div className='flex flex-col'>
+            <span className='font-medium'>
+              {t(`${kt}.cards.retarget.title`)}
+            </span>
+            <span className='text-xs text-ink-muted'>
+              {t(`${kt}.cards.retarget.subtitle`)}
+            </span>
+            <span className='text-xs text-ink-faint'>
+              {t(`${kt}.cards.retarget.materials`)}
+            </span>
+          </div>
+          <StatusPill
+            status='not_required'
+            label={t(`${kt}.noImplementation`)}
+          />
         </div>
-        <StatusPill status='not_required' label={t(`${kt}.noImplementation`)} />
-      </div>
+      )}
     </>
   );
 }

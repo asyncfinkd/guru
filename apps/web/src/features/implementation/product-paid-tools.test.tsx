@@ -84,7 +84,7 @@ it('puts Search before РСЯ while preserving the VK slot, the card anchors and
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity } },
   });
-  const data = (hide: 'direct-rsya' | 'direct-search' | null) =>
+  const data = (hide: 'direct-rsya' | 'direct-search' | 'vk-target' | null) =>
     ({
       channels: [
         'direct-rsya',
@@ -162,6 +162,12 @@ it('puts Search before РСЯ while preserving the VK slot, the card anchors and
   expect(tools.querySelector('#g4-product-direct-search')).toHaveAttribute(
     'open',
   );
+
+  act(() => client.setQueryData(query.queryKey, data('vk-target')));
+  await waitFor(() =>
+    expect(rowLabels()).toEqual([expectedOrder[0], expectedOrder[2]]),
+  );
+  expect(tools.querySelector('#g4-product-vk-retargeting')).toBeNull();
 
   rerender(card(other));
   expect(rowLabels()).toEqual(expectedOrder);

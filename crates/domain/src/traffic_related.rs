@@ -3,9 +3,11 @@
 //! `gate0-marketing-source-links.js`). Read-only: a row is a title, a status and a link to its source.
 
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 use crate::gate::GateSlug;
 use crate::marketing::{InfraRow, ToolStatus};
+use crate::marketing_view::tool_key;
 use crate::traffic_services::ServiceStatus;
 
 /// Where a row's «← Открыть источник в Gate N · …» leads.
@@ -181,9 +183,15 @@ pub struct RelatedRow {
     pub status: ServiceStatus,
 }
 
-pub fn rows(block: &str, infra: &[InfraRow]) -> Vec<RelatedRow> {
+pub fn rows(block: &str, infra: &[InfraRow], disabled: &BTreeSet<String>) -> Vec<RelatedRow> {
     related(block)
         .iter()
+        .filter(|r| {
+            r.source.is_none_or(|source| {
+                source.gate != GateSlug::StartingPoint
+                    || !disabled.contains(&tool_key(source.label))
+            })
+        })
         .map(|r| RelatedRow {
             title: r.title.to_owned(),
             replaced_by: r.replaced_by.unwrap_or_default().to_owned(),
@@ -216,7 +224,7 @@ mod tests {
         assert_eq!(related("company-leads").len(), 8);
         assert_eq!(related("company-safety").len(), 3);
         assert_eq!(related("company-yandex-direct").len(), 0);
-        let r = rows("company-leads", &[]);
+        let r = rows("company-leads", &[], &BTreeSet::new());
         assert_eq!(r[0].replaced_by, "Приём заявок");
         assert_eq!(r[0].source_gate, Some(GateSlug::StartingPoint));
         assert_eq!(r[7].source_gate, Some(GateSlug::Implementation));

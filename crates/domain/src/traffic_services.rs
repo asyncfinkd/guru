@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::marketing::{ChannelRow, InfraRow, ToolStatus};
+use crate::marketing_view::{channel_visible, disabled_tools, tool_key};
 
 /// Where a link of a guide leads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1330,8 +1331,11 @@ pub const VK_COMMUNITY: Service = Service {
     title: "Сообщество VK",
     service_url: "https://vk.ru/",
     notice: "",
-    rule: Rule::Always,
-    not_needed_reason: "",
+    rule: Rule::Infra {
+        name: "vk_content",
+        platform: None,
+    },
+    not_needed_reason: "Не требуется по Gate 0",
     groups: &[
         ("Подключение сообщества", &["s11", "s12"]),
         ("Базовые настройки", &["s21"]),
@@ -1421,8 +1425,11 @@ pub const VK_ADS: Service = Service {
     title: "VK Реклама и пиксель",
     service_url: "",
     notice: "",
-    rule: Rule::Always,
-    not_needed_reason: "",
+    rule: Rule::Infra {
+        name: "VK Ads",
+        platform: Some("VK Ads"),
+    },
+    not_needed_reason: "Не требуется по Gate 0",
     groups: &[
         (
             "Подключение рекламного кабинета",
@@ -1601,19 +1608,22 @@ pub fn platform_not_needed(channels: &[ChannelRow], platform: &str) -> bool {
 
 /// Whether Gate 0 asks for the service (legacy `g2ServiceBlockApplicability`).
 pub fn needed(service: &Service, infra: &[InfraRow], channels: &[ChannelRow]) -> bool {
+    let disabled = disabled_tools(infra, channels);
     match service.rule {
         Rule::Infra { name, platform } => {
-            let infra_off = infra
-                .iter()
-                .find(|r| r.name == name)
-                .is_some_and(|r| r.status == Some(ToolStatus::NotNeeded));
-            !infra_off && !platform.is_some_and(|p| platform_not_needed(channels, p))
+            !disabled.contains(&tool_key(name))
+                && !platform.is_some_and(|p| platform_not_needed(channels, p))
         }
-        Rule::Channels(platform) => !platform_not_needed(channels, platform),
-        Rule::Channel { platform, kind } => !channels
-            .iter()
-            .find(|c| c.platform == platform && c.kind == kind)
-            .is_some_and(|c| c.status == Some(ToolStatus::NotNeeded)),
+        Rule::Channels(platform) => {
+            !disabled.contains(&tool_key(platform)) && !platform_not_needed(channels, platform)
+        }
+        Rule::Channel { platform, kind } => {
+            !disabled.contains(&tool_key(platform))
+                && channels
+                    .iter()
+                    .find(|c| c.platform == platform && c.kind == kind)
+                    .is_none_or(|row| channel_visible(row, &disabled))
+        }
         Rule::Always => true,
     }
 }

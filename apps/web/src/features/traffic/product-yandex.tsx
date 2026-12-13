@@ -117,6 +117,7 @@ export function ProductYandexGroup({
     onSuccess: save,
   });
   const y = data.yandex;
+  const services = y.services.filter((s) => s.status !== 'not_needed');
   const current = {
     main_action: y.main_action || null,
     indexed: y.indexed ?? null,
@@ -145,7 +146,7 @@ export function ProductYandexGroup({
       </summary>
       <div className='flex flex-col gap-3 border-t border-line px-3 py-3'>
         {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
-        {y.services.map((s) => (
+        {services.map((s) => (
           <ServiceBlock
             key={s.id}
             projectId={projectId}

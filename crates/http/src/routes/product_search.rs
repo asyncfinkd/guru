@@ -376,15 +376,24 @@ impl Loaded {
             })
             .collect();
         let marketing = guru_db::marketing::get(pool, user.id, pid).await?;
-        let (_, stored, platform) = crate::routes::marketing::entries(marketing.as_ref());
+        let (infra, stored, platform) = crate::routes::marketing::entries(marketing.as_ref());
         let rows = channel_rows(&stored);
+        let disabled = guru_domain::marketing_view::disabled_tools(
+            &guru_domain::marketing::infra_rows(&infra),
+            &rows,
+        );
         let channels = CHANNELS
             .iter()
             .map(|key| {
                 let row = rows.iter().find(|r| r.key == Some(*key));
                 PaidChannel {
                     key: (*key).to_owned(),
-                    status: row.and_then(|r| r.status),
+                    status: match row {
+                        Some(r) if !guru_domain::marketing_view::channel_visible(r, &disabled) => {
+                            Some(ToolStatus::NotNeeded)
+                        }
+                        _ => row.and_then(|r| r.status),
+                    },
                     materials: row.map(|r| r.materials.clone()).unwrap_or_default(),
                 }
             })

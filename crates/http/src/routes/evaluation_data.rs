@@ -24,7 +24,7 @@ use guru_domain::evaluation_iteration::{
 };
 use guru_domain::evaluation_ledger::{Change, Level, SearchKind, SearchProof};
 use guru_domain::evaluation_plan::{self as plan, PlanCard, PlanReason};
-use guru_domain::evaluation_tools::Tool;
+use guru_domain::evaluation_tools::{self, Tool};
 use guru_domain::evaluation_view::{
     self as view, AdStatus, Conclusion, Link, Recommendation, SearchDoc, SearchMetric, Snapshot,
     TrendReason, Verdict,
@@ -531,6 +531,19 @@ pub(crate) struct Scoped<'a> {
 
 impl<'a> Scoped<'a> {
     pub fn new(data: &'a EvaluationData, product: Option<Uuid>) -> Self {
+        Self::active(data, product, &BTreeSet::new())
+    }
+
+    pub fn active(
+        data: &'a EvaluationData,
+        product: Option<Uuid>,
+        disabled: &BTreeSet<String>,
+    ) -> Self {
+        let visible = |tool: Option<&str>| {
+            tool.and_then(tool_of)
+                .is_none_or(|tool| evaluation_tools::visible(tool, disabled))
+        };
+        let report_visible = |row: &ImportRow| visible(row.tool.as_deref());
         let in_scope = |p: Option<Uuid>| product.is_none() || p == product;
         let campaigns: BTreeSet<Uuid> = data
             .campaigns
@@ -555,6 +568,7 @@ impl<'a> Scoped<'a> {
         let imports: Vec<&ImportRow> = data
             .imports
             .iter()
+            .filter(|i| report_visible(i))
             .filter(|i| in_scope(i.product_id) || (product.is_some() && i.search_kind.is_some()))
             .collect();
         let by_id: BTreeMap<Uuid, &ImportRow> = data.imports.iter().map(|i| (i.id, i)).collect();
@@ -564,7 +578,7 @@ impl<'a> Scoped<'a> {
             .filter(|s| campaigns.contains(&s.campaign_id))
             .filter_map(|s| {
                 let i = by_id.get(&s.import_id)?;
-                if !Self::report_in_scope(i, product) {
+                if !report_visible(i) || !Self::report_in_scope(i, product) {
                     return None;
                 }
                 let (meta, evidence) = stored_meta(&i.meta.0);
@@ -593,7 +607,7 @@ impl<'a> Scoped<'a> {
             .filter(|l| campaigns.contains(&l.campaign_id))
             .filter_map(|l| {
                 let i = by_id.get(&l.import_id)?;
-                if !Self::report_in_scope(i, product) {
+                if !report_visible(i) || !Self::report_in_scope(i, product) {
                     return None;
                 }
                 let (meta, _) = stored_meta(&i.meta.0);
@@ -624,7 +638,7 @@ impl<'a> Scoped<'a> {
             .filter(|r| {
                 by_id
                     .get(&r.import_id)
-                    .is_none_or(|i| Self::report_in_scope(i, product))
+                    .is_none_or(|i| report_visible(i) && Self::report_in_scope(i, product))
             })
             .filter_map(|r| {
                 Some((
@@ -1281,8 +1295,12 @@ pub(crate) fn search_panel(
 }
 
 /// Build the whole view of a scope.
-pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> EvaluationDataView {
-    let s = Scoped::new(data, product);
+fn data_view(
+    data: &EvaluationData,
+    product: Option<Uuid>,
+    disabled: &BTreeSet<String>,
+) -> EvaluationDataView {
+    let s = Scoped::active(data, product, disabled);
     let names: BTreeMap<String, String> = data
         .campaigns
         .iter()
@@ -1294,8 +1312,9 @@ pub(crate) fn data_view(data: &EvaluationData, product: Option<Uuid>) -> Evaluat
     let all: Vec<&Snapshot> = s.snapshots.iter().collect();
     let links: Vec<&Link> = s.links.iter().map(|(l, _)| l).collect();
 
-    let tools = guru_domain::evaluation_tools::TOOLS
+    let tools = evaluation_tools::TOOLS
         .iter()
+        .filter(|d| evaluation_tools::visible(d.tool, disabled))
         .map(|d| {
             let mine: Vec<&&ImportRow> = s
                 .imports
@@ -1757,7 +1776,8 @@ pub async fn get_evaluation_data(
 ) -> ApiResult<Json<EvaluationDataView>> {
     require_project(&state, &user, id).await?;
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
-    Ok(Json(data_view(&data, q.product_id)))
+    let disabled = super::marketing::disabled_for_project(&state, &user, id).await?;
+    Ok(Json(data_view(&data, q.product_id, &disabled)))
 }
 
 #[cfg(test)]

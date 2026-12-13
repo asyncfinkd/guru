@@ -187,6 +187,19 @@ pub(crate) fn entries(r: Option<&MarketingRow>) -> (Vec<InfraEntry>, Vec<Channel
     .unwrap_or_default()
 }
 
+pub(crate) async fn disabled_for_project(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+) -> ApiResult<std::collections::BTreeSet<String>> {
+    let saved = guru_db::marketing::get(&state.pool, user.id, project_id).await?;
+    let (infra, channels, _) = entries(saved.as_ref());
+    Ok(view::disabled_tools(
+        &domain::infra_rows(&infra),
+        &domain::channel_rows(&channels),
+    ))
+}
+
 /// Block status for the Gate 0 overview.
 pub(crate) fn status_of(
     r: Option<&MarketingRow>,

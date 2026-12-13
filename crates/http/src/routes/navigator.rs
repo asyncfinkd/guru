@@ -224,9 +224,53 @@ pub struct Navigator {
     pub missing: Vec<NavigatorMissing>,
 }
 
-fn route(r: &navigator::Route, sources: &Sources) -> NavigatorRoute {
-    let resolved: Vec<navigator::Resolved> = r
+fn route(
+    r: &navigator::Route,
+    sources: &Sources,
+    disabled: &std::collections::BTreeSet<String>,
+) -> NavigatorRoute {
+    use navigator::Target::Units;
+    let active_pair = |both, first, second, first_tool, second_tool| match (
+        disabled.contains(first_tool),
+        disabled.contains(second_tool),
+    ) {
+        (false, false) => Some(Units(both)),
+        (false, true) => Some(Units(first)),
+        (true, false) => Some(Units(second)),
+        (true, true) => None,
+    };
+    let steps: Vec<_> = r
         .steps
+        .iter()
+        .filter_map(|s| {
+            let target = match s.target {
+                Units(both @ ["company-ga4", "company-google-ads"]) => active_pair(
+                    both,
+                    &["company-ga4"],
+                    &["company-google-ads"],
+                    "google_analytics",
+                    "google_ads",
+                )?,
+                Units(both @ ["company-vk-ads", "company-meta-ads"]) => active_pair(
+                    both,
+                    &["company-vk-ads"],
+                    &["company-meta-ads"],
+                    "vk_ads",
+                    "meta_ads",
+                )?,
+                navigator::Target::Missing(_)
+                    if s.block == "Общий счётчик или пиксель"
+                        && disabled.contains("google_analytics")
+                        && disabled.contains("meta_ads") =>
+                {
+                    return None;
+                }
+                target => target,
+            };
+            Some(navigator::Step { target, ..*s })
+        })
+        .collect();
+    let resolved: Vec<navigator::Resolved> = steps
         .iter()
         .map(|s| navigator::resolve(s, sources))
         .collect();
@@ -235,9 +279,8 @@ fn route(r: &navigator::Route, sources: &Sources) -> NavigatorRoute {
     NavigatorRoute {
         outcome: r.outcome.to_owned(),
         gaps: r.gaps.iter().map(|g| (*g).to_owned()).collect(),
-        steps: r
-            .steps
-            .iter()
+        steps: steps
+            .into_iter()
             .zip(resolved)
             .map(|(s, x)| NavigatorRouteStep {
                 title: s.title.to_owned(),
@@ -353,12 +396,31 @@ pub async fn get_navigator(
         );
     }
 
+    let vk_ads = c
+        .traffic
+        .services
+        .iter()
+        .find(|s| {
+            s.id == "company-vk-ads"
+                && s.status != guru_domain::traffic_services::ServiceStatus::NotNeeded
+        })
+        .map(|s| {
+            (
+                GateSlug::TrafficReadiness,
+                Unit::new(
+                    &s.id,
+                    Owner::Company,
+                    guru_domain::sidebar::service_status(s.status),
+                ),
+            )
+        });
     let company_sources = Sources {
         units: units
             .iter()
             .filter(|(_, u)| u.owner != Owner::Product)
             .cloned()
             .chain(c.extra.iter().cloned())
+            .chain(vk_ads.iter().cloned())
             .collect(),
     };
     // Product routes may name company blocks (e.g. «Google Ads · конверсии»); Gate 4 blocks and Gate 5 stages are the
@@ -372,9 +434,33 @@ pub async fn get_navigator(
             })
             .cloned()
             .chain(c.extra.iter().cloned())
+            .chain(vk_ads.iter().cloned())
             .collect(),
     };
 
+    let active_goal = |key| {
+        let tool = match key {
+            "webmaster" => "yandex_organic",
+            "gsc" => "google_organic",
+            "ybusiness" => "yandex_business",
+            "gbp" => "google_business",
+            "direct" => "yandex_search",
+            "rsya" => "yandex_rsya",
+            "gsearch" => "google_search",
+            "display" => "google_display",
+            "gyoutube" => "youtube_video",
+            "vkads" => "vk_ads",
+            "tgads" => "telegram_ads",
+            "seeds" => "telegram_seeding",
+            "meta" => "meta_ads",
+            "vksmm" => "vk_content",
+            "tgsmm" => "telegram_content",
+            "instagram" => "instagram_content",
+            "facebook" => "facebook_content",
+            _ => return true,
+        };
+        !c.disabled.contains(tool)
+    };
     let directions = navigator::directions()
         .iter()
         .map(|d| NavigatorDirection {
@@ -383,12 +469,14 @@ pub async fn get_navigator(
             goals: d
                 .goals
                 .iter()
+                .filter(|goal| active_goal(goal.key))
                 .map(|g| NavigatorGoal {
                     key: g.key.to_owned(),
                     title: g.title.to_owned(),
                     group: g.group.map(str::to_owned),
-                    company: route(g.route(Level::Company), &company_sources),
-                    product: product.then(|| route(g.route(Level::Product), &product_sources)),
+                    company: route(g.route(Level::Company), &company_sources, &c.disabled),
+                    product: product
+                        .then(|| route(g.route(Level::Product), &product_sources, &c.disabled)),
                 })
                 .collect(),
         })
@@ -568,6 +656,7 @@ impl MissingSources {
         let mut services: Vec<(String, ServiceSteps)> = t
             .services
             .iter()
+            .filter(|svc| svc.status != guru_domain::traffic_services::ServiceStatus::NotNeeded)
             .map(|svc| {
                 let steps = svc
                     .sections
@@ -593,6 +682,7 @@ impl MissingSources {
                 .0
                 .services
                 .iter()
+                .filter(|svc| svc.status != guru_domain::traffic_services::ServiceStatus::NotNeeded)
                 .map(|svc| {
                     let steps = svc
                         .sections

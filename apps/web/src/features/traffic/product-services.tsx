@@ -44,6 +44,9 @@ export function ProductServices({
   const landing = byId('product-landing');
   const lead = byId('product-lead');
   const vk = byId('product-vk');
+  const showYandex = data.yandex.services.some(
+    (service) => service.status !== 'not_needed',
+  );
   return (
     <div className='flex flex-col gap-2'>
       <div className='flex flex-wrap items-baseline gap-2 px-1'>
@@ -61,13 +64,15 @@ export function ProductServices({
           service={landing}
         />
       )}
-      <ProductYandexGroup
-        key={productId}
-        projectId={projectId}
-        productId={productId}
-        data={data}
-      />
-      {vk && (
+      {showYandex && (
+        <ProductYandexGroup
+          key={productId}
+          projectId={projectId}
+          productId={productId}
+          data={data}
+        />
+      )}
+      {vk && vk.status !== 'not_needed' && (
         <ProductService
           projectId={projectId}
           productId={productId}

@@ -243,11 +243,12 @@ async fn view(
         None => None,
     };
     let evaluation = guru_db::evaluation::load(pool, user.id, pid).await?;
-    let campaigns = crate::routes::evaluation_data::Scoped::new(&evaluation, product)
+    let disabled = super::marketing::disabled_for_project(state, user, pid).await?;
+    let campaigns = super::evaluation_data::Scoped::active(&evaluation, product, &disabled)
         .registry()
         .len();
     let search_groups = match product {
-        Some(product) => {
+        Some(product) if !disabled.contains("yandex_search") => {
             let groups = guru_db::product_search::groups(pool, user.id, pid, product).await?;
             let fixed = groups.iter().filter(|group| group.fixed).count();
             Some(ForecastSearchGroups {
@@ -255,7 +256,7 @@ async fn view(
                 draft: groups.len() - fixed,
             })
         }
-        None => None,
+        _ => None,
     };
     Ok(CompanyForecast {
         today: today.format("%Y-%m-%d").to_string(),
