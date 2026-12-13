@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type {
   BlockStatus,
@@ -138,7 +139,7 @@ function Body({ scope }: { scope: MessageScope }) {
   const data = query.data;
   return (
     <>
-      <details className={disclosure}>
+      <RememberedDetails preference='message-logic:Body' className={disclosure}>
         <summary className={summaryCls}>{t(`${v}.strategy`)}</summary>
         <div className='flex flex-col gap-3 border-t border-line px-4 py-3'>
           {ctx.product && scope.productId && (
@@ -149,11 +150,14 @@ function Body({ scope }: { scope: MessageScope }) {
           )}
           <SourceList ctx={ctx} facts={data.strategy} />
         </div>
-      </details>
+      </RememberedDetails>
       <Sources ctx={ctx} data={data} />
       <Decision ctx={ctx} data={data} />
       <Review ctx={ctx} data={data} />
-      <details className={disclosure}>
+      <RememberedDetails
+        preference='message-logic:Body:2'
+        className={disclosure}
+      >
         <summary className={summaryCls}>{t(`${k}.methods`)}</summary>
         <ul className='flex flex-col gap-3 border-t border-line px-4 py-3'>
           {METHODS.map(([key, href]) => (
@@ -171,7 +175,7 @@ function Body({ scope }: { scope: MessageScope }) {
             </li>
           ))}
         </ul>
-      </details>
+      </RememberedDetails>
     </>
   );
 }
@@ -180,7 +184,10 @@ function Sources({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
   const { t } = useTranslation();
   const count = data.sources.length;
   return (
-    <details className={disclosure}>
+    <RememberedDetails
+      preference='message-logic:Sources'
+      className={disclosure}
+    >
       <summary
         className={`${summaryCls} flex flex-wrap items-center justify-between gap-2`}
       >
@@ -195,17 +202,17 @@ function Sources({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
         </p>
         <SourceList ctx={ctx} facts={data.sources} />
         {data.missing.length > 0 && (
-          <details>
+          <RememberedDetails preference='message-logic:Sources:2'>
             <summary className='cursor-pointer font-medium'>
               {t(`${v}.emptySources`, { n: data.missing.length })}
             </summary>
             <div className='mt-3'>
               <SourceList ctx={ctx} facts={data.missing} />
             </div>
-          </details>
+          </RememberedDetails>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -281,7 +288,7 @@ function SourceRow({ ctx, fact }: { ctx: Ctx; fact: MessageFact }) {
       </div>
       <p className={fact.value ? '' : 'text-ink-muted'}>{fact.preview}</p>
       {fact.items.length > 0 && (
-        <details>
+        <RememberedDetails preference={`fact:${fact.id}`}>
           <summary className='cursor-pointer text-xs font-medium'>
             {t(`${v}.fullList`, { n: fact.items.length })}
           </summary>
@@ -290,15 +297,15 @@ function SourceRow({ ctx, fact }: { ctx: Ctx; fact: MessageFact }) {
               <li key={key}>{item}</li>
             ))}
           </ul>
-        </details>
+        </RememberedDetails>
       )}
       {fact.full_text && (
-        <details>
+        <RememberedDetails preference={`fact-note:${fact.id}`}>
           <summary className='cursor-pointer text-xs font-medium'>
             {t(`${v}.fullText`)}
           </summary>
           <p className='mt-2 whitespace-pre-wrap'>{fact.value}</p>
-        </details>
+        </RememberedDetails>
       )}
     </article>
   );
@@ -345,12 +352,12 @@ function SummaryText({ part }: { part: MessageSummaryPart }) {
     <>
       <p>{part.text}</p>
       {part.full_text && (
-        <details>
+        <RememberedDetails preference='message-logic:SummaryText'>
           <summary className='cursor-pointer text-xs font-medium'>
             {t(`${v}.fullText`)}
           </summary>
           <p className='mt-2 whitespace-pre-wrap'>{part.full_text}</p>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );
@@ -391,7 +398,10 @@ function Decision({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
   const { t } = useTranslation();
   const stages = ['discover', 'consider', 'return'] as const;
   return (
-    <details className={disclosure}>
+    <RememberedDetails
+      preference='message-logic:Decision'
+      className={disclosure}
+    >
       <summary className={summaryCls}>{t(`${v}.decision`)}</summary>
       <div className='flex flex-col gap-4 border-t border-line px-4 py-3'>
         <ol className='flex flex-col gap-3'>
@@ -451,7 +461,7 @@ function Decision({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
           <p className='text-xs text-ink-muted'>{t(`${v}.decisionNote`)}</p>
         </div>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -470,13 +480,13 @@ function Review({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
     )
     .join(' / ');
   return (
-    <details className={disclosure}>
+    <RememberedDetails preference='message-logic:Review' className={disclosure}>
       <summary className={summaryCls}>{t(`${v}.review`)}</summary>
       <div className='flex flex-col gap-3 border-t border-line px-4 py-3'>
         <p className='text-ink-muted'>{t(`${v}.reviewIntro`)}</p>
         <p className='text-ink-muted'>{t(`${v}.formalPending`)}</p>
         <p className='text-ink-muted'>{t(`${v}.preliminary`, { tally })}</p>
-        <details>
+        <RememberedDetails preference='message-logic:Review:2'>
           <summary className='cursor-pointer font-medium'>
             {t(`${v}.guide`)}
           </summary>
@@ -488,10 +498,14 @@ function Review({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
               </p>
             ))}
           </div>
-        </details>
+        </RememberedDetails>
         <div className='flex flex-col gap-2'>
           {data.review.map((row, i) => (
-            <details key={row.label} className='rounded-lg border border-line'>
+            <RememberedDetails
+              preference={`message-review:${row.label}`}
+              key={row.label}
+              className='rounded-lg border border-line'
+            >
               <summary className='flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2'>
                 <span className='text-xs text-ink-muted'>
                   {String(i + 1).padStart(2, '0')}
@@ -550,10 +564,10 @@ function Review({ ctx, data }: { ctx: Ctx; data: MessageLogic }) {
                   </div>
                 </div>
               </div>
-            </details>
+            </RememberedDetails>
           ))}
         </div>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

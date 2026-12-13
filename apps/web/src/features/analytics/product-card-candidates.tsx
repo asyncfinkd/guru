@@ -9,6 +9,7 @@ import {
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { useKeywordDraft } from '../starting-point/use-keyword-draft';
 
 import { Alert, Button } from '../../components/ui';
@@ -115,7 +116,10 @@ export function CardCandidates({
 
   return (
     <div id='product-card-candidates'>
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference='product-card-candidates:CardCandidates'
+        className='rounded-lg border border-line'
+      >
         <summary className='cursor-pointer px-3 py-2 font-medium'>
           {t(`${ck}.summary`)}
         </summary>
@@ -273,7 +277,7 @@ export function CardCandidates({
             <p className='text-sm text-ink-faint'>{t(`${kw}.none`)}</p>
           )}
         </section>
-      </details>
+      </RememberedDetails>
       {pending && (
         <ImportDialog
           eyebrow={t(`${ck}.import`)}

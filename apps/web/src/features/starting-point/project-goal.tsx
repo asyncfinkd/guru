@@ -16,6 +16,7 @@ import {
   TextAreaField,
   TextField,
 } from '../../components/ui';
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { api, economicsQuery, errorMessage, goalsQuery } from '../../lib/api';
 import {
   decimalOrNull,
@@ -188,7 +189,10 @@ export function ProjectGoalBlock({ projectId }: { projectId: string }) {
         </div>
       )}
       {archived.length > 0 && (
-        <details className='rounded-lg border border-line'>
+        <RememberedDetails
+          preference='project-goal:ProjectGoalBlock'
+          className='rounded-lg border border-line'
+        >
           <summary className='cursor-pointer px-4 py-2 text-sm font-medium'>
             {t('startingPoint.goal.archived', { count: archived.length })}
           </summary>
@@ -221,7 +225,7 @@ export function ProjectGoalBlock({ projectId }: { projectId: string }) {
               </li>
             ))}
           </ul>
-        </details>
+        </RememberedDetails>
       )}
       <EconomicsSection projectId={projectId} />
       <p className='text-xs text-ink-muted'>{t('startingPoint.goal.note')}</p>

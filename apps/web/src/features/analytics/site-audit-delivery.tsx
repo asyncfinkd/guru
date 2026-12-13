@@ -6,6 +6,7 @@ import {
 } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { api } from '../../lib/api';
 import { jump } from '../starting-point/company-foundation-model';
 import { LazyDetails } from '../starting-point/lazy-details';
@@ -158,7 +159,10 @@ export function DeliveryCard({
             </aside>
           )}
         </LegalPage>
-        <details className='rounded-lg border border-line'>
+        <RememberedDetails
+          preference='site-audit-delivery:DeliveryCard'
+          className='rounded-lg border border-line'
+        >
           <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
             {t(`${lg}.purpose`)}
           </summary>
@@ -172,7 +176,7 @@ export function DeliveryCard({
             </p>
             <p>{t(`${dl}.${hero ? 'standardHero' : 'standard'}`)}</p>
           </div>
-        </details>
+        </RememberedDetails>
       </SectionFrame>
     );
   };
@@ -274,7 +278,10 @@ export function DeliveryCard({
           {setting('seo_keywords')}
         </SectionFrame>
       </Group>
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference='site-audit-delivery:DeliveryCard:2'
+        className='rounded-lg border border-line'
+      >
         <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
           {t(`${dl}.bases.title`)}
         </summary>
@@ -289,7 +296,7 @@ export function DeliveryCard({
           )}
           <p>{t(`${dl}.bases.model`)}</p>
         </div>
-      </details>
+      </RememberedDetails>
       <div id='site-audit-delivery-implemented'>
         <Decisions
           title={title}

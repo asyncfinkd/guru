@@ -1,3 +1,4 @@
+import { useRememberedDisclosure } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   type AudienceField,
@@ -589,9 +590,15 @@ function AudienceRow({
 }) {
   const { t } = useTranslation();
   const k = 'analytics.audience';
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useRememberedDisclosure(
+    `audience:${segment.id}:${row.field}`,
+    false,
+  );
   const [editing, setEditing] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useRememberedDisclosure(
+    `audience-history:${segment.id}:${row.field}`,
+    false,
+  );
   const label = t(`${k}.fields.${row.field}`);
   const {
     raw,

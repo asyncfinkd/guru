@@ -39,6 +39,7 @@ import {
   useInvalidateProject,
   useSerial,
 } from '../../lib/autosave';
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { fieldError } from '../starting-point/field-error';
 import {
   type CatalogGroup,
@@ -526,7 +527,10 @@ function CategoryGroup({
   const { t } = useTranslation();
   const name = group.category?.name ?? t('startingPoint.catalog.noCategory');
   return (
-    <details className='group rounded-lg border border-line'>
+    <RememberedDetails
+      preference={`category:${group.category?.id ?? 'uncategorized'}`}
+      className='group rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer items-baseline gap-3 px-4 py-3'>
         <strong className='text-sm'>{name}</strong>
         <span className='text-xs text-ink-muted'>
@@ -558,7 +562,7 @@ function CategoryGroup({
           ),
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -740,7 +744,7 @@ function ProductEntry({
     await invalidate();
   };
   return (
-    <details
+    <RememberedDetails
       id={productAnchor(product.id)}
       className='rounded-lg border border-line'
     >
@@ -762,7 +766,7 @@ function ProductEntry({
           />
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -840,7 +844,7 @@ function ProductEditor({
         }
       />
       {categories.length > 0 && (
-        <details>
+        <RememberedDetails preference='passport-page:ProductEditor'>
           <summary className='cursor-pointer text-sm font-medium'>
             {t('startingPoint.catalog.categories')}
             {checked.size ? ` · ${checked.size}` : ''}
@@ -859,7 +863,7 @@ function ProductEditor({
               </label>
             ))}
           </div>
-        </details>
+        </RememberedDetails>
       )}
       <SaveStatus state={state} onClose={onClose} />
     </div>

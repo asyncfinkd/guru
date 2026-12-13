@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { AUDIENCE_ANCHOR } from '../analytics/target-audience';
@@ -31,7 +32,8 @@ export function CompanyRsyaCard({ projectId }: { projectId: string }) {
     void query.refetch({ cancelRefetch: false });
   };
   return (
-    <details
+    <RememberedDetails
+      preference='company-rsya:CompanyRsyaCard'
       className='rounded-lg border border-line'
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
@@ -144,7 +146,7 @@ export function CompanyRsyaCard({ projectId }: { projectId: string }) {
           </>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

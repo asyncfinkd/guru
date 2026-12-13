@@ -11,6 +11,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { Fragment, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button } from '../../components/ui';
 import { api, errorMessage, gatesQuery, marketingQuery } from '../../lib/api';
 import {
@@ -528,12 +529,12 @@ function SystemTable(props: {
       </div>
       {shown.length > 0 && table(shown)}
       {hidden.length > 0 && (
-        <details>
+        <RememberedDetails preference='marketing:SystemTable'>
           <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
             {t('startingPoint.marketing.unused', { count: hidden.length })}
           </summary>
           {table(hidden)}
-        </details>
+        </RememberedDetails>
       )}
       <div>
         <Button variant='secondary' className='!h-8' onClick={props.onAdd}>

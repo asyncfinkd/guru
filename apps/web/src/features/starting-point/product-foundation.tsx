@@ -1,8 +1,11 @@
 import type { ProductFoundation } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  Disclosure as RememberedDetails,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage, productFoundationQuery } from '../../lib/api';
 import { type Extra, Row, Step } from './company-foundation';
@@ -28,7 +31,7 @@ export function ProductFoundationPanel({
 
 function Panel({ data }: { data: ProductFoundation }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRememberedDisclosure('product-foundation', false);
   const k = 'startingPoint.productFoundation';
   const src = (key: string) => t(`${k}.sources.${key}`);
   const firstSegment = data.segments[0]?.value;
@@ -79,7 +82,8 @@ function Panel({ data }: { data: ProductFoundation }) {
               </p>
             )}
             {data.jtbd.map((j, i) => (
-              <details
+              <RememberedDetails
+                preference={`jtbd:${j.id}`}
                 key={j.id}
                 className='rounded-lg border border-line px-3 py-2'
               >
@@ -101,7 +105,7 @@ function Panel({ data }: { data: ProductFoundation }) {
                 >
                   → {t(`${k}.openJtbd`)}
                 </button>
-              </details>
+              </RememberedDetails>
             ))}
             {data.jtbd.every((j) => j.final_count === 0) && (
               <p className='text-xs text-ink-muted'>{t(`${k}.noFinal`)}</p>

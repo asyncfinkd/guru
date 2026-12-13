@@ -9,6 +9,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Card } from '../../components/ui';
 import { api, catalogQuery, errorMessage } from '../../lib/api';
 import { catalogGroups } from './catalog-groups';
@@ -66,7 +67,8 @@ export function PassportMetricsSection({ projectId }: { projectId: string }) {
           const category =
             g.category && byScope.get(`category:${g.category.id}`);
           return (
-            <details
+            <RememberedDetails
+              preference={`metrics-category:${g.category?.id ?? 'uncategorized'}`}
               key={g.category?.id ?? ''}
               className='rounded-lg border border-line'
             >
@@ -110,7 +112,7 @@ export function PassportMetricsSection({ projectId }: { projectId: string }) {
                   );
                 })}
               </div>
-            </details>
+            </RememberedDetails>
           );
         })}
       </div>
@@ -128,7 +130,7 @@ function ScopeDetails({
   title: string;
 }) {
   return (
-    <details
+    <RememberedDetails
       id={scopeAnchor(scope.scope)}
       className='rounded-lg border border-line'
     >
@@ -138,7 +140,7 @@ function ScopeDetails({
       <div className='border-t border-line px-4 py-3'>
         <ScopeBody projectId={projectId} scope={scope} />
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -298,7 +300,11 @@ function Period({
         </div>
       </div>
       <Progress scope={scope} />
-      <details open={scope.shifted || undefined} className='text-sm'>
+      <RememberedDetails
+        preference='passport-metrics:Period'
+        open={scope.shifted || undefined}
+        className='text-sm'
+      >
         <summary className='cursor-pointer'>{t(`${k}.advanced`)}</summary>
         <div className='mt-2 flex flex-col gap-2'>
           <div className='flex flex-wrap gap-4'>
@@ -319,7 +325,7 @@ function Period({
           <p className='text-xs text-ink-muted'>{t(`${k}.method1`)}</p>
           <p className='text-xs text-ink-muted'>{t(`${k}.method2`)}</p>
         </div>
-      </details>
+      </RememberedDetails>
       {save.isError && (
         <span className='text-xs text-status-problem'>
           {errorMessage(save.error, t('errors.generic'))}

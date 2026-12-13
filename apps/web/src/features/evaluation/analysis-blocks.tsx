@@ -8,6 +8,7 @@ import type {
 import { Fragment, type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
 import { JournalBody } from './journal';
@@ -118,7 +119,8 @@ export function AnalysisBlocks({
         </h4>
       )}
       {data.blocks.map((block, n) => (
-        <details
+        <RememberedDetails
+          preference={`analysis:${block.block}`}
           key={block.block}
           className='rounded-lg border border-line'
           data-evaluation-block={block.block}
@@ -147,7 +149,7 @@ export function AnalysisBlocks({
               productId={productId}
             />
           </div>
-        </details>
+        </RememberedDetails>
       ))}
     </div>
   );

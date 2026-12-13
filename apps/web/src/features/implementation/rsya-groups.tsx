@@ -1,3 +1,4 @@
+import { useRememberedDisclosure } from '../../components/disclosure';
 import type { ProductPaidTools, RsyaGroupView } from '@guru/api-client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -92,7 +93,7 @@ function RsyaGroup({
 }) {
   const { t } = useTranslation();
   const k = `${rk}.groups`;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRememberedDisclosure(`rsya-group:${g.id}`, false);
   const edit = (value: string, op: 'name' | 'keywords' | 'interests') =>
     mutations.edit.mutate({ group: g.id, edit: { op, value } });
   return (

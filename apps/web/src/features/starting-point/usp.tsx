@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   ApiError,
@@ -68,7 +69,10 @@ export function UspBlock({ projectId }: { projectId: string }) {
         initial={usp.data.current}
       />
       {history.length > 0 && (
-        <details className='rounded-lg border border-line'>
+        <RememberedDetails
+          preference='usp:UspBlock'
+          className='rounded-lg border border-line'
+        >
           <summary className='cursor-pointer px-4 py-2 text-sm font-medium'>
             {t('startingPoint.usp.history')}
           </summary>
@@ -79,7 +83,7 @@ export function UspBlock({ projectId }: { projectId: string }) {
               </li>
             ))}
           </ul>
-        </details>
+        </RememberedDetails>
       )}
     </div>
   );

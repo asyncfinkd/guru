@@ -1,3 +1,7 @@
+import {
+  useDetailsActivation,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import type {
   JournalSection,
   JournalSectionView,
@@ -162,6 +166,9 @@ function Section({
   const change = useJournalChange(projectId);
   const [dragged, setDragged] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
+  const [details, manual] = useDetailsActivation();
+  const [temporary, setTemporary] = useState<boolean>();
+  const visible = temporary ?? open;
   const s = view.section;
   const count = view.tasks.length;
 
@@ -188,9 +195,18 @@ function Section({
   return (
     <details
       id={sectionAnchor(s)}
-      open={open}
-      onToggle={(e) => {
-        if (e.currentTarget.open !== open) onOpen(e.currentTarget.open);
+      open={visible}
+      ref={details}
+      onToggle={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const next = event.currentTarget.open;
+        if (manual.current === next) {
+          setTemporary(undefined);
+          onOpen(next);
+        } else if (next !== visible) {
+          setTemporary(next);
+        }
+        manual.current = undefined;
       }}
       className='rounded-xl border border-line bg-surface'
     >
@@ -204,10 +220,10 @@ function Section({
           </em>
         </span>
         <span className='text-xs text-ink-muted'>
-          {t(open ? `${k}.close` : `${k}.open`, { count })}
+          {t(visible ? `${k}.close` : `${k}.open`, { count })}
         </span>
       </summary>
-      {open && (
+      {visible && (
         <div className='flex flex-col gap-3 border-t border-line px-5 py-4'>
           {change.isError && (
             <Alert>{errorMessage(change.error, t('errors.generic'))}</Alert>
@@ -300,7 +316,10 @@ function TaskRow({
   const change = useJournalChange(projectId);
   const [title, setTitle] = useState(task.task);
   const [result, setResult] = useState(task.result);
-  const [showResult, setShowResult] = useState(false);
+  const [showResult, setShowResult] = useRememberedDisclosure(
+    `journal-task-result:${task.id}`,
+    false,
+  );
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const resultRef = useRef<HTMLTextAreaElement>(null);
   useAutoGrow(titleRef, title);

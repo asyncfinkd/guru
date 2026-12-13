@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   type BlockStatus,
@@ -61,7 +62,11 @@ export function ProductCardBlock({
   const page = data.products.find((p) => p.product_id === productId);
   return (
     <Card className='p-0' id='product-card-block'>
-      <details open className='group'>
+      <RememberedDetails
+        preference='site-audit-product:ProductCardBlock'
+        open
+        className='group'
+      >
         <summary className='flex cursor-pointer items-center justify-between gap-4 px-5 py-4'>
           <span className='font-semibold'>{t(`${pk}.title`)}</span>
           <StatusPill
@@ -131,7 +136,7 @@ export function ProductCardBlock({
             }
           />
         </div>
-      </details>
+      </RememberedDetails>
     </Card>
   );
 }
@@ -748,7 +753,10 @@ function FinalCta({
           </button>
         </div>
       </div>
-      <details className='w-full border-t border-line'>
+      <RememberedDetails
+        preference='site-audit-product:FinalCta'
+        className='w-full border-t border-line'
+      >
         <summary className='w-max max-w-full cursor-pointer list-none py-3 text-xs font-bold text-ink-muted [&::-webkit-details-marker]:hidden'>
           {t(`${f}.edit`)}
         </summary>
@@ -763,7 +771,7 @@ function FinalCta({
           {field('final_cta_button')}
           {field('final_cta_destination')}
         </div>
-      </details>
+      </RememberedDetails>
     </section>
   );
 }

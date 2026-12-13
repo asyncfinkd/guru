@@ -187,6 +187,14 @@ The newer code consistently refuses to treat unverified things as facts:
 selecting a product is not evidence; Direct-attributed revenue is not payment
 evidence; unknown actuals are `NaN`, never 0. **Keep this principle.**
 
+### Disclosure preferences
+
+The last manual open or closed choice for project disclosures is stored in the
+current browser. Preferences belong to the signed-in user, project, section, and
+block. Product disclosures also use the selected product ID. A saved closed
+choice takes precedence over the block's initial state. Opening a block from a
+direct link or the navigator is temporary and does not change its preference.
+
 ## Gate flow (inputs → outputs)
 
 ```

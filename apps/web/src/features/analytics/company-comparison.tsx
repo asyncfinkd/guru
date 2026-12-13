@@ -11,6 +11,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import {
+  Disclosure as RememberedDetails,
+  useRememberedDisclosure,
+} from '../../components/disclosure';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
@@ -922,14 +926,18 @@ function Disclosure({
   children: ReactNode;
 }) {
   return (
-    <details open className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference={`phrase-disclosure:${title}`}
+      open
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 font-medium'>
         {title} <span className='text-ink-muted'>· {count}</span>
       </summary>
       <div className='flex flex-col gap-3 border-t border-line px-3 py-3'>
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -972,7 +980,10 @@ function CompaniesDisclosure({
   const { t } = useTranslation();
   const k = 'analytics.comparison.companies';
   const [view, setView] = useState<CompaniesView>(companiesDefault);
-  const [expanded, setExpanded] = useState('');
+  const [expanded, setExpanded] = useRememberedDisclosure(
+    'company-expanded-competitor',
+    '',
+  );
   const r = companies(data.phrases, data.competitors, typeLabel, view);
   const arrow = (sort: CompaniesView['sort']) =>
     view.sort === sort ? (view.direction === 'asc' ? ' ↑' : ' ↓') : '';
@@ -1090,7 +1101,10 @@ function CompaniesDisclosure({
         )}
       </Disclosure>
       {r.unmatched.length > 0 && (
-        <details className='rounded-lg border border-line'>
+        <RememberedDetails
+          preference='company-comparison:CompaniesDisclosure'
+          className='rounded-lg border border-line'
+        >
           <summary className='cursor-pointer px-3 py-2 font-medium'>
             {t(`${k}.unmatched`, { count: r.unmatched.length })}
           </summary>
@@ -1103,7 +1117,7 @@ function CompaniesDisclosure({
               />
             ))}
           </div>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );
@@ -1139,7 +1153,10 @@ function QueriesDisclosure({
   const { t } = useTranslation();
   const k = 'analytics.comparison.queries';
   const [view, setView] = useState<QueriesView>(queriesDefault);
-  const [expanded, setExpanded] = useState('');
+  const [expanded, setExpanded] = useRememberedDisclosure(
+    'company-expanded-query',
+    '',
+  );
   const r = queries(data.phrases, data.competitors, view);
   const active = !!(view.search.trim() || view.relevance || view.sort);
   const head = (['query', 'close', 'far', 'neighbor'] as const).map((col) => {
@@ -1358,11 +1375,18 @@ function Matches({
 }) {
   const { t } = useTranslation();
   const k = 'analytics.comparison.matches';
-  const [open, setOpen] = useState<string[]>([]);
+  const [open, setOpen] = useRememberedDisclosure<string[]>(
+    `matches-open:${phrase.key}`,
+    [],
+  );
   const openIds = new Set(open);
   const [domainError, setDomainError] = useState<Record<string, string>>({});
   return (
-    <details open className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference={`matches:${phrase.key}`}
+      open
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 font-medium'>
         {t(`${k}.title`)}
       </summary>
@@ -1505,7 +1529,7 @@ function Matches({
           );
         })}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -1645,7 +1669,10 @@ function Columns({
                 </button>
               )}
             </small>
-            <details className='rounded-lg border border-line'>
+            <RememberedDetails
+              preference='company-comparison:Columns'
+              className='rounded-lg border border-line'
+            >
               <summary className='flex cursor-pointer flex-col px-2 py-1.5 text-xs'>
                 <strong>{t(`${k}.yandex`)}</strong>
                 <span className='text-ink-muted'>
@@ -1696,7 +1723,7 @@ function Columns({
                   })
                 )}
               </div>
-            </details>
+            </RememberedDetails>
             <div className='flex flex-col gap-1'>
               <span className='text-xs font-medium'>
                 {t(`${k}.positioning`)}

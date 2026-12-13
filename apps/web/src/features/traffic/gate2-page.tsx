@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   type GateDefinition,
@@ -417,7 +418,7 @@ function ServiceBlock({
   const [open, setOpen] = useState(false);
 
   return (
-    <details
+    <RememberedDetails
       id={`g2-${service.id}`}
       className={`rounded-xl border border-line bg-surface ${notNeeded ? 'opacity-70' : ''}`}
       open={open}
@@ -486,7 +487,7 @@ function ServiceBlock({
         offsets={offsets}
         current={current}
       />
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -757,7 +758,8 @@ function StepItem({
               personal={personalDirect}
             />
           )}
-          <details
+          <RememberedDetails
+            preference={`instructions:${step.id}`}
             open={open}
             className='text-sm'
             onToggle={(e) => e.currentTarget.open && setShown(true)}
@@ -777,7 +779,7 @@ function StepItem({
               website={website}
               fallback={fallback}
             />
-          </details>
+          </RememberedDetails>
           <StepPrerequisites
             step={step}
             crm={crm}

@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { ApprovedCampaignLink } from '../evaluation/approved-comparison';
 import type {
   ProductPaidTools,
@@ -289,7 +290,10 @@ export function LaunchGroup({
   const dontFill = <span className='text-ink-muted'>{t(`${r}.dontFill`)}</span>;
   const list = (values: string[]) => (values.length ? values.join(', ') : none);
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference={`rsya-launch-group:${g.id}`}
+      className='rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-xs'>
         <span className='font-medium'>
           {t(`${k}.groupTitle`, { number: g.number })}
@@ -377,6 +381,6 @@ export function LaunchGroup({
           </div>
         ))}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

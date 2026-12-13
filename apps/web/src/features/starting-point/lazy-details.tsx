@@ -1,4 +1,8 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  Disclosure,
+  useDisclosureStorageKey,
+} from '../../components/disclosure';
 import { hashOpens } from './lazy-details-model';
 
 const STORAGE_PREFIX = 'guru:open:';
@@ -50,27 +54,30 @@ export function LazyDetails({
       ? null
       : hashOpens(window.location.hash, anchor),
   );
-  const [initiallyOpen] = useState(
-    () => target !== null || readOpen(storageKey),
-  );
+  const scoped = useDisclosureStorageKey(storageKey ?? id);
+  const initiallyOpen = target !== null || (!scoped && readOpen(storageKey));
   const [opened, setOpened] = useState(initiallyOpen);
+  const details = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
+    if (target && details.current) details.current.open = true;
     if (target === 'self' && anchor)
       document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
   }, [target, anchor]);
   return (
-    <details
+    <Disclosure
+      ref={details}
       id={id}
+      preference={storageKey ?? id}
       className={className}
       open={initiallyOpen}
       onToggle={(e) => {
         const open = e.currentTarget.open;
         if (open) setOpened(true);
-        if (storageKey) writeOpen(storageKey, open);
+        if (!scoped && storageKey) writeOpen(storageKey, open);
       }}
     >
       {summary}
       <div className={bodyClassName}>{opened && children}</div>
-    </details>
+    </Disclosure>
   );
 }

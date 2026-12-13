@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { type AnalysisData, AnalysisBlocks } from './analysis-blocks';
 import type { GuidePlace, GuideScope } from './export-guide';
@@ -102,7 +103,11 @@ export function ActiveCard({
           </p>
         )}
         <ExtraImport projectId={projectId} history={view.data?.history ?? []} />
-        <details className={disclosure} open>
+        <RememberedDetails
+          preference='active-card:ActiveCard'
+          className={disclosure}
+          open
+        >
           <summary className={disclosureSummary}>
             {t(`${a}.history.title`, { count: mine.length })}
           </summary>
@@ -129,7 +134,7 @@ export function ActiveCard({
               </ul>
             )}
           </div>
-        </details>
+        </RememberedDetails>
         {sources.map((s) => (
           <p key={s.source} className='text-xs'>
             {t(`${a}.gate3Source`, {

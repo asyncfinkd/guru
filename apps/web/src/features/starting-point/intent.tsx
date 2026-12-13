@@ -1,3 +1,4 @@
+import { useRememberedDisclosure } from '../../components/disclosure';
 import type { Intent, ManualIntent, PageIntent } from '@guru/api-client';
 import { useCallback, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +27,7 @@ export function IntentCell(props: {
   onChoose: (value: ManualIntent | null) => void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useRememberedDisclosure('search-intent', false);
   const [edit, setEdit] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -34,7 +35,7 @@ export function IntentCell(props: {
   const close = useCallback(() => {
     setOpen(false);
     setEdit(false);
-  }, []);
+  }, [setOpen]);
 
   if (!intent)
     return (

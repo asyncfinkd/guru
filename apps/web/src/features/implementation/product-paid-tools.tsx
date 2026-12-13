@@ -9,6 +9,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { AUDIENCE_ANCHOR } from '../analytics/target-audience';
@@ -48,7 +49,7 @@ export function ProductPaidTools({ projectId, productId }: ToolsScope) {
   const query = useQuery(paidToolsQuery(scope));
   const data = query.data;
   return (
-    <details
+    <RememberedDetails
       id='g4-product-paid-tools'
       className='g4-platform-guide rounded-xl border border-line bg-surface'
     >
@@ -62,7 +63,7 @@ export function ProductPaidTools({ projectId, productId }: ToolsScope) {
         )}
         {data && <Tools scope={scope} data={data} />}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -156,7 +157,10 @@ function NavRow({
 }) {
   const { t } = useTranslation();
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='direct-networks'
+      className='rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2'>
         {parts.map((p, i) => (
           <span key={p} className={i === 0 ? 'font-medium' : 'text-ink-muted'}>
@@ -176,7 +180,7 @@ function NavRow({
       <div className='flex flex-col gap-2 border-t border-line px-3 py-2'>
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -195,7 +199,7 @@ function SearchCard({
   const mutations = useSearchMutations(scope);
   const error = Object.values(mutations).find((m) => m.error)?.error;
   return (
-    <details
+    <RememberedDetails
       id='g4-product-direct-search'
       className='rounded-lg border border-line'
     >
@@ -247,7 +251,7 @@ function SearchCard({
           />
         </Step>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -293,7 +297,10 @@ function Audience({
           {t(`${k}.segmentEmpty`)}
         </Link>
       )}
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference='product-paid-tools:Audience'
+        className='rounded-lg border border-line'
+      >
         <summary className='cursor-pointer px-3 py-2 text-xs font-medium'>
           {t(`${k}.targetingTitle`)}
         </summary>
@@ -320,7 +327,7 @@ function Audience({
             </label>
           ))}
         </div>
-      </details>
+      </RememberedDetails>
     </section>
   );
 }

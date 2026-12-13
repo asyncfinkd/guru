@@ -6,6 +6,7 @@ import {
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { api, isSpreadsheet, spreadsheetRows } from '../../lib/api';
 import { csvRows } from '../starting-point/keyword-csv';
 
@@ -78,7 +79,10 @@ export function MetricsImport({
         </small>
       )}
       {!!last?.unmatched.length && (
-        <details className='basis-full text-xs'>
+        <RememberedDetails
+          preference='product-demand-import:MetricsImport'
+          className='basis-full text-xs'
+        >
           <summary className='cursor-pointer'>
             {t(`${pk}.unmatched`, { count: last.unmatched.length })}
           </summary>
@@ -93,7 +97,7 @@ export function MetricsImport({
             ))}
           </div>
           <small className='text-ink-muted'>{t(`${pk}.unmatchedNote`)}</small>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );

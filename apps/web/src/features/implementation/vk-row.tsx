@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
@@ -30,7 +31,10 @@ export function VkRow({ scope }: { scope: ToolsScope }) {
   const query = useQuery(vkQuery(scope));
   const data = query.data;
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='vk-row:VkRow'
+      className='rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2'>
         {(['platform', 'tool', 'formats'] as const).map((p, i) => (
           <span key={p} className={i === 0 ? 'font-medium' : 'text-ink-muted'}>
@@ -49,7 +53,7 @@ export function VkRow({ scope }: { scope: ToolsScope }) {
         )}
         {data && <Body scope={scope} data={data} />}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -96,7 +100,10 @@ function Body({ scope, data }: { scope: ToolsScope; data: VkAds }) {
 function Platform({ ws, m }: { ws: VkAdsWorkspace; m: VkMutations }) {
   const { t } = useTranslation();
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='vk-row:Platform'
+      className='rounded-lg border border-line'
+    >
       <summary className='flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2'>
         <span className='flex flex-col'>
           <span className='font-medium'>{t(`${vk}.platform`)}</span>
@@ -156,7 +163,7 @@ function Platform({ ws, m }: { ws: VkAdsWorkspace; m: VkMutations }) {
           </div>
         </section>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -164,7 +171,10 @@ function Platform({ ws, m }: { ws: VkAdsWorkspace; m: VkMutations }) {
 function Formats({ ws, m }: { ws: VkAdsWorkspace; m: VkMutations }) {
   const { t } = useTranslation();
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='vk-row:Formats'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 font-medium'>
         {t(`${vk}.formatsTitle`)}
       </summary>
@@ -207,7 +217,7 @@ function Formats({ ws, m }: { ws: VkAdsWorkspace; m: VkMutations }) {
           );
         })}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

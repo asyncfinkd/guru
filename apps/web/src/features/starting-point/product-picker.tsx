@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { DisclosureScope } from '../../components/disclosure';
 import { Alert, Card, SelectField } from '../../components/ui';
 import {
   api,
@@ -245,7 +246,9 @@ export function ProductPicker({
           </p>
         )}
       </Card>
-      {children(selected, products)}
+      <DisclosureScope name={selected ? `product:${selected.id}` : null}>
+        {children(selected, products)}
+      </DisclosureScope>
     </>
   );
 }

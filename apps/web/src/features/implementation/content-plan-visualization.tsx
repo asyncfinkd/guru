@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
@@ -50,7 +51,7 @@ export function VisualizationBlock({
   const viz = query.data;
   const error = plan.error ?? query.error;
   return (
-    <details
+    <RememberedDetails
       id={`${anchor}-visualization`}
       className='rounded-xl border border-line bg-surface'
     >
@@ -76,7 +77,7 @@ export function VisualizationBlock({
           </>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -248,7 +249,7 @@ function SummaryRow({
       </td>
       <td className={cell}>{t(`${kv}.noData`)}</td>
       <td className={cell}>
-        <details>
+        <RememberedDetails preference='content-plan-visualization:SummaryRow'>
           <summary className='cursor-pointer'>{rule.title}</summary>
           <p className='mt-1'>{rule.text}</p>
           <span className='mt-1 flex flex-wrap gap-x-3'>
@@ -264,7 +265,7 @@ function SummaryRow({
               </a>
             ))}
           </span>
-        </details>
+        </RememberedDetails>
       </td>
     </tr>
   );
@@ -280,7 +281,10 @@ function Unused({
   none: string;
 }) {
   return (
-    <details className='rounded-lg border border-line px-3 py-2'>
+    <RememberedDetails
+      preference='content-plan-visualization:Unused'
+      className='rounded-lg border border-line px-3 py-2'
+    >
       <summary className='cursor-pointer'>
         {title} <strong>{items.length}</strong> <span aria-hidden>›</span>
       </summary>
@@ -294,6 +298,6 @@ function Unused({
           </span>
         ))}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

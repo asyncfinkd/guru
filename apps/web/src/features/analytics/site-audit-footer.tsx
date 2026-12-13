@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import {
   type BlockStatus,
@@ -158,7 +159,7 @@ export function FooterCard({
           <div className='text-xs'>
             <p>{reason(first)}</p>
             {rest.length > 0 && (
-              <details>
+              <RememberedDetails preference='site-audit-footer:FooterCard'>
                 <summary className='cursor-pointer text-ink-muted'>
                   {t(`${fk}.otherReasons`, { count: rest.length })}
                 </summary>
@@ -167,7 +168,7 @@ export function FooterCard({
                     <li key={key}>{reason(r)}</li>
                   ))}
                 </ul>
-              </details>
+              </RememberedDetails>
             )}
           </div>
         )}
@@ -490,7 +491,10 @@ function FooterProposal({
         rows={3}
         onSave={(v) => setField('contact_social', v)}
       />
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference='site-audit-footer:FooterProposal'
+        className='rounded-lg border border-line'
+      >
         <summary className='flex cursor-pointer items-center gap-2 px-3 py-2 text-sm'>
           {t(`${fk}.sources`)} <StatusPill status={footer.legal_status} />
         </summary>
@@ -541,7 +545,7 @@ function FooterProposal({
             {t(`${fk}.${footer.question_open ? 'clarifyTerms' : 'openTerms'}`)}
           </button>
         </div>
-      </details>
+      </RememberedDetails>
     </section>
   );
 }

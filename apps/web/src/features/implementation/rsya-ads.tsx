@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type {
   ProductPaidTools,
@@ -89,7 +90,10 @@ export function RsyaAd({
         ad={view}
         send={(edit) => mutations.edit.mutateAsync({ group: group.id, edit })}
       />
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference={`rsya-ad:${a.id}`}
+        className='rounded-lg border border-line'
+      >
         <summary className='cursor-pointer px-3 py-2 text-xs font-medium'>
           {t(`${k}.extras`)}
         </summary>
@@ -125,7 +129,7 @@ export function RsyaAd({
             </span>
           </div>
         </div>
-      </details>
+      </RememberedDetails>
       {view.issues.length > 0 && (
         <ul className='list-disc pl-5 text-xs text-ink-muted'>
           {view.issues.map((i, n) => (

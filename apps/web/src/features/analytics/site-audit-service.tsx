@@ -1,6 +1,7 @@
 import { type ServicePageAudit, unwrap } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
@@ -41,7 +42,11 @@ export function ServicePageBlock({
   const title = t(`${sk}.title`);
   return (
     <Card className='p-0' id='service-page-block'>
-      <details open className='group'>
+      <RememberedDetails
+        preference='site-audit-service:ServicePageBlock'
+        open
+        className='group'
+      >
         <summary className='flex cursor-pointer items-center justify-between gap-4 px-5 py-4'>
           <span className='font-semibold'>{title}</span>
           <StatusPill
@@ -109,7 +114,7 @@ export function ServicePageBlock({
             }
           />
         </div>
-      </details>
+      </RememberedDetails>
     </Card>
   );
 }

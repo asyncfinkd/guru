@@ -2,6 +2,7 @@ import type { Navigator, Product } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import i18n from '../../i18n';
 import { gatesQuery } from '../../lib/api';
 import { navTarget } from './navigator-anchors';
@@ -143,14 +144,17 @@ export function QuickRoute({
         currentTarget={currentTarget}
         open={open}
       />
-      <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
+      <RememberedDetails
+        preference='navigator-quick:QuickRoute'
+        className='rounded-md border border-line bg-surface px-2 py-1.5'
+      >
         <summary className='cursor-pointer font-medium'>
           {t('navigator.route.howCounted')}
         </summary>
         <p className='mt-1.5 text-ink-muted'>
           {t(`${k}.howCountedText`, { percent: path.launch_readiness })}
         </p>
-      </details>
+      </RememberedDetails>
       <QuickRouteNavigation
         next={next}
         path={path}
@@ -272,7 +276,10 @@ function QuickRouteNavigation({
         </div>
       )}
       {scope === 'company' && data && data.out_of_scope.length > 0 && (
-        <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
+        <RememberedDetails
+          preference='navigator-quick:QuickRouteNavigation'
+          className='rounded-md border border-line bg-surface px-2 py-1.5'
+        >
           <summary className='cursor-pointer font-medium'>
             {t(`${k}.outOfScope`, { n: data.out_of_scope.length })}
           </summary>
@@ -284,7 +291,7 @@ function QuickRouteNavigation({
               </li>
             ))}
           </ul>
-        </details>
+        </RememberedDetails>
       )}
     </>
   );

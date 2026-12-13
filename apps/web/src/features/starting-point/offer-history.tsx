@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import type { OfferVersion, OfferWording } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
@@ -126,7 +127,7 @@ export function OfferHistory({
 
 function Evidence({ title, rows }: { title: string; rows: string[][] }) {
   return (
-    <details>
+    <RememberedDetails preference='offer-history:Evidence'>
       <summary className='cursor-pointer text-ink-muted'>{title}</summary>
       <dl className='mt-1 grid grid-cols-[7rem_1fr] gap-x-2 gap-y-0.5'>
         {rows.map(([label, value]) => (
@@ -136,6 +137,6 @@ function Evidence({ title, rows }: { title: string; rows: string[][] }) {
           </div>
         ))}
       </dl>
-    </details>
+    </RememberedDetails>
   );
 }

@@ -2,6 +2,7 @@ import type { VkAdsTarget, VkAdsTargetField } from '@guru/api-client';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { AUDIENCE_ANCHOR } from '../analytics/target-audience';
 import { StatusPill } from '../starting-point/status-pill';
 import { type ToolsScope, kt } from './paid-tools-query';
@@ -70,7 +71,7 @@ export function VkTargetCard({
     </div>
   );
   return (
-    <details
+    <RememberedDetails
       id='g4-product-vk-target'
       className='rounded-lg border border-line'
     >
@@ -221,7 +222,10 @@ export function VkTargetCard({
               {t(`${kt}.search.segmentEmpty`)}
             </Link>
           )}
-          <details className='rounded-lg border border-line'>
+          <RememberedDetails
+            preference='vk-target:VkTargetCard:2'
+            className='rounded-lg border border-line'
+          >
             <summary className='cursor-pointer px-3 py-2 text-xs font-medium'>
               {t(`${kt}.search.targetingTitle`)}
             </summary>
@@ -247,10 +251,10 @@ export function VkTargetCard({
                 </label>
               ))}
             </div>
-          </details>
+          </RememberedDetails>
         </section>
         <p className='text-xs italic text-ink-muted'>{t(`${mk}.note`)}</p>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }

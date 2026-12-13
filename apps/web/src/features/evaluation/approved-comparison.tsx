@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { evaluationKey, fmt, fmtDate, fmtDateTime } from './import-api';
@@ -208,7 +209,8 @@ export function ApprovedCampaignLink({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
-    <details
+    <RememberedDetails
+      preference='approved-comparison:ApprovedCampaignLink'
       className='rounded border border-line p-2'
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
@@ -223,7 +225,7 @@ export function ApprovedCampaignLink({
           versionId={versionId}
         />
       )}
-    </details>
+    </RememberedDetails>
   );
 }
 

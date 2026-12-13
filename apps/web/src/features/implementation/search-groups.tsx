@@ -1,3 +1,7 @@
+import {
+  Disclosure as RememberedDetails,
+  useDisclosurePreference,
+} from '../../components/disclosure';
 import { useEditableListRows } from '../../lib/editable-list-keys';
 import { withListKeys } from '../../lib/list-keys';
 import type {
@@ -42,7 +46,10 @@ export function SearchGroupsStep({
 }) {
   const { t } = useTranslation();
   const s = data.search;
-  const [open, setOpen] = useState<string | null>(null);
+  const [saved, setOpen] = useDisclosurePreference<string | null>(
+    'search-open-group',
+  );
+  const open = saved ?? null;
   return (
     <>
       <p>{t(`${kg}.task`)}</p>
@@ -106,7 +113,8 @@ function JtbdCard({
       },
     });
   return (
-    <details
+    <RememberedDetails
+      preference={`search-jtbd:${jtbd.key}`}
       className='rounded-lg border border-line'
       open={jtbd.groups.some((g) => g.id === open) || undefined}
     >
@@ -161,7 +169,7 @@ function JtbdCard({
           </div>
         )}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 
@@ -718,7 +726,10 @@ function SearchGroupPhrases({
           · {t(`${ke}.overpayAction`)}
         </p>
       ))}
-      <details className='rounded-lg border border-line'>
+      <RememberedDetails
+        preference={`search-phrases:${g.id}`}
+        className='rounded-lg border border-line'
+      >
         <summary className='cursor-pointer px-3 py-1 text-xs'>
           {t(`${ke}.excludedTitle`, { count: excluded.length })}
         </summary>
@@ -742,7 +753,7 @@ function SearchGroupPhrases({
             </span>
           ))}
         </div>
-      </details>
+      </RememberedDetails>
       <CopySearchPhrases
         key={JSON.stringify(copyPhrases)}
         phrases={copyPhrases}

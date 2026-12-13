@@ -1,3 +1,4 @@
+import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { useEditableListRows } from '../../lib/editable-list-keys';
 import type {
   BlogArticle,
@@ -180,7 +181,8 @@ export function BlogArticleEditor({
               />
               <section className='flex flex-col gap-2'>
                 {faqRows.map(({ item: item, id }, index) => (
-                  <details
+                  <RememberedDetails
+                    preference={`blog-check:${id}`}
                     key={id}
                     className='rounded-lg border border-line px-3 py-2'
                   >
@@ -213,7 +215,7 @@ export function BlogArticleEditor({
                         {t(`${kb}.faq.remove`)}
                       </button>,
                     )}
-                  </details>
+                  </RememberedDetails>
                 ))}
               </section>
               <aside className='flex flex-col gap-1 rounded-lg bg-canvas p-3'>
@@ -432,7 +434,10 @@ function Settings({
     .map((b, i) => [b, i + 1] as const)
     .filter(([b]) => b.kind === 'image');
   return (
-    <details className='rounded-lg border border-line'>
+    <RememberedDetails
+      preference='blog-article:Settings'
+      className='rounded-lg border border-line'
+    >
       <summary className='cursor-pointer px-3 py-2 font-medium'>
         {t(`${kb}.meta.summary`)}
       </summary>
@@ -483,6 +488,6 @@ function Settings({
           />
         </label>
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
