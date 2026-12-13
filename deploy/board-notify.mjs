@@ -164,7 +164,7 @@ const listDiff = (before, after) => {
   );
 };
 
-export function diffBoards(prev, next) {
+function diffBoards(prev, next) {
   const messages = [];
   for (const [id, item] of Object.entries(next.items)) {
     const old = prev.items[id];
