@@ -281,6 +281,45 @@ fn snapshot_model_refusals() {
     );
 }
 
+#[test]
+fn direct_import_keeps_an_old_export_without_a_time_zone_separate() {
+    use crate::evaluation_api::{DirectApiReport, DirectApiSource, direct_reports, direct_tsv};
+
+    let rows = direct_tsv(
+        "CampaignId\tCampaignName\tAdGroupId\tAdId\tAdNetworkType\tImpressions\tClicks\tCost\tConversions\n501\tSearch\t55\t90\tSEARCH\t100\t20\t50\t1\n",
+        DirectApiReport::Perf,
+    )
+    .unwrap();
+    let (_, report) = direct_reports(
+        &rows,
+        &[],
+        &DirectApiSource {
+            login: "advertiser".into(),
+            currency: "RUB".into(),
+            from: NaiveDate::from_ymd_opt(2026, 11, 1).unwrap(),
+            to: NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
+        },
+    )
+    .unwrap()
+    .pop()
+    .unwrap();
+    let mut context = ctx();
+    context.ledger.sources.push(CampaignSource {
+        external_id: "501".into(),
+        account_id: "advertiser".into(),
+        family: "yandex_direct".into(),
+        currency: "RUB".into(),
+        time_zone: String::new(),
+    });
+    assert!(commit(&report, &context, Mode::Skip, None).is_ok());
+
+    context.ledger.sources[0].time_zone = "Asia/Tbilisi".into();
+    assert_eq!(
+        commit(&report, &context, Mode::Skip, None),
+        Err(CommitError::CurrencyOrTimeZone)
+    );
+}
+
 /// «Snapshot model»: business files write links (orders, revenue, a single margin, leads), no snapshot.
 #[test]
 fn snapshot_model_business_links() {
