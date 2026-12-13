@@ -252,7 +252,7 @@ function SearchCard({
             scope={{ ...scope, placement: 'search' }}
             pageUrl={s.launch.landing_url}
           />
-          <SearchLaunchStep data={data} mutations={mutations} />
+          <SearchLaunchStep scope={scope} data={data} mutations={mutations} />
         </Step>
         <Step
           number={3}

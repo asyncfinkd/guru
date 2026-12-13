@@ -12,8 +12,10 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { smallBtn } from './blog-parts';
+import { DirectAdLinks, type DirectAdScope } from './direct-ad-links';
 import {
   type SearchMutations,
+  type ToolsScope,
   ddmmyyyy,
   kt,
   num,
@@ -89,9 +91,11 @@ function Copy({ value, label }: { value: string; label: string }) {
 
 /** «2 Запуск»: the campaign, group and ad levels of the manual launch checklist. */
 export function SearchLaunchStep({
+  scope,
   data,
   mutations,
 }: {
+  scope: ToolsScope;
   data: ProductPaidTools;
   mutations: SearchMutations;
 }) {
@@ -233,6 +237,8 @@ export function SearchLaunchStep({
             adItems={adItems}
             checks={checks}
             onCheck={check}
+            adScope={{ ...scope, placement: 'search', group: lg.id }}
+            landing={l.landing_url}
           />
         ))}
       </section>
@@ -293,6 +299,8 @@ function LaunchGroup({
   adItems,
   checks,
   onCheck,
+  adScope,
+  landing,
 }: {
   launch: SearchLaunchGroup;
   group: SearchGroupView | undefined;
@@ -300,6 +308,8 @@ function LaunchGroup({
   adItems: string[][];
   checks: Set<string>;
   onCheck: (key: string, checked: boolean) => void;
+  adScope: DirectAdScope;
+  landing: string;
 }) {
   const { t } = useTranslation();
   const notes = t(`${kl}.groupNotes`, { returnObjects: true }) as string[];
@@ -307,6 +317,12 @@ function LaunchGroup({
     number: lg.number,
     label: lg.label,
   });
+  const adLinks = (
+    <DirectAdLinks
+      scope={adScope}
+      context={JSON.stringify([landing, g?.ads])}
+    />
+  );
   if (!lg.fixed)
     return (
       <RememberedDetails
@@ -316,9 +332,10 @@ function LaunchGroup({
         <summary className='cursor-pointer px-3 py-2 font-medium'>
           {title}
         </summary>
-        <p className='border-t border-line px-3 py-2 text-ink-muted'>
-          {t(`${kl}.editingNote`)}
-        </p>
+        <div className='flex flex-col gap-2 border-t border-line px-3 py-2'>
+          <p className='text-ink-muted'>{t(`${kl}.editingNote`)}</p>
+          {adLinks}
+        </div>
       </RememberedDetails>
     );
   const ps = lg.phrase_state;
@@ -424,6 +441,7 @@ function LaunchGroup({
           })}
         </ol>
         <p className='text-ink-muted'>{t(`${kl}.adFinal`)}</p>
+        {adLinks}
       </div>
     </RememberedDetails>
   );

@@ -174,6 +174,7 @@ pub const TABLES: &[Table] = &[
     t("product_rsya_builds", G3),
     t("product_rsya_groups", G3),
     t("product_paid_plan_versions", G3),
+    t("direct_ad_links", G3),
     t("product_master_campaigns", G3),
     t("product_vk_workspaces", G3),
     t("product_vk_creatives", G3),

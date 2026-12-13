@@ -1,0 +1,454 @@
+//! Link a prepared announcement to an ad confirmed for this launch context.
+
+use axum::extract::{Path, Query, State};
+use axum::routing::get;
+use axum::{Json, Router};
+use guru_db::direct_ad_links::{self as db, Scope};
+use guru_db::evaluation_landings::{self, Confirmation};
+use guru_domain::yandex::{ConnectionState, Source};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{ApiError, ApiResult, ErrorBody};
+use crate::extract::CurrentUser;
+use crate::routes::company_launch::{self, CompanyLaunchPlacement};
+use crate::routes::evaluation_landings::{
+    EvalLandingPage, active_confirmations, destination, direct_inventory, pages, reported_ads,
+};
+use crate::routes::product_strategy::require_product;
+use crate::routes::starting_point::require_project;
+use crate::routes::{forecasting, yandex};
+
+pub fn router() -> Router<AppState> {
+    Router::new().route(
+        "/projects/{id}/implementation/direct-ad-links/{placement}/{group}",
+        get(get_links).put(save_link),
+    )
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct DirectAdLinkQuery {
+    pub product_id: Option<Uuid>,
+    pub from_direct: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+pub struct DirectAdSelection {
+    pub registry_id: Uuid,
+    pub group_id: String,
+    pub ad_id: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DirectAdLinkInput {
+    pub local_ad: String,
+    pub selection: DirectAdSelection,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DirectAdCandidate {
+    #[serde(flatten)]
+    pub selection: DirectAdSelection,
+    pub campaign_id: String,
+    pub campaign_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DirectLocalAd {
+    pub id: String,
+    pub number: usize,
+    pub title: String,
+    pub linked: Option<DirectAdSelection>,
+    pub outdated: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DirectAdLinkReason {
+    PageMissing,
+    AdMissing,
+    AccountUnavailable,
+    NoConfirmation,
+    NoAdEvidence,
+    InventoryUnavailable,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DirectAdLinkView {
+    pub ads: Vec<DirectLocalAd>,
+    pub candidates: Vec<DirectAdCandidate>,
+    pub reason: Option<DirectAdLinkReason>,
+}
+
+struct Context {
+    scope: Scope,
+    page: Option<EvalLandingPage>,
+    ads: Vec<DirectLocalAd>,
+}
+
+fn local_ad(id: String, index: usize, title: String) -> DirectLocalAd {
+    DirectLocalAd {
+        id,
+        number: index + 1,
+        title,
+        linked: None,
+        outdated: false,
+    }
+}
+
+async fn context(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    placement: CompanyLaunchPlacement,
+    group: Uuid,
+) -> ApiResult<Context> {
+    let placement_key = match placement {
+        CompanyLaunchPlacement::Search => "yandex_search",
+        CompanyLaunchPlacement::Rsya => "yandex_rsya",
+    };
+    let scope = Scope {
+        project,
+        product,
+        placement: placement_key,
+        group,
+    };
+    let (page, ads) = if let Some(product) = product {
+        require_product(state, user, project, product).await?;
+        let key = format!("product:{product}");
+        let page = pages(state, user, project)
+            .await?
+            .into_iter()
+            .find(|p| p.key == key);
+        let ads = match placement {
+            CompanyLaunchPlacement::Search => {
+                let rows =
+                    guru_db::product_search::groups(&state.pool, user.id, project, product).await?;
+                let row = rows
+                    .into_iter()
+                    .find(|row| row.id == group)
+                    .ok_or(ApiError::NotFound)?;
+                let ads: Vec<guru_domain::search_build::Ad> =
+                    serde_json::from_value(row.ads.0).unwrap_or_default();
+                // Search slots are append-only within a group. Copying a group creates a new group ID.
+                ads.into_iter()
+                    .enumerate()
+                    .filter(|(_, ad)| ad.counted())
+                    .map(|(index, ad)| local_ad((index + 1).to_string(), index, ad.title))
+                    .collect()
+            }
+            CompanyLaunchPlacement::Rsya => {
+                let rows =
+                    guru_db::product_rsya::rsya_groups(&state.pool, user.id, project, product)
+                        .await?;
+                let row = rows
+                    .into_iter()
+                    .find(|row| row.id == group)
+                    .ok_or(ApiError::NotFound)?;
+                let ads: Vec<guru_domain::rsya_build::Ad> =
+                    serde_json::from_value(row.ads.0).unwrap_or_default();
+                ads.into_iter()
+                    .enumerate()
+                    .filter_map(|(index, ad)| {
+                        let title = ad
+                            .headings
+                            .into_iter()
+                            .find(|value| !value.trim().is_empty());
+                        let text = ad.texts.into_iter().find(|value| !value.trim().is_empty());
+                        title.or(text).map(|title| local_ad(ad.id, index, title))
+                    })
+                    .collect()
+            }
+        };
+        (page, ads)
+    } else {
+        require_project(state, user, project).await?;
+        let launch = company_launch::load_launch(state, user, project, placement, group).await?;
+        let page = launch.page.and_then(|page| {
+            Some(EvalLandingPage {
+                url: destination(&page.url)?,
+                key: page.key,
+                name: page.name,
+                product_id: None,
+            })
+        });
+        let settings = launch.settings;
+        let ads = (!settings.headline.trim().is_empty() || !settings.ad_text.trim().is_empty())
+            .then(|| local_ad("1".to_owned(), 0, settings.headline))
+            .into_iter()
+            .collect();
+        (page, ads)
+    };
+    Ok(Context { scope, page, ads })
+}
+
+fn belongs(link: &Confirmation, page: &EvalLandingPage) -> bool {
+    link.page_key == page.key && link.page_url == page.url && link.product_id == page.product_id
+}
+
+fn confirmed(links: &[&Confirmation], page: &EvalLandingPage, group: &str, ad: &str) -> bool {
+    [("ad", ad), ("group", group), ("campaign", "")]
+        .into_iter()
+        .find_map(|(kind, id)| {
+            links
+                .iter()
+                .find(|link| link.entity_kind == kind && link.entity_id == id)
+        })
+        .is_some_and(|link| belongs(link, page))
+}
+
+struct Lookup {
+    view: DirectAdLinkView,
+    account: String,
+}
+
+#[derive(Clone, Copy)]
+enum Inventory {
+    Reports,
+    Campaign(Uuid),
+    All,
+}
+
+async fn lookup(
+    state: &AppState,
+    user: &CurrentUser,
+    context: &Context,
+    inventory: Inventory,
+) -> ApiResult<Lookup> {
+    let scope = context.scope;
+    let mut result = Lookup {
+        account: String::new(),
+        view: DirectAdLinkView {
+            ads: Vec::new(),
+            candidates: Vec::new(),
+            reason: None,
+        },
+    };
+    result.view.ads.clone_from(&context.ads);
+    let Some(page) = context.page.as_ref() else {
+        result.view.reason = Some(DirectAdLinkReason::PageMissing);
+        return Ok(result);
+    };
+    if context.ads.is_empty() {
+        result.view.reason = Some(DirectAdLinkReason::AdMissing);
+        return Ok(result);
+    }
+    let source = yandex::reload_view(state, user, scope.project, Source::Direct).await?;
+    let Some(resource) = source
+        .resource
+        .filter(|_| source.state == ConnectionState::Connected)
+    else {
+        result.view.reason = Some(DirectAdLinkReason::AccountUnavailable);
+        return Ok(result);
+    };
+    result.account.clone_from(&resource.id);
+    let (data, history, saved) = tokio::try_join!(
+        guru_db::evaluation::load(&state.pool, user.id, scope.project),
+        evaluation_landings::placement_history(&state.pool, scope.project, scope.placement),
+        db::list(&state.pool, scope),
+    )?;
+    let mut has_confirmation = false;
+    let mut inventory_failed = false;
+    let today = forecasting::today();
+    for campaign in data.campaigns.iter().filter(|campaign| {
+        campaign.family == "yandex_direct"
+            && (resource.owner.eq_ignore_ascii_case(&campaign.account_id)
+                || resource.id == campaign.account_id)
+            && resource.campaigns.contains(&campaign.external_id)
+    }) {
+        let Some(history) = history.get(&campaign.id) else {
+            continue;
+        };
+        let active = active_confirmations(history, today);
+        let links: Vec<_> = history
+            .iter()
+            .filter(|link| active.contains(&link.id))
+            .collect();
+        if !links.iter().any(|link| belongs(link, page)) {
+            continue;
+        }
+        has_confirmation = true;
+        let mut observed = reported_ads(&data, campaign.id, scope.placement);
+        let mut live = false;
+        if matches!(inventory, Inventory::All)
+            || matches!(inventory, Inventory::Campaign(id) if id == campaign.id)
+        {
+            match direct_inventory(state, user, scope.project, campaign).await {
+                Ok(ads) => {
+                    observed = ads
+                        .into_iter()
+                        .map(|ad| (ad.group, ad.id, destination(&ad.href).into_iter().collect()))
+                        .collect();
+                    live = true;
+                }
+                Err(error) => {
+                    tracing::debug!(?error, "Direct ad inventory unavailable");
+                    inventory_failed = true;
+                }
+            }
+        }
+        let candidate = |group_id, ad_id| DirectAdCandidate {
+            selection: DirectAdSelection {
+                registry_id: campaign.id,
+                group_id,
+                ad_id,
+            },
+            campaign_id: campaign.external_id.clone(),
+            campaign_name: campaign.name.clone(),
+        };
+        for (group, ad, urls) in &observed {
+            if urls.iter().all(|url| url == &page.url) && confirmed(&links, page, group, ad) {
+                result
+                    .view
+                    .candidates
+                    .push(candidate(group.clone(), ad.clone()));
+            }
+        }
+        // A saved choice was already verified by Direct or a confirmed report. Preserve it
+        // while the same registry proof is current, unless newer evidence contradicts it.
+        for linked in saved.iter().filter(|linked| {
+            linked.campaign_id == campaign.id
+                && linked.account_id == resource.id
+                && linked.page_key == page.key
+                && linked.page_url == page.url
+                && confirmed(&links, page, &linked.external_group, &linked.external_ad)
+        }) {
+            let selection = candidate(linked.external_group.clone(), linked.external_ad.clone());
+            if result
+                .view
+                .candidates
+                .iter()
+                .any(|row| row.selection == selection.selection)
+            {
+                continue;
+            }
+            if !live && !observed.iter().any(|(_, id, _)| id == &linked.external_ad) {
+                result.view.candidates.push(selection);
+            }
+        }
+    }
+    for ad in &mut result.view.ads {
+        if let Some(saved) = saved.iter().find(|row| row.local_ad == ad.id) {
+            let selection = DirectAdSelection {
+                registry_id: saved.campaign_id,
+                group_id: saved.external_group.clone(),
+                ad_id: saved.external_ad.clone(),
+            };
+            ad.linked = (saved.account_id == resource.id
+                && saved.page_key == page.key
+                && saved.page_url == page.url
+                && result
+                    .view
+                    .candidates
+                    .iter()
+                    .any(|row| row.selection == selection))
+            .then_some(selection);
+            ad.outdated = ad.linked.is_none();
+        }
+    }
+    result.view.reason = if inventory_failed {
+        Some(DirectAdLinkReason::InventoryUnavailable)
+    } else if result.view.candidates.is_empty() {
+        Some(if has_confirmation {
+            DirectAdLinkReason::NoAdEvidence
+        } else {
+            DirectAdLinkReason::NoConfirmation
+        })
+    } else {
+        None
+    };
+    Ok(result)
+}
+
+#[utoipa::path(get, path = "/api/projects/{id}/implementation/direct-ad-links/{placement}/{group}", tag = "implementation",
+    params(("id" = Uuid, Path), ("placement" = CompanyLaunchPlacement, Path), ("group" = Uuid, Path), DirectAdLinkQuery),
+    responses((status = 200, body = DirectAdLinkView), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_links(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project, placement, group)): Path<(Uuid, CompanyLaunchPlacement, Uuid)>,
+    Query(query): Query<DirectAdLinkQuery>,
+) -> ApiResult<Json<DirectAdLinkView>> {
+    let context = context(&state, &user, project, query.product_id, placement, group).await?;
+    let inventory = if query.from_direct.unwrap_or(false) {
+        Inventory::All
+    } else {
+        Inventory::Reports
+    };
+    Ok(Json(lookup(&state, &user, &context, inventory).await?.view))
+}
+
+#[utoipa::path(put, path = "/api/projects/{id}/implementation/direct-ad-links/{placement}/{group}", tag = "implementation",
+    params(("id" = Uuid, Path), ("placement" = CompanyLaunchPlacement, Path), ("group" = Uuid, Path), DirectAdLinkQuery),
+    request_body = DirectAdLinkInput,
+    responses((status = 200, body = DirectAdLinkView), (status = 401, body = ErrorBody),
+        (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn save_link(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project, placement, group)): Path<(Uuid, CompanyLaunchPlacement, Uuid)>,
+    Query(query): Query<DirectAdLinkQuery>,
+    Json(input): Json<DirectAdLinkInput>,
+) -> ApiResult<Json<DirectAdLinkView>> {
+    let context = context(&state, &user, project, query.product_id, placement, group).await?;
+    let page = context
+        .page
+        .as_ref()
+        .ok_or_else(|| ApiError::validation("page", "Выберите страницу запуска."))?;
+    if !context.ads.iter().any(|ad| ad.id == input.local_ad) {
+        return Err(ApiError::validation(
+            "local_ad",
+            "Выберите сохранённое объявление GURU.",
+        ));
+    }
+    let includes = |result: &Lookup| {
+        result
+            .view
+            .candidates
+            .iter()
+            .any(|candidate| candidate.selection == input.selection)
+    };
+    let mut result = lookup(&state, &user, &context, Inventory::Reports).await?;
+    if !includes(&result) {
+        result = lookup(
+            &state,
+            &user,
+            &context,
+            Inventory::Campaign(input.selection.registry_id),
+        )
+        .await?;
+    }
+    if !includes(&result) {
+        return Err(ApiError::validation(
+            "selection",
+            "Группа и объявление не подтверждены для этой страницы в реестре.",
+        ));
+    }
+    db::save(
+        &state.pool,
+        context.scope,
+        &db::Link {
+            local_ad: input.local_ad.clone(),
+            page_key: page.key.clone(),
+            page_url: page.url.clone(),
+            account_id: result.account,
+            campaign_id: input.selection.registry_id,
+            external_group: input.selection.group_id.clone(),
+            external_ad: input.selection.ad_id.clone(),
+        },
+    )
+    .await?;
+    if let Some(ad) = result
+        .view
+        .ads
+        .iter_mut()
+        .find(|ad| ad.id == input.local_ad)
+    {
+        ad.linked = Some(input.selection);
+        ad.outdated = false;
+    }
+    Ok(Json(result.view))
+}

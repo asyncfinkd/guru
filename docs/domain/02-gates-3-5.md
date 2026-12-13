@@ -572,6 +572,15 @@ confirmed Gate 4 detail for the exact page and placement. Local preparation
 continues to use the launch settings.
 [Direct Campaigns.get](https://yandex.ru/dev/direct/doc/ru/campaigns/get)
 
+«Связь с объявлением Директа» is available inside the company and product Search
+and РСЯ launch groups. The user selects an existing Direct group and ad for one
+saved GURU ad. Candidates use the current Gate 4 registry confirmation for the
+exact advertiser, placement and page. An ad confirmation takes priority over its
+group and campaign confirmations. Confirmed report rows or a read-only Direct
+inventory identify the ad and its parent group. An unavailable or changed
+confirmation prevents the association from appearing as current.
+[Direct Ads.get](https://yandex.ru/dev/direct/doc/ru/ads/get)
+
 «Утвердить план» saves a version for the selected company group and placement in
 the existing paid plan version history. It records the saved page, period and
 confirmed company goal. Users enter approved budgets, clicks and conversions

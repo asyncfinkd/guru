@@ -5,11 +5,12 @@ import type {
   EvaluationFinanceCheckView,
   EvaluationGate3Source,
 } from '@guru/api-client';
-import { Fragment, type ReactNode, useId, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
+import { directRegistryHash } from './active-tool';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
 import { JournalBody } from './journal';
 import { RegistryLandings } from './registry-landings';
@@ -104,6 +105,20 @@ export function AnalysisBlocks({
   const { t } = useTranslation();
   const headingId = useId();
   const scopeLabel = t(`evaluation.active.scope.${scope}`);
+  const registry = directRegistryHash(productId);
+  useEffect(() => {
+    if (window.location.hash !== `#${registry}`) return;
+    const target = document.getElementById(registry);
+    if (!target) return;
+    for (
+      let detail = target.closest('details');
+      detail;
+      detail = detail.parentElement?.closest('details') ?? null
+    ) {
+      detail.open = true;
+    }
+    target.scrollIntoView({ block: 'start' });
+  }, [registry]);
   return (
     <div
       role='group'
@@ -122,6 +137,7 @@ export function AnalysisBlocks({
         <RememberedDetails
           preference={`analysis:${block.block}`}
           key={block.block}
+          id={block.block === 'registry' ? registry : undefined}
           className='rounded-lg border border-line'
           data-evaluation-block={block.block}
         >

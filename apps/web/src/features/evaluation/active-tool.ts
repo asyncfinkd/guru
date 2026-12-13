@@ -11,6 +11,21 @@ export type ActiveView = {
   tool: EvaluationTool;
 };
 
+const registryPrefix = 'g4-direct-ad-registry-';
+
+export function directRegistryHash(productId?: string | null) {
+  return registryPrefix + (productId || 'company');
+}
+
+export function directRegistryView(hash: string): ActiveView | null {
+  if (!hash.startsWith(registryPrefix)) return null;
+  const target = hash.slice(registryPrefix.length);
+  if (!target) return null;
+  return target === 'company'
+    ? { scope: 'company', productId: '', tool: 'yandex_rsya' }
+    : { scope: 'product', productId: target, tool: 'yandex_rsya' };
+}
+
 /** Every tool a scope lists (groups, «Яндекс Директ» placements and the separate Yandex tools). */
 export function catalogTools(c: EvaluationCatalog): EvaluationTool[] {
   return [

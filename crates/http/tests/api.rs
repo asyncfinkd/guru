@@ -17032,6 +17032,114 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         "2026-11-14"
     );
 
+    // #111: two observed ads can share a page, but the selected group and ad must match.
+    let registry_id: uuid::Uuid = main["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query(
+        "insert into evaluation_rows (project_id, import_id, campaign_id, record)
+         select r.project_id, r.import_id, r.campaign_id,
+                r.record || '{\"group_id\":\"553\",\"ad_id\":\"9003\"}'::jsonb
+           from evaluation_rows r join evaluation_imports i on i.id = r.import_id
+           where r.campaign_id = $1 and i.tool = 'yandex_rsya' and r.record ->> 'ad_id' = '9001'",
+    )
+    .bind(registry_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second = confirm(
+        path(main, "yandex_rsya"),
+        "ad",
+        "9003",
+        product_key.clone(),
+        None,
+    )
+    .await;
+    assert_eq!(second.status, StatusCode::OK, "{:?}", second.body);
+    let local_group = uuid::Uuid::new_v4();
+    sqlx::query(
+        "insert into product_rsya_groups (id, project_id, product_id, jtbd_key, ads)
+         values ($1, $2, $3, 'primary', $4)",
+    )
+    .bind(local_group)
+    .bind(project_id)
+    .bind(product.parse::<uuid::Uuid>().unwrap())
+    .bind(sqlx::types::Json(
+        json!([{"id":"local-1","headings":["Коза"],"texts":["Подарок"],"images":[]}]),
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let product_links =
+        format!("{root}/implementation/direct-ad-links/rsya/{local_group}?product_id={product}");
+    let choices = read(product_links.clone()).await;
+    assert_eq!(choices.status, StatusCode::OK, "{:?}", choices.body);
+    let candidates = choices.body["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 2, "{:?}", choices.body);
+    assert!(candidates.iter().all(|row| row["ad_id"] != "9002"));
+    assert_eq!(choices.body["ads"][0]["linked"], Value::Null);
+    let put_link = |url: String, local: &str, campaign: &Value, group: &str, ad: &str| {
+        let body = json!({"local_ad":local,
+            "selection":{"registry_id":campaign,"group_id":group,"ad_id":ad}});
+        let app = &app;
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    for (campaign, group, ad) in [
+        (&main["id"], "551", "9003"),
+        (&main["id"], "552", "9002"),
+        (&other["id"], "553", "9003"),
+    ] {
+        let rejected = put_link(product_links.clone(), "local-1", campaign, group, ad).await;
+        assert_eq!(
+            rejected.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{:?}",
+            rejected.body
+        );
+    }
+    for _ in 0..2 {
+        let saved = put_link(product_links.clone(), "local-1", &main["id"], "553", "9003").await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        assert_eq!(saved.body["ads"][0]["linked"]["ad_id"], "9003");
+    }
+    let returned = read(product_links.clone()).await;
+    assert_eq!(returned.body["ads"][0]["linked"]["group_id"], "553");
+    let count: i64 = sqlx::query_scalar("select count(*) from direct_ad_links where group_id = $1")
+        .bind(local_group)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    let wrong_placement = product_links.replace("/rsya/", "/search/");
+    assert_eq!(read(wrong_placement).await.status, StatusCode::NOT_FOUND);
+
+    let company_group = group.body["groups"][0]["id"].as_str().unwrap();
+    let company_launch = format!("{root}/implementation/company-launch/rsya/{company_group}");
+    let prepared = call(&app, "PUT", &company_launch, c, Some(json!({
+        "version":0,
+        "settings":{"headline":"Коллекции","ad_text":"Сезонные подарки","strategy":"","budget":""}
+    })), None).await;
+    assert_eq!(prepared.status, StatusCode::OK, "{:?}", prepared.body);
+    let company_links = format!("{root}/implementation/direct-ad-links/rsya/{company_group}");
+    let available = read(company_links.clone()).await;
+    assert_eq!(available.body["candidates"].as_array().unwrap().len(), 1);
+    assert_eq!(available.body["candidates"][0]["ad_id"], "9002");
+    let saved = put_link(company_links.clone(), "1", &main["id"], "552", "9002").await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(
+        read(company_links.clone()).await.body["ads"][0]["linked"]["ad_id"],
+        "9002"
+    );
+    let moved = call(
+        &app, "PUT", &format!("{root}/implementation/company-rsya/groups/{company_group}"),
+        c, Some(json!({
+            "version":group.body["groups"][0]["version"],
+            "name":"Коллекции","segment_id":segment.body["id"],"page_key":"fixed:home","interests":""
+        })), None,
+    ).await;
+    assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    let moved_link = read(company_links).await;
+    assert_eq!(moved_link.body["ads"][0]["linked"], Value::Null);
+    assert_eq!(moved_link.body["ads"][0]["outdated"], true);
+
     guru_db::oauth_accounts::note_check(&pool, grant, None, Some("api_unavailable"))
         .await
         .unwrap();
