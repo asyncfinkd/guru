@@ -85,174 +85,8 @@ export function FooterCard({
     </button>
   );
   const gate0 = () => jump('marketing-system');
-  const reason = (r: Reason): ReactNode => {
-    switch (r.kind) {
-      case 'question':
-        return (
-          <>
-            {t(`${fk}.reasons.question`, {
-              name: t(`startingPoint.platform.questions.${r.question}.label`),
-            })}{' '}
-            {action(t(`${fk}.actions.answer`), gate0)}
-          </>
-        );
-      case 'url':
-        return (
-          <>
-            {t(`${fk}.reasons.url`, {
-              name: t(`startingPoint.platform.legalPages.${r.page}`),
-            })}{' '}
-            {action(t(`${fk}.actions.url`), gate0)}
-          </>
-        );
-      case 'confirm':
-        return (
-          <>
-            {t(`${fk}.reasons.confirm`, { name: t(`${k}.cards.${r.card}`) })}{' '}
-            {action(t(`${fk}.actions.confirm`), () => openAuditCard(r.card))}
-          </>
-        );
-      case 'phone':
-      case 'email':
-      case 'address':
-        return (
-          <>
-            {t(`${fk}.reasons.${r.kind}`)}{' '}
-            {action(t(`${fk}.actions.${r.kind}`), () =>
-              openAuditCard('contacts'),
-            )}
-          </>
-        );
-      case 'seller':
-        return (
-          <>
-            {t(`${fk}.reasons.seller`, {
-              missing: r.missing
-                .map((m) => t(`${fk}.sellerParts.${m}`))
-                .join(', '),
-            })}{' '}
-            {action(t(`${fk}.actions.seller`), () => openAuditCard('contacts'))}
-          </>
-        );
-      case 'unmarked':
-        return (
-          <>
-            {t(`${fk}.reasons.unmarked`, { name: itemName(r.key) })}{' '}
-            {action(t(`${fk}.actions.unmarked`), () =>
-              openAuditCard('footer', checkId(r.key)),
-            )}
-          </>
-        );
-      case 'page_needed':
-        return t(`${fk}.reasons.pageNeeded`);
-      case 'page_url':
-        return (
-          <>
-            {t(`${fk}.reasons.pageUrl`)} {action(t(`${fk}.actions.url`), gate0)}
-          </>
-        );
-      case 'section': {
-        const section = t(`${fk}.sections.${r.section}`, {
-          defaultValue: r.section,
-        });
-        const missing = r.missing;
-        const card = r.page === 'hub' ? 'catalog-hub' : 'categories';
-        return (
-          <>
-            {missing.length
-              ? t(`${fk}.reasons.section`, {
-                  section,
-                  fields: missing
-                    .map((f) => t(`${fk}.fields.${f}`, { defaultValue: f }))
-                    .join(', '),
-                })
-              : t(`${fk}.reasons.sectionOpen`, { section })}{' '}
-            {action(
-              missing[0] === 'trust_has_reviews'
-                ? t(`${fk}.actions.reviews`)
-                : missing[0] === 'trust_reference'
-                  ? t(`${fk}.actions.review`)
-                  : t(`${fk}.actions.fill`, { section }),
-              () => openAuditCard(card),
-            )}
-          </>
-        );
-      }
-      case 'no_categories':
-        return (
-          <>
-            {t(`${fk}.reasons.noCategories`)}{' '}
-            {action(t(`${fk}.actions.addCategory`), () =>
-              openAuditCard('catalog-hub'),
-            )}
-          </>
-        );
-      case 'showcase_url':
-        return (
-          <>
-            {t(`${fk}.reasons.showcaseUrl`, { name: r.name })}{' '}
-            {action(t(`${fk}.actions.categoryUrl`), gate0)}
-          </>
-        );
-      case 'showcase_text':
-        return (
-          <>
-            {t(`${fk}.reasons.showcaseText`, { name: r.name })}{' '}
-            {action(t(`${fk}.actions.showcaseText`), () =>
-              openAuditCard('catalog-hub'),
-            )}
-          </>
-        );
-      case 'no_products':
-        return (
-          <>
-            {t(`${fk}.reasons.noProducts`)}{' '}
-            {action(t(`${fk}.actions.addProducts`), gate0)}
-          </>
-        );
-      case 'product_description':
-        return (
-          <>
-            {t(`${fk}.reasons.productDescription`, { name: r.name })}{' '}
-            {action(t(`${fk}.actions.productDescription`), () =>
-              openAuditCard('categories'),
-            )}
-          </>
-        );
-      case 'product_url':
-        return (
-          <>
-            {t(
-              `${fk}.reasons.${r.invalid ? 'productUrlInvalid' : 'productUrl'}`,
-              { name: r.name },
-            )}{' '}
-            {action(
-              t(
-                `${fk}.actions.${r.invalid ? 'productUrlFix' : 'productUrlSet'}`,
-              ),
-              gate0,
-            )}
-          </>
-        );
-      case 'delivery':
-        return (
-          <>
-            {t(`${fk}.reasons.delivery`)}{' '}
-            {action(t(`${fk}.actions.delivery`), () =>
-              openAuditCard('delivery'),
-            )}
-          </>
-        );
-      case 'cookie_settings':
-        return (
-          <>
-            {t(`${fk}.reasons.cookie`)}{' '}
-            {action(t(`${fk}.actions.cookie`), () => openAuditCard('cookie'))}
-          </>
-        );
-    }
-  };
-
+  const reason = (r: Reason) =>
+    renderFooterReason(r, t, action, gate0, itemName);
   const pill = (i: Item) => {
     if (!i.status) return null;
     if (i.missing_data) return <Badge>{t(`${fk}.missingData`)}</Badge>;
@@ -429,6 +263,176 @@ export function FooterCard({
       />
     </LazyDetails>
   );
+}
+
+function renderFooterReason(
+  r: Reason,
+  t: ReturnType<typeof useTranslation>['t'],
+  action: (label: string, onClick: () => void) => ReactNode,
+  gate0: () => void,
+  itemName: (key: string) => string,
+): ReactNode {
+  switch (r.kind) {
+    case 'question':
+      return (
+        <>
+          {t(`${fk}.reasons.question`, {
+            name: t(`startingPoint.platform.questions.${r.question}.label`),
+          })}{' '}
+          {action(t(`${fk}.actions.answer`), gate0)}
+        </>
+      );
+    case 'url':
+      return (
+        <>
+          {t(`${fk}.reasons.url`, {
+            name: t(`startingPoint.platform.legalPages.${r.page}`),
+          })}{' '}
+          {action(t(`${fk}.actions.url`), gate0)}
+        </>
+      );
+    case 'confirm':
+      return (
+        <>
+          {t(`${fk}.reasons.confirm`, { name: t(`${k}.cards.${r.card}`) })}{' '}
+          {action(t(`${fk}.actions.confirm`), () => openAuditCard(r.card))}
+        </>
+      );
+    case 'phone':
+    case 'email':
+    case 'address':
+      return (
+        <>
+          {t(`${fk}.reasons.${r.kind}`)}{' '}
+          {action(t(`${fk}.actions.${r.kind}`), () =>
+            openAuditCard('contacts'),
+          )}
+        </>
+      );
+    case 'seller':
+      return (
+        <>
+          {t(`${fk}.reasons.seller`, {
+            missing: r.missing
+              .map((m) => t(`${fk}.sellerParts.${m}`))
+              .join(', '),
+          })}{' '}
+          {action(t(`${fk}.actions.seller`), () => openAuditCard('contacts'))}
+        </>
+      );
+    case 'unmarked':
+      return (
+        <>
+          {t(`${fk}.reasons.unmarked`, { name: itemName(r.key) })}{' '}
+          {action(t(`${fk}.actions.unmarked`), () =>
+            openAuditCard('footer', checkId(r.key)),
+          )}
+        </>
+      );
+    case 'page_needed':
+      return t(`${fk}.reasons.pageNeeded`);
+    case 'page_url':
+      return (
+        <>
+          {t(`${fk}.reasons.pageUrl`)} {action(t(`${fk}.actions.url`), gate0)}
+        </>
+      );
+    case 'section': {
+      const section = t(`${fk}.sections.${r.section}`, {
+        defaultValue: r.section,
+      });
+      const missing = r.missing;
+      const card = r.page === 'hub' ? 'catalog-hub' : 'categories';
+      return (
+        <>
+          {missing.length
+            ? t(`${fk}.reasons.section`, {
+                section,
+                fields: missing
+                  .map((f) => t(`${fk}.fields.${f}`, { defaultValue: f }))
+                  .join(', '),
+              })
+            : t(`${fk}.reasons.sectionOpen`, { section })}{' '}
+          {action(
+            missing[0] === 'trust_has_reviews'
+              ? t(`${fk}.actions.reviews`)
+              : missing[0] === 'trust_reference'
+                ? t(`${fk}.actions.review`)
+                : t(`${fk}.actions.fill`, { section }),
+            () => openAuditCard(card),
+          )}
+        </>
+      );
+    }
+    case 'no_categories':
+      return (
+        <>
+          {t(`${fk}.reasons.noCategories`)}{' '}
+          {action(t(`${fk}.actions.addCategory`), () =>
+            openAuditCard('catalog-hub'),
+          )}
+        </>
+      );
+    case 'showcase_url':
+      return (
+        <>
+          {t(`${fk}.reasons.showcaseUrl`, { name: r.name })}{' '}
+          {action(t(`${fk}.actions.categoryUrl`), gate0)}
+        </>
+      );
+    case 'showcase_text':
+      return (
+        <>
+          {t(`${fk}.reasons.showcaseText`, { name: r.name })}{' '}
+          {action(t(`${fk}.actions.showcaseText`), () =>
+            openAuditCard('catalog-hub'),
+          )}
+        </>
+      );
+    case 'no_products':
+      return (
+        <>
+          {t(`${fk}.reasons.noProducts`)}{' '}
+          {action(t(`${fk}.actions.addProducts`), gate0)}
+        </>
+      );
+    case 'product_description':
+      return (
+        <>
+          {t(`${fk}.reasons.productDescription`, { name: r.name })}{' '}
+          {action(t(`${fk}.actions.productDescription`), () =>
+            openAuditCard('categories'),
+          )}
+        </>
+      );
+    case 'product_url':
+      return (
+        <>
+          {t(
+            `${fk}.reasons.${r.invalid ? 'productUrlInvalid' : 'productUrl'}`,
+            { name: r.name },
+          )}{' '}
+          {action(
+            t(`${fk}.actions.${r.invalid ? 'productUrlFix' : 'productUrlSet'}`),
+            gate0,
+          )}
+        </>
+      );
+    case 'delivery':
+      return (
+        <>
+          {t(`${fk}.reasons.delivery`)}{' '}
+          {action(t(`${fk}.actions.delivery`), () => openAuditCard('delivery'))}
+        </>
+      );
+    case 'cookie_settings':
+      return (
+        <>
+          {t(`${fk}.reasons.cookie`)}{' '}
+          {action(t(`${fk}.actions.cookie`), () => openAuditCard('cookie'))}
+        </>
+      );
+  }
 }
 
 function FooterProposal({

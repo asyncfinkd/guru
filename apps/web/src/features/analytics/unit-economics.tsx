@@ -378,24 +378,8 @@ function Calculator({
   const unitOptions = (units: readonly string[]): [string, string][] =>
     units.map((u) => [u, u]);
   const p = model.product;
-  const fixedPrice = calc.fixed_price;
   const factor = markupFactor(model);
   const state = viewState(calc);
-
-  const financeNote =
-    calc.plan_profit !== null && calc.plan_profit !== undefined
-      ? t(`${pk}.result.${fixedPrice ? 'planned' : 'plannedRecommended'}`, {
-          price: money(calc.price) ?? nodata,
-        })
-      : calc.sale_gaps.length
-        ? t(`${pk}.result.gaps`, {
-            gaps: calc.sale_gaps.map((g) => issueText(g, tr, pk)).join(' · '),
-          })
-        : t(`${pk}.result.needPlan`);
-  const status = calc.price_status;
-  const statusText = t(`${pk}.result.status.${status.kind}`, {
-    amount: 'amount' in status ? money(status.amount) : '',
-  });
 
   const importJson = async (file: File) => {
     try {
@@ -537,13 +521,7 @@ function Calculator({
         nodata={nodata}
       />
 
-      <EconomicsResults
-        financeNote={financeNote}
-        calc={calc}
-        nodata={nodata}
-        status={status}
-        statusText={statusText}
-      />
+      <EconomicsResults calc={calc} nodata={nodata} tr={tr} />
 
       <EconomicsValidation
         state={state}
@@ -794,19 +772,32 @@ function EconomicsValidation({
 }
 
 function EconomicsResults({
-  financeNote,
   calc,
   nodata,
-  status,
-  statusText,
+  tr,
 }: {
-  financeNote: string;
   calc: ProductUnitEconomics['calc'];
   nodata: string;
-  status: ProductUnitEconomics['calc']['price_status'];
-  statusText: string;
+  tr: Translate;
 }) {
   const { t } = useTranslation();
+  const fixedPrice = calc.fixed_price;
+
+  const financeNote =
+    calc.plan_profit !== null && calc.plan_profit !== undefined
+      ? t(`${pk}.result.${fixedPrice ? 'planned' : 'plannedRecommended'}`, {
+          price: money(calc.price) ?? nodata,
+        })
+      : calc.sale_gaps.length
+        ? t(`${pk}.result.gaps`, {
+            gaps: calc.sale_gaps.map((g) => issueText(g, tr, pk)).join(' · '),
+          })
+        : t(`${pk}.result.needPlan`);
+  const status = calc.price_status;
+  const statusText = t(`${pk}.result.status.${status.kind}`, {
+    amount: 'amount' in status ? money(status.amount) : '',
+  });
+
   return (
     <Phase title={t(`${pk}.result.title`)} note={financeNote}>
       <div className='grid gap-3 sm:grid-cols-3'>

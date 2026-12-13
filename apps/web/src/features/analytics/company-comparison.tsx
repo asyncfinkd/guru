@@ -51,6 +51,18 @@ function looksLikeDomain(value: string): string {
 
 const copyText = async (text: string) => navigator.clipboard.writeText(text);
 
+function findComparisonCompetitor(
+  domain: string,
+  competitors: ComparisonCompetitor[],
+) {
+  const host = looksLikeDomain(domain);
+  if (!host) return undefined;
+  return competitors.find(
+    (competitor) =>
+      (competitor.site_domain || looksLikeDomain(competitor.domain)) === host,
+  );
+}
+
 type CompetitorDraft = {
   domain: string;
   title: string;
@@ -58,31 +70,12 @@ type CompetitorDraft = {
   kind: CompetitorKind | '';
 };
 
-/** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
-export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
+function useComparisonWrites(projectId: string) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const comparison = useQuery(companyComparisonQuery(projectId));
-  const serial = useSerial();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [demandSort] = useDemandSort(projectId);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState<unknown>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState<CompetitorDraft>({
-    domain: '',
-    title: '',
-    name: '',
-    kind: '',
-  });
-  const [formError, setFormError] = useState('');
-
-  if (comparison.isError)
-    return <Alert>{errorMessage(comparison.error, t('errors.generic'))}</Alert>;
-  if (!comparison.data) return <Skeleton className='h-40 w-full' />;
-  const data = comparison.data;
   const k = 'analytics.comparison';
-
+  const queryClient = useQueryClient();
+  const serial = useSerial();
+  const [error, setError] = useState<unknown>(null);
   const apply = (next: CompanyComparison) => {
     queryClient.setQueryData(companyComparisonQuery(projectId).queryKey, next);
     void queryClient.invalidateQueries({
@@ -154,6 +147,54 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
     );
   };
 
+  return {
+    apply,
+    run,
+    path,
+    patch,
+    setFound,
+    setPhrase,
+    remove,
+    error,
+    setError,
+    serial,
+  };
+}
+
+/** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
+export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const comparison = useQuery(companyComparisonQuery(projectId));
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [demandSort] = useDemandSort(projectId);
+  const [notice, setNotice] = useState('');
+  const {
+    apply,
+    run,
+    path,
+    patch,
+    setFound,
+    setPhrase,
+    remove,
+    error,
+    setError,
+    serial,
+  } = useComparisonWrites(projectId);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<CompetitorDraft>({
+    domain: '',
+    title: '',
+    name: '',
+    kind: '',
+  });
+  const [formError, setFormError] = useState('');
+
+  if (comparison.isError)
+    return <Alert>{errorMessage(comparison.error, t('errors.generic'))}</Alert>;
+  if (!comparison.data) return <Skeleton className='h-40 w-full' />;
+  const data = comparison.data;
+  const k = 'analytics.comparison';
+
   const ordered = guideOrder(data.phrases, demandSort);
   const phrase = currentPhrase(ordered, chosen);
   const formTyped =
@@ -187,14 +228,7 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
     setNotice('');
   };
 
-  const existing = (() => {
-    const d = looksLikeDomain(form.domain);
-    return d
-      ? data.competitors.find(
-          (c) => (c.site_domain || looksLikeDomain(c.domain)) === d,
-        )
-      : undefined;
-  })();
+  const existing = findComparisonCompetitor(form.domain, data.competitors);
   const existingMarked =
     !!existing && !!phrase && existing.found.includes(phrase.key);
   const resetForm = () => {

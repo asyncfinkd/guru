@@ -160,16 +160,7 @@ function LaunchSettings({
   );
 }
 
-function LaunchForm({
-  scope,
-  data,
-  onEditGroup,
-}: {
-  scope: Scope;
-  data: Launch;
-  onEditGroup?: (id: string) => void;
-}) {
-  const { t } = useTranslation();
+function useLaunchSettings(scope: Scope, data: Launch) {
   const client = useQueryClient();
   const queryKey = companyLaunchQuery(scope).queryKey;
   const [draft, setDraft] = useState<{ settings: Settings; version: number }>();
@@ -209,6 +200,21 @@ function LaunchForm({
         : data.settings[key as keyof Settings];
     return (value ?? null) === (stored ?? null);
   });
+  return { settings, set, version, save, unchangedUrl, unchanged };
+}
+
+function LaunchForm({
+  scope,
+  data,
+  onEditGroup,
+}: {
+  scope: Scope;
+  data: Launch;
+  onEditGroup?: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { settings, set, version, save, unchangedUrl, unchanged } =
+    useLaunchSettings(scope, data);
   const offer = data.offers.find((item) => item.id === settings.offer_id);
   const showEdit =
     scope.placement === 'rsya' &&

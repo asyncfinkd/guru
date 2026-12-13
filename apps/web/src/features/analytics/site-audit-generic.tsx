@@ -127,44 +127,6 @@ export function GenericPageCard({
     </label>
   );
 
-  const legalSection = (s: Section, index: number) => {
-    const hero = index === 0;
-    const checklist = t(`${c}.checklists.${s.key}`, {
-      returnObjects: true,
-      defaultValue: [],
-    }) as string[];
-    return (
-      <SectionFrame
-        key={s.key}
-        title={t(`${c}.sections.${s.key}`)}
-        tilda=''
-        status={s.status}
-        label={s.off ? t(`${k}.notNeededSection`) : undefined}
-        block={`${page.card}:${s.key}`}
-      >
-        <CopyAll texts={s.fields.map(value)} />
-        <LegalPage
-          title={
-            hero ? null : t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, '')
-          }
-          fields={s.fields.map((key) => ({
-            key,
-            label: t(`${c}.fields.${key}.label`),
-          }))}
-          value={value}
-          setField={setField}
-        />
-        <GenericPagePurpose
-          hero={hero}
-          c={c}
-          s={s}
-          checklist={checklist}
-          choice={choice}
-          flagged={flagged}
-        />
-      </SectionFrame>
-    );
-  };
   const setting = (name: string) => (
     <LocField
       base={`${k}.home.fields`}
@@ -269,7 +231,17 @@ export function GenericPageCard({
               <div className='flex flex-col gap-4'>
                 {sections.map((s, i) =>
                   legal ? (
-                    legalSection(s, i)
+                    <GenericLegalSection
+                      key={s.key}
+                      s={s}
+                      index={i}
+                      c={c}
+                      card={page.card}
+                      value={value}
+                      setField={setField}
+                      choice={choice}
+                      flagged={flagged}
+                    />
                   ) : (
                     <SectionFrame
                       key={s.key}
@@ -389,6 +361,73 @@ export function GenericPageCard({
   );
 }
 
+function GenericLegalSection({
+  s,
+  index,
+  c,
+  card,
+  value,
+  setField,
+  choice,
+  flagged,
+}: {
+  s: Section;
+  index: number;
+  c: string;
+  card: GenericPageAudit['card'];
+  value: (key: string) => string;
+  setField: SetField;
+  choice: (
+    key: string,
+    label: string,
+    options: Record<string, string>,
+    fallback: string,
+  ) => ReactNode;
+  flagged: (
+    key: string,
+    label: string,
+    hint: string,
+    multiline?: boolean,
+  ) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const hero = index === 0;
+  const checklist = t(`${c}.checklists.${s.key}`, {
+    returnObjects: true,
+    defaultValue: [],
+  }) as string[];
+  return (
+    <SectionFrame
+      title={t(`${c}.sections.${s.key}`)}
+      tilda=''
+      status={s.status}
+      label={s.off ? t(`${k}.notNeededSection`) : undefined}
+      block={`${card}:${s.key}`}
+    >
+      <CopyAll texts={s.fields.map(value)} />
+      <LegalPage
+        title={
+          hero ? null : t(`${c}.sections.${s.key}`).replace(/^\d+\.\s*/, '')
+        }
+        fields={s.fields.map((key) => ({
+          key,
+          label: t(`${c}.fields.${key}.label`),
+        }))}
+        value={value}
+        setField={setField}
+      />
+      <GenericPagePurpose
+        hero={hero}
+        c={c}
+        s={s}
+        checklist={checklist}
+        choice={choice}
+        flagged={flagged}
+      />
+    </SectionFrame>
+  );
+}
+
 function GenericPagePurpose({
   hero,
   c,
@@ -406,13 +445,13 @@ function GenericPagePurpose({
     label: string,
     options: Record<string, string>,
     fallback: string,
-  ) => import('react').JSX.Element;
+  ) => ReactNode;
   flagged: (
     key: string,
     label: string,
     hint: string,
     multiline?: boolean,
-  ) => import('react').JSX.Element;
+  ) => ReactNode;
 }) {
   const { t } = useTranslation();
   return (

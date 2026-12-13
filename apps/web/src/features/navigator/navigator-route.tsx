@@ -19,6 +19,22 @@ const SOURCE_GATES: GateSlug[] = [
   'implementation',
 ];
 
+function resolveGoalRoute(
+  data: Navigator | undefined,
+  active: NonNullable<NavigatorState['active']>,
+) {
+  const direction = data?.directions.find((d) =>
+    d.goals.some((g) => g.key === active.goal),
+  );
+  const goal = direction?.goals.find((g) => g.key === active.goal);
+  const route = goal
+    ? active.level === 'company'
+      ? goal.company
+      : goal.product
+    : null;
+  return { direction, goal, route };
+}
+
 /** An active catalog route («Направление · Цель · Уровень · позиция»). */
 export function GoalRoute({
   projectId,
@@ -39,15 +55,7 @@ export function GoalRoute({
   const [sourceGate, setSourceGate] = useState<GateSlug | ''>('');
   const active = state.active;
   if (!active) return null;
-  const direction = data?.directions.find((d) =>
-    d.goals.some((g) => g.key === active.goal),
-  );
-  const goal = direction?.goals.find((g) => g.key === active.goal);
-  const route = goal
-    ? active.level === 'company'
-      ? goal.company
-      : goal.product
-    : null;
+  const { direction, goal, route } = resolveGoalRoute(data, active);
   const product = products.find((p) => p.id === active.productId);
   const change = () => set((s) => ({ ...s, view: 'form' }));
   if (!data || !goal) return <p className='text-xs text-ink-muted'>…</p>;

@@ -325,6 +325,29 @@ function SearchReportImport({
   );
 }
 
+function sameSearchImport(
+  left: EvalSearchImport | null | undefined,
+  right: EvalSearchImport | null | undefined,
+) {
+  return (
+    !!left &&
+    !!right &&
+    left.id === right.id &&
+    left.registry_campaign_id === right.registry_campaign_id
+  );
+}
+
+function previousSearchReport(
+  campaignId: string | null,
+  opened: EvalSearchImport | null,
+  newest: EvalSearchCurrent | null,
+) {
+  if (!opened) return null;
+  if (campaignId && newest?.import.registry_campaign_id !== campaignId)
+    return null;
+  return newest;
+}
+
 function useSelectedSearchReport(
   projectId: string,
   productId: string | null,
@@ -339,11 +362,8 @@ function useSelectedSearchReport(
       )
     : newest?.import;
   const target = opened ?? preferred;
-  const matchesNewest =
-    target &&
-    newest &&
-    target.id === newest.import.id &&
-    target.registry_campaign_id === newest.import.registry_campaign_id;
+  const matchesNewest = sameSearchImport(target, newest?.import);
+  const needsReport = !!target && !matchesNewest;
   const report = useQuery({
     ...searchReportQuery(
       projectId,
@@ -351,14 +371,10 @@ function useSelectedSearchReport(
       target?.id ?? '',
       target?.registry_campaign_id ?? null,
     ),
-    enabled: !!target && !matchesNewest,
+    enabled: needsReport,
   });
-  const opening = !!target && !matchesNewest && report.isFetching;
-  const historyFallback =
-    opened &&
-    (!campaignId || newest?.import.registry_campaign_id === campaignId)
-      ? newest
-      : null;
+  const opening = needsReport && report.isFetching;
+  const historyFallback = previousSearchReport(campaignId, opened, newest);
   const current = matchesNewest
     ? newest
     : target
@@ -371,7 +387,7 @@ function useSelectedSearchReport(
     hasTarget: !!target,
     report: {
       error: report.error,
-      isError: !!target && !matchesNewest && report.isError,
+      isError: needsReport && report.isError,
     },
     setOpened,
   };

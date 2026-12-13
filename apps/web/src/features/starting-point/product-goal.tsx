@@ -150,17 +150,11 @@ export function ProductGoalSection({
   );
 }
 
-function Editor({
-  projectId,
-  productId,
-  initial,
-}: {
-  projectId: string;
-  productId: string;
-  initial: ProductGoal;
-}) {
-  const { t } = useTranslation();
-  const k = 'startingPoint.productGoal';
+function useProductGoalDraft(
+  projectId: string,
+  productId: string,
+  initial: ProductGoal,
+) {
   const queryClient = useQueryClient();
   const serial = useSerial();
   const [goal, setGoal] = useState(initial);
@@ -257,6 +251,44 @@ function Editor({
     set({ metric, details }, true);
   };
 
+  const setTarget = (value: string) =>
+    setDetail({ [slotOf(draftRef.current)]: value });
+
+  return {
+    goal,
+    draft,
+    note,
+    error,
+    flush,
+    set,
+    setDetail,
+    chooseMetric,
+    setTarget,
+  };
+}
+
+function Editor({
+  projectId,
+  productId,
+  initial,
+}: {
+  projectId: string;
+  productId: string;
+  initial: ProductGoal;
+}) {
+  const { t } = useTranslation();
+  const k = 'startingPoint.productGoal';
+  const {
+    goal,
+    draft,
+    note,
+    error,
+    flush,
+    set,
+    setDetail,
+    chooseMetric,
+    setTarget,
+  } = useProductGoalDraft(projectId, productId, initial);
   const metric = draft.metric;
   const kind = !metric
     ? 'none'
@@ -331,9 +363,7 @@ function Editor({
           min={kind === 'rate' ? undefined : kind === 'count' ? 1 : 0}
           value={detail[slotOf(draft)]}
           error={problem('target')}
-          onChange={(e) =>
-            setDetail({ [slotOf(draftRef.current)]: e.target.value })
-          }
+          onChange={(e) => setTarget(e.target.value)}
           onBlur={flush}
         />
         {metric && metric !== 'sales' && (

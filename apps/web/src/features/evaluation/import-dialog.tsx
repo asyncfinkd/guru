@@ -364,171 +364,16 @@ function ReportForm({
       {report.entry_notes.context_attribution && (
         <p className={note}>{t(`${k}.contextAttribution`)}</p>
       )}
-      <div className='grid gap-2 sm:grid-cols-2'>
-        {report.duplicates > 0 && (
-          <label className={field}>
-            {t(`${k}.fields.mode`)}
-            <select
-              className={input}
-              value={mode}
-              onChange={(e) => setMode(e.target.value as EvalImportMode)}
-            >
-              {(['skip', 'update'] as const).map((m) => (
-                <option key={m} value={m}>
-                  {t(`${k}.modes.${m}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className={field}>
-          {t(`${k}.fields.tool`)}
-          <select
-            className={input}
-            value={meta.tool ?? ''}
-            onChange={(e) =>
-              set('tool', (e.target.value || null) as EvalImportMeta['tool'])
-            }
-          >
-            <option value=''>{t(`${k}.fields.toolNone`)}</option>
-            {toolIds.map((tool) => (
-              <option key={tool} value={tool}>
-                {t(`evaluation.tools.${tool}.label`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.campaignType`)}
-          {text('campaign_type')}
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.account`)}
-          {text('account_id')}
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.currency`)}
-          <input
-            className={input}
-            list='g4-currencies'
-            value={meta.currency}
-            onChange={(e) => set('currency', e.target.value.toUpperCase())}
-          />
-          <datalist id='g4-currencies'>
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.timeZone`)}
-          {text('time_zone')}
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.start`)}
-          <input
-            type='date'
-            className={input}
-            value={meta.period_start ?? ''}
-            onChange={(e) => set('period_start', e.target.value || null)}
-          />
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.end`)}
-          <input
-            type='date'
-            className={input}
-            value={meta.period_end ?? ''}
-            onChange={(e) => set('period_end', e.target.value || null)}
-          />
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.scope`)}
-          <select
-            className={input}
-            value={meta.scope}
-            onChange={(e) =>
-              set('scope', e.target.value as EvalImportMeta['scope'])
-            }
-          >
-            {(['company', 'product'] as const).map((s) => (
-              <option key={s} value={s}>
-                {t(`${k}.scopes.${s}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {meta.scope === 'product' && (
-          <label className={field}>
-            {t(`${k}.fields.product`)}
-            <select
-              className={input}
-              value={meta.product_id}
-              onChange={(e) => set('product_id', e.target.value)}
-            >
-              <option value=''>{t(`${k}.fields.productNone`)}</option>
-              {catalog.data?.products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className={field}>
-          {t(`${k}.fields.objectId`)}
-          {text('object_id')}
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.conversion`)}
-          {text('conversion_definition')}
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.conversionKind`)}
-          <select
-            className={input}
-            value={meta.conversion_kind ?? ''}
-            onChange={(e) =>
-              set(
-                'conversion_kind',
-                (e.target.value || null) as EvalImportMeta['conversion_kind'],
-              )
-            }
-          >
-            <option value=''>{t(`${k}.conversionKinds.none`)}</option>
-            {(['lead', 'other'] as const).map((c) => (
-              <option key={c} value={c}>
-                {t(`${k}.conversionKinds.${c}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={field}>
-          {t(`${k}.fields.sales`)}
-          <select
-            className={input}
-            value={meta.sales_definition}
-            onChange={(e) =>
-              set(
-                'sales_definition',
-                e.target.value as EvalImportMeta['sales_definition'],
-              )
-            }
-          >
-            {(['orders', 'paid_sales'] as const).map((s) => (
-              <option key={s} value={s}>
-                {t(`${k}.sales.${s}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {report.direct && (
-          <label className={field}>
-            {t(`${k}.fields.coverage`)}
-            {text('coverage')}
-          </label>
-        )}
-      </div>
+      <ImportReportFields
+        report={report}
+        mode={mode}
+        setMode={setMode}
+        meta={meta}
+        set={set}
+        toolIds={toolIds}
+        text={text}
+        catalog={catalog}
+      />
       <label className='flex items-start gap-2 text-xs'>
         <input
           type='checkbox'
@@ -601,5 +446,205 @@ function ReportForm({
         </button>
       </span>
     </section>
+  );
+}
+
+function ImportReportFields({
+  report,
+  mode,
+  setMode,
+  meta,
+  set,
+  toolIds,
+  text,
+  catalog,
+}: {
+  report: import('@guru/api-client').EvalImportReportPreview;
+  mode: EvalImportMode;
+  setMode: (m: EvalImportMode) => void;
+  meta: EvalImportMeta;
+  set: <K extends keyof EvalImportMeta>(
+    key: K,
+    value: EvalImportMeta[K],
+  ) => void;
+  toolIds: NonNullable<EvalImportMeta['tool']>[];
+  text: (
+    key:
+      | 'campaign_type'
+      | 'account_id'
+      | 'time_zone'
+      | 'object_id'
+      | 'conversion_definition'
+      | 'coverage',
+  ) => import('react').JSX.Element;
+  catalog: { data: import('@guru/api-client').Catalog | undefined };
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='grid gap-2 sm:grid-cols-2'>
+      {report.duplicates > 0 && (
+        <label className={field}>
+          {t(`${k}.fields.mode`)}
+          <select
+            className={input}
+            value={mode}
+            onChange={(e) => setMode(e.target.value as EvalImportMode)}
+          >
+            {(['skip', 'update'] as const).map((m) => (
+              <option key={m} value={m}>
+                {t(`${k}.modes.${m}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className={field}>
+        {t(`${k}.fields.tool`)}
+        <select
+          className={input}
+          value={meta.tool ?? ''}
+          onChange={(e) =>
+            set('tool', (e.target.value || null) as EvalImportMeta['tool'])
+          }
+        >
+          <option value=''>{t(`${k}.fields.toolNone`)}</option>
+          {toolIds.map((tool) => (
+            <option key={tool} value={tool}>
+              {t(`evaluation.tools.${tool}.label`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.campaignType`)}
+        {text('campaign_type')}
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.account`)}
+        {text('account_id')}
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.currency`)}
+        <input
+          className={input}
+          list='g4-currencies'
+          value={meta.currency}
+          onChange={(e) => set('currency', e.target.value.toUpperCase())}
+        />
+        <datalist id='g4-currencies'>
+          {CURRENCIES.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.timeZone`)}
+        {text('time_zone')}
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.start`)}
+        <input
+          type='date'
+          className={input}
+          value={meta.period_start ?? ''}
+          onChange={(e) => set('period_start', e.target.value || null)}
+        />
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.end`)}
+        <input
+          type='date'
+          className={input}
+          value={meta.period_end ?? ''}
+          onChange={(e) => set('period_end', e.target.value || null)}
+        />
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.scope`)}
+        <select
+          className={input}
+          value={meta.scope}
+          onChange={(e) =>
+            set('scope', e.target.value as EvalImportMeta['scope'])
+          }
+        >
+          {(['company', 'product'] as const).map((s) => (
+            <option key={s} value={s}>
+              {t(`${k}.scopes.${s}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {meta.scope === 'product' && (
+        <label className={field}>
+          {t(`${k}.fields.product`)}
+          <select
+            className={input}
+            value={meta.product_id}
+            onChange={(e) => set('product_id', e.target.value)}
+          >
+            <option value=''>{t(`${k}.fields.productNone`)}</option>
+            {catalog.data?.products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className={field}>
+        {t(`${k}.fields.objectId`)}
+        {text('object_id')}
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.conversion`)}
+        {text('conversion_definition')}
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.conversionKind`)}
+        <select
+          className={input}
+          value={meta.conversion_kind ?? ''}
+          onChange={(e) =>
+            set(
+              'conversion_kind',
+              (e.target.value || null) as EvalImportMeta['conversion_kind'],
+            )
+          }
+        >
+          <option value=''>{t(`${k}.conversionKinds.none`)}</option>
+          {(['lead', 'other'] as const).map((c) => (
+            <option key={c} value={c}>
+              {t(`${k}.conversionKinds.${c}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={field}>
+        {t(`${k}.fields.sales`)}
+        <select
+          className={input}
+          value={meta.sales_definition}
+          onChange={(e) =>
+            set(
+              'sales_definition',
+              e.target.value as EvalImportMeta['sales_definition'],
+            )
+          }
+        >
+          {(['orders', 'paid_sales'] as const).map((s) => (
+            <option key={s} value={s}>
+              {t(`${k}.sales.${s}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {report.direct && (
+        <label className={field}>
+          {t(`${k}.fields.coverage`)}
+          {text('coverage')}
+        </label>
+      )}
+    </div>
   );
 }
