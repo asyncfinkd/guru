@@ -7037,7 +7037,7 @@ export interface components {
             relative?: string | null;
         };
         /** @enum {string} */
-        EvalApprovedReason: "no_link" | "no_fact" | "plan_comparison_missing" | "coverage" | "time_zone" | "currency" | "vat" | "attribution" | "conversion_definition" | "goal" | "missing_metric";
+        EvalApprovedReason: "no_link" | "no_eligible_plan" | "no_fact" | "plan_comparison_missing" | "coverage" | "time_zone" | "currency" | "vat" | "attribution" | "conversion_definition" | "goal" | "missing_metric";
         /** @description «4. Связка с бизнесом» row. */
         EvalBridgeRow: {
             cac?: string | null;

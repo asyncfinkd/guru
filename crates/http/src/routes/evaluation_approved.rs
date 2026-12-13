@@ -55,6 +55,7 @@ pub struct EvalApprovedChoice {
 #[serde(rename_all = "snake_case")]
 pub enum EvalApprovedReason {
     NoLink,
+    NoEligiblePlan,
     NoFact,
     PlanComparisonMissing,
     Coverage,
@@ -376,6 +377,7 @@ fn metric_reason(
 fn metrics(
     version: Option<&Version>,
     fact: Option<(&ReportRows<'_>, &EvalLandingResult)>,
+    has_eligible_plan: bool,
 ) -> Vec<EvalApprovedMetric> {
     [
         (Metric::Impressions, fact.and_then(|(_, r)| r.impressions)),
@@ -387,6 +389,7 @@ fn metrics(
     .map(|(metric, fact_value)| {
         let planned = version.and_then(|v| v.plan.metrics.get(&metric).copied());
         let reason = match (version, fact) {
+            (None, _) if !has_eligible_plan => Some(EvalApprovedReason::NoEligiblePlan),
             (None, _) => Some(EvalApprovedReason::NoLink),
             (_, None) => Some(EvalApprovedReason::NoFact),
             (Some(version), Some((report, landing)))
@@ -511,6 +514,7 @@ impl ComparisonInput<'_> {
                         });
                         (comparable, report.import.created_at, report.import.id)
                     });
+                let metrics = metrics(version, fact, !choices.is_empty());
                 rows.push(EvalApprovedComparison {
                     campaign_id: self.campaign.id,
                     campaign_name: self.campaign.name.clone(),
@@ -528,7 +532,7 @@ impl ComparisonInput<'_> {
                     source: fact.map(|(r, _)| r.import.file_name.clone()),
                     linked_version_id: version.map(|v| v.id),
                     versions: choices.into_iter().map(Version::choice).collect(),
-                    metrics: metrics(version, fact),
+                    metrics,
                 });
             }
         }
