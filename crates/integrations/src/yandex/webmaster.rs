@@ -1,13 +1,14 @@
 //! Yandex Webmaster API v4 (legacy `discoverWebmaster`, `identify`, `searchPages` summary): the user, the exact
 //! verified host of the project, its verification and the indexing summary.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use guru_domain::product_yandex::{RecrawlStatus, normalized_webmaster_url};
 use guru_domain::webmaster_audit::{self as audit, Reports};
+use guru_domain::webmaster_product_index::{MonitoredStatus, exact_url};
 
 use super::{Provider, Raw, Yandex, YandexError, YandexResult};
 
@@ -53,6 +54,28 @@ pub struct RecrawlSubmission {
     pub reused: bool,
 }
 
+#[derive(Deserialize)]
+struct SearchUrl {
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct SearchSamples {
+    count: usize,
+    samples: Vec<SearchUrl>,
+}
+
+#[derive(Deserialize)]
+struct MonitoredUrl {
+    url: String,
+    search_status: Option<MonitoredStatus>,
+}
+
+#[derive(Deserialize)]
+struct MonitoredUrls {
+    urls: Vec<MonitoredUrl>,
+}
+
 fn recrawl_path(user_id: &str, host_id: &str) -> String {
     format!(
         "/v4/user/{}/hosts/{}/recrawl/queue",
@@ -82,6 +105,81 @@ pub fn map_error(raw: &Raw) -> YandexError {
 }
 
 impl Yandex {
+    pub async fn webmaster_monitored_index(
+        &self,
+        token: &str,
+        host: &WebmasterHost,
+        wanted: &BTreeSet<String>,
+    ) -> YandexResult<BTreeMap<String, Vec<MonitoredStatus>>> {
+        let path = format!(
+            "/v4/user/{}/hosts/{}/important-urls",
+            encode(&host.user_id),
+            encode(&host.host_id),
+        );
+        let response = self.webmaster_get(token, &path).await?;
+        let reply: MonitoredUrls =
+            serde_json::from_value(response).map_err(|_| YandexError::ApiSchema)?;
+        let mut results = BTreeMap::<_, Vec<_>>::new();
+        for row in reply.urls {
+            if let Some((url, status)) = exact_url(&host.site, &row.url).zip(row.search_status)
+                && wanted.contains(&url)
+            {
+                results.entry(url).or_default().push(status);
+            }
+        }
+        Ok(results)
+    }
+
+    /// Fetch the bound site's available pages in search once per refresh.
+    pub async fn webmaster_index_samples(
+        &self,
+        token: &str,
+        host: &WebmasterHost,
+        wanted: &BTreeSet<String>,
+    ) -> YandexResult<BTreeSet<String>> {
+        let path = format!(
+            "/v4/user/{}/hosts/{}/search-urls/in-search/samples",
+            encode(&host.user_id),
+            encode(&host.host_id),
+        );
+        let mut offset = 0;
+        let mut count = None;
+        let mut seen = BTreeSet::new();
+        let mut results = BTreeSet::new();
+        while offset < count.unwrap_or(50_000) {
+            let response = self
+                .webmaster_get(token, &format!("{path}?offset={offset}&limit=100"))
+                .await?;
+            let reply: SearchSamples =
+                serde_json::from_value(response).map_err(|_| YandexError::ApiSchema)?;
+            let available = reply.count.min(50_000);
+            if count
+                .replace(available)
+                .is_some_and(|previous| previous != available)
+                || reply.samples.len() > 100
+                || offset + reply.samples.len() > available
+                || (reply.samples.is_empty() && offset < available)
+            {
+                return Err(YandexError::InventoryPartial);
+            }
+            offset += reply.samples.len();
+            for row in reply.samples {
+                if let Some(url) = exact_url(&host.site, &row.url)
+                    && wanted.contains(&url)
+                {
+                    results.insert(url);
+                }
+                if !seen.insert(row.url) {
+                    return Err(YandexError::InventoryPartial);
+                }
+            }
+            if results.len() == wanted.len() {
+                break;
+            }
+        }
+        Ok(results)
+    }
+
     async fn webmaster_get_raw(&self, token: &str, path: &str) -> YandexResult<Raw> {
         self.send(
             Provider::Webmaster,

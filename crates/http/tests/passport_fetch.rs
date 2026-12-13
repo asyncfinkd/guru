@@ -908,3 +908,226 @@ async fn product_yandex_goal_from_counter_goals(pool: PgPool) {
     assert!(body["yandex"]["goal"].is_null());
     assert_eq!(body["yandex"]["main_action"], "Оформить заказ");
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn webmaster_refresh_updates_exact_product_search_statuses(pool: PgPool) {
+    use wiremock::matchers::query_param;
+
+    let stub = MockServer::start().await;
+    let monitored_path = r"^/v4/user/1/hosts/[^/]+/important-urls$";
+    let samples_path = r"^/v4/user/1/hosts/[^/]+/search-urls/in-search/samples$";
+    Mock::given(method("GET")).and(path_regex(monitored_path))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"urls":[
+            {"url":"https://pizza.ru/koza-yolka","search_status":{
+                "searchable":false,"excluded_url_status":"LOW_QUALITY","target_url":"https://pizza.ru/other"
+            }},
+            {"url":"https://other.ru/unknown","search_status":{"searchable":true}}
+        ]}))).expect(1).mount(&stub).await;
+    let page = (0..100)
+        .map(|id| json!({"url":format!("https://pizza.ru/item-{id}")}))
+        .collect::<Vec<_>>();
+    Mock::given(method("GET"))
+        .and(path_regex(samples_path))
+        .and(query_param("offset", "0"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"count":101,"samples":page})))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(samples_path))
+        .and(query_param("offset", "100"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"count":101,"samples":[
+                {"url":"https://pizza.ru/abazhur"}
+            ]})),
+        )
+        .expect(1)
+        .mount(&stub)
+        .await;
+
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let kind = guru_http::jobs::webmaster_product_index::KIND;
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state)
+            .into_iter()
+            .filter(|handler| handler.kind() == kind)
+            .collect(),
+    );
+    let (_, _, cookie) = call(
+        &app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({
+            "email":"webmaster-index@example.com","name":"Тест","password":"очень-длинный-пароль"
+        })),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user: Uuid = me["id"].as_str().unwrap().parse().unwrap();
+    let (_, project, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name":"Мастерская"})),
+    )
+    .await;
+    let project: Uuid = project["id"].as_str().unwrap().parse().unwrap();
+    let root = format!("/api/projects/{project}");
+    let url = |suffix: &str| format!("{root}/{suffix}");
+    let (status, _, _) = call(
+        &app,
+        "PUT",
+        &url("profile"),
+        c,
+        Some(json!({"website":"https://pizza.ru/"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, category, _) = call(
+        &app,
+        "POST",
+        &url("categories"),
+        c,
+        Some(json!({"name":"Подарки"})),
+    )
+    .await;
+    let mut ids = Vec::new();
+    let mut products = serde_json::Map::new();
+    for (name, path) in [
+        ("Абажур", "/abazhur"),
+        ("Коза", "/koza-yolka"),
+        ("Другая страница", "/other"),
+    ] {
+        let (_, product, _) = call(
+            &app,
+            "POST",
+            &url("products"),
+            c,
+            Some(json!({
+                "name":name,"continuum":"pure_product","primary_category_id":category["id"]
+            })),
+        )
+        .await;
+        let id = product["id"].as_str().unwrap().to_owned();
+        products.insert(id.clone(), json!(format!("https://pizza.ru{path}")));
+        ids.push(id);
+    }
+    let (status, result, _) = call(
+        &app,
+        "PUT",
+        &url("marketing-system"),
+        c,
+        Some(json!({
+            "infra":[],"channels":[],"platform":{"products":products}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result:?}");
+    let product = |index: usize| url(&format!("products/{}/traffic-readiness", ids[index]));
+    let (_, manual, _) = call(
+        &app,
+        "PUT",
+        &format!("{}/yandex/values", product(1)),
+        c,
+        Some(json!({
+            "indexed":"yes","checked_note":"Ручная проверка от 12 декабря"
+        })),
+    )
+    .await;
+    assert_eq!(
+        manual["yandex"]["checked_note"],
+        "Ручная проверка от 12 декабря"
+    );
+    grant(
+        &pool,
+        project,
+        user,
+        "webmaster",
+        "https:pizza.ru:443",
+        "https://pizza.ru/",
+        &[],
+    )
+    .await;
+    let refresh = || async {
+        let (status, result, _) = call(
+            &app,
+            "POST",
+            &url("passport-metrics/fetch"),
+            c,
+            Some(json!({"source":"webmaster"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{result:?}");
+    };
+    let read = |index| {
+        let uri = product(index);
+        let app = &app;
+        async move {
+            let (status, result, _) = call(app, "GET", &uri, c, None).await;
+            assert_eq!(status, StatusCode::OK, "{result:?}");
+            result["yandex"].clone()
+        }
+    };
+    refresh().await;
+    refresh().await;
+    assert_eq!(read(0).await["webmaster_index"]["state"], "checking");
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let shade = read(0).await;
+    let shade_verified = shade["webmaster_index"]["evidence"].clone();
+    assert_eq!(shade_verified["indexed"], "yes");
+    assert_eq!(shade_verified["source"], "search_list");
+    let goat = read(1).await;
+    assert_eq!(goat["webmaster_index"]["evidence"]["indexed"], "no");
+    assert_eq!(
+        goat["webmaster_index"]["evidence"]["exclusion_reason"],
+        "LOW_QUALITY"
+    );
+    assert_eq!(goat["checked_note"], "Ручная проверка от 12 декабря");
+    let other = read(2).await;
+    assert_eq!(other["webmaster_index"]["state"], "unconfirmed");
+    assert_eq!(other["webmaster_index"]["evidence"], Value::Null);
+
+    stub.verify().await;
+    stub.reset().await;
+    Mock::given(method("GET"))
+        .and(path_regex(monitored_path))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"urls":[
+            {"url":"https://pizza.ru/abazhur","search_status":{"searchable":false}}
+        ]})))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(samples_path))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"count":1,"samples":[
+                {"url":"https://pizza.ru/abazhur"}
+            ]})),
+        )
+        .expect(1)
+        .mount(&stub)
+        .await;
+    refresh().await;
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let changed = read(0).await;
+    assert_eq!(changed["webmaster_index"]["state"], "unconfirmed");
+    assert_eq!(changed["webmaster_index"]["evidence"], shade_verified);
+    assert_eq!(
+        read(1).await["webmaster_index"]["evidence"],
+        goat["webmaster_index"]["evidence"]
+    );
+
+    sqlx::query("update company_marketing_system set platform = jsonb_set(platform, array['products',$2], to_jsonb($3::text)) where project_id = $1")
+        .bind(project).bind(&ids[0]).bind("https://pizza.ru/abazhur?variant=new")
+        .execute(&pool).await.unwrap();
+    let switched = read(0).await;
+    assert_eq!(switched["webmaster_index"]["state"], "not_checked");
+    assert_eq!(switched["webmaster_index"]["evidence"], Value::Null);
+}

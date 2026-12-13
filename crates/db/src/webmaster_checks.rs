@@ -34,6 +34,22 @@ pub async fn list(
     .await
 }
 
+pub async fn product_index(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<Option<WebmasterCheck>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select c.kind, c.checked_at, c.result from webmaster_checks c
+          where c.project_id = $1 and c.kind = 'product_index' and {}",
+        project_access("c.project_id", "$2")
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+}
+
 /// Replaces the read of `kind`.
 pub async fn upsert(
     pool: &PgPool,

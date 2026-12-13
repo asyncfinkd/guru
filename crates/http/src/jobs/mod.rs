@@ -4,6 +4,7 @@
 pub mod cleanup;
 pub mod direct_import;
 pub mod passport_fetch;
+pub mod webmaster_product_index;
 
 use std::sync::Arc;
 
@@ -29,9 +30,10 @@ pub fn handlers(state: AppState) -> Vec<Arc<dyn Handler>> {
             source: guru_domain::yandex::Source::Direct,
         }),
         Arc::new(passport_fetch::PassportFetch {
-            state,
+            state: state.clone(),
             source: guru_domain::yandex::Source::Webmaster,
         }),
+        Arc::new(webmaster_product_index::WebmasterProductIndex { state }),
     ]
 }
 

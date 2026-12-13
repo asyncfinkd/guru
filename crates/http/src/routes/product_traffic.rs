@@ -229,6 +229,9 @@ pub struct ProductYandexGroup {
     pub main_action: String,
     /// «Страница в индексе».
     pub indexed: Option<Indexed>,
+    /// Search presence for the selected Gate 0 URL after a project Webmaster refresh.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webmaster_index: Option<ProductWebmasterIndex>,
     pub webmaster_technical: Option<audit::PageResult>,
     pub webmaster_recrawl: Option<ProductWebmasterRecrawl>,
     /// «Когда и что проверялось».
@@ -242,6 +245,21 @@ pub struct ProductYandexGroup {
     /// The product goal picked in Метрика step 2 (issue #4); none = «Не выбрана».
     pub goal: Option<ProductYandexGoal>,
     pub services: Vec<ProductYandexService>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProductWebmasterIndexState {
+    NotChecked,
+    Checking,
+    Confirmed,
+    Unconfirmed,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProductWebmasterIndex {
+    pub state: ProductWebmasterIndexState,
+    pub evidence: Option<guru_domain::webmaster_product_index::ProductIndexEvidence>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -329,6 +347,7 @@ struct Context {
     direct_applicable: bool,
     webmaster_applicable: bool,
     webmaster_technical: Option<audit::PageResult>,
+    webmaster_index: Option<ProductWebmasterIndex>,
     webmaster_site: String,
     webmaster_connection: crate::routes::yandex::SourceView,
     direct_account: &'static str,
@@ -515,11 +534,26 @@ async fn load(
         company_pages.as_ref().filter(|_| company_page_is_indexable),
         Utc::now(),
     );
+    let webmaster_index = product_index_view(
+        pool,
+        user.id,
+        pid,
+        &company_state.website,
+        &url,
+        company_state
+            .webmaster
+            .connection
+            .resource
+            .as_ref()
+            .map(|r| r.id.as_str()),
+    )
+    .await?;
     Ok(Context {
         product_id,
         metrika: metrika_fields(pool, user, pid).await?,
         yandex: values,
         webmaster_technical: technical,
+        webmaster_index,
         webmaster_site: company_state.website,
         webmaster_connection: company_state.webmaster.connection,
         reviews: guru_db::product_yandex::reviews(pool, user.id, pid, product_id).await?,
@@ -543,6 +577,53 @@ async fn load(
         marks: guru_db::product_services::marks(pool, user.id, pid, product_id).await?,
         states: guru_db::product_services::states(pool, user.id, pid, product_id).await?,
     })
+}
+
+async fn product_index_view(
+    pool: &sqlx::PgPool,
+    user: Uuid,
+    project: Uuid,
+    website: &str,
+    url: &str,
+    current_host: Option<&str>,
+) -> ApiResult<Option<ProductWebmasterIndex>> {
+    use ProductWebmasterIndexState::{Checking, Confirmed, NotChecked, Unconfirmed};
+    use guru_domain::webmaster_product_index::{Snapshot, exact_url};
+    let (snapshot, job) = tokio::try_join!(
+        guru_db::webmaster_checks::product_index(pool, user, project),
+        guru_db::jobs::latest(
+            pool,
+            user,
+            project,
+            crate::jobs::webmaster_product_index::KIND
+        ),
+    )?;
+    if snapshot.is_none() && job.is_none() {
+        return Ok(None);
+    }
+    let site = guru_domain::yandex::target(website);
+    let snapshot = snapshot
+        .and_then(|row| serde_json::from_value::<Snapshot>(row.result.0).ok())
+        .filter(|row| {
+            site.as_ref() == Some(&row.site) && current_host.is_none_or(|host| host == row.host_id)
+        });
+    let url = site.as_deref().and_then(|site| exact_url(site, url));
+    let job = job
+        .filter(|job| current_host.is_some() && job.payload.0["host_id"].as_str() == current_host);
+    let evidence = snapshot
+        .as_ref()
+        .zip(url.as_ref())
+        .and_then(|(row, url)| row.confirmed.get(url))
+        .cloned();
+    let state = match (url.as_ref(), job.as_ref(), snapshot.as_ref()) {
+        (None, _, _) => NotChecked,
+        (_, Some(job), _) if matches!(job.status.as_str(), "queued" | "running") => Checking,
+        (_, Some(job), _) if job.status == "failed" => Unconfirmed,
+        (Some(url), _, Some(row)) if row.verified.contains(url) => Confirmed,
+        (Some(url), _, Some(row)) if row.attempted.contains(url) => Unconfirmed,
+        _ => NotChecked,
+    };
+    Ok(Some(ProductWebmasterIndex { state, evidence }))
 }
 
 fn link(l: domain::StepLink, url: &str) -> Option<ProductLink> {
@@ -764,6 +845,7 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
         counter_id: c.metrika.counter_id.clone().unwrap_or_default(),
         main_action: c.yandex.main_action.clone().unwrap_or_default(),
         indexed: c.yandex.indexed.as_deref().and_then(Indexed::from_key),
+        webmaster_index: c.webmaster_index.clone(),
         webmaster_technical: c.webmaster_technical.clone(),
         webmaster_recrawl: c.webmaster_recrawl().map(|stored| stored.task),
         checked_note: c.yandex.checked_note.clone().unwrap_or_default(),

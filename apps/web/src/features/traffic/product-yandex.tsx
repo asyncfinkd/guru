@@ -766,23 +766,28 @@ function WebmasterStepSources({
         )}
       {recrawlControl}
 
-      <label className='flex flex-col gap-1 text-xs'>
-        <span className='text-ink-muted'>{t(`${k}.indexed`)}</span>
-        <select
-          className={input}
-          value={y.indexed ?? ''}
-          disabled={disabled}
-          onChange={(e) =>
-            onValues({
-              indexed: (e.target.value || null) as ProductYandexIndexed | null,
-            })
-          }
-        >
-          <option value=''>{t(`${k}.notChecked`)}</option>
-          <option value='yes'>{t(`${k}.yes`)}</option>
-          <option value='no'>{t(`${k}.no`)}</option>
-        </select>
-      </label>
+      {y.webmaster_index ? (
+        <WebmasterIndexStatus index={y.webmaster_index} />
+      ) : (
+        <label className='flex flex-col gap-1 text-xs'>
+          <span className='text-ink-muted'>{t(`${k}.indexed`)}</span>
+          <select
+            className={input}
+            value={y.indexed ?? ''}
+            disabled={disabled}
+            onChange={(e) =>
+              onValues({
+                indexed: (e.target.value ||
+                  null) as ProductYandexIndexed | null,
+              })
+            }
+          >
+            <option value=''>{t(`${k}.notChecked`)}</option>
+            <option value='yes'>{t(`${k}.yes`)}</option>
+            <option value='no'>{t(`${k}.no`)}</option>
+          </select>
+        </label>
+      )}
       <label className='flex flex-col gap-1 text-xs'>
         <span className='text-ink-muted'>{t(`${k}.checkedNote`)}</span>
         <input
@@ -797,6 +802,45 @@ function WebmasterStepSources({
           }}
         />
       </label>
+    </div>
+  );
+}
+
+function WebmasterIndexStatus({
+  index,
+}: {
+  index: NonNullable<ProductTrafficReadiness['yandex']['webmaster_index']>;
+}) {
+  const { t, i18n } = useTranslation();
+  const evidence = index.evidence;
+  const reason = evidence?.exclusion_reason;
+  return (
+    <div className='flex flex-col gap-1 text-xs'>
+      <span className='text-ink-muted'>{t(`${k}.indexed`)}</span>
+      <strong>{t(`${k}.${evidence?.indexed ?? 'notChecked'}`)}</strong>
+      {evidence && (
+        <span className='text-ink-muted'>
+          {t(`${k}.indexEvidence.checked`, {
+            source: t(`${k}.indexEvidence.source.${evidence.source}`),
+            date: new Date(evidence.checked_at).toLocaleString(i18n.language),
+          })}
+        </span>
+      )}
+      {reason && (
+        <span>
+          {t(`${k}.indexEvidence.reason.${reason}`, {
+            defaultValue: t(`${k}.indexEvidence.reasonUnknown`, {
+              code: reason,
+            }),
+          })}
+        </span>
+      )}
+      {index.state === 'checking' && (
+        <span>{t(`${k}.indexEvidence.checking`)}</span>
+      )}
+      {index.state === 'unconfirmed' && (
+        <span>{t(`${k}.indexEvidence.unconfirmed`)}</span>
+      )}
     </div>
   );
 }

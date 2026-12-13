@@ -77,6 +77,36 @@ describe('Яндекс Вебмастер · Продукт/Услуга: the se
       screen.queryByRole('button', { name: 'Проверить URL продукта' }),
     ).not.toBeInTheDocument();
   });
+
+  it('displays the dated Webmaster evidence and keeps the manual note after an inconclusive refresh', () => {
+    const d = data('https://k-apple.ru/koza-yolka', 'yes');
+    d.yandex.checked_note = 'Ручная проверка от 12 декабря';
+    d.yandex.webmaster_index = {
+      state: 'unconfirmed',
+      evidence: {
+        indexed: 'no',
+        source: 'important_pages',
+        checked_at: '2026-12-12T10:00:00Z',
+        exclusion_reason: 'LOW_QUALITY',
+      },
+    };
+    webmaster(d);
+    expect(screen.getByText('Нет', { exact: true })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Мониторинг важных страниц · Яндекс Вебмастер/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Малоценная или маловостребованная страница.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Обновление не подтвердило состояние страницы в поиске.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByDisplayValue('Ручная проверка от 12 декабря'),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('product Webmaster recrawl', () => {

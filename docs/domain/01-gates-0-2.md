@@ -3578,7 +3578,19 @@ options show the product name alone, as on live). For the chosen product (legacy
     same page rules. A redirect to a different path or query, noindex, robots
     blocking or a non-HTTPS result cannot confirm readiness. A missing or
     inconclusive result does not pass. The saved product evidence is independent
-    of the manual search-index fields and does not request recrawling.
+    of search presence and does not request recrawling.
+  - The connected Webmaster card's «Обновить» in the Passport queues one
+    deduplicated check for all current product URLs from Gate 0. For the bound
+    site, an exact URL in the available search list or a positive monitoring
+    result confirms «Да». A negative monitoring result can confirm «Нет» and an
+    exclusion reason. The absence of a URL and historical removal events provide
+    no current proof. Contradictory or incomplete results keep the previous
+    confirmation for that URL, with its source and check time. If there is no
+    confirmation, the field shows «Не проверено». The manual note is preserved.
+    The check never adds a page to monitoring.
+    [Search samples](https://yandex.ru/dev/webmaster/doc/ru/reference/hosts-indexing-insearch-samples)
+    ·
+    [Important page monitoring](https://yandex.ru/dev/webmaster/doc/ru/reference/host-id-important-urls)
   - `POST …/yandex/webmaster-recrawl` runs only from a product action. Sending
     checks the current Gate 0 URL and robots.txt, then uses the project's bound
     Webmaster host and reuses an existing queued task for that URL. The task ID
