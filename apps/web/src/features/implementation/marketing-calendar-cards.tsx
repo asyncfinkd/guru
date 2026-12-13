@@ -188,6 +188,35 @@ function TemplateBody({
   );
 }
 
+function PlanSummary({ plan }: { plan: CalendarPlanView }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {plan.yearless && <p>{t(`${kc}.plan.yearless`)}</p>}
+      {plan.status && (
+        <p className='flex items-center gap-2'>
+          <span
+            className={pill(
+              plan.status === 'ready_launch' ? 'done' : 'neutral',
+            )}
+          >
+            {t(`${kc}.plan.status.${plan.status}`)}
+          </span>
+          {t(`${kc}.plan.decisionText.${plan.decision ?? 'none'}`)}
+        </p>
+      )}
+      <p>
+        {plan.campaign
+          ? t(`${kc}.plan.campaignLine`, { text: plan.campaign })
+          : t(`${kc}.noPlan`)}
+      </p>
+      {plan.preparation && (
+        <p>{t(`${kc}.plan.preparationLine`, { text: plan.preparation })}</p>
+      )}
+    </>
+  );
+}
+
 /** A plan of an occasion for one owner (legacy `g6CalendarLegacyPlan`). */
 function PlanBlock({
   projectId,
@@ -240,27 +269,7 @@ function PlanBlock({
   return (
     <div className='flex flex-col gap-1 rounded-md bg-canvas px-3 py-2'>
       <strong>{owner}</strong>
-      {plan.yearless && <p>{t(`${kc}.plan.yearless`)}</p>}
-      {plan.status && (
-        <p className='flex items-center gap-2'>
-          <span
-            className={pill(
-              plan.status === 'ready_launch' ? 'done' : 'neutral',
-            )}
-          >
-            {t(`${kc}.plan.status.${plan.status}`)}
-          </span>
-          {t(`${kc}.plan.decisionText.${plan.decision ?? 'none'}`)}
-        </p>
-      )}
-      <p>
-        {plan.campaign
-          ? t(`${kc}.plan.campaignLine`, { text: plan.campaign })
-          : t(`${kc}.noPlan`)}
-      </p>
-      {plan.preparation && (
-        <p>{t(`${kc}.plan.preparationLine`, { text: plan.preparation })}</p>
-      )}
+      <PlanSummary plan={plan} />
       <details>
         <summary className='cursor-pointer text-sm'>
           {t(`${kc}.plan.${planned ? 'change' : 'schedule'}`)}

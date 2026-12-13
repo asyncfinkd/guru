@@ -163,71 +163,6 @@ export function CookieCard({
     if (m.kind === 'clarify') return t(`${ck}.messages.clarify`);
     return t(`${ck}.messages.${m.kind}`);
   })();
-  const approveButton = (
-    <button type='button' className={button} onClick={approve}>
-      {t(`${ck}.approve`)}
-    </button>
-  );
-  const verifyLink = (
-    <Link
-      to='/projects/$projectId/gates/$gateSlug'
-      params={{ projectId, gateSlug: 'traffic-readiness' }}
-      className='self-start text-xs underline'
-    >
-      {t(`${ck}.openVerification`)}
-    </Link>
-  );
-  const focusButton = (id: string, label: string) => (
-    <button type='button' className={button} onClick={() => focus(id)}>
-      {label}
-    </button>
-  );
-  const action = (() => {
-    switch (m.kind) {
-      case 'clarify':
-        return (
-          <button
-            type='button'
-            className={button}
-            onClick={() => jump('marketing-system')}
-          >
-            {t(`${ck}.openAnswer`, { name: answerName(m.question) })}
-          </button>
-        );
-      case 'privacy_url':
-        return (
-          <button
-            type='button'
-            className={button}
-            onClick={() => jump('marketing-system')}
-          >
-            {t(`${ck}.openPrivacyUrl`)}
-          </button>
-        );
-      case 'zone':
-        return focusButton('cookie-zone', t(`${ck}.actions.zone`));
-      case 'choose_reject':
-      case 'three_actions':
-        return focusButton('cookie-mode', t(`${ck}.actions.mode`));
-      case 'categories':
-        return focusButton(
-          'cookie-category-analytics',
-          t(`${ck}.actions.categories`),
-        );
-      case 'fill_text':
-      case 'fill_widget':
-      case 'fill_category':
-        return focusButton(`cookie-text-${m.field}`, t(`${ck}.actions.text`));
-      case 'approve':
-      case 'changed':
-        return config ? null : approveButton;
-      case 'approved':
-        return config ? null : verifyLink;
-      default:
-        return null;
-    }
-  })();
-
   // «Согласуемые действия посетителя»: reject-capable modes when consent is required.
   const modeOptions = [
     ...(cookie.none_allowed ? ['none'] : []),
@@ -318,7 +253,11 @@ export function CookieCard({
         role='status'
       >
         <p>{reason}</p>
-        {action}
+        <CookieNextAction
+          cookie={cookie}
+          projectId={projectId}
+          approve={approve}
+        />
       </aside>
       {config ? (
         <T972Editor
@@ -327,9 +266,15 @@ export function CookieCard({
           planFields={planFields}
           setField={setField}
           approve={
-            ['approve', 'changed'].includes(m.kind) ? approveButton : null
+            ['approve', 'changed'].includes(m.kind) ? (
+              <CookieApproveButton approve={approve} />
+            ) : null
           }
-          verify={cookie.approved ? verifyLink : null}
+          verify={
+            cookie.approved ? (
+              <CookieVerificationLink projectId={projectId} />
+            ) : null
+          }
           copy={() =>
             copy(
               [
@@ -410,6 +355,90 @@ export function CookieCard({
       )}
     </LazyDetails>
   );
+}
+
+function CookieApproveButton({ approve }: { approve: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button type='button' className={button} onClick={approve}>
+      {t(`${ck}.approve`)}
+    </button>
+  );
+}
+
+function CookieVerificationLink({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  return (
+    <Link
+      to='/projects/$projectId/gates/$gateSlug'
+      params={{ projectId, gateSlug: 'traffic-readiness' }}
+      className='self-start text-xs underline'
+    >
+      {t(`${ck}.openVerification`)}
+    </Link>
+  );
+}
+
+function CookieNextAction({
+  cookie,
+  projectId,
+  approve,
+}: {
+  cookie: CookieAudit;
+  projectId: string;
+  approve: () => void;
+}) {
+  const { t } = useTranslation();
+  const { config, message: m } = cookie;
+  const answerName = (q: string) => t(`${ck}.answers.${q}`);
+  const focusButton = (id: string, label: string) => (
+    <button type='button' className={button} onClick={() => focus(id)}>
+      {label}
+    </button>
+  );
+  switch (m.kind) {
+    case 'clarify':
+      return (
+        <button
+          type='button'
+          className={button}
+          onClick={() => jump('marketing-system')}
+        >
+          {t(`${ck}.openAnswer`, { name: answerName(m.question) })}
+        </button>
+      );
+    case 'privacy_url':
+      return (
+        <button
+          type='button'
+          className={button}
+          onClick={() => jump('marketing-system')}
+        >
+          {t(`${ck}.openPrivacyUrl`)}
+        </button>
+      );
+    case 'zone':
+      return focusButton('cookie-zone', t(`${ck}.actions.zone`));
+    case 'choose_reject':
+    case 'three_actions':
+      return focusButton('cookie-mode', t(`${ck}.actions.mode`));
+    case 'categories':
+      return focusButton(
+        'cookie-category-analytics',
+        t(`${ck}.actions.categories`),
+      );
+    case 'fill_text':
+    case 'fill_widget':
+    case 'fill_category':
+      return focusButton(`cookie-text-${m.field}`, t(`${ck}.actions.text`));
+    case 'approve':
+    case 'changed':
+      return config ? null : <CookieApproveButton approve={approve} />;
+    case 'approved':
+      return config ? null : <CookieVerificationLink projectId={projectId} />;
+    default:
+      return null;
+  }
 }
 
 function CookieSources({

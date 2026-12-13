@@ -520,40 +520,7 @@ export function SearchPlanStep({
           {reasons.join(', ')}
         </p>
       )}
-      <div className='grid gap-2 sm:grid-cols-2'>
-        {CONTEXT.map(([field, label]) => {
-          const current = ctx[field as keyof typeof ctx] as string;
-          return (
-            <label key={field} className='flex flex-col gap-0.5'>
-              <span className='text-ink-muted'>{t(`${kp}.${label}`)}</span>
-              <input
-                key={current}
-                defaultValue={current}
-                maxLength={field === 'currency' ? 3 : undefined}
-                placeholder={field === 'currency' ? 'RUB' : undefined}
-                className={input}
-                disabled={pending}
-                onBlur={(e) => save(field, e.target.value, current)}
-              />
-            </label>
-          );
-        })}
-        <label className='flex flex-col gap-0.5'>
-          <span className='text-ink-muted'>{t(`${kp}.timeZone`)}</span>
-          <select
-            className={input}
-            value={ctx.time_zone}
-            disabled={pending}
-            onChange={(e) => save('time_zone', e.target.value, ctx.time_zone)}
-          >
-            {plan.time_zones.map((z) => (
-              <option key={z} value={z}>
-                {z}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <SearchPlanContext ctx={ctx} pending={pending} save={save} plan={plan} />
       <PlanGoal goal={plan.goal} />
       {approved && (
         <details className='rounded border border-line p-2'>
@@ -613,6 +580,56 @@ export function SearchPlanStep({
           versionId={approved.id}
         />
       )}
+    </div>
+  );
+}
+
+function SearchPlanContext({
+  ctx,
+  pending,
+  save,
+  plan,
+}: {
+  ctx: ProductPaidTools['search']['plan']['context'];
+  pending: boolean;
+  save: (field: SearchField, value: string, current: string) => void;
+  plan: ProductPaidTools['search']['plan'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='grid gap-2 sm:grid-cols-2'>
+      {CONTEXT.map(([field, label]) => {
+        const current = ctx[field as keyof typeof ctx] as string;
+        return (
+          <label key={field} className='flex flex-col gap-0.5'>
+            <span className='text-ink-muted'>{t(`${kp}.${label}`)}</span>
+            <input
+              key={current}
+              defaultValue={current}
+              maxLength={field === 'currency' ? 3 : undefined}
+              placeholder={field === 'currency' ? 'RUB' : undefined}
+              className={input}
+              disabled={pending}
+              onBlur={(e) => save(field, e.target.value, current)}
+            />
+          </label>
+        );
+      })}
+      <label className='flex flex-col gap-0.5'>
+        <span className='text-ink-muted'>{t(`${kp}.timeZone`)}</span>
+        <select
+          className={input}
+          value={ctx.time_zone}
+          disabled={pending}
+          onChange={(e) => save('time_zone', e.target.value, ctx.time_zone)}
+        >
+          {plan.time_zones.map((z) => (
+            <option key={z} value={z}>
+              {z}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }

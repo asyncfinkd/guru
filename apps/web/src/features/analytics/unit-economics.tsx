@@ -420,60 +420,13 @@ function Calculator({
         <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
       )}
 
-      <Phase title={t(`${pk}.plan.title`)} note={t(`${pk}.plan.note`)}>
-        <div className='grid gap-3 sm:grid-cols-3'>
-          <Result
-            label={t(`${pk}.plan.start`)}
-            hint={t(`${pk}.plan.startHint`)}
-            value={goalDate(data.plan.start) ?? nodata}
-          />
-          <Result
-            label={t(`${pk}.plan.end`)}
-            hint={t(`${pk}.plan.endHint`)}
-            value={goalDate(data.plan.end) ?? nodata}
-          />
-          <Result
-            label={t(`${pk}.plan.volume`)}
-            hint={t(
-              `${pk}.plan.${data.plan.sales ? 'volumeSales' : 'volumeOther'}`,
-            )}
-            value={amount(data.plan.volume) ?? nodata}
-          />
-        </div>
-        <div>
-          <button
-            type='button'
-            className={smallButton}
-            onClick={() => jump('product-goal')}
-          >
-            {t(`${pk}.plan.openGoal`)}
-          </button>
-        </div>
-        <Sub title={t(`${pk}.plan.settings`)}>
-          <div className='grid gap-3 sm:grid-cols-3'>
-            {field(
-              'product.name',
-              t(`${pk}.plan.name`),
-              t(`${pk}.plan.nameHint`),
-              { type: 'text' },
-            )}
-            {select(
-              'product.type',
-              t(`${pk}.plan.type`),
-              t(`${pk}.plan.typeHint`),
-              [
-                ['product', t(`${pk}.plan.product`)],
-                ['service', t(`${pk}.plan.service`)],
-              ],
-            )}
-            <Result
-              label={t(`${pk}.plan.annual`)}
-              hint={t(`${pk}.plan.annualHint`)}
-              value={amount(calc.annual) ?? nodata}
-            />
-          </div>
-        </Sub>
-      </Phase>
+      <EconomicsPlanFields
+        data={data}
+        nodata={nodata}
+        field={field}
+        select={select}
+        calc={calc}
+      />
 
       <Phase title={t(`${pk}.cost.title`)} note={t(`${pk}.cost.note`)}>
         <h3 className='text-sm font-semibold'>{t(`${pk}.cost.perUnit`)}</h3>
@@ -502,287 +455,18 @@ function Calculator({
           {t(`${pk}.cost.addIndividual`)}
         </AddButton>
 
-        <Sub
-          title={t(`${pk}.cost.detailed`)}
-          summary={t(`${pk}.cost.detailedCount`, {
-            count:
-              p.base_materials.length +
-              p.work.length +
-              p.extra_materials.length,
-          })}
-        >
-          <Group
-            title={t(`${pk}.cost.materials`)}
-            hint={t(`${pk}.cost.materialsHint`)}
-          >
-            {model.materials.map((m, i) => {
-              const r = calc.materials[i];
-              const name = m.name || String(i + 1);
-              return (
-                <Line
-                  key={m.id}
-                  title={t(`${pk}.cost.material`, { n: i + 1 })}
-                  onRemove={() => remove('materials', m.id)}
-                >
-                  <div className='grid gap-3 sm:grid-cols-3'>
-                    {field(
-                      `materials.${i}.name`,
-                      t(`${pk}.cost.name`),
-                      h('name'),
-                      { type: 'text' },
-                    )}
-                    {field(
-                      `materials.${i}.cost`,
-                      t(`${pk}.cost.materialCost`),
-                      h('cost'),
-                    )}
-                    {field(
-                      `materials.${i}.qty`,
-                      t(`${pk}.cost.materialQty`),
-                      h('qty'),
-                    )}
-                    {select(
-                      `materials.${i}.unit`,
-                      t(`${pk}.cost.unit`),
-                      h('unit'),
-                      unitOptions(UNITS),
-                    )}
-                    {field(
-                      `materials.${i}.start`,
-                      t(`${pk}.cost.materialStart`, { unit: m.unit }),
-                      h('start'),
-                    )}
-                    {field(
-                      `materials.${i}.end`,
-                      t(`${pk}.cost.materialEnd`, { unit: m.unit }),
-                      h('end'),
-                    )}
-                  </div>
-                  <div className='grid gap-3 sm:grid-cols-2'>
-                    <Result
-                      label={t(`${pk}.cost.unitCost`, { name })}
-                      hint={t(`${pk}.cost.unitCostHint`)}
-                      value={money(r?.unit_cost) ?? nodata}
-                    />
-                    <Result
-                      label={t(`${pk}.cost.capital`, { name })}
-                      hint={t(`${pk}.cost.capitalHint`)}
-                      value={money(r?.capital) ?? nodata}
-                    />
-                  </div>
-                </Line>
-              );
-            })}
-            <AddButton onClick={() => add('materials')}>
-              {t(`${pk}.cost.addMaterial`)}
-            </AddButton>
-          </Group>
-
-          <Group title={t(`${pk}.cost.labor`)}>
-            {model.labor.map((x, i) => (
-              <Line
-                key={x.id}
-                title={t(`${pk}.cost.laborCard`)}
-                onRemove={() => remove('labor', x.id)}
-              >
-                <div className='grid gap-3 sm:grid-cols-3'>
-                  {field(`labor.${i}.name`, t(`${pk}.cost.name`), h('name'), {
-                    type: 'text',
-                  })}
-                  {field(
-                    `labor.${i}.cost`,
-                    t(`${pk}.cost.laborCost`),
-                    h('cost'),
-                  )}
-                  {field(
-                    `labor.${i}.hours`,
-                    t(`${pk}.cost.laborHours`),
-                    h('hours'),
-                  )}
-                </div>
-                <Result
-                  label={t(`${pk}.cost.hourCost`, {
-                    name: x.name || String(i + 1),
-                  })}
-                  hint={t(`${pk}.cost.hourCostHint`)}
-                  value={money(calc.labor[i]) ?? nodata}
-                />
-              </Line>
-            ))}
-            <AddButton onClick={() => add('labor')}>
-              {t(`${pk}.cost.addLabor`)}
-            </AddButton>
-          </Group>
-
-          <Group title={t(`${pk}.cost.base`)}>
-            {p.base_materials.map((x, i) => {
-              const r = calc.base[i];
-              const path = `product.base_materials.${i}`;
-              return (
-                <Line
-                  key={x.id}
-                  title={t(`${pk}.cost.baseCard`)}
-                  onRemove={() => remove('base_materials', x.id)}
-                >
-                  <div className='grid gap-3 sm:grid-cols-3'>
-                    {select(
-                      `${path}.material_id`,
-                      t(`${pk}.cost.pickMaterial`),
-                      h('materialId'),
-                      [
-                        ['', t(`${pk}.cost.pickMaterialEmpty`)],
-                        ...model.materials.map((m): [string, string] => [
-                          m.id,
-                          m.name || t(`${pk}.noName`),
-                        ]),
-                      ],
-                    )}
-                    {r?.area ? (
-                      <>
-                        {field(
-                          `${path}.width`,
-                          t(`${pk}.cost.width`),
-                          h('width'),
-                        )}
-                        {field(
-                          `${path}.length`,
-                          t(`${pk}.cost.length`),
-                          h('length'),
-                        )}
-                      </>
-                    ) : (
-                      <UsageCombo
-                        field={field}
-                        select={select}
-                        qty={`${path}.usage`}
-                        unit={`${path}.usage_unit`}
-                        label={t(`${pk}.cost.usage`)}
-                        result={r}
-                        unitLabel={t(`${pk}.cost.unit`)}
-                        h={h}
-                      />
-                    )}
-                    {field(`${path}.loss`, t(`${pk}.cost.baseLoss`), h('loss'))}
-                  </div>
-                  <Result
-                    label={t(`${pk}.cost.baseValue`, { n: i + 1 })}
-                    hint={t(`${pk}.cost.baseValueHint`)}
-                    value={money(r?.value) ?? nodata}
-                  />
-                </Line>
-              );
-            })}
-            <AddButton onClick={() => add('base_materials')}>
-              {t(`${pk}.cost.addBase`)}
-            </AddButton>
-          </Group>
-
-          <Group title={t(`${pk}.cost.work`)}>
-            {p.work.map((x, i) => (
-              <Line
-                key={x.id}
-                title={t(`${pk}.cost.workCard`)}
-                onRemove={() => remove('work', x.id)}
-              >
-                <div className='grid gap-3 sm:grid-cols-2'>
-                  {select(
-                    `product.work.${i}.labor_id`,
-                    t(`${pk}.cost.pickLabor`),
-                    h('laborId'),
-                    [
-                      ['', t(`${pk}.cost.pickLaborEmpty`)],
-                      ...model.labor.map((l): [string, string] => [
-                        l.id,
-                        l.name || t(`${pk}.noName`),
-                      ]),
-                    ],
-                  )}
-                  {field(
-                    `product.work.${i}.hours`,
-                    t(`${pk}.cost.workHours`),
-                    h('hours'),
-                  )}
-                </div>
-                <Result
-                  label={t(`${pk}.cost.workValue`, { n: i + 1 })}
-                  hint={t(`${pk}.cost.workValueHint`)}
-                  value={money(calc.work[i]) ?? nodata}
-                />
-              </Line>
-            ))}
-            <AddButton onClick={() => add('work')}>
-              {t(`${pk}.cost.addWork`)}
-            </AddButton>
-          </Group>
-
-          <Group title={t(`${pk}.cost.extra`)}>
-            {p.extra_materials.map((x, i) => {
-              const r = calc.extra[i];
-              const path = `product.extra_materials.${i}`;
-              return (
-                <Line
-                  key={x.id}
-                  title={t(`${pk}.cost.extraCard`)}
-                  onRemove={() => remove('extra_materials', x.id)}
-                >
-                  <div className='grid gap-3 sm:grid-cols-3'>
-                    {field(`${path}.name`, t(`${pk}.cost.name`), h('name'), {
-                      type: 'text',
-                    })}
-                    {field(
-                      `${path}.cost`,
-                      t(`${pk}.cost.extraCost`),
-                      h('cost'),
-                    )}
-                    {field(`${path}.qty`, t(`${pk}.cost.extraQty`), h('qty'))}
-                    {select(
-                      `${path}.unit`,
-                      t(`${pk}.cost.unit`),
-                      h('unit'),
-                      unitOptions(UNITS),
-                    )}
-                    <UsageCombo
-                      field={field}
-                      select={select}
-                      qty={`${path}.usage`}
-                      unit={`${path}.usage_unit`}
-                      label={t(`${pk}.cost.usage`)}
-                      result={r}
-                      unitLabel={t(`${pk}.cost.unit`)}
-                      h={h}
-                    />
-                    {field(
-                      `${path}.loss`,
-                      t(`${pk}.cost.extraLoss`),
-                      h('loss'),
-                    )}
-                  </div>
-                  <Result
-                    label={t(`${pk}.cost.extraValue`, { n: i + 1 })}
-                    hint={t(`${pk}.cost.baseValueHint`)}
-                    value={money(r?.value) ?? nodata}
-                  />
-                </Line>
-              );
-            })}
-            <AddButton onClick={() => add('extra_materials')}>
-              {t(`${pk}.cost.addExtra`)}
-            </AddButton>
-          </Group>
-
-          <div className='grid gap-3 sm:grid-cols-2'>
-            <Result
-              label={t(`${pk}.cost.totalBuy`)}
-              hint={t(`${pk}.cost.totalBuyHint`)}
-              value={money(calc.total_buy) ?? nodata}
-            />
-            <Result
-              label={t(`${pk}.cost.inventory`)}
-              hint={t(`${pk}.cost.inventoryHint`)}
-              value={money(calc.inventory) ?? nodata}
-            />
-          </div>
-        </Sub>
+        <DetailedCostInputs
+          p={p}
+          model={model}
+          calc={calc}
+          remove={remove}
+          field={field}
+          h={h}
+          select={select}
+          unitOptions={unitOptions}
+          nodata={nodata}
+          add={add}
+        />
 
         <Sub
           title={t(`${pk}.cost.quality`)}
@@ -801,57 +485,16 @@ function Calculator({
           </div>
         </Sub>
 
-        <Sub
-          title={t(`${pk}.cost.overhead`)}
-          summary={
-            model.budgets.length
-              ? (money(calc.budget_total) ?? nodata)
-              : t(`${pk}.cost.overheadNone`)
-          }
-        >
-          <p className='text-xs text-ink-muted'>
-            {t(`${pk}.cost.overheadHint`)}
-          </p>
-          {model.budgets.map((x, i) => (
-            <Line
-              key={x.id}
-              title={t(`${pk}.cost.budgetCard`)}
-              onRemove={() => remove('budgets', x.id)}
-            >
-              <div className='grid gap-3 sm:grid-cols-3'>
-                {field(`budgets.${i}.name`, t(`${pk}.cost.name`), h('name'), {
-                  type: 'text',
-                })}
-                {select(
-                  `budgets.${i}.category`,
-                  t(`${pk}.cost.category`),
-                  t(`${pk}.cost.categoryHint`),
-                  CATEGORIES.map((c): [string, string] => [c, c]),
-                )}
-                {field(
-                  `budgets.${i}.amount`,
-                  t(`${pk}.cost.budgetAmount`),
-                  h('amount'),
-                )}
-              </div>
-              <Result
-                label={t(`${pk}.cost.budgetPer`, {
-                  name: x.name || x.category,
-                })}
-                hint={t(`${pk}.cost.budgetPerHint`)}
-                value={money(calc.budgets[i]) ?? nodata}
-              />
-            </Line>
-          ))}
-          <AddButton onClick={() => add('budgets')}>
-            {t(`${pk}.cost.addBudget`)}
-          </AddButton>
-          <Result
-            label={t(`${pk}.cost.budgetTotal`)}
-            hint={t(`${pk}.cost.budgetTotalHint`)}
-            value={money(calc.budget_total) ?? nodata}
-          />
-        </Sub>
+        <OverheadCostFields
+          model={model}
+          calc={calc}
+          nodata={nodata}
+          remove={remove}
+          field={field}
+          h={h}
+          select={select}
+          add={add}
+        />
 
         <Result
           label={t(`${pk}.cost.full`)}
@@ -886,210 +529,778 @@ function Calculator({
         </Sub>
       </Phase>
 
-      <Phase title={t(`${pk}.price.title`)} note={t(`${pk}.price.note`)}>
-        <div className='grid gap-3 sm:grid-cols-2'>
-          {field(
-            'pricing.markup',
-            t(`${pk}.price.markup`),
-            calc.markup_matches_price && factor
-              ? t(`${pk}.price.markupSaved`, factor)
-              : t(`${pk}.price.markupHint`),
-          )}
-          {field(
-            'pricing.fees',
-            t(`${pk}.price.fees`),
-            t(`${pk}.price.feesHint`),
-          )}
-          {select(
-            'pricing.round',
-            t(`${pk}.price.round`),
-            t(`${pk}.price.roundHint`),
-            ROUNDS.map((r): [string, string] => [r, `${r} ₽`]),
-          )}
-          {field(
-            'pricing.actual',
-            t(`${pk}.price.actual`),
-            t(`${pk}.price.actualHint`),
-            {
-              placeholder: t(`${pk}.price.actualPlaceholder`),
-            },
-          )}
-        </div>
-        <div className='grid gap-3 sm:grid-cols-2'>
-          <Result
-            label={t(`${pk}.price.breakEven`)}
-            hint={t(`${pk}.price.breakEvenHint`)}
-            value={money(calc.break_even) ?? nodata}
-          />
-          <Result
-            label={t(`${pk}.price.markupPrice`)}
-            hint={t(`${pk}.price.markupPriceHint`)}
-            value={money(calc.markup_price) ?? nodata}
-          />
-        </div>
-        <Result
-          label={t(`${pk}.price.recommended`)}
-          hint={t(`${pk}.price.recommendedHint`)}
-          value={money(calc.recommended) ?? nodata}
-          strong
-        />
-      </Phase>
+      <EconomicsPriceFields
+        field={field}
+        calc={calc}
+        factor={factor}
+        select={select}
+        nodata={nodata}
+      />
 
-      <Phase title={t(`${pk}.result.title`)} note={financeNote}>
-        <div className='grid gap-3 sm:grid-cols-3'>
-          <Result
-            label={t(`${pk}.result.revenue`)}
-            hint={t(`${pk}.result.revenueHint`)}
-            value={money(calc.plan_revenue) ?? nodata}
-          />
-          <Result
-            label={t(`${pk}.result.profit`)}
-            hint={t(`${pk}.result.profitHint`)}
-            value={money(calc.plan_profit) ?? nodata}
-          />
-          <Result
-            label={t(`${pk}.result.margin`)}
-            hint={t(`${pk}.result.marginHint`)}
-            value={
-              calc.plan_margin === null || calc.plan_margin === undefined
-                ? nodata
-                : `${amount(calc.plan_margin)}%`
-            }
-          />
-        </div>
-        <p
-          className={`rounded-lg border px-3 py-2 text-sm ${
-            status.kind === 'below_break_even'
-              ? 'border-status-problem/40 text-status-problem'
-              : status.kind === 'covers'
-                ? 'border-status-ready/40 text-status-ready'
-                : 'border-line text-ink-muted'
-          }`}
-        >
-          {statusText}
-        </p>
-      </Phase>
+      <EconomicsResults
+        financeNote={financeNote}
+        calc={calc}
+        nodata={nodata}
+        status={status}
+        statusText={statusText}
+      />
 
-      <Phase title={t(`${pk}.check.title`)}>
-        <span
-          role='status'
-          className={`w-fit rounded-full border px-2 py-0.5 text-xs font-medium ${
-            state === 'ready'
-              ? 'border-status-ready/40 text-status-ready'
-              : state === 'error'
-                ? 'border-status-problem/40 text-status-problem'
-                : 'border-line text-ink-muted'
-          }`}
-        >
-          {t(`${pk}.check.${state}`)}
-        </span>
-        {withListKeys(calc.errors).map(({ item: e, key }) => (
-          <p
-            key={key}
-            role='alert'
-            className='rounded-lg border border-status-problem/40 px-3 py-2 text-sm text-status-problem'
-          >
-            {issueText(e, tr, pk)}
-          </p>
-        ))}
-        {calc.checklist.length ? (
-          <>
-            <p className='text-sm text-ink-muted'>
-              {!data.plan.start || !data.plan.end || !data.plan.volume
-                ? t(`${pk}.check.goalNote`)
-                : ''}
-              {t(`${pk}.check.need`)}
-            </p>
-            <ul className='list-disc pl-5 text-sm'>
-              {withListKeys(calc.checklist).map(({ item: c, key }) => (
-                <li key={key}>{issueText(c, tr, pk)}</li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          !calc.errors.length && (
-            <p className='text-sm text-ink-muted'>
-              {t(`${pk}.check.onlyEntered`)}
-            </p>
-          )
-        )}
-        <Sub title={t(`${pk}.check.use`)}>
-          <p className='text-sm text-ink-muted'>{t(`${pk}.check.use1`)}</p>
-          <p className='text-sm text-ink-muted'>{t(`${pk}.check.use2`)}</p>
-          <p className='text-sm text-ink-muted'>{t(`${pk}.check.use3`)}</p>
-        </Sub>
-        <p role='status' className='text-xs text-ink-muted print:hidden'>
-          {saving ? t(`${pk}.check.saving`) : t(`${pk}.check.saved`)}
-        </p>
-        <div className='print:hidden'>
-          <h3 className='mb-2 text-sm font-semibold'>
-            {t(`${pk}.check.tools`)}
-          </h3>
-          <div className='flex flex-wrap gap-2'>
-            <button
-              type='button'
-              className={smallButton}
-              onClick={() =>
-                download(
-                  'price-calculator.json',
-                  JSON.stringify(model, null, 2),
-                  'application/json',
-                )
-              }
-            >
-              {t(`${pk}.check.exportJson`)}
-            </button>
-            <label className={`${smallButton} cursor-pointer`}>
-              {t(`${pk}.check.importJson`)}
-              <input
-                type='file'
-                accept='application/json,.json'
-                className='hidden'
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void importJson(file);
-                }}
-              />
-            </label>
-            <button
-              type='button'
-              className={smallButton}
-              onClick={() =>
-                download(
-                  'price-calculator.csv',
-                  csv(data, tr, pk),
-                  'text/csv;charset=utf-8',
-                )
-              }
-            >
-              {t(`${pk}.check.exportCsv`)}
-            </button>
-            <button
-              type='button'
-              className={smallButton}
-              onClick={() => window.print()}
-            >
-              {t(`${pk}.check.print`)}
-            </button>
-            <button
-              type='button'
-              className={`${smallButton} text-status-problem`}
-              onClick={() => {
-                if (!window.confirm(t(`${pk}.check.resetConfirm`))) return;
-                if (timer.current) clearTimeout(timer.current);
-                setSaving(true);
-                void put({}, true);
-              }}
-            >
-              {t(`${pk}.check.reset`)}
-            </button>
-          </div>
-        </div>
-      </Phase>
+      <EconomicsValidation
+        state={state}
+        calc={calc}
+        tr={tr}
+        data={data}
+        saving={saving}
+        model={model}
+        importJson={importJson}
+        timer={timer}
+        setSaving={setSaving}
+        put={put}
+      />
 
       <Sources projectId={projectId} productId={productId} data={data} />
     </div>
+  );
+}
+
+function OverheadCostFields({
+  model,
+  calc,
+  nodata,
+  remove,
+  field,
+  h,
+  select,
+  add,
+}: {
+  model: FullModel;
+  calc: ProductUnitEconomics['calc'];
+  nodata: string;
+  remove: (kind: RowKind, id: string) => void;
+  field: (
+    path: string,
+    label: string,
+    hint: string,
+    opts?: FieldOpts,
+  ) => import('react').JSX.Element;
+  h: (key: string) => string;
+  select: (
+    path: string,
+    label: string,
+    hint: string,
+    options: [string, string][],
+    now?: boolean,
+  ) => import('react').JSX.Element;
+  add: (kind: RowKind) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Sub
+      title={t(`${pk}.cost.overhead`)}
+      summary={
+        model.budgets.length
+          ? (money(calc.budget_total) ?? nodata)
+          : t(`${pk}.cost.overheadNone`)
+      }
+    >
+      <p className='text-xs text-ink-muted'>{t(`${pk}.cost.overheadHint`)}</p>
+      {model.budgets.map((x, i) => (
+        <Line
+          key={x.id}
+          title={t(`${pk}.cost.budgetCard`)}
+          onRemove={() => remove('budgets', x.id)}
+        >
+          <div className='grid gap-3 sm:grid-cols-3'>
+            {field(`budgets.${i}.name`, t(`${pk}.cost.name`), h('name'), {
+              type: 'text',
+            })}
+            {select(
+              `budgets.${i}.category`,
+              t(`${pk}.cost.category`),
+              t(`${pk}.cost.categoryHint`),
+              CATEGORIES.map((c): [string, string] => [c, c]),
+            )}
+            {field(
+              `budgets.${i}.amount`,
+              t(`${pk}.cost.budgetAmount`),
+              h('amount'),
+            )}
+          </div>
+          <Result
+            label={t(`${pk}.cost.budgetPer`, {
+              name: x.name || x.category,
+            })}
+            hint={t(`${pk}.cost.budgetPerHint`)}
+            value={money(calc.budgets[i]) ?? nodata}
+          />
+        </Line>
+      ))}
+      <AddButton onClick={() => add('budgets')}>
+        {t(`${pk}.cost.addBudget`)}
+      </AddButton>
+      <Result
+        label={t(`${pk}.cost.budgetTotal`)}
+        hint={t(`${pk}.cost.budgetTotalHint`)}
+        value={money(calc.budget_total) ?? nodata}
+      />
+    </Sub>
+  );
+}
+
+function EconomicsValidation({
+  state,
+  calc,
+  tr,
+  data,
+  saving,
+  model,
+  importJson,
+  timer,
+  setSaving,
+  put,
+}: {
+  state: ReturnType<typeof viewState>;
+  calc: ProductUnitEconomics['calc'];
+  tr: Translate;
+  data: ProductUnitEconomics;
+  saving: boolean;
+  model: FullModel;
+  importJson: (file: File) => Promise<void>;
+  timer: import('react').RefObject<NodeJS.Timeout | null>;
+  setSaving: import('react').Dispatch<import('react').SetStateAction<boolean>>;
+  put: (
+    body: UnitModel | Record<string, never>,
+    reset?: boolean,
+  ) => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Phase title={t(`${pk}.check.title`)}>
+      <span
+        role='status'
+        className={`w-fit rounded-full border px-2 py-0.5 text-xs font-medium ${
+          state === 'ready'
+            ? 'border-status-ready/40 text-status-ready'
+            : state === 'error'
+              ? 'border-status-problem/40 text-status-problem'
+              : 'border-line text-ink-muted'
+        }`}
+      >
+        {t(`${pk}.check.${state}`)}
+      </span>
+      {withListKeys(calc.errors).map(({ item: e, key }) => (
+        <p
+          key={key}
+          role='alert'
+          className='rounded-lg border border-status-problem/40 px-3 py-2 text-sm text-status-problem'
+        >
+          {issueText(e, tr, pk)}
+        </p>
+      ))}
+      {calc.checklist.length ? (
+        <>
+          <p className='text-sm text-ink-muted'>
+            {!data.plan.start || !data.plan.end || !data.plan.volume
+              ? t(`${pk}.check.goalNote`)
+              : ''}
+            {t(`${pk}.check.need`)}
+          </p>
+          <ul className='list-disc pl-5 text-sm'>
+            {withListKeys(calc.checklist).map(({ item: c, key }) => (
+              <li key={key}>{issueText(c, tr, pk)}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        !calc.errors.length && (
+          <p className='text-sm text-ink-muted'>
+            {t(`${pk}.check.onlyEntered`)}
+          </p>
+        )
+      )}
+      <Sub title={t(`${pk}.check.use`)}>
+        <p className='text-sm text-ink-muted'>{t(`${pk}.check.use1`)}</p>
+        <p className='text-sm text-ink-muted'>{t(`${pk}.check.use2`)}</p>
+        <p className='text-sm text-ink-muted'>{t(`${pk}.check.use3`)}</p>
+      </Sub>
+      <p role='status' className='text-xs text-ink-muted print:hidden'>
+        {saving ? t(`${pk}.check.saving`) : t(`${pk}.check.saved`)}
+      </p>
+      <div className='print:hidden'>
+        <h3 className='mb-2 text-sm font-semibold'>{t(`${pk}.check.tools`)}</h3>
+        <div className='flex flex-wrap gap-2'>
+          <button
+            type='button'
+            className={smallButton}
+            onClick={() =>
+              download(
+                'price-calculator.json',
+                JSON.stringify(model, null, 2),
+                'application/json',
+              )
+            }
+          >
+            {t(`${pk}.check.exportJson`)}
+          </button>
+          <label className={`${smallButton} cursor-pointer`}>
+            {t(`${pk}.check.importJson`)}
+            <input
+              type='file'
+              accept='application/json,.json'
+              className='hidden'
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void importJson(file);
+              }}
+            />
+          </label>
+          <button
+            type='button'
+            className={smallButton}
+            onClick={() =>
+              download(
+                'price-calculator.csv',
+                csv(data, tr, pk),
+                'text/csv;charset=utf-8',
+              )
+            }
+          >
+            {t(`${pk}.check.exportCsv`)}
+          </button>
+          <button
+            type='button'
+            className={smallButton}
+            onClick={() => window.print()}
+          >
+            {t(`${pk}.check.print`)}
+          </button>
+          <button
+            type='button'
+            className={`${smallButton} text-status-problem`}
+            onClick={() => {
+              if (!window.confirm(t(`${pk}.check.resetConfirm`))) return;
+              if (timer.current) clearTimeout(timer.current);
+              setSaving(true);
+              void put({}, true);
+            }}
+          >
+            {t(`${pk}.check.reset`)}
+          </button>
+        </div>
+      </div>
+    </Phase>
+  );
+}
+
+function EconomicsResults({
+  financeNote,
+  calc,
+  nodata,
+  status,
+  statusText,
+}: {
+  financeNote: string;
+  calc: ProductUnitEconomics['calc'];
+  nodata: string;
+  status: ProductUnitEconomics['calc']['price_status'];
+  statusText: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Phase title={t(`${pk}.result.title`)} note={financeNote}>
+      <div className='grid gap-3 sm:grid-cols-3'>
+        <Result
+          label={t(`${pk}.result.revenue`)}
+          hint={t(`${pk}.result.revenueHint`)}
+          value={money(calc.plan_revenue) ?? nodata}
+        />
+        <Result
+          label={t(`${pk}.result.profit`)}
+          hint={t(`${pk}.result.profitHint`)}
+          value={money(calc.plan_profit) ?? nodata}
+        />
+        <Result
+          label={t(`${pk}.result.margin`)}
+          hint={t(`${pk}.result.marginHint`)}
+          value={
+            calc.plan_margin === null || calc.plan_margin === undefined
+              ? nodata
+              : `${amount(calc.plan_margin)}%`
+          }
+        />
+      </div>
+      <p
+        className={`rounded-lg border px-3 py-2 text-sm ${
+          status.kind === 'below_break_even'
+            ? 'border-status-problem/40 text-status-problem'
+            : status.kind === 'covers'
+              ? 'border-status-ready/40 text-status-ready'
+              : 'border-line text-ink-muted'
+        }`}
+      >
+        {statusText}
+      </p>
+    </Phase>
+  );
+}
+
+function EconomicsPriceFields({
+  field,
+  calc,
+  factor,
+  select,
+  nodata,
+}: {
+  field: (
+    path: string,
+    label: string,
+    hint: string,
+    opts?: FieldOpts,
+  ) => import('react').JSX.Element;
+  calc: ProductUnitEconomics['calc'];
+  factor: ReturnType<typeof markupFactor>;
+  select: (
+    path: string,
+    label: string,
+    hint: string,
+    options: [string, string][],
+    now?: boolean,
+  ) => import('react').JSX.Element;
+  nodata: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Phase title={t(`${pk}.price.title`)} note={t(`${pk}.price.note`)}>
+      <div className='grid gap-3 sm:grid-cols-2'>
+        {field(
+          'pricing.markup',
+          t(`${pk}.price.markup`),
+          calc.markup_matches_price && factor
+            ? t(`${pk}.price.markupSaved`, factor)
+            : t(`${pk}.price.markupHint`),
+        )}
+        {field(
+          'pricing.fees',
+          t(`${pk}.price.fees`),
+          t(`${pk}.price.feesHint`),
+        )}
+        {select(
+          'pricing.round',
+          t(`${pk}.price.round`),
+          t(`${pk}.price.roundHint`),
+          ROUNDS.map((r): [string, string] => [r, `${r} ₽`]),
+        )}
+        {field(
+          'pricing.actual',
+          t(`${pk}.price.actual`),
+          t(`${pk}.price.actualHint`),
+          {
+            placeholder: t(`${pk}.price.actualPlaceholder`),
+          },
+        )}
+      </div>
+      <div className='grid gap-3 sm:grid-cols-2'>
+        <Result
+          label={t(`${pk}.price.breakEven`)}
+          hint={t(`${pk}.price.breakEvenHint`)}
+          value={money(calc.break_even) ?? nodata}
+        />
+        <Result
+          label={t(`${pk}.price.markupPrice`)}
+          hint={t(`${pk}.price.markupPriceHint`)}
+          value={money(calc.markup_price) ?? nodata}
+        />
+      </div>
+      <Result
+        label={t(`${pk}.price.recommended`)}
+        hint={t(`${pk}.price.recommendedHint`)}
+        value={money(calc.recommended) ?? nodata}
+        strong
+      />
+    </Phase>
+  );
+}
+
+function DetailedCostInputs({
+  p,
+  model,
+  calc,
+  remove,
+  field,
+  h,
+  select,
+  unitOptions,
+  nodata,
+  add,
+}: {
+  p: FullModel['product'];
+  model: FullModel;
+  calc: ProductUnitEconomics['calc'];
+  remove: (kind: RowKind, id: string) => void;
+  field: (
+    path: string,
+    label: string,
+    hint: string,
+    opts?: FieldOpts,
+  ) => import('react').JSX.Element;
+  h: (key: string) => string;
+  select: (
+    path: string,
+    label: string,
+    hint: string,
+    options: [string, string][],
+    now?: boolean,
+  ) => import('react').JSX.Element;
+  unitOptions: (units: readonly string[]) => [string, string][];
+  nodata: string;
+  add: (kind: RowKind) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Sub
+      title={t(`${pk}.cost.detailed`)}
+      summary={t(`${pk}.cost.detailedCount`, {
+        count:
+          p.base_materials.length + p.work.length + p.extra_materials.length,
+      })}
+    >
+      <Group
+        title={t(`${pk}.cost.materials`)}
+        hint={t(`${pk}.cost.materialsHint`)}
+      >
+        {model.materials.map((m, i) => {
+          const r = calc.materials[i];
+          const name = m.name || String(i + 1);
+          return (
+            <Line
+              key={m.id}
+              title={t(`${pk}.cost.material`, { n: i + 1 })}
+              onRemove={() => remove('materials', m.id)}
+            >
+              <div className='grid gap-3 sm:grid-cols-3'>
+                {field(`materials.${i}.name`, t(`${pk}.cost.name`), h('name'), {
+                  type: 'text',
+                })}
+                {field(
+                  `materials.${i}.cost`,
+                  t(`${pk}.cost.materialCost`),
+                  h('cost'),
+                )}
+                {field(
+                  `materials.${i}.qty`,
+                  t(`${pk}.cost.materialQty`),
+                  h('qty'),
+                )}
+                {select(
+                  `materials.${i}.unit`,
+                  t(`${pk}.cost.unit`),
+                  h('unit'),
+                  unitOptions(UNITS),
+                )}
+                {field(
+                  `materials.${i}.start`,
+                  t(`${pk}.cost.materialStart`, { unit: m.unit }),
+                  h('start'),
+                )}
+                {field(
+                  `materials.${i}.end`,
+                  t(`${pk}.cost.materialEnd`, { unit: m.unit }),
+                  h('end'),
+                )}
+              </div>
+              <div className='grid gap-3 sm:grid-cols-2'>
+                <Result
+                  label={t(`${pk}.cost.unitCost`, { name })}
+                  hint={t(`${pk}.cost.unitCostHint`)}
+                  value={money(r?.unit_cost) ?? nodata}
+                />
+                <Result
+                  label={t(`${pk}.cost.capital`, { name })}
+                  hint={t(`${pk}.cost.capitalHint`)}
+                  value={money(r?.capital) ?? nodata}
+                />
+              </div>
+            </Line>
+          );
+        })}
+        <AddButton onClick={() => add('materials')}>
+          {t(`${pk}.cost.addMaterial`)}
+        </AddButton>
+      </Group>
+
+      <Group title={t(`${pk}.cost.labor`)}>
+        {model.labor.map((x, i) => (
+          <Line
+            key={x.id}
+            title={t(`${pk}.cost.laborCard`)}
+            onRemove={() => remove('labor', x.id)}
+          >
+            <div className='grid gap-3 sm:grid-cols-3'>
+              {field(`labor.${i}.name`, t(`${pk}.cost.name`), h('name'), {
+                type: 'text',
+              })}
+              {field(`labor.${i}.cost`, t(`${pk}.cost.laborCost`), h('cost'))}
+              {field(
+                `labor.${i}.hours`,
+                t(`${pk}.cost.laborHours`),
+                h('hours'),
+              )}
+            </div>
+            <Result
+              label={t(`${pk}.cost.hourCost`, {
+                name: x.name || String(i + 1),
+              })}
+              hint={t(`${pk}.cost.hourCostHint`)}
+              value={money(calc.labor[i]) ?? nodata}
+            />
+          </Line>
+        ))}
+        <AddButton onClick={() => add('labor')}>
+          {t(`${pk}.cost.addLabor`)}
+        </AddButton>
+      </Group>
+
+      <Group title={t(`${pk}.cost.base`)}>
+        {p.base_materials.map((x, i) => {
+          const r = calc.base[i];
+          const path = `product.base_materials.${i}`;
+          return (
+            <Line
+              key={x.id}
+              title={t(`${pk}.cost.baseCard`)}
+              onRemove={() => remove('base_materials', x.id)}
+            >
+              <div className='grid gap-3 sm:grid-cols-3'>
+                {select(
+                  `${path}.material_id`,
+                  t(`${pk}.cost.pickMaterial`),
+                  h('materialId'),
+                  [
+                    ['', t(`${pk}.cost.pickMaterialEmpty`)],
+                    ...model.materials.map((m): [string, string] => [
+                      m.id,
+                      m.name || t(`${pk}.noName`),
+                    ]),
+                  ],
+                )}
+                {r?.area ? (
+                  <>
+                    {field(`${path}.width`, t(`${pk}.cost.width`), h('width'))}
+                    {field(
+                      `${path}.length`,
+                      t(`${pk}.cost.length`),
+                      h('length'),
+                    )}
+                  </>
+                ) : (
+                  <UsageCombo
+                    field={field}
+                    select={select}
+                    qty={`${path}.usage`}
+                    unit={`${path}.usage_unit`}
+                    label={t(`${pk}.cost.usage`)}
+                    result={r}
+                    unitLabel={t(`${pk}.cost.unit`)}
+                    h={h}
+                  />
+                )}
+                {field(`${path}.loss`, t(`${pk}.cost.baseLoss`), h('loss'))}
+              </div>
+              <Result
+                label={t(`${pk}.cost.baseValue`, { n: i + 1 })}
+                hint={t(`${pk}.cost.baseValueHint`)}
+                value={money(r?.value) ?? nodata}
+              />
+            </Line>
+          );
+        })}
+        <AddButton onClick={() => add('base_materials')}>
+          {t(`${pk}.cost.addBase`)}
+        </AddButton>
+      </Group>
+
+      <Group title={t(`${pk}.cost.work`)}>
+        {p.work.map((x, i) => (
+          <Line
+            key={x.id}
+            title={t(`${pk}.cost.workCard`)}
+            onRemove={() => remove('work', x.id)}
+          >
+            <div className='grid gap-3 sm:grid-cols-2'>
+              {select(
+                `product.work.${i}.labor_id`,
+                t(`${pk}.cost.pickLabor`),
+                h('laborId'),
+                [
+                  ['', t(`${pk}.cost.pickLaborEmpty`)],
+                  ...model.labor.map((l): [string, string] => [
+                    l.id,
+                    l.name || t(`${pk}.noName`),
+                  ]),
+                ],
+              )}
+              {field(
+                `product.work.${i}.hours`,
+                t(`${pk}.cost.workHours`),
+                h('hours'),
+              )}
+            </div>
+            <Result
+              label={t(`${pk}.cost.workValue`, { n: i + 1 })}
+              hint={t(`${pk}.cost.workValueHint`)}
+              value={money(calc.work[i]) ?? nodata}
+            />
+          </Line>
+        ))}
+        <AddButton onClick={() => add('work')}>
+          {t(`${pk}.cost.addWork`)}
+        </AddButton>
+      </Group>
+
+      <Group title={t(`${pk}.cost.extra`)}>
+        {p.extra_materials.map((x, i) => {
+          const r = calc.extra[i];
+          const path = `product.extra_materials.${i}`;
+          return (
+            <Line
+              key={x.id}
+              title={t(`${pk}.cost.extraCard`)}
+              onRemove={() => remove('extra_materials', x.id)}
+            >
+              <div className='grid gap-3 sm:grid-cols-3'>
+                {field(`${path}.name`, t(`${pk}.cost.name`), h('name'), {
+                  type: 'text',
+                })}
+                {field(`${path}.cost`, t(`${pk}.cost.extraCost`), h('cost'))}
+                {field(`${path}.qty`, t(`${pk}.cost.extraQty`), h('qty'))}
+                {select(
+                  `${path}.unit`,
+                  t(`${pk}.cost.unit`),
+                  h('unit'),
+                  unitOptions(UNITS),
+                )}
+                <UsageCombo
+                  field={field}
+                  select={select}
+                  qty={`${path}.usage`}
+                  unit={`${path}.usage_unit`}
+                  label={t(`${pk}.cost.usage`)}
+                  result={r}
+                  unitLabel={t(`${pk}.cost.unit`)}
+                  h={h}
+                />
+                {field(`${path}.loss`, t(`${pk}.cost.extraLoss`), h('loss'))}
+              </div>
+              <Result
+                label={t(`${pk}.cost.extraValue`, { n: i + 1 })}
+                hint={t(`${pk}.cost.baseValueHint`)}
+                value={money(r?.value) ?? nodata}
+              />
+            </Line>
+          );
+        })}
+        <AddButton onClick={() => add('extra_materials')}>
+          {t(`${pk}.cost.addExtra`)}
+        </AddButton>
+      </Group>
+
+      <div className='grid gap-3 sm:grid-cols-2'>
+        <Result
+          label={t(`${pk}.cost.totalBuy`)}
+          hint={t(`${pk}.cost.totalBuyHint`)}
+          value={money(calc.total_buy) ?? nodata}
+        />
+        <Result
+          label={t(`${pk}.cost.inventory`)}
+          hint={t(`${pk}.cost.inventoryHint`)}
+          value={money(calc.inventory) ?? nodata}
+        />
+      </div>
+    </Sub>
+  );
+}
+
+function EconomicsPlanFields({
+  data,
+  nodata,
+  field,
+  select,
+  calc,
+}: {
+  data: ProductUnitEconomics;
+  nodata: string;
+  field: (
+    path: string,
+    label: string,
+    hint: string,
+    opts?: FieldOpts,
+  ) => import('react').JSX.Element;
+  select: (
+    path: string,
+    label: string,
+    hint: string,
+    options: [string, string][],
+    now?: boolean,
+  ) => import('react').JSX.Element;
+  calc: ProductUnitEconomics['calc'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <Phase title={t(`${pk}.plan.title`)} note={t(`${pk}.plan.note`)}>
+      <div className='grid gap-3 sm:grid-cols-3'>
+        <Result
+          label={t(`${pk}.plan.start`)}
+          hint={t(`${pk}.plan.startHint`)}
+          value={goalDate(data.plan.start) ?? nodata}
+        />
+        <Result
+          label={t(`${pk}.plan.end`)}
+          hint={t(`${pk}.plan.endHint`)}
+          value={goalDate(data.plan.end) ?? nodata}
+        />
+        <Result
+          label={t(`${pk}.plan.volume`)}
+          hint={t(
+            `${pk}.plan.${data.plan.sales ? 'volumeSales' : 'volumeOther'}`,
+          )}
+          value={amount(data.plan.volume) ?? nodata}
+        />
+      </div>
+      <div>
+        <button
+          type='button'
+          className={smallButton}
+          onClick={() => jump('product-goal')}
+        >
+          {t(`${pk}.plan.openGoal`)}
+        </button>
+      </div>
+      <Sub title={t(`${pk}.plan.settings`)}>
+        <div className='grid gap-3 sm:grid-cols-3'>
+          {field(
+            'product.name',
+            t(`${pk}.plan.name`),
+            t(`${pk}.plan.nameHint`),
+            { type: 'text' },
+          )}
+          {select(
+            'product.type',
+            t(`${pk}.plan.type`),
+            t(`${pk}.plan.typeHint`),
+            [
+              ['product', t(`${pk}.plan.product`)],
+              ['service', t(`${pk}.plan.service`)],
+            ],
+          )}
+          <Result
+            label={t(`${pk}.plan.annual`)}
+            hint={t(`${pk}.plan.annualHint`)}
+            value={amount(calc.annual) ?? nodata}
+          />
+        </div>
+      </Sub>
+    </Phase>
   );
 }
 

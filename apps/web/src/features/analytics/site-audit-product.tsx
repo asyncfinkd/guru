@@ -292,95 +292,14 @@ function ProductPage({
         'hero',
         1,
         sec('hero'),
-        <SiteFrame>
-          <div className='flex min-w-0 flex-col'>
-            <SiteCaption
-              label={t(`${pk}.path.title`)}
-              hint={t(`${pk}.path.hint`)}
-            />
-            <nav
-              aria-label={t(`${pk}.path.label`)}
-              className='mt-[5px] flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-[11px] py-[9px] text-sm leading-[1.45] font-extrabold'
-            >
-              {withListKeys(page.path).map(({ item: crumb, key }, i) => {
-                const label =
-                  crumb.name ??
-                  (i === 2
-                    ? t(`${pk}.path.noCategory`)
-                    : t(`${pk}.path.noProduct`));
-                const last = i === page.path.length - 1;
-                return (
-                  <span key={key} className='flex items-center gap-1.5'>
-                    {i > 0 && (
-                      <span aria-hidden='true' className='text-ink-muted'>
-                        →
-                      </span>
-                    )}
-                    {crumb.href ? (
-                      <a
-                        href={crumb.href}
-                        target='_blank'
-                        rel='noopener noreferrer'
-                        className='hover:underline'
-                      >
-                        {label}
-                      </a>
-                    ) : (
-                      <span aria-current={last ? 'page' : undefined}>
-                        {label}
-                      </span>
-                    )}
-                  </span>
-                );
-              })}
-            </nav>
-          </div>
-          <div className='grid min-w-0 items-start gap-[clamp(20px,4vw,48px)] @3xl:grid-cols-[minmax(270px,0.92fr)_minmax(0,1.08fr)]'>
-            <Gallery
-              page={page}
-              hero
-              onAdd={photos.add}
-              onRemove={photos.remove}
-              onMain={photos.main}
-            />
-            <div className='flex min-w-0 flex-col gap-[15px]'>
-              <Text
-                label={t(`${pk}.fields.h1.label`)}
-                hint={t(`${pk}.fields.h1.hint`)}
-                value={value('h1')}
-                placeholder=' '
-                inputClassName={siteHeading.h1}
-                site
-                onSave={(v) => setField('h1', v)}
-              />
-              {field('price')}
-              <div className='flex flex-col gap-[7px]'>
-                <SiteHint>{t(`${pk}.heroCta`)}</SiteHint>
-                <div className='flex flex-wrap gap-[9px]'>
-                  {(['button_primary', 'button_secondary'] as const).map(
-                    (key) => (
-                      <SiteCtaField
-                        key={key}
-                        label={t(
-                          `${pk}.${key === 'button_primary' ? 'primaryButton' : 'secondaryButton'}`,
-                        )}
-                        value={shown(key)}
-                        placeholder={page.defaults[key]}
-                        variant={
-                          key === 'button_primary' ? 'primary' : 'secondary'
-                        }
-                        onSave={(v) => setField(key, v)}
-                      />
-                    ),
-                  )}
-                </div>
-              </div>
-              <div className="relative pl-[18px] before:absolute before:top-[7px] before:left-[3px] before:content-['•']">
-                {field('short_description', { multiline: true, rows: 4 })}
-              </div>
-            </div>
-          </div>
-        </SiteFrame>,
+        <ProductPageHero
+          page={page}
+          photos={photos}
+          value={value}
+          setField={setField}
+          field={field}
+          shown={shown}
+        />,
       )}
       {section(
         'gallery',
@@ -529,6 +448,122 @@ function ProductPage({
         t(`${pk}.seoTilda`),
       )}
     </div>
+  );
+}
+
+function ProductPageHero({
+  page,
+  photos,
+  value,
+  setField,
+  field,
+  shown,
+}: {
+  page: ProductPageAudit;
+  photos: {
+    add: (values: string[]) => void;
+    remove: (value: string) => void;
+    main: (value: string) => void;
+  };
+  value: (key: string) => string;
+  setField: (key: string, value: string) => void;
+  field: (
+    key: string,
+    opts?: {
+      multiline?: boolean;
+      rows?: number;
+      placeholder?: string;
+      base?: string;
+      inputClassName?: string;
+    },
+  ) => import('react').JSX.Element;
+  shown: (key: string) => string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SiteFrame>
+      <div className='flex min-w-0 flex-col'>
+        <SiteCaption
+          label={t(`${pk}.path.title`)}
+          hint={t(`${pk}.path.hint`)}
+        />
+        <nav
+          aria-label={t(`${pk}.path.label`)}
+          className='mt-[5px] flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-[11px] py-[9px] text-sm leading-[1.45] font-extrabold'
+        >
+          {withListKeys(page.path).map(({ item: crumb, key }, i) => {
+            const label =
+              crumb.name ??
+              (i === 2
+                ? t(`${pk}.path.noCategory`)
+                : t(`${pk}.path.noProduct`));
+            const last = i === page.path.length - 1;
+            return (
+              <span key={key} className='flex items-center gap-1.5'>
+                {i > 0 && (
+                  <span aria-hidden='true' className='text-ink-muted'>
+                    →
+                  </span>
+                )}
+                {crumb.href ? (
+                  <a
+                    href={crumb.href}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    className='hover:underline'
+                  >
+                    {label}
+                  </a>
+                ) : (
+                  <span aria-current={last ? 'page' : undefined}>{label}</span>
+                )}
+              </span>
+            );
+          })}
+        </nav>
+      </div>
+      <div className='grid min-w-0 items-start gap-[clamp(20px,4vw,48px)] @3xl:grid-cols-[minmax(270px,0.92fr)_minmax(0,1.08fr)]'>
+        <Gallery
+          page={page}
+          hero
+          onAdd={photos.add}
+          onRemove={photos.remove}
+          onMain={photos.main}
+        />
+        <div className='flex min-w-0 flex-col gap-[15px]'>
+          <Text
+            label={t(`${pk}.fields.h1.label`)}
+            hint={t(`${pk}.fields.h1.hint`)}
+            value={value('h1')}
+            placeholder=' '
+            inputClassName={siteHeading.h1}
+            site
+            onSave={(v) => setField('h1', v)}
+          />
+          {field('price')}
+          <div className='flex flex-col gap-[7px]'>
+            <SiteHint>{t(`${pk}.heroCta`)}</SiteHint>
+            <div className='flex flex-wrap gap-[9px]'>
+              {(['button_primary', 'button_secondary'] as const).map((key) => (
+                <SiteCtaField
+                  key={key}
+                  label={t(
+                    `${pk}.${key === 'button_primary' ? 'primaryButton' : 'secondaryButton'}`,
+                  )}
+                  value={shown(key)}
+                  placeholder={page.defaults[key]}
+                  variant={key === 'button_primary' ? 'primary' : 'secondary'}
+                  onSave={(v) => setField(key, v)}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="relative pl-[18px] before:absolute before:top-[7px] before:left-[3px] before:content-['•']">
+            {field('short_description', { multiline: true, rows: 4 })}
+          </div>
+        </div>
+      </div>
+    </SiteFrame>
   );
 }
 

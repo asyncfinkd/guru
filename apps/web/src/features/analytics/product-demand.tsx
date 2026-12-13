@@ -7,7 +7,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Card, Popover, Skeleton } from '../../components/ui';
@@ -40,6 +40,7 @@ import {
 import { openPage } from './product-demand-model';
 
 const pk = 'analytics.productDemand';
+const demandEndpoint = '/api/projects/{id}/products/{product_id}/demand';
 
 const productDemandQuery = (projectId: string, productId: string) =>
   queryOptions({
@@ -103,7 +104,6 @@ export function ProductDemandBlock({
   if (!demand.data) return <Skeleton className='h-24 w-full rounded-xl' />;
   const data = demand.data;
   const path = { params: { path: { id: projectId, product_id: productId } } };
-  const base = '/api/projects/{id}/products/{product_id}/demand';
 
   /** The answer of every write is the whole block; other blocks (Gate 0 keywords and JTBD, company demand) refetch. */
   const run = (task: () => Promise<ProductDemand>, after?: () => void) =>
@@ -184,7 +184,7 @@ export function ProductDemandBlock({
     void run(
       () =>
         unwrap(
-          api.PUT(`${base}/assignment`, {
+          api.PUT(`${demandEndpoint}/assignment`, {
             ...path,
             body: { key: phrase.key, bucket },
           }),
@@ -219,7 +219,10 @@ export function ProductDemandBlock({
     const value = newPhrase.trim();
     if (!value) return;
     void run(
-      () => unwrap(api.POST(`${base}/phrases`, { ...path, body: { value } })),
+      () =>
+        unwrap(
+          api.POST(`${demandEndpoint}/phrases`, { ...path, body: { value } }),
+        ),
       () => {
         setNewPhrase('');
         setAdding(false);
@@ -233,7 +236,6 @@ export function ProductDemandBlock({
       : filter !== 'all'
         ? t(`${pk}.emptyJtbd`)
         : t(`${pk}.empty`);
-  const grid = DEMAND_GRID;
   const sortHead = (field: SortField, label: string) => {
     const active = sort.field === field;
     const next =
@@ -384,7 +386,7 @@ export function ProductDemandBlock({
                   setUndo(null);
                   void run(() =>
                     unwrap(
-                      api.PUT(`${base}/assignment`, {
+                      api.PUT(`${demandEndpoint}/assignment`, {
                         ...path,
                         body: { key: back.key, bucket: back.previous },
                       }),
@@ -410,131 +412,19 @@ export function ProductDemandBlock({
             onDeleted={() => setFilter('outside')}
           />
 
-          <section id='gate1-product-jtbd' className='overflow-x-auto'>
-            <div className='flex min-w-[72rem] flex-col gap-2'>
-              <div className={`${grid} text-xs text-ink-muted`}>
-                <span>{t(`${pk}.keyword`)}</span>
-                {METRICS.map((m) =>
-                  sortHead(m as SortField, t(`analytics.demand.metrics.${m}`)),
-                )}
-                <span
-                  title={t(`${pk}.copyTitle`)}
-                  aria-label={t(`${pk}.copyTitle`)}
-                >
-                  ⧉
-                </span>
-                {sortHead('relevance', t(`${pk}.relevance`))}
-                <span>{t(`${pk}.source.title`)}</span>
-                <span />
-              </div>
-              {visible.map((p) => (
-                <PhraseRow
-                  key={p.key}
-                  grid={grid}
-                  phrase={p}
-                  additional={additional}
-                  bucketLabel={bucketLabel}
-                  pageBlocked={pageBlocked}
-                  onPage={(on) =>
-                    void run(() =>
-                      unwrap(
-                        api.POST(
-                          `${base}/phrases/${on ? 'to-page' : 'from-page'}`,
-                          { ...path, body: { key: p.key } },
-                        ),
-                      ),
-                    )
-                  }
-                  onMetric={(metric, value) =>
-                    void run(() =>
-                      unwrap(
-                        api.PUT(`${base}/metric`, {
-                          ...path,
-                          body: { key: p.key, metric, value },
-                        }),
-                      ),
-                    )
-                  }
-                  onRename={(value) =>
-                    void run(() =>
-                      unwrap(
-                        api.POST(`${base}/phrases/rename`, {
-                          ...path,
-                          body: { key: p.key, value },
-                        }),
-                      ),
-                    )
-                  }
-                  onRemove={() =>
-                    void run(() =>
-                      unwrap(
-                        api.POST(`${base}/phrases/to-candidates`, {
-                          ...path,
-                          body: { key: p.key },
-                        }),
-                      ),
-                    )
-                  }
-                  onRelevance={(relevance, notRelevant) =>
-                    void run(() =>
-                      unwrap(
-                        api.PUT(`${base}/relevance`, {
-                          ...path,
-                          body: {
-                            key: p.key,
-                            relevance,
-                            not_relevant: notRelevant,
-                          },
-                        }),
-                      ),
-                    )
-                  }
-                  onAssign={(bucket) => assign(p, bucket)}
-                />
-              ))}
-              {!visible.length && <p className='text-ink-muted'>{empty}</p>}
-              <div
-                className={`${grid} border-t border-line pt-2 font-medium`}
-                aria-label={t(`${pk}.total`)}
-              >
-                <span>{t(`${pk}.total`)}</span>
-                {selection?.totals.map((x) => (
-                  <span
-                    key={x.metric}
-                    aria-label={`${t(`analytics.demand.metrics.${x.metric}`)}: итог`}
-                  >
-                    {x.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </section>
-          <ul className='flex flex-col gap-1 text-xs'>
-            {selection?.benchmarks.map((b) => (
-              <li key={b.kind} data-level={b.level} className='flex gap-2'>
-                <span
-                  aria-hidden='true'
-                  className={`mt-1 size-2 shrink-0 rounded-full ${
-                    b.level === 'ready'
-                      ? 'bg-status-ready'
-                      : b.level === 'problem'
-                        ? 'bg-status-problem'
-                        : b.level === 'attention'
-                          ? 'bg-status-progress'
-                          : 'bg-ink-faint'
-                  }`}
-                />
-                <div>
-                  <strong className='font-medium'>{b.title}</strong>
-                  {b.notes.map((n) => (
-                    <span key={n} className='block text-ink-muted'>
-                      {n}
-                    </span>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <DemandPhraseTable
+            visible={visible}
+            additional={additional}
+            bucketLabel={bucketLabel}
+            pageBlocked={pageBlocked}
+            run={run}
+            path={path}
+            assign={assign}
+            empty={empty}
+            sortHead={sortHead}
+            totals={selection?.totals}
+          />
+          <DemandBenchmarks benchmarks={selection?.benchmarks} />
           {adding ? (
             <form className='flex gap-2' onSubmit={addPhrase}>
               <input
@@ -575,6 +465,166 @@ export function ProductDemandBlock({
         </div>
       </details>
     </Card>
+  );
+}
+
+function DemandPhraseTable({
+  visible,
+  additional,
+  bucketLabel,
+  pageBlocked,
+  run,
+  path,
+  assign,
+  empty,
+  sortHead,
+  totals,
+}: {
+  visible: ProductDemandPhrase[];
+  additional: ProductDemandJtbd[];
+  bucketLabel: (bucket: string) => string;
+  pageBlocked: string | null;
+  run: (task: () => Promise<ProductDemand>) => Promise<unknown>;
+  path: { params: { path: { id: string; product_id: string } } };
+  assign: (phrase: ProductDemandPhrase, bucket: string | null) => void;
+  empty: string;
+  sortHead: (field: SortField, label: string) => ReactNode;
+  totals: ProductDemand['selections'][number]['totals'] | undefined;
+}) {
+  const { t } = useTranslation();
+  const grid = DEMAND_GRID;
+  return (
+    <section id='gate1-product-jtbd' className='overflow-x-auto'>
+      <div className='flex min-w-[72rem] flex-col gap-2'>
+        <div className={`${grid} text-xs text-ink-muted`}>
+          <span>{t(`${pk}.keyword`)}</span>
+          {METRICS.map((m) =>
+            sortHead(m as SortField, t(`analytics.demand.metrics.${m}`)),
+          )}
+          <span title={t(`${pk}.copyTitle`)} aria-label={t(`${pk}.copyTitle`)}>
+            ⧉
+          </span>
+          {sortHead('relevance', t(`${pk}.relevance`))}
+          <span>{t(`${pk}.source.title`)}</span>
+          <span />
+        </div>
+        {visible.map((p) => (
+          <PhraseRow
+            key={p.key}
+            grid={grid}
+            phrase={p}
+            additional={additional}
+            bucketLabel={bucketLabel}
+            pageBlocked={pageBlocked}
+            onPage={(on) =>
+              void run(() =>
+                unwrap(
+                  api.POST(
+                    `${demandEndpoint}/phrases/${on ? 'to-page' : 'from-page'}`,
+                    { ...path, body: { key: p.key } },
+                  ),
+                ),
+              )
+            }
+            onMetric={(metric, value) =>
+              void run(() =>
+                unwrap(
+                  api.PUT(`${demandEndpoint}/metric`, {
+                    ...path,
+                    body: { key: p.key, metric, value },
+                  }),
+                ),
+              )
+            }
+            onRename={(value) =>
+              void run(() =>
+                unwrap(
+                  api.POST(`${demandEndpoint}/phrases/rename`, {
+                    ...path,
+                    body: { key: p.key, value },
+                  }),
+                ),
+              )
+            }
+            onRemove={() =>
+              void run(() =>
+                unwrap(
+                  api.POST(`${demandEndpoint}/phrases/to-candidates`, {
+                    ...path,
+                    body: { key: p.key },
+                  }),
+                ),
+              )
+            }
+            onRelevance={(relevance, notRelevant) =>
+              void run(() =>
+                unwrap(
+                  api.PUT(`${demandEndpoint}/relevance`, {
+                    ...path,
+                    body: {
+                      key: p.key,
+                      relevance,
+                      not_relevant: notRelevant,
+                    },
+                  }),
+                ),
+              )
+            }
+            onAssign={(bucket) => assign(p, bucket)}
+          />
+        ))}
+        {!visible.length && <p className='text-ink-muted'>{empty}</p>}
+        <div
+          className={`${grid} border-t border-line pt-2 font-medium`}
+          aria-label={t(`${pk}.total`)}
+        >
+          <span>{t(`${pk}.total`)}</span>
+          {totals?.map((x) => (
+            <span
+              key={x.metric}
+              aria-label={`${t(`analytics.demand.metrics.${x.metric}`)}: итог`}
+            >
+              {x.label}
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function DemandBenchmarks({
+  benchmarks,
+}: {
+  benchmarks: ProductDemand['selections'][number]['benchmarks'] | undefined;
+}) {
+  return (
+    <ul className='flex flex-col gap-1 text-xs'>
+      {benchmarks?.map((b) => (
+        <li key={b.kind} data-level={b.level} className='flex gap-2'>
+          <span
+            aria-hidden='true'
+            className={`mt-1 size-2 shrink-0 rounded-full ${
+              b.level === 'ready'
+                ? 'bg-status-ready'
+                : b.level === 'problem'
+                  ? 'bg-status-problem'
+                  : b.level === 'attention'
+                    ? 'bg-status-progress'
+                    : 'bg-ink-faint'
+            }`}
+          />
+          <div>
+            <strong className='font-medium'>{b.title}</strong>
+            {b.notes.map((n) => (
+              <span key={n} className='block text-ink-muted'>
+                {n}
+              </span>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

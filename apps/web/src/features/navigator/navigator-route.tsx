@@ -101,90 +101,17 @@ export function GoalRoute({
           </button>
         </div>
       ) : null}
-      <div className='flex flex-col gap-1'>
-        <div className='flex items-center justify-between gap-2 text-ink-muted'>
-          <span>
-            {t(`${k}.step`, { n: index + 1, total: route.steps.length })}
-          </span>
-          <span className='font-medium'>
-            {t(`${k}.list.${listLabel(step, index, route.current)}`)}
-          </span>
-        </div>
-        <span className='text-ink-faint'>
-          {gateNo(step.gate)}
-          {step.status && ` · ${t(`navigator.status.${step.status}`)}`}
-          {step.external && ` · ${t(`${k}.external`)}`}
-        </span>
-        {target ? (
-          <button
-            type='button'
-            className={`${linkBtn} text-sm font-semibold`}
-            onClick={() => void open(target)}
-          >
-            {step.title} →
-          </button>
-        ) : (
-          <strong className='text-sm'>{step.title}</strong>
-        )}
-        <span className='text-ink-muted'>
-          {t(`${k}.block`)}: {step.block}
-        </span>
-        {step.check && (
-          <span className='text-ink-muted'>
-            {t(`${k}.check`)}: {step.check}
-          </span>
-        )}
-        {step.external && (
-          <span className='text-ink-faint'>{t(`${k}.externalHint`)}</span>
-        )}
-        {step.state === 'unavailable' && (
-          <p className='rounded-md border border-status-problem px-2 py-1'>
-            <strong>{t(`${k}.unavailable`)}.</strong> {step.reason}
-          </p>
-        )}
-        {step.state === 'no_source' && step.gate && (
-          <p className='text-ink-faint'>
-            {t(`${k}.noSource`)}
-            {!target && ` ${t(`${k}.noTarget`)}`}
-          </p>
-        )}
-        {!step.gate && (
-          <div className='flex flex-col gap-1'>
-            <label className='flex flex-col gap-1'>
-              <span className='font-medium text-ink-muted'>
-                {t(`${k}.sourceGate`)}
-              </span>
-              <select
-                className={field}
-                value={sourceGate}
-                onChange={(e) => setSourceGate(e.target.value as GateSlug | '')}
-              >
-                <option value=''>{t(`${k}.sourceGateChoose`)}</option>
-                {SOURCE_GATES.map((g) => {
-                  const def = gates.data?.find((x) => x.slug === g);
-                  return (
-                    <option key={g} value={g}>
-                      {def ? `${def.display_number}. ${def.title}` : g}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-            <span className='text-ink-faint'>{t(`${k}.sourceGateHint`)}</span>
-            <button
-              type='button'
-              className={ghostBtn}
-              disabled={!sourceGate}
-              onClick={() =>
-                sourceGate &&
-                void open({ page: { gate: sourceGate }, selector: 'main h1' })
-              }
-            >
-              {t(`${k}.openGate`)}
-            </button>
-          </div>
-        )}
-      </div>
+      <CurrentRouteStep
+        index={index}
+        route={route}
+        step={step}
+        gateNo={gateNo}
+        target={target}
+        open={open}
+        sourceGate={sourceGate}
+        setSourceGate={setSourceGate}
+        gates={gates}
+      />
       <div className='flex flex-col gap-1'>
         <span className='text-ink-muted'>
           {t(`${k}.progress`, { done: route.done, total: route.total })}
@@ -206,36 +133,12 @@ export function GoalRoute({
           />
         </div>
       </div>
-      <div className='flex gap-1.5'>
-        <button
-          type='button'
-          className={ghostBtn}
-          disabled={index === 0}
-          onClick={() => view(index - 1)}
-        >
-          {t(`${k}.prev`)}
-        </button>
-        <button
-          type='button'
-          className={ghostBtn}
-          disabled={nextDisabled}
-          title={
-            nextDisabled && index < route.steps.length - 1
-              ? t(`${k}.blocked`)
-              : undefined
-          }
-          onClick={() => view(index + 1)}
-        >
-          {t(`${k}.next`)}
-        </button>
-        <button
-          type='button'
-          className={ghostBtn}
-          onClick={() => view(route.current ?? 0)}
-        >
-          {t(`${k}.current`)}
-        </button>
-      </div>
+      <RouteControls
+        index={index}
+        view={view}
+        nextDisabled={nextDisabled}
+        route={route}
+      />
       <details className='rounded-md border border-line bg-surface px-2 py-1.5'>
         <summary className='cursor-pointer font-medium'>
           {t(`${k}.steps`)}
@@ -281,6 +184,162 @@ export function GoalRoute({
       <button type='button' className={btn} onClick={change}>
         {t(`${k}.change`)}
       </button>
+    </div>
+  );
+}
+
+function RouteControls({
+  index,
+  view,
+  nextDisabled,
+  route,
+}: {
+  index: number;
+  view: (i: number) => void;
+  nextDisabled: boolean;
+  route: import('@guru/api-client').NavigatorRoute;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex gap-1.5'>
+      <button
+        type='button'
+        className={ghostBtn}
+        disabled={index === 0}
+        onClick={() => view(index - 1)}
+      >
+        {t(`${k}.prev`)}
+      </button>
+      <button
+        type='button'
+        className={ghostBtn}
+        disabled={nextDisabled}
+        title={
+          nextDisabled && index < route.steps.length - 1
+            ? t(`${k}.blocked`)
+            : undefined
+        }
+        onClick={() => view(index + 1)}
+      >
+        {t(`${k}.next`)}
+      </button>
+      <button
+        type='button'
+        className={ghostBtn}
+        onClick={() => view(route.current ?? 0)}
+      >
+        {t(`${k}.current`)}
+      </button>
+    </div>
+  );
+}
+
+function CurrentRouteStep({
+  index,
+  route,
+  step,
+  gateNo,
+  target,
+  open,
+  sourceGate,
+  setSourceGate,
+  gates,
+}: {
+  index: number;
+  route: import('@guru/api-client').NavigatorRoute;
+  step: import('@guru/api-client').NavigatorRouteStep;
+  gateNo: (g: GateSlug | null | undefined) => string;
+  target: ReturnType<typeof navTarget>;
+  open: ReturnType<typeof useOpenTarget>;
+  sourceGate: GateSlug | '';
+  setSourceGate: (gate: GateSlug | '') => void;
+  gates: { data: import('@guru/api-client').GateDefinition[] | undefined };
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-col gap-1'>
+      <div className='flex items-center justify-between gap-2 text-ink-muted'>
+        <span>
+          {t(`${k}.step`, { n: index + 1, total: route.steps.length })}
+        </span>
+        <span className='font-medium'>
+          {t(`${k}.list.${listLabel(step, index, route.current)}`)}
+        </span>
+      </div>
+      <span className='text-ink-faint'>
+        {gateNo(step.gate)}
+        {step.status && ` · ${t(`navigator.status.${step.status}`)}`}
+        {step.external && ` · ${t(`${k}.external`)}`}
+      </span>
+      {target ? (
+        <button
+          type='button'
+          className={`${linkBtn} text-sm font-semibold`}
+          onClick={() => void open(target)}
+        >
+          {step.title} →
+        </button>
+      ) : (
+        <strong className='text-sm'>{step.title}</strong>
+      )}
+      <span className='text-ink-muted'>
+        {t(`${k}.block`)}: {step.block}
+      </span>
+      {step.check && (
+        <span className='text-ink-muted'>
+          {t(`${k}.check`)}: {step.check}
+        </span>
+      )}
+      {step.external && (
+        <span className='text-ink-faint'>{t(`${k}.externalHint`)}</span>
+      )}
+      {step.state === 'unavailable' && (
+        <p className='rounded-md border border-status-problem px-2 py-1'>
+          <strong>{t(`${k}.unavailable`)}.</strong> {step.reason}
+        </p>
+      )}
+      {step.state === 'no_source' && step.gate && (
+        <p className='text-ink-faint'>
+          {t(`${k}.noSource`)}
+          {!target && ` ${t(`${k}.noTarget`)}`}
+        </p>
+      )}
+      {!step.gate && (
+        <div className='flex flex-col gap-1'>
+          <label className='flex flex-col gap-1'>
+            <span className='font-medium text-ink-muted'>
+              {t(`${k}.sourceGate`)}
+            </span>
+            <select
+              className={field}
+              value={sourceGate}
+              onChange={(e) => setSourceGate(e.target.value as GateSlug | '')}
+            >
+              <option value=''>{t(`${k}.sourceGateChoose`)}</option>
+              {SOURCE_GATES.map((g) => {
+                const def = gates.data?.find((x) => x.slug === g);
+                return (
+                  <option key={g} value={g}>
+                    {def ? `${def.display_number}. ${def.title}` : g}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <span className='text-ink-faint'>{t(`${k}.sourceGateHint`)}</span>
+          <button
+            type='button'
+            className={ghostBtn}
+            disabled={!sourceGate}
+            onClick={() =>
+              sourceGate &&
+              void open({ page: { gate: sourceGate }, selector: 'main h1' })
+            }
+          >
+            {t(`${k}.openGate`)}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -158,60 +158,16 @@ export function SectionFrame({
           : 'rounded-lg border border-line'
       }
     >
-      <summary
-        className={
-          site
-            ? 'flex min-h-[50px] cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3'
-            : 'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2'
-        }
-      >
-        <span
-          className={
-            site
-              ? `text-sm leading-[1.35] font-[650] tracking-[-0.01em] ${caps ? 'uppercase' : ''}`
-              : 'font-medium'
-          }
-        >
-          {title}
-        </span>
-        <span className='ml-auto flex flex-wrap items-center justify-end gap-2'>
-          {shown && (
-            <small
-              className={
-                site && caps
-                  ? 'rounded-full border border-line px-[9px] py-1 text-[11px] font-semibold text-ink-muted'
-                  : site
-                    ? 'text-[11px] font-semibold text-ink-muted'
-                    : 'text-xs text-ink-faint'
-              }
-            >
-              {shown}
-            </small>
-          )}
-          {siteBlock && (
-            <button
-              type='button'
-              className='rounded border border-line px-1.5 text-xs text-ink-muted hover:text-ink'
-              title={t(`${k}.tildaEditor.edit`)}
-              aria-label={t(`${k}.tildaEditor.edit`)}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setEditing(true);
-              }}
-            >
-              ✎
-            </button>
-          )}
-          {label ? (
-            <span className='shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted'>
-              {label}
-            </span>
-          ) : (
-            <StatusPill status={status} />
-          )}
-        </span>
-      </summary>
+      <SectionTitleBar
+        site={site}
+        caps={caps}
+        title={title}
+        shown={shown}
+        siteBlock={siteBlock}
+        setEditing={setEditing}
+        label={label}
+        status={status}
+      />
       {editing &&
         siteBlock &&
         createPortal(
@@ -233,6 +189,84 @@ export function SectionFrame({
         {children}
       </div>
     </details>
+  );
+}
+
+function SectionTitleBar({
+  site,
+  caps,
+  title,
+  shown,
+  siteBlock,
+  setEditing,
+  label,
+  status,
+}: {
+  site: boolean;
+  caps: boolean;
+  title: string;
+  shown: string;
+  siteBlock: string | undefined;
+  setEditing: import('react').Dispatch<import('react').SetStateAction<boolean>>;
+  label?: string;
+  status: BlockStatus;
+}) {
+  const { t } = useTranslation();
+  return (
+    <summary
+      className={
+        site
+          ? 'flex min-h-[50px] cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3'
+          : 'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2'
+      }
+    >
+      <span
+        className={
+          site
+            ? `text-sm leading-[1.35] font-[650] tracking-[-0.01em] ${caps ? 'uppercase' : ''}`
+            : 'font-medium'
+        }
+      >
+        {title}
+      </span>
+      <span className='ml-auto flex flex-wrap items-center justify-end gap-2'>
+        {shown && (
+          <small
+            className={
+              site && caps
+                ? 'rounded-full border border-line px-[9px] py-1 text-[11px] font-semibold text-ink-muted'
+                : site
+                  ? 'text-[11px] font-semibold text-ink-muted'
+                  : 'text-xs text-ink-faint'
+            }
+          >
+            {shown}
+          </small>
+        )}
+        {siteBlock && (
+          <button
+            type='button'
+            className='rounded border border-line px-1.5 text-xs text-ink-muted hover:text-ink'
+            title={t(`${k}.tildaEditor.edit`)}
+            aria-label={t(`${k}.tildaEditor.edit`)}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setEditing(true);
+            }}
+          >
+            ✎
+          </button>
+        )}
+        {label ? (
+          <span className='shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted'>
+            {label}
+          </span>
+        ) : (
+          <StatusPill status={status} />
+        )}
+      </span>
+    </summary>
   );
 }
 
@@ -589,6 +623,16 @@ export function Text({
   const blur = (next: string) => {
     if (next !== value) onSave(next);
   };
+  const inputProps = {
+    'aria-label': label,
+    placeholder: placeholder || label,
+    defaultValue: value,
+    onBlur: (
+      e: import('react').FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) => blur(e.target.value),
+    onClick: pickCta ? () => setOpen(true) : undefined,
+    'aria-haspopup': pickCta ? ('dialog' as const) : undefined,
+  };
   return (
     <label
       className={
@@ -605,24 +649,10 @@ export function Text({
             key={value}
             className={site ? `${cls} min-h-[52px] resize-y` : cls}
             rows={site ? 1 : rows}
-            aria-label={label}
-            placeholder={placeholder || label}
-            defaultValue={value}
-            onBlur={(e) => blur(e.target.value)}
-            onClick={pickCta ? () => setOpen(true) : undefined}
-            aria-haspopup={pickCta ? 'dialog' : undefined}
+            {...inputProps}
           />
         ) : (
-          <input
-            key={value}
-            className={cls}
-            aria-label={label}
-            placeholder={placeholder || label}
-            defaultValue={value}
-            onBlur={(e) => blur(e.target.value)}
-            onClick={pickCta ? () => setOpen(true) : undefined}
-            aria-haspopup={pickCta ? 'dialog' : undefined}
-          />
+          <input key={value} className={cls} {...inputProps} />
         )}
         {pickCta && (
           <CtaPicker
@@ -752,21 +782,13 @@ export function Image({
           className='grid min-h-40 w-full flex-1 cursor-pointer place-content-center gap-1 overflow-hidden rounded-[10px] bg-ink/[0.07] p-3 text-center text-xs font-bold text-ink-muted hover:bg-ink/10'
           title={t(`${k}.image.upload`)}
         >
-          {src && !broken ? (
-            <>
-              <img
-                src={src}
-                alt=''
-                className='max-h-64 w-full rounded-lg object-cover'
-                onError={() => setBroken(true)}
-              />
-              {name && <small className='font-normal'>{name}</small>}
-            </>
-          ) : (
-            <span>
-              {busy ? t(`${k}.image.uploading`) : t(`${k}.image.add`)}
-            </span>
-          )}
+          <ImagePreview
+            src={broken ? null : src}
+            name={name}
+            busy={busy}
+            onError={() => setBroken(true)}
+            site
+          />
           {file}
         </label>
         {failed}
@@ -787,19 +809,12 @@ export function Image({
         className='flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-canvas text-xs text-ink-faint hover:border-ink-faint'
         title={t(`${k}.image.upload`)}
       >
-        {src && !broken ? (
-          <>
-            <img
-              src={src}
-              alt=''
-              className='max-h-40 rounded-lg object-contain'
-              onError={() => setBroken(true)}
-            />
-            {name && <small>{name}</small>}
-          </>
-        ) : (
-          <span>{busy ? t(`${k}.image.uploading`) : t(`${k}.image.add`)}</span>
-        )}
+        <ImagePreview
+          src={broken ? null : src}
+          name={name}
+          busy={busy}
+          onError={() => setBroken(true)}
+        />
         {file}
       </label>
       {failed}
@@ -810,6 +825,41 @@ export function Image({
         <div className='pt-1'>{url}</div>
       </details>
     </div>
+  );
+}
+
+function ImagePreview({
+  src,
+  name,
+  busy,
+  onError,
+  site = false,
+}: {
+  src: string | null;
+  name: string | null;
+  busy: boolean;
+  onError: () => void;
+  site?: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!src)
+    return <span>{t(busy ? `${k}.image.uploading` : `${k}.image.add`)}</span>;
+  return (
+    <>
+      <img
+        src={src}
+        alt=''
+        className={
+          site
+            ? 'max-h-64 w-full rounded-lg object-cover'
+            : 'max-h-40 rounded-lg object-contain'
+        }
+        onError={onError}
+      />
+      {name && (
+        <small className={site ? 'font-normal' : undefined}>{name}</small>
+      )}
+    </>
   );
 }
 

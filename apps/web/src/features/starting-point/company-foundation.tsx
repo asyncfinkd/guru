@@ -17,6 +17,48 @@ import { jump } from './company-foundation-model';
 
 export type Extra = { label: string; value: string; wording?: OfferWording };
 
+function FoundationDetails({
+  extras,
+  more,
+}: {
+  extras?: Extra[];
+  more?: { title: string; items: Extra[] };
+}) {
+  const { t } = useTranslation();
+  const k = 'startingPoint.foundation';
+  return (
+    <>
+      {extras && (
+        <div className='flex flex-wrap gap-x-4 gap-y-1'>
+          {extras.map((x) => (
+            <span key={x.label} className='flex flex-col text-xs'>
+              <small className='text-ink-muted'>{x.label}</small>
+              <span className={x.value ? '' : 'text-ink-faint'}>
+                {x.value || t(`${k}.notFilled`)}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+      {more && more.items.length > 0 && (
+        <details className='text-xs'>
+          <summary className='cursor-pointer text-ink-muted'>
+            {more.title}
+          </summary>
+          <div className='mt-1 flex flex-wrap gap-x-4 gap-y-1'>
+            {more.items.map((x) => (
+              <span key={x.label} className='flex flex-col'>
+                <small className='text-ink-muted'>{x.label}</small>
+                <span>{x.value}</span>
+              </span>
+            ))}
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
 export function Row(props: {
   label: string;
   value: string;
@@ -76,33 +118,7 @@ export function Row(props: {
             {shown}
           </span>
         )}
-        {props.extras && (
-          <div className='flex flex-wrap gap-x-4 gap-y-1'>
-            {props.extras.map((x) => (
-              <span key={x.label} className='flex flex-col text-xs'>
-                <small className='text-ink-muted'>{x.label}</small>
-                <span className={x.value ? '' : 'text-ink-faint'}>
-                  {x.value || t(`${k}.notFilled`)}
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
-        {props.more && props.more.items.length > 0 && (
-          <details className='text-xs'>
-            <summary className='cursor-pointer text-ink-muted'>
-              {props.more.title}
-            </summary>
-            <div className='mt-1 flex flex-wrap gap-x-4 gap-y-1'>
-              {props.more.items.map((x) => (
-                <span key={x.label} className='flex flex-col'>
-                  <small className='text-ink-muted'>{x.label}</small>
-                  <span>{x.value}</span>
-                </span>
-              ))}
-            </div>
-          </details>
-        )}
+        <FoundationDetails extras={props.extras} more={props.more} />
         {props.ctas?.map((x) => {
           const ctaHistory =
             versions && x.wording && history(versions, x.wording).length > 0;

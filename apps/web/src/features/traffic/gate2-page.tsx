@@ -418,29 +418,11 @@ function ServiceBlock({
               label={notNeeded ? service.not_needed_reason : undefined}
             />
           </span>
-          <small className='text-xs text-ink-muted'>
-            {service.count_sections ? (
-              <>
-                {t(`${k}.sectionsReady`, {
-                  done: service.sections_ready,
-                  total: service.sections_total,
-                })}
-                {service.sections_not_needed > 0 &&
-                  t(`${k}.sectionsNotNeeded`, {
-                    count: service.sections_not_needed,
-                  })}
-              </>
-            ) : (
-              t(`${k}.${service.verified ? 'verifiedSteps' : 'steps'}`, {
-                done: service.done,
-                total: service.total,
-              })
-            )}
-            {service.verified &&
-              !notNeeded &&
-              !data.crm &&
-              ` · ${t(`${k}.crmMissing`)}`}
-          </small>
+          <ServiceProgressText
+            service={service}
+            notNeeded={notNeeded}
+            data={data}
+          />
           <progress
             className='h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
             value={
@@ -491,6 +473,43 @@ function ServiceBlock({
         current={current}
       />
     </details>
+  );
+}
+
+function ServiceProgressText({
+  service,
+  notNeeded,
+  data,
+}: {
+  service: TrafficService;
+  notNeeded: boolean;
+  data: TrafficReadiness;
+}) {
+  const { t } = useTranslation();
+  return (
+    <small className='text-xs text-ink-muted'>
+      {service.count_sections ? (
+        <>
+          {t(`${k}.sectionsReady`, {
+            done: service.sections_ready,
+            total: service.sections_total,
+          })}
+          {service.sections_not_needed > 0 &&
+            t(`${k}.sectionsNotNeeded`, {
+              count: service.sections_not_needed,
+            })}
+        </>
+      ) : (
+        t(`${k}.${service.verified ? 'verifiedSteps' : 'steps'}`, {
+          done: service.done,
+          total: service.total,
+        })
+      )}
+      {service.verified &&
+        !notNeeded &&
+        !data.crm &&
+        ` · ${t(`${k}.crmMissing`)}`}
+    </small>
   );
 }
 

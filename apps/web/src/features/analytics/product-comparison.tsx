@@ -1683,65 +1683,16 @@ function Grid({
   return (
     <section className='flex flex-col gap-2'>
       <h3 className='font-semibold'>{t(`${k}.title`)}</h3>
-      <div className='flex flex-wrap items-center justify-between gap-2 text-xs'>
-        <div
-          role='group'
-          aria-label={t(`${k}.filterLabel`)}
-          className='flex flex-wrap gap-1'
-        >
-          {[
-            ['', t(`${k}.all`, { count: data.competitors.length })],
-            ['direct', `${t(`${pk}.types.direct`)} · ${counts('direct')}`],
-            [
-              'substitute',
-              `${t(`${pk}.types.substitute`)} · ${counts('substitute')}`,
-            ],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type='button'
-              aria-pressed={filter === key}
-              className={`rounded-full border px-3 py-1 ${filter === key ? 'border-ink bg-ink text-surface' : 'border-line'}`}
-              onClick={() => {
-                setFilter(key ?? '');
-                setPage(0);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <nav
-          className='flex items-center gap-2'
-          aria-label={t(`${k}.filterLabel`)}
-        >
-          <span>
-            {t(`${k}.pager`, {
-              from: view.total ? view.start + 1 : 0,
-              to: view.start + columns.length,
-              total: view.total,
-            })}
-          </span>
-          <button
-            type='button'
-            className={smallButton}
-            aria-label={t(`${k}.prev`)}
-            disabled={view.page === 0}
-            onClick={() => setPage(view.page - 1)}
-          >
-            ‹
-          </button>
-          <button
-            type='button'
-            className={smallButton}
-            aria-label={t(`${k}.next`)}
-            disabled={view.page === view.lastPage}
-            onClick={() => setPage(view.page + 1)}
-          >
-            ›
-          </button>
-        </nav>
-      </div>
+      <ComparisonGridToolbar
+        k={k}
+        data={data}
+        counts={counts}
+        filter={filter}
+        setFilter={setFilter}
+        setPage={setPage}
+        view={view}
+        columns={columns}
+      />
       <div className='overflow-x-auto'>
         {row(
           t(`${k}.who`),
@@ -2076,6 +2027,89 @@ function Grid({
         )}
       </div>
     </section>
+  );
+}
+
+function ComparisonGridToolbar({
+  k,
+  data,
+  counts,
+  filter,
+  setFilter,
+  setPage,
+  view,
+  columns,
+}: {
+  k: string;
+  data: ProductComparison;
+  counts: (kind: string) => number;
+  filter: string;
+  setFilter: import('react').Dispatch<import('react').SetStateAction<string>>;
+  setPage: import('react').Dispatch<import('react').SetStateAction<number>>;
+  view: ReturnType<typeof columnsPage>;
+  columns: ProductCompetitor[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center justify-between gap-2 text-xs'>
+      <div
+        role='group'
+        aria-label={t(`${k}.filterLabel`)}
+        className='flex flex-wrap gap-1'
+      >
+        {[
+          ['', t(`${k}.all`, { count: data.competitors.length })],
+          ['direct', `${t(`${pk}.types.direct`)} · ${counts('direct')}`],
+          [
+            'substitute',
+            `${t(`${pk}.types.substitute`)} · ${counts('substitute')}`,
+          ],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            type='button'
+            aria-pressed={filter === key}
+            className={`rounded-full border px-3 py-1 ${filter === key ? 'border-ink bg-ink text-surface' : 'border-line'}`}
+            onClick={() => {
+              setFilter(key ?? '');
+              setPage(0);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <nav
+        className='flex items-center gap-2'
+        aria-label={t(`${k}.filterLabel`)}
+      >
+        <span>
+          {t(`${k}.pager`, {
+            from: view.total ? view.start + 1 : 0,
+            to: view.start + columns.length,
+            total: view.total,
+          })}
+        </span>
+        <button
+          type='button'
+          className={smallButton}
+          aria-label={t(`${k}.prev`)}
+          disabled={view.page === 0}
+          onClick={() => setPage(view.page - 1)}
+        >
+          ‹
+        </button>
+        <button
+          type='button'
+          className={smallButton}
+          aria-label={t(`${k}.next`)}
+          disabled={view.page === view.lastPage}
+          onClick={() => setPage(view.page + 1)}
+        >
+          ›
+        </button>
+      </nav>
+    </div>
   );
 }
 

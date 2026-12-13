@@ -1,5 +1,4 @@
 import {
-  ApiError,
   type ProductGoal,
   type ProductGoalMetric,
   type ProductGoalMode,
@@ -18,6 +17,7 @@ import {
 } from '../../components/ui';
 import { api, errorMessage, productGoalQuery } from '../../lib/api';
 import {
+  conflictDetails,
   decimalOrNull,
   isConflict,
   orNull,
@@ -194,16 +194,12 @@ function Editor({
           result,
         );
       } catch (err) {
-        if (isConflict(err) && err instanceof ApiError) {
-          const current = (
-            err.body?.error.details as { current?: ProductGoal } | undefined
-          )?.current;
-          if (current) {
-            latest.current = current;
-            setGoal(current);
-            draftRef.current = toDraft(current);
-            setDraftState(draftRef.current);
-          }
+        const current = conflictDetails<ProductGoal>(err)?.current;
+        if (current) {
+          latest.current = current;
+          setGoal(current);
+          draftRef.current = toDraft(current);
+          setDraftState(draftRef.current);
         }
         setError(err);
         setNote('error');

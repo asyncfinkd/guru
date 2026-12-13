@@ -228,6 +228,30 @@ export function WebmasterBlock({
 
 /** «Подключение Яндекс Вебмастера» (legacy `g2wmOauthPanelHtml`): the passport grant, «Проверить Вебмастер» and
  * «Проверить подключение»; connecting and disconnecting live in the Паспорт проекта (a shared account). */
+function ConnectionSummary({
+  connection,
+}: {
+  connection: WebmasterService['connection'];
+}) {
+  const { t } = useTranslation();
+  const c = `${k}.connection`;
+  const v = connectionView(connection);
+  return (
+    <dl className='grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs'>
+      <dt className='text-ink-muted'>{t(`${c}.yandexId`)}</dt>
+      <dd>{t(v.auth)}</dd>
+      <dt className='text-ink-muted'>{t(`${c}.siteData`)}</dt>
+      <dd>{t(v.site)}</dd>
+      {connection.resource && (
+        <>
+          <dt className='text-ink-muted'>{t(`${c}.siteLabel`)}</dt>
+          <dd>{connection.resource.site}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
 function Connection({
   projectId,
   service,
@@ -302,18 +326,7 @@ function Connection({
           })}
         </button>
       )}
-      <dl className='grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs'>
-        <dt className='text-ink-muted'>{t(`${c}.yandexId`)}</dt>
-        <dd>{t(v.auth)}</dd>
-        <dt className='text-ink-muted'>{t(`${c}.siteData`)}</dt>
-        <dd>{t(v.site)}</dd>
-        {service.connection.resource && (
-          <>
-            <dt className='text-ink-muted'>{t(`${c}.siteLabel`)}</dt>
-            <dd>{service.connection.resource.site}</dd>
-          </>
-        )}
-      </dl>
+      <ConnectionSummary connection={service.connection} />
       {check.isSuccess && checkedAt && (
         <p className='text-xs'>
           <strong>{t(`${c}.outcome`)}</strong> {t(v.label)}

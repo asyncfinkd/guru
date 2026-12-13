@@ -277,99 +277,28 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
                 <Frequency value={phrase.frequency} />
               </small>
             </div>
-            <div className='flex flex-wrap gap-2'>
-              <Button
-                variant='secondary'
-                aria-expanded={formOpen}
-                onClick={() => setFormOpen((o) => !o)}
-              >
-                {t(`${k}.guide.addCompetitor`)}
-              </Button>
-              <CopyButton text={phrase.value} />
-              <Button
-                variant='secondary'
-                disabled={phrase.finished}
-                onClick={finish}
-              >
-                {phrase.finished
-                  ? t(`${k}.guide.finished`)
-                  : t(`${k}.guide.finish`)}
-              </Button>
-              <Button
-                variant='secondary'
-                disabled={!canLeave(phrase) || data.phrases.length < 2}
-                title={
-                  canLeave(phrase)
-                    ? t(`${k}.guide.nextReady`)
-                    : t(`${k}.guide.nextBlocked`)
-                }
-                onClick={next}
-              >
-                {t(`${k}.guide.next`)}
-              </Button>
-            </div>
+            <ComparisonGuideActions
+              formOpen={formOpen}
+              setFormOpen={setFormOpen}
+              k={k}
+              phrase={phrase}
+              finish={finish}
+              data={data}
+              next={next}
+            />
 
             {formOpen && (
-              <form
-                className='flex flex-col gap-3 rounded-lg bg-canvas p-3'
-                onSubmit={submit}
-              >
-                <CompetitorIdentityFields
-                  k={k}
-                  form={form}
-                  setForm={setForm}
-                  setFormError={setFormError}
-                  existing={existing}
-                  existingMarked={existingMarked}
-                />
-                {!existing && (
-                  <fieldset className='flex flex-col gap-2'>
-                    <legend className='mb-1 text-xs text-ink-muted'>
-                      {t(`${k}.form.type`)}
-                    </legend>
-                    <div className='grid gap-2 sm:grid-cols-3'>
-                      {KINDS.map((kind) => (
-                        <label
-                          key={kind}
-                          className='flex gap-2 rounded-lg border border-line p-2'
-                        >
-                          <input
-                            type='radio'
-                            name='kind'
-                            checked={form.kind === kind}
-                            onChange={() => setForm({ ...form, kind })}
-                          />
-                          <span className='flex flex-col'>
-                            <b className='font-medium'>
-                              {t(`${k}.types.${kind}`)}
-                            </b>
-                            <small className='text-xs text-ink-muted'>
-                              {t(`${k}.types.${kind}Hint`)}
-                            </small>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                )}
-                {formError && (
-                  <small role='alert' className='text-xs text-danger'>
-                    {formError}
-                  </small>
-                )}
-                <div className='flex gap-2'>
-                  <Button type='submit' disabled={existingMarked}>
-                    {!existing
-                      ? t(`${k}.form.add`)
-                      : existingMarked
-                        ? t(`${k}.form.already`)
-                        : t(`${k}.form.mark`)}
-                  </Button>
-                  <Button variant='ghost' onClick={resetForm}>
-                    {t(`${k}.form.cancel`)}
-                  </Button>
-                </div>
-              </form>
+              <CompetitorAddForm
+                submit={submit}
+                k={k}
+                form={form}
+                setForm={setForm}
+                setFormError={setFormError}
+                existing={existing}
+                existingMarked={existingMarked}
+                formError={formError}
+                resetForm={resetForm}
+              />
             )}
 
             <div className='flex flex-wrap items-center gap-2'>
@@ -471,6 +400,143 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
         onRemove={remove}
       />
     </div>
+  );
+}
+
+function ComparisonGuideActions({
+  formOpen,
+  setFormOpen,
+  k,
+  phrase,
+  finish,
+  data,
+  next,
+}: {
+  formOpen: boolean;
+  setFormOpen: import('react').Dispatch<
+    import('react').SetStateAction<boolean>
+  >;
+  k: string;
+  phrase: ComparisonPhrase;
+  finish: () => void;
+  data: CompanyComparison;
+  next: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap gap-2'>
+      <Button
+        variant='secondary'
+        aria-expanded={formOpen}
+        onClick={() => setFormOpen((o) => !o)}
+      >
+        {t(`${k}.guide.addCompetitor`)}
+      </Button>
+      <CopyButton text={phrase.value} />
+      <Button variant='secondary' disabled={phrase.finished} onClick={finish}>
+        {phrase.finished ? t(`${k}.guide.finished`) : t(`${k}.guide.finish`)}
+      </Button>
+      <Button
+        variant='secondary'
+        disabled={!canLeave(phrase) || data.phrases.length < 2}
+        title={
+          canLeave(phrase)
+            ? t(`${k}.guide.nextReady`)
+            : t(`${k}.guide.nextBlocked`)
+        }
+        onClick={next}
+      >
+        {t(`${k}.guide.next`)}
+      </Button>
+    </div>
+  );
+}
+
+function CompetitorAddForm({
+  submit,
+  k,
+  form,
+  setForm,
+  setFormError,
+  existing,
+  existingMarked,
+  formError,
+  resetForm,
+}: {
+  submit: (e: FormEvent) => void;
+  k: string;
+  form: CompetitorDraft;
+  setForm: import('react').Dispatch<
+    import('react').SetStateAction<CompetitorDraft>
+  >;
+  setFormError: import('react').Dispatch<
+    import('react').SetStateAction<string>
+  >;
+  existing: ComparisonCompetitor | undefined;
+  existingMarked: boolean;
+  formError: string;
+  resetForm: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <form
+      className='flex flex-col gap-3 rounded-lg bg-canvas p-3'
+      onSubmit={submit}
+    >
+      <CompetitorIdentityFields
+        k={k}
+        form={form}
+        setForm={setForm}
+        setFormError={setFormError}
+        existing={existing}
+        existingMarked={existingMarked}
+      />
+      {!existing && (
+        <fieldset className='flex flex-col gap-2'>
+          <legend className='mb-1 text-xs text-ink-muted'>
+            {t(`${k}.form.type`)}
+          </legend>
+          <div className='grid gap-2 sm:grid-cols-3'>
+            {KINDS.map((kind) => (
+              <label
+                key={kind}
+                className='flex gap-2 rounded-lg border border-line p-2'
+              >
+                <input
+                  type='radio'
+                  name='kind'
+                  checked={form.kind === kind}
+                  onChange={() => setForm({ ...form, kind })}
+                />
+                <span className='flex flex-col'>
+                  <b className='font-medium'>{t(`${k}.types.${kind}`)}</b>
+                  <small className='text-xs text-ink-muted'>
+                    {t(`${k}.types.${kind}Hint`)}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {formError && (
+        <small role='alert' className='text-xs text-danger'>
+          {formError}
+        </small>
+      )}
+      <div className='flex gap-2'>
+        <Button type='submit' disabled={existingMarked}>
+          {!existing
+            ? t(`${k}.form.add`)
+            : existingMarked
+              ? t(`${k}.form.already`)
+              : t(`${k}.form.mark`)}
+        </Button>
+        <Button variant='ghost' onClick={resetForm}>
+          {t(`${k}.form.cancel`)}
+        </Button>
+      </div>
+    </form>
   );
 }
 

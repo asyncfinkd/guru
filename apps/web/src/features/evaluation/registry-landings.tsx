@@ -211,6 +211,21 @@ function LandingDetails({
   );
 }
 
+function canConfirmLanding(
+  eligible: boolean,
+  reportedCount: number,
+  url: string,
+  level: Schemas['EvalLandingTarget']['level'],
+  sameDestination: boolean,
+) {
+  return (
+    eligible &&
+    reportedCount < 2 &&
+    (reportedCount === 1 || !!url.trim()) &&
+    (level === 'ad' || sameDestination)
+  );
+}
+
 function ConfirmationForm({
   target,
   pages,
@@ -234,11 +249,13 @@ function ConfirmationForm({
   const [url, setUrl] = useState('');
   const [sameDestination, setSameDestination] = useState(false);
   const eligible = options.some((p) => p.key === page);
-  const ready =
-    eligible &&
-    reported.length < 2 &&
-    (reported.length === 1 || !!url.trim()) &&
-    (target.level === 'ad' || sameDestination);
+  const ready = canConfirmLanding(
+    eligible,
+    reported.length,
+    url,
+    target.level,
+    sameDestination,
+  );
   return (
     <form
       className='flex flex-col gap-1'
@@ -255,13 +272,7 @@ function ConfirmationForm({
         }
       }}
     >
-      {target.confirmed && (
-        <p className='break-all'>
-          {t(`${k}.confirmed`, { url: target.confirmed.page_url })}
-          {target.confirmed.effective_from &&
-            ` · ${t(`${k}.effective`, { date: fmtDate(target.confirmed.effective_from) })}`}
-        </p>
-      )}
+      {target.confirmed && <ConfirmedLanding confirmed={target.confirmed} />}
       {reported.length > 0 && (
         <ul className='list-disc break-all pl-4 text-ink-muted'>
           {reported.map((href) => (
@@ -331,5 +342,20 @@ function ConfirmationForm({
         </>
       )}
     </form>
+  );
+}
+
+function ConfirmedLanding({
+  confirmed,
+}: {
+  confirmed: NonNullable<Schemas['EvalLandingTarget']['confirmed']>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <p className='break-all'>
+      {t(`${k}.confirmed`, { url: confirmed.page_url })}
+      {confirmed.effective_from &&
+        ` · ${t(`${k}.effective`, { date: fmtDate(confirmed.effective_from) })}`}
+    </p>
   );
 }

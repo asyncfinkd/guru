@@ -21,6 +21,14 @@ export function useInvalidateProject(projectId: string) {
 export const isConflict = (e: unknown) =>
   e instanceof ApiError && e.status === 409;
 
+export function conflictDetails<T>(error: unknown): { current?: T } | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const details = error.body?.error.details;
+  return details && typeof details === 'object'
+    ? (details as { current?: T })
+    : {};
+}
+
 export const isFieldError = (e: unknown) =>
   e instanceof ApiError && e.body?.error.code === 'validation_failed';
 

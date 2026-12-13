@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type {
   VkAdsCreativeView,
   VkAdsFieldView,
@@ -130,6 +131,56 @@ export function VkStage({
   );
 }
 
+function vkSelectControl(
+  f: VkAdsFieldView,
+  ws: VkAdsWorkspace,
+  t: ReturnType<typeof useTranslation>['t'],
+  select: (options: [string, string][], empty: string) => ReactNode,
+) {
+  switch (f.kind) {
+    case 'source':
+      return select(
+        [
+          ...(f.missing
+            ? ([[f.value, t(`${vk}.missing`)]] as [string, string][])
+            : []),
+          ...f.options.map((o): [string, string] => [o.id, optionLabel(t, o)]),
+        ],
+        t(`${vk}.empty.source`),
+      );
+    case 'creative':
+      return select(
+        ws.creatives.map((c): [string, string] => [c.id, creativeLabel(t, c)]),
+        t(`${vk}.empty.creative`),
+      );
+    case 'format':
+      return select(
+        ws.formats.map((r): [string, string] => [
+          r.format,
+          t(`${vk}.formats.${r.format}`),
+        ]),
+        t(`${vk}.empty.format`),
+      );
+    case 'select':
+      return select(
+        f.choices.map((c): [string, string] => [
+          c,
+          t(`${vk}.choices.${f.field}.${c}`),
+        ]),
+        t(`${vk}.empty.select`),
+      );
+    case 'launch':
+      return select(
+        (['ready', 'launched', 'paused'] as const).map(
+          (c): [string, string] => [c, t(`${vk}.choices.launch_status.${c}`)],
+        ),
+        t(`${vk}.empty.launch`),
+      );
+    default:
+      return null;
+  }
+}
+
 /** A stage field: its label («*» when required), control and «↳ …» note. */
 function VkField({
   f,
@@ -165,51 +216,9 @@ function VkField({
       ))}
     </select>
   );
+  const selection = vkSelectControl(f, ws, t, select);
   let control;
   switch (f.kind) {
-    case 'source':
-      control = select(
-        [
-          ...(f.missing
-            ? ([[f.value, t(`${vk}.missing`)]] as [string, string][])
-            : []),
-          ...f.options.map((o): [string, string] => [o.id, optionLabel(t, o)]),
-        ],
-        t(`${vk}.empty.source`),
-      );
-      break;
-    case 'creative':
-      control = select(
-        ws.creatives.map((c): [string, string] => [c.id, creativeLabel(t, c)]),
-        t(`${vk}.empty.creative`),
-      );
-      break;
-    case 'format':
-      control = select(
-        ws.formats.map((r): [string, string] => [
-          r.format,
-          t(`${vk}.formats.${r.format}`),
-        ]),
-        t(`${vk}.empty.format`),
-      );
-      break;
-    case 'select':
-      control = select(
-        f.choices.map((c): [string, string] => [
-          c,
-          t(`${vk}.choices.${f.field}.${c}`),
-        ]),
-        t(`${vk}.empty.select`),
-      );
-      break;
-    case 'launch':
-      control = select(
-        (['ready', 'launched', 'paused'] as const).map(
-          (c): [string, string] => [c, t(`${vk}.choices.launch_status.${c}`)],
-        ),
-        t(`${vk}.empty.launch`),
-      );
-      break;
     case 'checkbox':
       control = (
         <input
@@ -234,7 +243,7 @@ function VkField({
       );
       break;
     default:
-      control = (
+      control = selection ?? (
         <input
           aria-label={t(`${vk}.fields.${f.field}`)}
           key={f.value}

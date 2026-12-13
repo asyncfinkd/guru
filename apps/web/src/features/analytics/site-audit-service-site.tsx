@@ -378,59 +378,95 @@ export function ServiceSectionPage({
       break;
     case 'service_cross':
       body = (
-        <>
-          <div className='flex min-w-0 flex-col items-stretch rounded-[14px] bg-brand px-[clamp(14px,4vw,56px)] py-[clamp(24px,4vw,52px)] text-on-brand'>
-            <div className='mx-auto flex w-full max-w-[760px] flex-col gap-[18px] text-center'>
-              {at(
-                'service_final_offer',
-                ({ value, save }) => (
-                  <SiteInput
-                    label={label('service_final_offer')}
-                    value={value}
-                    placeholder={hint('service_final_offer')}
-                    multiline
-                    className={`${onBrand} resize-none ${siteHeading.h2} text-center`}
-                    onSave={save}
-                  />
-                ),
-                { inverse: true },
-              )}
-              {at(
-                'service_final_trust',
-                ({ value, save }) => (
-                  <SiteInput
-                    label={label('service_final_trust')}
-                    value={value}
-                    placeholder={hint('service_final_trust')}
-                    className={`${onBrand} min-h-[42px] px-[11px] py-[9px] text-center text-[15px] font-semibold`}
-                    onSave={save}
-                  />
-                ),
-                { inverse: true },
-              )}
-              {button('service_final_button', 'inverse', { center: true })}
-            </div>
-          </div>
-          <h3 className='text-[clamp(20px,1.8vw,24px)] leading-[1.2] font-bold tracking-[-0.02em]'>
-            {t(`${s}.otherServices`)}
-          </h3>
-          {cards('service_other_services', {
-            min: 3,
-            grid: '@xl:grid-cols-2 @3xl:grid-cols-3',
-            head: () => (
-              <SitePhoto
-                title={t(`${s}.serviceImage`)}
-                className='aspect-[16/9]!'
-              />
-            ),
-          })}
-        </>
+        <ServiceRelatedCards
+          at={at}
+          label={label}
+          hint={hint}
+          button={button}
+          cards={cards}
+        />
       );
       break;
     default:
       return null;
   }
   return <SiteFrame>{body}</SiteFrame>;
+}
+
+function ServiceRelatedCards({
+  at,
+  label,
+  hint,
+  button,
+  cards,
+}: {
+  at: (
+    key: string,
+    draw: (text: { value: string; save: (value: string) => void }) => ReactNode,
+    opts?: { className?: string; inverse?: boolean },
+  ) => import('react').JSX.Element;
+  label: (key: string) => string;
+  hint: (key: string) => string;
+  button: (
+    key: string,
+    variant?: 'primary' | 'inverse',
+    opts?: { center?: boolean },
+  ) => import('react').JSX.Element;
+  cards: (
+    key: string,
+    opts: Omit<CardsProps, 'label' | 'value' | 'placeholder' | 'onSave'>,
+  ) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className='flex min-w-0 flex-col items-stretch rounded-[14px] bg-brand px-[clamp(14px,4vw,56px)] py-[clamp(24px,4vw,52px)] text-on-brand'>
+        <div className='mx-auto flex w-full max-w-[760px] flex-col gap-[18px] text-center'>
+          {at(
+            'service_final_offer',
+            ({ value, save }) => (
+              <SiteInput
+                label={label('service_final_offer')}
+                value={value}
+                placeholder={hint('service_final_offer')}
+                multiline
+                className={`${onBrand} resize-none ${siteHeading.h2} text-center`}
+                onSave={save}
+              />
+            ),
+            { inverse: true },
+          )}
+          {at(
+            'service_final_trust',
+            ({ value, save }) => (
+              <SiteInput
+                label={label('service_final_trust')}
+                value={value}
+                placeholder={hint('service_final_trust')}
+                className={`${onBrand} min-h-[42px] px-[11px] py-[9px] text-center text-[15px] font-semibold`}
+                onSave={save}
+              />
+            ),
+            { inverse: true },
+          )}
+          {button('service_final_button', 'inverse', { center: true })}
+        </div>
+      </div>
+      <h3 className='text-[clamp(20px,1.8vw,24px)] leading-[1.2] font-bold tracking-[-0.02em]'>
+        {t(`${s}.otherServices`)}
+      </h3>
+      {cards('service_other_services', {
+        min: 3,
+        grid: '@xl:grid-cols-2 @3xl:grid-cols-3',
+        head: () => (
+          <SitePhoto
+            title={t(`${s}.serviceImage`)}
+            className='aspect-[16/9]!'
+          />
+        ),
+      })}
+    </>
+  );
 }
 
 function ServicePriceSection({

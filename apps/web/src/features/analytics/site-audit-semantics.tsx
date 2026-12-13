@@ -181,61 +181,16 @@ export function PageSemanticsSection({
               </ToolButton>
             )}
           </div>
-          <div className='flex flex-wrap items-center gap-2'>
-            <button
-              type='button'
-              className='rounded border border-line px-2 py-0.5 text-sm text-ink-muted hover:text-ink'
-              aria-label={t(`${s}.add`)}
-              title={t(`${s}.add`)}
-              onClick={add}
-            >
-              +
-            </button>
-            <ToolButton onClick={() => fileRef.current?.click()}>
-              {t(`${s}.import`)}
-            </ToolButton>
-            <ToolButton
-              onClick={() =>
-                download(
-                  semanticsFileName(name),
-                  demandCsv(
-                    [
-                      t(`${s}.csv.phrase`),
-                      ...METRICS.map((f) => t(`${s}.csv.${f}`)),
-                    ],
-                    keywords.map((kw) => ({
-                      phrase: kw.value,
-                      values: METRICS.map((f) => kw.metrics?.[f] ?? ''),
-                    })),
-                  ),
-                )
-              }
-            >
-              {t(`${s}.export`)}
-            </ToolButton>
-            <ToolButton
-              onClick={() =>
-                void navigator.clipboard.writeText(values.join('\n')).then(
-                  () => setNotice(t(`${s}.copied`, { count: values.length })),
-                  () => setNotice(t(`${s}.copyFailed`)),
-                )
-              }
-            >
-              {t(`${s}.copy`)}
-            </ToolButton>
-            <input
-              ref={fileRef}
-              type='file'
-              hidden
-              accept='.csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-              aria-label={t(`${s}.file`)}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void readFile(file);
-              }}
-            />
-          </div>
+          <SemanticsToolbar
+            s={s}
+            add={add}
+            fileRef={fileRef}
+            name={name}
+            keywords={keywords}
+            values={values}
+            setNotice={setNotice}
+            readFile={readFile}
+          />
         </div>
         {linkable && picking && (
           <SourcePicker
@@ -357,6 +312,82 @@ export function PageSemanticsSection({
           document.body,
         )}
     </details>
+  );
+}
+
+function SemanticsToolbar({
+  s,
+  add,
+  fileRef,
+  name,
+  keywords,
+  values,
+  setNotice,
+  readFile,
+}: {
+  s: string;
+  add: () => void;
+  fileRef: import('react').RefObject<HTMLInputElement | null>;
+  name: string;
+  keywords: import('@guru/api-client').PageSemantics['keywords'];
+  values: string[];
+  setNotice: import('react').Dispatch<import('react').SetStateAction<string>>;
+  readFile: (file: File) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-2'>
+      <button
+        type='button'
+        className='rounded border border-line px-2 py-0.5 text-sm text-ink-muted hover:text-ink'
+        aria-label={t(`${s}.add`)}
+        title={t(`${s}.add`)}
+        onClick={add}
+      >
+        +
+      </button>
+      <ToolButton onClick={() => fileRef.current?.click()}>
+        {t(`${s}.import`)}
+      </ToolButton>
+      <ToolButton
+        onClick={() =>
+          download(
+            semanticsFileName(name),
+            demandCsv(
+              [t(`${s}.csv.phrase`), ...METRICS.map((f) => t(`${s}.csv.${f}`))],
+              keywords.map((kw) => ({
+                phrase: kw.value,
+                values: METRICS.map((f) => kw.metrics?.[f] ?? ''),
+              })),
+            ),
+          )
+        }
+      >
+        {t(`${s}.export`)}
+      </ToolButton>
+      <ToolButton
+        onClick={() =>
+          void navigator.clipboard.writeText(values.join('\n')).then(
+            () => setNotice(t(`${s}.copied`, { count: values.length })),
+            () => setNotice(t(`${s}.copyFailed`)),
+          )
+        }
+      >
+        {t(`${s}.copy`)}
+      </ToolButton>
+      <input
+        ref={fileRef}
+        type='file'
+        hidden
+        accept='.csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        aria-label={t(`${s}.file`)}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void readFile(file);
+        }}
+      />
+    </div>
   );
 }
 

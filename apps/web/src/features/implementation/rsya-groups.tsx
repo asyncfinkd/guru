@@ -178,125 +178,151 @@ function RsyaGroup({
         </span>
       </div>
       {open && (
-        <>
-          {!g.readiness.ready && (
-            <p className='text-xs text-ink-muted'>{t(`${k}.readiness`)}</p>
-          )}
-          {g.issues.length > 0 && (
-            <ul className='list-disc pl-5 text-xs text-ink-muted'>
-              {g.issues.map((i) => (
-                <li key={i}>{t(`${k}.issues.${i}`)}</li>
-              ))}
-            </ul>
-          )}
-          <div className='flex flex-col gap-1 rounded-lg border border-dashed border-line px-3 py-2 text-xs'>
-            <span className='font-medium'>{t(`${k}.foundation`)}</span>
-            <span>
-              {t(`${k}.jtbd`)}: {g.jtbd || '—'} ·{' '}
-              <span className='text-ink-muted'>{t(`${k}.jtbdFixed`)}</span>
-            </span>
-            <span>
-              {t(`${k}.category`)}: {data.product_name}
-            </span>
-            <span>
-              {t(`${k}.segment`)}: {r.segment || '—'}
-            </span>
-            <span>
-              {t(`${k}.offer`)}: {r.offer || '—'}
-            </span>
-          </div>
-          <fieldset disabled={g.fixed} className='flex flex-col gap-2'>
-            <h6 className='text-sm font-medium'>{t(`${k}.audience`)}</h6>
-            <label className='flex flex-col gap-1'>
-              <span className='flex items-center gap-2 text-xs text-ink-muted'>
-                {t(`${k}.name`)}
-                {!g.name && (
-                  <span className='rounded border border-line px-1'>
-                    {t(`${k}.nameBadge`)}
-                  </span>
-                )}
-              </span>
-              <input
-                key={g.name}
-                className={input}
-                defaultValue={g.name}
-                placeholder={g.jtbd}
-                onBlur={(e) =>
-                  e.target.value !== g.name && edit(e.target.value, 'name')
-                }
-              />
-            </label>
-            <label className='flex flex-col gap-1'>
-              <span className='flex items-center gap-2 text-xs text-ink-muted'>
-                {t(`${k}.keywords`)}
-                {!g.keywords && (
-                  <span className='rounded border border-line px-1'>
-                    {t(`${k}.keywordsBadge`, {
-                      count: g.default_keywords.length,
-                    })}
-                  </span>
-                )}
-              </span>
-              <textarea
-                key={g.keywords}
-                rows={4}
-                className={input}
-                defaultValue={g.keywords}
-                placeholder={
-                  g.default_keywords.join('\n') || t(`${k}.keywordsPlaceholder`)
-                }
-                onBlur={(e) =>
-                  e.target.value !== g.keywords &&
-                  edit(e.target.value, 'keywords')
-                }
-              />
-            </label>
-            <label className='flex flex-col gap-1'>
-              <span className='text-xs text-ink-muted'>
-                {t(`${k}.interests`)}
-              </span>
-              <textarea
-                key={g.interests}
-                rows={2}
-                className={input}
-                defaultValue={g.interests}
-                placeholder={t(`${k}.interestsPlaceholder`)}
-                onBlur={(e) =>
-                  e.target.value !== g.interests &&
-                  edit(e.target.value, 'interests')
-                }
-              />
-            </label>
-            <RsyaCompetitorSites
-              scope={scope}
-              domains={r.launch.competitor_domains}
-            />
-            <h6 className='text-sm font-medium'>{t(`${k}.ads`)}</h6>
-            {g.ads.map((a, i) => (
-              <RsyaAd
-                key={a.ad.id}
-                scope={scope}
-                data={data}
-                group={g}
-                view={a}
-                number={i + 1}
-                mutations={mutations}
-              />
-            ))}
-            {g.ads.length < 3 && (
-              <button
-                className={smallBtn}
-                type='button'
-                onClick={() =>
-                  mutations.edit.mutate({ group: g.id, edit: { op: 'ad_add' } })
-                }
-              >
-                {t(`${rk}.ads.add`)}
-              </button>
-            )}
-          </fieldset>
-        </>
+        <RsyaGroupEditor
+          g={g}
+          k={k}
+          data={data}
+          edit={edit}
+          scope={scope}
+          mutations={mutations}
+        />
       )}
     </section>
+  );
+}
+
+function RsyaGroupEditor({
+  g,
+  k,
+  data,
+  edit,
+  scope,
+  mutations,
+}: {
+  g: RsyaGroupView;
+  k: string;
+  data: ProductPaidTools;
+  edit: (value: string, op: 'name' | 'keywords' | 'interests') => void;
+  scope: ToolsScope;
+  mutations: RsyaMutations;
+}) {
+  const { t } = useTranslation();
+  const r = data.rsya;
+  return (
+    <>
+      {!g.readiness.ready && (
+        <p className='text-xs text-ink-muted'>{t(`${k}.readiness`)}</p>
+      )}
+      {g.issues.length > 0 && (
+        <ul className='list-disc pl-5 text-xs text-ink-muted'>
+          {g.issues.map((i) => (
+            <li key={i}>{t(`${k}.issues.${i}`)}</li>
+          ))}
+        </ul>
+      )}
+      <div className='flex flex-col gap-1 rounded-lg border border-dashed border-line px-3 py-2 text-xs'>
+        <span className='font-medium'>{t(`${k}.foundation`)}</span>
+        <span>
+          {t(`${k}.jtbd`)}: {g.jtbd || '—'} ·{' '}
+          <span className='text-ink-muted'>{t(`${k}.jtbdFixed`)}</span>
+        </span>
+        <span>
+          {t(`${k}.category`)}: {data.product_name}
+        </span>
+        <span>
+          {t(`${k}.segment`)}: {r.segment || '—'}
+        </span>
+        <span>
+          {t(`${k}.offer`)}: {r.offer || '—'}
+        </span>
+      </div>
+      <fieldset disabled={g.fixed} className='flex flex-col gap-2'>
+        <h6 className='text-sm font-medium'>{t(`${k}.audience`)}</h6>
+        <label className='flex flex-col gap-1'>
+          <span className='flex items-center gap-2 text-xs text-ink-muted'>
+            {t(`${k}.name`)}
+            {!g.name && (
+              <span className='rounded border border-line px-1'>
+                {t(`${k}.nameBadge`)}
+              </span>
+            )}
+          </span>
+          <input
+            key={g.name}
+            className={input}
+            defaultValue={g.name}
+            placeholder={g.jtbd}
+            onBlur={(e) =>
+              e.target.value !== g.name && edit(e.target.value, 'name')
+            }
+          />
+        </label>
+        <label className='flex flex-col gap-1'>
+          <span className='flex items-center gap-2 text-xs text-ink-muted'>
+            {t(`${k}.keywords`)}
+            {!g.keywords && (
+              <span className='rounded border border-line px-1'>
+                {t(`${k}.keywordsBadge`, {
+                  count: g.default_keywords.length,
+                })}
+              </span>
+            )}
+          </span>
+          <textarea
+            key={g.keywords}
+            rows={4}
+            className={input}
+            defaultValue={g.keywords}
+            placeholder={
+              g.default_keywords.join('\n') || t(`${k}.keywordsPlaceholder`)
+            }
+            onBlur={(e) =>
+              e.target.value !== g.keywords && edit(e.target.value, 'keywords')
+            }
+          />
+        </label>
+        <label className='flex flex-col gap-1'>
+          <span className='text-xs text-ink-muted'>{t(`${k}.interests`)}</span>
+          <textarea
+            key={g.interests}
+            rows={2}
+            className={input}
+            defaultValue={g.interests}
+            placeholder={t(`${k}.interestsPlaceholder`)}
+            onBlur={(e) =>
+              e.target.value !== g.interests &&
+              edit(e.target.value, 'interests')
+            }
+          />
+        </label>
+        <RsyaCompetitorSites
+          scope={scope}
+          domains={r.launch.competitor_domains}
+        />
+        <h6 className='text-sm font-medium'>{t(`${k}.ads`)}</h6>
+        {g.ads.map((a, i) => (
+          <RsyaAd
+            key={a.ad.id}
+            scope={scope}
+            data={data}
+            group={g}
+            view={a}
+            number={i + 1}
+            mutations={mutations}
+          />
+        ))}
+        {g.ads.length < 3 && (
+          <button
+            className={smallBtn}
+            type='button'
+            onClick={() =>
+              mutations.edit.mutate({ group: g.id, edit: { op: 'ad_add' } })
+            }
+          >
+            {t(`${rk}.ads.add`)}
+          </button>
+        )}
+      </fieldset>
+    </>
   );
 }

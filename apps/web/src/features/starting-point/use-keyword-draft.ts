@@ -1,9 +1,9 @@
-import { ApiError, type Keyword, unwrap } from '@guru/api-client';
+import { type Keyword, unwrap } from '@guru/api-client';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { api } from '../../lib/api';
 import {
-  isConflict,
+  conflictDetails,
   useInvalidateProject,
   useSerial,
 } from '../../lib/autosave';
@@ -38,15 +38,11 @@ export function useKeywordDraft(projectId: string, keyword: Keyword) {
         );
         saved.current = next;
       } catch (err) {
-        if (isConflict(err) && err instanceof ApiError) {
-          const current = (
-            err.body?.error.details as { current?: Keyword } | undefined
-          )?.current;
-          if (current) {
-            latest.current = current;
-            saved.current = current.value;
-            setValue(current.value);
-          }
+        const current = conflictDetails<Keyword>(err)?.current;
+        if (current) {
+          latest.current = current;
+          saved.current = current.value;
+          setValue(current.value);
         }
         setError(err);
       }

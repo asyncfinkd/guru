@@ -537,44 +537,69 @@ function GroupEditor({
           </button>
         )}
       </Section>
-      <div className='flex flex-wrap items-center gap-2'>
-        {!locked && (
-          <button
-            type='button'
-            className={smallBtn}
-            disabled={!g.can_fix}
-            onClick={() =>
-              mutations.fixed.mutate(
-                { group: g.id, fixed: true },
-                { onSuccess: onClose },
-              )
-            }
-          >
-            {t(`${kg}.fix`)}
-          </button>
-        )}
-        {!locked && missing.length > 0 && (
-          <span className='text-xs text-ink-muted'>
-            {t(`${ke}.missingPrefix`)}
-            {missing.join(', ')}
-          </span>
-        )}
-        {!locked && missing.length === 0 && g.assessment.errors.length > 0 && (
-          <span className='text-xs text-status-problem'>
-            {t(`${ke}.checkPrefix`)}
-            {g.assessment.errors.map((e) => t(`${ke}.errors.${e}`)).join(', ')}
-          </span>
-        )}
-        {!locked && (
-          <button
-            type='button'
-            className={`${smallBtn} ml-auto`}
-            onClick={() => mutations.remove.mutate(g.id)}
-          >
-            {t(`${kg}.removeGroup`)}
-          </button>
-        )}
-      </div>
+      <SearchGroupReadiness
+        locked={locked}
+        g={g}
+        mutations={mutations}
+        onClose={onClose}
+        missing={missing}
+      />
+    </div>
+  );
+}
+
+function SearchGroupReadiness({
+  locked,
+  g,
+  mutations,
+  onClose,
+  missing,
+}: {
+  locked: boolean;
+  g: SearchGroupView;
+  mutations: SearchMutations;
+  onClose: () => void;
+  missing: string[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-center gap-2'>
+      {!locked && (
+        <button
+          type='button'
+          className={smallBtn}
+          disabled={!g.can_fix}
+          onClick={() =>
+            mutations.fixed.mutate(
+              { group: g.id, fixed: true },
+              { onSuccess: onClose },
+            )
+          }
+        >
+          {t(`${kg}.fix`)}
+        </button>
+      )}
+      {!locked && missing.length > 0 && (
+        <span className='text-xs text-ink-muted'>
+          {t(`${ke}.missingPrefix`)}
+          {missing.join(', ')}
+        </span>
+      )}
+      {!locked && missing.length === 0 && g.assessment.errors.length > 0 && (
+        <span className='text-xs text-status-problem'>
+          {t(`${ke}.checkPrefix`)}
+          {g.assessment.errors.map((e) => t(`${ke}.errors.${e}`)).join(', ')}
+        </span>
+      )}
+      {!locked && (
+        <button
+          type='button'
+          className={`${smallBtn} ml-auto`}
+          onClick={() => mutations.remove.mutate(g.id)}
+        >
+          {t(`${kg}.removeGroup`)}
+        </button>
+      )}
     </div>
   );
 }

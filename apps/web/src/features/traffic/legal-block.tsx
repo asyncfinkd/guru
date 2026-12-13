@@ -578,77 +578,13 @@ function LegalStepItem({
             </>
           )}
           {step.kind === 'result' && (
-            <>
-              <p className='text-xs text-ink-muted'>
-                {t('traffic.siteContext')}{' '}
-                {data.website ? (
-                  <a
-                    href={data.website}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='text-ink underline'
-                  >
-                    {data.website}
-                  </a>
-                ) : (
-                  <strong className='text-ink'>{t('traffic.noUrl')}</strong>
-                )}
-              </p>
-              <div className='flex flex-wrap gap-2'>
-                {(['done', 'failed'] as const).map((r) => (
-                  <button
-                    key={r}
-                    type='button'
-                    aria-pressed={step.result === r}
-                    disabled={
-                      disabled ||
-                      (r === 'done' &&
-                        step.result !== 'done' &&
-                        !gate.canConfirm)
-                    }
-                    onClick={() => onMark(step.result === r ? null : r)}
-                    className={`${btn} ${
-                      step.result === r
-                        ? r === 'done'
-                          ? 'border-status-ready/40 text-status-ready'
-                          : 'border-status-problem/40 text-status-problem'
-                        : 'border-line'
-                    }`}
-                  >
-                    {t(`${k}.${r === 'done' ? 'works' : 'broken'}`)}
-                  </button>
-                ))}
-              </div>
-              {gate.blocker && step.result !== 'done' && (
-                <p className='text-xs text-ink-muted'>
-                  {t(`${k}.testHint`, {
-                    n: gate.blocker.number,
-                    title: gate.blocker.title,
-                    status: t(`${k}.blocker.${gate.blocker.label}`),
-                  })}{' '}
-                  <button
-                    type='button'
-                    className='underline underline-offset-2'
-                    onClick={() => {
-                      const el = document.getElementById(
-                        `g2-company-safety-${gate.blocker?.id}`,
-                      );
-                      el?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'center',
-                      });
-                    }}
-                  >
-                    {t(`${k}.openStep`, { n: gate.blocker.number })}
-                  </button>
-                </p>
-              )}
-              {!step.result && (
-                <p className='text-xs text-ink-muted'>
-                  {t(`${k}.testPending`)}
-                </p>
-              )}
-            </>
+            <LegalResultReview
+              data={data}
+              step={step}
+              disabled={disabled}
+              gate={gate}
+              onMark={onMark}
+            />
           )}
           {step.kind === 'page' && step.page && (
             <>
@@ -732,6 +668,91 @@ function LegalStepItem({
         </div>
       </div>
     </li>
+  );
+}
+
+function LegalResultReview({
+  data,
+  step,
+  disabled,
+  gate,
+  onMark,
+}: {
+  data: TrafficReadiness;
+  step: LegalStep;
+  disabled: boolean;
+  gate: ReturnType<typeof testGate>;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p className='text-xs text-ink-muted'>
+        {t('traffic.siteContext')}{' '}
+        {data.website ? (
+          <a
+            href={data.website}
+            target='_blank'
+            rel='noopener noreferrer'
+            className='text-ink underline'
+          >
+            {data.website}
+          </a>
+        ) : (
+          <strong className='text-ink'>{t('traffic.noUrl')}</strong>
+        )}
+      </p>
+      <div className='flex flex-wrap gap-2'>
+        {(['done', 'failed'] as const).map((r) => (
+          <button
+            key={r}
+            type='button'
+            aria-pressed={step.result === r}
+            disabled={
+              disabled ||
+              (r === 'done' && step.result !== 'done' && !gate.canConfirm)
+            }
+            onClick={() => onMark(step.result === r ? null : r)}
+            className={`${btn} ${
+              step.result === r
+                ? r === 'done'
+                  ? 'border-status-ready/40 text-status-ready'
+                  : 'border-status-problem/40 text-status-problem'
+                : 'border-line'
+            }`}
+          >
+            {t(`${k}.${r === 'done' ? 'works' : 'broken'}`)}
+          </button>
+        ))}
+      </div>
+      {gate.blocker && step.result !== 'done' && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.testHint`, {
+            n: gate.blocker.number,
+            title: gate.blocker.title,
+            status: t(`${k}.blocker.${gate.blocker.label}`),
+          })}{' '}
+          <button
+            type='button'
+            className='underline underline-offset-2'
+            onClick={() => {
+              const el = document.getElementById(
+                `g2-company-safety-${gate.blocker?.id}`,
+              );
+              el?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
+            }}
+          >
+            {t(`${k}.openStep`, { n: gate.blocker.number })}
+          </button>
+        </p>
+      )}
+      {!step.result && (
+        <p className='text-xs text-ink-muted'>{t(`${k}.testPending`)}</p>
+      )}
+    </>
   );
 }
 

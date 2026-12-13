@@ -176,34 +176,11 @@ function ProductService({
       id={`g2-${service.id}`}
       className={`rounded-xl border border-line bg-surface ${notNeeded ? 'opacity-70' : ''}`}
     >
-      <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
-        <span className='flex min-w-0 flex-1 flex-col gap-1'>
-          <span className='flex flex-wrap items-center gap-2'>
-            <span className='text-sm font-medium'>
-              {t(`${k}.title`, { title: service.title })}
-            </span>
-            <Pill
-              status={service.status}
-              label={notNeeded ? t(`${k}.notNeeded`) : undefined}
-            />
-          </span>
-          <small className='text-xs text-ink-muted'>
-            {t(`${k}.steps`, { done: service.done, total: service.total })}
-          </small>
-        </span>
-        {data.url ? (
-          <a
-            href={data.url}
-            target='_blank'
-            rel='noopener noreferrer'
-            className='text-xs font-medium text-ink underline-offset-2 hover:underline'
-          >
-            {t(`${k}.openRoute`)}
-          </a>
-        ) : (
-          <small className='text-xs text-ink-muted'>{t(`${k}.noUrl`)}</small>
-        )}
-      </summary>
+      <ProductServiceSummary
+        service={service}
+        notNeeded={notNeeded}
+        data={data}
+      />
       <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>
         {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
         {service.sections.map((section) => (
@@ -255,6 +232,48 @@ function ProductService({
         )}
       </div>
     </details>
+  );
+}
+
+function ProductServiceSummary({
+  service,
+  notNeeded,
+  data,
+}: {
+  service: ProductTrafficService;
+  notNeeded: boolean;
+  data: ProductTrafficReadiness;
+}) {
+  const { t } = useTranslation();
+  return (
+    <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
+      <span className='flex min-w-0 flex-1 flex-col gap-1'>
+        <span className='flex flex-wrap items-center gap-2'>
+          <span className='text-sm font-medium'>
+            {t(`${k}.title`, { title: service.title })}
+          </span>
+          <Pill
+            status={service.status}
+            label={notNeeded ? t(`${k}.notNeeded`) : undefined}
+          />
+        </span>
+        <small className='text-xs text-ink-muted'>
+          {t(`${k}.steps`, { done: service.done, total: service.total })}
+        </small>
+      </span>
+      {data.url ? (
+        <a
+          href={data.url}
+          target='_blank'
+          rel='noopener noreferrer'
+          className='text-xs font-medium text-ink underline-offset-2 hover:underline'
+        >
+          {t(`${k}.openRoute`)}
+        </a>
+      ) : (
+        <small className='text-xs text-ink-muted'>{t(`${k}.noUrl`)}</small>
+      )}
+    </summary>
   );
 }
 

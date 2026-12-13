@@ -135,6 +135,26 @@ export function NavigatorPanel({ projectId }: { projectId: string }) {
   );
 }
 
+type NavigatorGoal = Navigator['directions'][number]['goals'][number];
+
+function groupGoals(goals: NavigatorGoal[]) {
+  const groups = new Map<string, { key: string; title: string }[]>();
+  for (const g of goals) {
+    const list = groups.get(g.group ?? '') ?? [];
+    list.push({ key: g.key, title: g.title });
+    groups.set(g.group ?? '', list);
+  }
+  return groups;
+}
+
+function goalOutcome(
+  goal: NavigatorGoal | undefined,
+  level: FormState['level'],
+) {
+  if (!goal || !level) return null;
+  return level === 'company' ? goal.company.outcome : goal.product?.outcome;
+}
+
 function GoalForm({
   state,
   data,
@@ -156,18 +176,8 @@ function GoalForm({
     f,
     products.map((p) => p.id),
   );
-  const groups = new Map<string, { key: string; title: string }[]>();
-  for (const g of direction?.goals ?? []) {
-    const list = groups.get(g.group ?? '') ?? [];
-    list.push({ key: g.key, title: g.title });
-    groups.set(g.group ?? '', list);
-  }
-  const outcome =
-    goal && f.level
-      ? f.level === 'company'
-        ? goal.company.outcome
-        : goal.product?.outcome
-      : null;
+  const groups = groupGoals(direction?.goals ?? []);
+  const outcome = goalOutcome(goal, f.level);
 
   return (
     <form
