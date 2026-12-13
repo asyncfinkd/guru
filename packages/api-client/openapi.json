@@ -4,8 +4,8 @@
     "title": "GURU API",
     "description": "GURU marketing operating system API. Session cookie auth.",
     "license": {
-      "name": "UNLICENSED",
-      "identifier": "UNLICENSED"
+      "name": "MIT",
+      "identifier": "MIT"
     },
     "version": "0.1.0"
   },
