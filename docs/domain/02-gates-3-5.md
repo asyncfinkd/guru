@@ -717,6 +717,10 @@ per JTBD); API
   динамический ретаргетинг» «Нет реализации». «Gate 0: …» is the channel's
   status in «Текущее состояние маркетинговой системы» («Не указан» without one);
   a card whose channel is «Не требуется» is hidden.
+- **Direct links:** `#g4-product-direct-search` and `#g4-product-direct-rsya`
+  resolve after the selected product's paid tools load. The link opens the
+  target and its ancestor disclosures, including the РСЯ platform row when
+  applicable, and scrolls the card into view.
 - **Card status (docs «Статус карточки»):** no fixed group → «Не начато»; every
   fixed group has phrases, the three forecast values (impressions, clicks,
   budget) and an ad title → «Готово к запуску»; otherwise «В работе».

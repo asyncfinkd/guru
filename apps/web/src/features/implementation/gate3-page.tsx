@@ -1,5 +1,6 @@
 import type { GateDefinition, PlanPriority } from '@guru/api-client';
-import { useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Card } from '../../components/ui';
@@ -9,6 +10,7 @@ import { VisualizationBlock } from './content-plan-visualization';
 import { MarketingCalendarBlock } from './marketing-calendar';
 import { MessageBlock } from './message-block';
 import { GateExports } from '../gates/gate-exports';
+import { directCardHash, revealProductDirectCard } from './product-direct-link';
 
 const k = 'implementation';
 
@@ -23,10 +25,16 @@ export function Gate3Page({
   projectId: string;
 }) {
   const { t } = useTranslation();
+  const page = useRef<HTMLDivElement>(null);
+  const target = useLocation({ select: ({ hash }) => directCardHash(hash) });
+  useEffect(() => {
+    if (target && page.current)
+      return revealProductDirectCard(page.current, target);
+  }, [projectId, target]);
   // «Приоритеты продвижения» is a view setting shared by the content plan and its visualization.
   const [priority, setPriority] = useState<PlanPriority>('base');
   return (
-    <div className='flex flex-col gap-10'>
+    <div ref={page} className='flex flex-col gap-10'>
       <header>
         <p className='text-sm font-medium text-ink-muted'>
           {t('gates.number', { n: gate.display_number })}
