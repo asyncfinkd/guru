@@ -621,10 +621,12 @@ impl<'a> Scoped<'a> {
             .records
             .iter()
             .filter(|r| campaigns.contains(&r.campaign_id))
+            .filter(|r| {
+                by_id
+                    .get(&r.import_id)
+                    .is_none_or(|i| Self::report_in_scope(i, product))
+            })
             .filter_map(|r| {
-                if !Self::report_in_scope(by_id.get(&r.import_id)?, product) {
-                    return None;
-                }
                 Some((
                     r.import_id,
                     r.campaign_id,
