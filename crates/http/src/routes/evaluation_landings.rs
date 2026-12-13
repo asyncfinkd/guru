@@ -507,6 +507,7 @@ fn collect_results(
             .filter(|r| !r.ad_id.is_empty())
             .map(|r| r.group_id.as_str())
             .collect();
+        let report_urls: BTreeSet<_> = report.records.iter().flat_map(row_urls).collect();
         let same_interval = |link: &Confirmation, from, to| {
             link.effective_from.is_none_or(|date| date <= from)
                 && !links.iter().any(|newer| {
@@ -518,7 +519,7 @@ fn collect_results(
                 })
         };
         let link_for = |kind: &str, id: &str, from: NaiveDate, to: NaiveDate| {
-            if id.is_empty() {
+            if id.is_empty() && kind != "campaign" {
                 return None;
             }
             links
@@ -531,6 +532,7 @@ fn collect_results(
                 .filter(|l| same_interval(l, from, to))
         };
         let mut by_page: BTreeMap<(String, Option<Uuid>), LandingTotals> = BTreeMap::new();
+        let mut campaign_by_interval = BTreeMap::new();
         let mut unassigned = Vec::new();
         for record in &report.records {
             // Campaign totals are never page rows. When both ad detail and group totals exist,
@@ -544,16 +546,41 @@ fn collect_results(
             }
             let from = record.date.unwrap_or(start);
             let to = record.date.unwrap_or(end);
-            let ad_has_history = !record.ad_id.is_empty()
-                && links.iter().any(|l| {
-                    l.entity_kind == "ad"
-                        && l.entity_id == record.ad_id
-                        && l.effective_from.is_none_or(|date| date <= to)
-                });
-            let link = if ad_has_history {
+            let has_history = |kind: &str, id: &str| {
+                !id.is_empty()
+                    && links.iter().any(|l| {
+                        l.entity_kind == kind
+                            && l.entity_id == id
+                            && l.effective_from.is_none_or(|date| date <= to)
+                    })
+            };
+            let link = if has_history("ad", &record.ad_id) {
                 link_for("ad", &record.ad_id, from, to)
-            } else {
+            } else if has_history("group", &record.group_id) {
                 link_for("group", &record.group_id, from, to)
+            } else {
+                // Whole-campaign confirmation covers detail only. A more specific
+                // confirmation to another page invalidates the blanket evidence.
+                *campaign_by_interval.entry((from, to)).or_insert_with(|| {
+                    link_for("campaign", "", from, to).filter(|campaign| {
+                        report_urls.iter().all(|url| url == &campaign.page_url)
+                            && !links.iter().any(|detail| {
+                                detail.entity_kind != "campaign"
+                                    && (detail.page_url != campaign.page_url
+                                        || detail.product_id != campaign.product_id)
+                                    && (detail
+                                        .effective_from
+                                        .is_some_and(|date| from < date && date <= to)
+                                        || link_for(
+                                            &detail.entity_kind,
+                                            &detail.entity_id,
+                                            from,
+                                            from,
+                                        )
+                                        .is_some_and(|current| current.id == detail.id))
+                            })
+                    })
+                })
             };
             let urls: BTreeSet<_> = row_urls(record).collect();
             let Some(link) = link.filter(|link| urls.iter().all(|url| url == &link.page_url))
