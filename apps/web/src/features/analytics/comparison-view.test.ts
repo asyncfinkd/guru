@@ -8,6 +8,7 @@ import {
   companiesDefault,
   type Competitor,
   currentPhrase,
+  countByRelevance,
   guideOrder,
   nextPhrase,
   pageOptions,
@@ -47,6 +48,21 @@ const label = (k: Competitor['kind']) =>
       : k === 'neighbor'
         ? 'Сосед по выдаче'
         : 'Не классифицирован';
+
+it('counts all company queries without relevance, independent of the current list filter', () => {
+  const phrases = [
+    p('a'),
+    p('b', { relevance: null }),
+    p('rated', { relevance: 'high' }),
+  ];
+  expect(
+    queries(phrases, [], { ...queriesDefault, search: 'rated' }).shown,
+  ).toBe(1);
+  expect(countByRelevance(phrases, 'unrated')).toBe(2);
+  expect(countByRelevance([p('rated', { relevance: 'high' })], 'unrated')).toBe(
+    0,
+  );
+});
 
 describe('company comparison search guide', () => {
   const list = [

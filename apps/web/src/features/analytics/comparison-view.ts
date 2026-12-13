@@ -197,6 +197,13 @@ export type RelevanceKey = (typeof RELEVANCE_ORDER)[number];
 
 const relevanceKey = (p: Phrase): RelevanceKey => p.relevance ?? 'unrated';
 
+export function countByRelevance(
+  phrases: readonly Phrase[],
+  key: RelevanceKey,
+) {
+  return phrases.filter((phrase) => relevanceKey(phrase) === key).length;
+}
+
 /** Searched = finished or somebody was found by it; otherwise cells stay empty. */
 const searched = (p: Phrase) => p.finished || p.counts.total > 0;
 
@@ -231,7 +238,7 @@ export function queries(
     a.index - b.index;
   const counts = RELEVANCE_ORDER.map((key) => ({
     key,
-    count: phrases.filter((p) => relevanceKey(p) === key).length,
+    count: countByRelevance(phrases, key),
   })).filter((c) => c.count);
   const groups = counts
     .map(({ key }) => ({

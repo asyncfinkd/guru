@@ -1,7 +1,7 @@
 import type { GateDefinition } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Card } from '../../components/ui';
@@ -16,6 +16,8 @@ import { ProductFoundationPanel } from '../starting-point/product-foundation';
 import { ProductPicker } from '../starting-point/product-picker';
 import { StatusPill } from '../starting-point/status-pill';
 import { CompanyComparisonBlock } from './company-comparison';
+import { companyComparisonQuery } from './company-comparison-model';
+import { countByRelevance } from './comparison-view';
 import { CompanyDemandBlock } from './company-demand';
 import { companyDemandQuery } from './company-demand-model';
 import { AuditPill, SiteAuditBlock } from './site-audit';
@@ -39,6 +41,7 @@ export function Gate1Page({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [unratedRequest, setUnratedRequest] = useState(0);
 
   // «→ Gate 0 · …» links of the foundation panel open that block on the Gate 0 page.
   useEffect(
@@ -81,8 +84,14 @@ export function Gate1Page({
         </div>
         <div className='flex flex-col gap-2'>
           <CompanyFoundationPanel projectId={projectId} />
-          <DemandBlock projectId={projectId} />
-          <CompanyComparisonBlock projectId={projectId} />
+          <DemandBlock
+            projectId={projectId}
+            onUnrated={() => setUnratedRequest((request) => request + 1)}
+          />
+          <CompanyComparisonBlock
+            projectId={projectId}
+            unratedRequest={unratedRequest}
+          />
           <AudienceBlock projectId={projectId} />
           <AuditBlock projectId={projectId} />
         </div>
@@ -150,9 +159,20 @@ export function Gate1Page({
   );
 }
 
-function DemandBlock({ projectId }: { projectId: string }) {
+function DemandBlock({
+  projectId,
+  onUnrated,
+}: {
+  projectId: string;
+  onUnrated: () => void;
+}) {
   const { t } = useTranslation();
   const demand = useQuery(companyDemandQuery(projectId));
+  const comparison = useQuery(companyComparisonQuery(projectId));
+  const relevanceLabel = t('analytics.demand.unrated');
+  const unrated = comparison.isSuccess
+    ? countByRelevance(comparison.data.phrases, 'unrated')
+    : null;
   return (
     <LazyDetails
       id='analytics-company-demand'
@@ -168,6 +188,23 @@ function DemandBlock({ projectId }: { projectId: string }) {
             {demand.data && (
               <small className='text-xs text-ink-muted'>
                 {demand.data.progress}
+              </small>
+            )}
+            {unrated !== null && (
+              <button
+                type='button'
+                className='self-start text-left text-xs text-ink-muted underline underline-offset-2 hover:text-ink'
+                onClick={(event) => {
+                  event.preventDefault();
+                  onUnrated();
+                }}
+              >
+                {relevanceLabel} · {unrated}
+              </button>
+            )}
+            {comparison.isError && (
+              <small className='text-xs text-ink-muted'>
+                {relevanceLabel} · {t('analytics.demand.noRelevanceData')}
               </small>
             )}
           </span>

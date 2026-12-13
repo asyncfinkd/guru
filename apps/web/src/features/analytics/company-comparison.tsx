@@ -8,7 +8,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import {
@@ -17,6 +17,7 @@ import {
 } from '../../components/disclosure';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { reveal } from '../gates/sidebar-anchors';
 import { useSerial } from '../../lib/autosave';
 import { jump } from '../starting-point/company-foundation-model';
 import { validationField } from '../starting-point/field-error';
@@ -44,6 +45,8 @@ import {
 import { useDemandSort } from './demand-sort';
 import { companyComparisonQuery } from './company-comparison-model';
 
+const COMPARISON_ANCHOR = 'analytics-company-comparison';
+const RELEVANCE_ANCHOR = 'analytics-company-comparison-relevance';
 const KINDS: CompetitorKind[] = ['close', 'far', 'neighbor'];
 
 /** Same rule as the server, for the form's live hints only (docs «Domain normalization»). */
@@ -231,13 +234,23 @@ function guideNavigationBlocker(
 }
 
 /** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
-export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
+export function CompanyComparisonBlock({
+  projectId,
+  unratedRequest = 0,
+}: {
+  projectId: string;
+  unratedRequest?: number;
+}) {
   const { t } = useTranslation();
   const { data } = useQuery(companyComparisonQuery(projectId));
   const k = 'analytics.comparison';
+  useEffect(() => {
+    if (unratedRequest)
+      reveal({ id: RELEVANCE_ANCHOR, parent: COMPARISON_ANCHOR });
+  }, [unratedRequest]);
   return (
     <LazyDetails
-      id='analytics-company-comparison'
+      id={COMPARISON_ANCHOR}
       storageKey={`${projectId}:analytics:company-comparison`}
       className='rounded-xl border border-line bg-surface'
       bodyClassName='border-t border-line px-5 py-4'
@@ -283,12 +296,21 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
         </summary>
       }
     >
-      <CompanyComparisonEditor projectId={projectId} />
+      <CompanyComparisonEditor
+        projectId={projectId}
+        unratedRequest={unratedRequest}
+      />
     </LazyDetails>
   );
 }
 
-function CompanyComparisonEditor({ projectId }: { projectId: string }) {
+function CompanyComparisonEditor({
+  projectId,
+  unratedRequest,
+}: {
+  projectId: string;
+  unratedRequest: number;
+}) {
   const { t } = useTranslation();
   const comparison = useQuery(companyComparisonQuery(projectId));
   const [chosen, setChosen] = useState<string | null>(null);
@@ -457,6 +479,8 @@ function CompanyComparisonEditor({ projectId }: { projectId: string }) {
           onPhrase={(key) => goTo(key, 'search')}
         />
         <QueriesDisclosure
+          key={unratedRequest}
+          initiallyUnrated={unratedRequest > 0}
           data={data}
           typeLabel={typeLabel}
           onPhrase={(key) => goTo(key, 'search')}
@@ -920,13 +944,16 @@ function Disclosure({
   title,
   count,
   children,
+  id,
 }: {
   title: string;
   count: number;
   children: ReactNode;
+  id?: string;
 }) {
   return (
     <RememberedDetails
+      id={id}
       preference={`phrase-disclosure:${title}`}
       open
       className='rounded-lg border border-line'
@@ -1145,19 +1172,30 @@ function QueriesDisclosure({
   data,
   typeLabel,
   onPhrase,
+  initiallyUnrated,
 }: {
   data: CompanyComparison;
   typeLabel: (k: CompetitorKind | null | undefined) => string;
   onPhrase: (key: string) => void;
+  initiallyUnrated: boolean;
 }) {
   const { t } = useTranslation();
   const k = 'analytics.comparison.queries';
-  const [view, setView] = useState<QueriesView>(queriesDefault);
+  const [view, setView] = useState<QueriesView>(() =>
+    initiallyUnrated
+      ? { ...queriesDefault, relevance: 'unrated' }
+      : queriesDefault,
+  );
   const [expanded, setExpanded] = useRememberedDisclosure(
     'company-expanded-query',
     '',
   );
   const r = queries(data.phrases, data.competitors, view);
+  const counts =
+    view.relevance === 'unrated' &&
+    !r.counts.some((entry) => entry.key === 'unrated')
+      ? [...r.counts, { key: 'unrated', count: 0 }]
+      : r.counts;
   const active = !!(view.search.trim() || view.relevance || view.sort);
   const head = (['query', 'close', 'far', 'neighbor'] as const).map((col) => {
     const on = col === (view.sort || 'close');
@@ -1170,7 +1208,11 @@ function QueriesDisclosure({
   const relevanceLabel = (key: string) =>
     t(`analytics.comparison.relevance.${key}`);
   return (
-    <Disclosure title={t(`${k}.title`)} count={data.phrases.length}>
+    <Disclosure
+      id={RELEVANCE_ANCHOR}
+      title={t(`${k}.title`)}
+      count={data.phrases.length}
+    >
       <div className='rounded-lg bg-canvas p-3'>
         <strong>{t(`${k}.total`)}</strong>
         <div className='mt-2 grid grid-cols-3 gap-2'>
@@ -1210,7 +1252,7 @@ function QueriesDisclosure({
               pressed: !view.relevance,
               onClick: () => setView({ ...view, relevance: '' }),
             },
-            ...r.counts.map((x) => ({
+            ...counts.map((x) => ({
               key: x.key,
               label: `${relevanceLabel(x.key)} ${x.count}`,
               pressed: view.relevance === x.key,
