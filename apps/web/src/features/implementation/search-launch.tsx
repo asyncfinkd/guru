@@ -522,6 +522,36 @@ export function SearchPlanStep({
       )}
       <SearchPlanContext ctx={ctx} pending={pending} save={save} plan={plan} />
       <PlanGoal goal={plan.goal} />
+      <ApprovedSearchPlan
+        approved={approved}
+        pending={pending}
+        dirty={dirty}
+        plan={plan}
+        mutations={mutations}
+        projectId={projectId}
+      />
+    </div>
+  );
+}
+
+function ApprovedSearchPlan({
+  approved,
+  pending,
+  dirty,
+  plan,
+  mutations,
+  projectId,
+}: {
+  approved: ProductPaidTools['search']['plan']['approved'];
+  pending: boolean;
+  dirty: boolean;
+  plan: ProductPaidTools['search']['plan'];
+  mutations: SearchMutations;
+  projectId: string | undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {approved && (
         <details className='rounded border border-line p-2'>
           <summary className='cursor-pointer'>
@@ -537,8 +567,9 @@ export function SearchPlanStep({
                 <div key={field}>
                   <dt className='text-ink-muted'>{t(`${kp}.${label}`)}</dt>
                   <dd>
-                    {approved.snapshot.context[field as keyof typeof ctx] ||
-                      '—'}
+                    {approved.snapshot.context[
+                      field as keyof typeof approved.snapshot.context
+                    ] || '—'}
                   </dd>
                 </div>
               ))}
@@ -580,7 +611,7 @@ export function SearchPlanStep({
           versionId={approved.id}
         />
       )}
-    </div>
+    </>
   );
 }
 

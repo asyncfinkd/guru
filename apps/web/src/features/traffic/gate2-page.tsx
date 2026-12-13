@@ -699,10 +699,6 @@ function StepItem({
   const plain = !service.sectioned;
   const title = stepTitle(step);
   const description = step.title ? step.what : '';
-  const metrikaHtml = metrikaAuditFact(
-    metrika.counter_id ?? '',
-    webmaster.pages_current ? (webmaster.pages?.metrika_ids ?? null) : null,
-  );
   const fallback = [
     ['where', step.where],
     ['check', step.check],
@@ -768,146 +764,270 @@ function StepItem({
               fallback={fallback}
             />
           </details>
-          {step.needs_crm && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.crmContext`)}{' '}
-              <strong className='text-ink'>{crm || t(`${k}.crmNone`)}</strong>
-            </p>
-          )}
-          {step.needs_crm && !crm && !notNeeded && (
-            <p className='text-xs text-status-work'>
-              {t(`${k}.crmHint`)}{' '}
-              <GuideLink
-                link={{
-                  label: t(`${k}.crmLink`),
-                  passport: false,
-                  gate0_marketing: true,
-                  gate0_platform: false,
-                  site_check: false,
-                }}
-                serviceId={service.id}
-                projectId={projectId}
-              />
-            </p>
-          )}
-          {step.site_context && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.siteContext`)}{' '}
-              {website ? (
-                <a
-                  href={website}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  className='text-ink underline'
-                >
-                  {website}
-                </a>
-              ) : (
-                <strong className='text-ink'>{t(`${k}.noUrl`)}</strong>
-              )}
-            </p>
-          )}
-          <StepFieldInputs
-            projectId={projectId}
-            serviceId={service.id}
+          <StepPrerequisites
             step={step}
-            disabled={notNeeded}
+            crm={crm}
+            notNeeded={notNeeded}
+            service={service}
+            projectId={projectId}
+            website={website}
           />
-          {step.field && (
-            <MetrikaField
-              projectId={projectId}
-              field={step.field}
-              values={metrika}
-              disabled={notNeeded}
-            />
-          )}
-          {service.id === 'company-yandex-metrika' &&
-            step.field === 'counter_check' &&
-            webmaster.pages_current &&
-            webmaster.pages && (
-              <p className='text-xs text-ink-muted'>
-                {t(`${k}.yandex.audit.metrikaHtmlLabel`)}{' '}
-                {t(metrikaHtml.key, metrikaHtml.params)}
-              </p>
-            )}
-          {step.vk_field && (
-            <VkField
-              projectId={projectId}
-              field={step.vk_field}
-              values={vk}
-              disabled={notNeeded}
-            />
-          )}
-          {!plain && step.ok_label && (
-            <div className='flex flex-wrap gap-2'>
-              {(['done', 'failed'] as const).map((r) => (
-                <button
-                  key={r}
-                  type='button'
-                  aria-pressed={!notNeeded && step.result === r}
-                  disabled={disabled}
-                  onClick={() => onMark(step.result === r ? null : r)}
-                  className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
-                    !notNeeded && step.result === r
-                      ? r === 'done'
-                        ? 'border-status-ready/40 text-status-ready'
-                        : 'border-status-problem/40 text-status-problem'
-                      : 'border-line'
-                  }`}
-                >
-                  {r === 'done' ? step.ok_label : step.fail_label}
-                </button>
-              ))}
-            </div>
-          )}
-          {!plain && step.review !== 'none' && !passportDecides && (
-            <div className='flex flex-wrap gap-2'>
-              {reviewButtons(step).map((r) => {
-                const pressed = !notNeeded && step.result === r;
-                return (
-                  <button
-                    key={r}
-                    type='button'
-                    aria-pressed={pressed}
-                    disabled={
-                      disabled || (r === 'done' && !pressed && !step.can_pass)
-                    }
-                    onClick={() => onMark(pressed ? null : r)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
-                      pressed ? pressedStyles[r] : 'border-line'
-                    }`}
-                  >
-                    {t(
-                      `${k}.review.${r === 'done' && step.review === 'confirm' ? 'confirm' : r}`,
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {!plain && step.hint && !notNeeded && (
-            <p className='text-xs text-status-work'>{step.hint}</p>
-          )}
-          {!plain && !step.ok_label && step.review === 'none' && (
-            <div>
-              <button
-                type='button'
-                aria-pressed={done}
-                disabled={disabled}
-                onClick={() => onMark(done ? null : 'done')}
-                className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
-                  done
-                    ? 'border-status-ready/40 text-status-ready'
-                    : 'border-line'
-                }`}
-              >
-                {t(`${k}.done`)}
-              </button>
-            </div>
-          )}
+          <TrafficStepInputs
+            projectId={projectId}
+            service={service}
+            step={step}
+            notNeeded={notNeeded}
+            metrika={metrika}
+            webmaster={webmaster}
+            vk={vk}
+          />
+          <TrafficStepOutcome
+            plain={plain}
+            step={step}
+            notNeeded={notNeeded}
+            disabled={disabled}
+            onMark={onMark}
+          />
+          <TrafficStepReview
+            plain={plain}
+            step={step}
+            passportDecides={passportDecides}
+            notNeeded={notNeeded}
+            disabled={disabled}
+            onMark={onMark}
+            done={done}
+          />
         </div>
       </div>
     </li>
+  );
+}
+
+function TrafficStepReview({
+  plain,
+  step,
+  passportDecides,
+  notNeeded,
+  disabled,
+  onMark,
+  done,
+}: {
+  plain: boolean;
+  step: TrafficServiceStep;
+  passportDecides: boolean;
+  notNeeded: boolean;
+  disabled: boolean;
+  onMark: (result: TrafficStepResult | null) => void;
+  done: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {!plain && step.review !== 'none' && !passportDecides && (
+        <div className='flex flex-wrap gap-2'>
+          {reviewButtons(step).map((r) => {
+            const pressed = !notNeeded && step.result === r;
+            return (
+              <button
+                key={r}
+                type='button'
+                aria-pressed={pressed}
+                disabled={
+                  disabled || (r === 'done' && !pressed && !step.can_pass)
+                }
+                onClick={() => onMark(pressed ? null : r)}
+                className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                  pressed ? pressedStyles[r] : 'border-line'
+                }`}
+              >
+                {t(
+                  `${k}.review.${r === 'done' && step.review === 'confirm' ? 'confirm' : r}`,
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!plain && step.hint && !notNeeded && (
+        <p className='text-xs text-status-work'>{step.hint}</p>
+      )}
+      {!plain && !step.ok_label && step.review === 'none' && (
+        <div>
+          <button
+            type='button'
+            aria-pressed={done}
+            disabled={disabled}
+            onClick={() => onMark(done ? null : 'done')}
+            className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+              done ? 'border-status-ready/40 text-status-ready' : 'border-line'
+            }`}
+          >
+            {t(`${k}.done`)}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function TrafficStepOutcome({
+  plain,
+  step,
+  notNeeded,
+  disabled,
+  onMark,
+}: {
+  plain: boolean;
+  step: TrafficServiceStep;
+  notNeeded: boolean;
+  disabled: boolean;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  return (
+    <>
+      {!plain && step.ok_label && (
+        <div className='flex flex-wrap gap-2'>
+          {(['done', 'failed'] as const).map((r) => (
+            <button
+              key={r}
+              type='button'
+              aria-pressed={!notNeeded && step.result === r}
+              disabled={disabled}
+              onClick={() => onMark(step.result === r ? null : r)}
+              className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                !notNeeded && step.result === r
+                  ? r === 'done'
+                    ? 'border-status-ready/40 text-status-ready'
+                    : 'border-status-problem/40 text-status-problem'
+                  : 'border-line'
+              }`}
+            >
+              {r === 'done' ? step.ok_label : step.fail_label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function TrafficStepInputs({
+  projectId,
+  service,
+  step,
+  notNeeded,
+  metrika,
+  webmaster,
+  vk,
+}: {
+  projectId: string;
+  service: TrafficService;
+  step: TrafficServiceStep;
+  notNeeded: boolean;
+  metrika: MetrikaFields;
+  webmaster: TrafficReadiness['webmaster'];
+  vk: VkFields;
+}) {
+  const { t } = useTranslation();
+  const metrikaHtml = metrikaAuditFact(
+    metrika.counter_id ?? '',
+    webmaster.pages_current ? (webmaster.pages?.metrika_ids ?? null) : null,
+  );
+  return (
+    <>
+      <StepFieldInputs
+        projectId={projectId}
+        serviceId={service.id}
+        step={step}
+        disabled={notNeeded}
+      />
+      {step.field && (
+        <MetrikaField
+          projectId={projectId}
+          field={step.field}
+          values={metrika}
+          disabled={notNeeded}
+        />
+      )}
+      {service.id === 'company-yandex-metrika' &&
+        step.field === 'counter_check' &&
+        webmaster.pages_current &&
+        webmaster.pages && (
+          <p className='text-xs text-ink-muted'>
+            {t(`${k}.yandex.audit.metrikaHtmlLabel`)}{' '}
+            {t(metrikaHtml.key, metrikaHtml.params)}
+          </p>
+        )}
+      {step.vk_field && (
+        <VkField
+          projectId={projectId}
+          field={step.vk_field}
+          values={vk}
+          disabled={notNeeded}
+        />
+      )}
+    </>
+  );
+}
+
+function StepPrerequisites({
+  step,
+  crm,
+  notNeeded,
+  service,
+  projectId,
+  website,
+}: {
+  step: TrafficServiceStep;
+  crm: string;
+  notNeeded: boolean;
+  service: TrafficService;
+  projectId: string;
+  website: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {step.needs_crm && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.crmContext`)}{' '}
+          <strong className='text-ink'>{crm || t(`${k}.crmNone`)}</strong>
+        </p>
+      )}
+      {step.needs_crm && !crm && !notNeeded && (
+        <p className='text-xs text-status-work'>
+          {t(`${k}.crmHint`)}{' '}
+          <GuideLink
+            link={{
+              label: t(`${k}.crmLink`),
+              passport: false,
+              gate0_marketing: true,
+              gate0_platform: false,
+              site_check: false,
+            }}
+            serviceId={service.id}
+            projectId={projectId}
+          />
+        </p>
+      )}
+      {step.site_context && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.siteContext`)}{' '}
+          {website ? (
+            <a
+              href={website}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='text-ink underline'
+            >
+              {website}
+            </a>
+          ) : (
+            <strong className='text-ink'>{t(`${k}.noUrl`)}</strong>
+          )}
+        </p>
+      )}
+    </>
   );
 }
 

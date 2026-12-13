@@ -1816,182 +1816,20 @@ function Grid({
           ),
           'similarity',
         )}
-        <div
-          className='grid min-w-fit items-center gap-2 border-t border-line py-2'
-          style={template}
-        >
-          <h4 className='font-semibold'>{t(`${c2}.title`)}</h4>
-          <div className='flex items-center gap-2 text-xs'>
-            <StatusPill status={data.criteria_status} />
-            <small>
-              {t(`${c2}.count`, {
-                answered: data.criteria_answered,
-                total: data.criteria_total,
-              })}
-            </small>
-          </div>
-        </div>
-        {[1, 2].map((group) => (
-          <div key={group}>
-            <div
-              className='grid min-w-fit gap-2 border-t border-line bg-canvas/40 py-2 text-xs font-medium'
-              style={template}
-            >
-              <span>{t(`${c2}.stage${group}`)}</span>
-              <span>{t(`${c2}.stage${group}Own`)}</span>
-              {columns.map((c) => (
-                <span key={c.id}>{t(`${c2}.stage${group}Them`)}</span>
-              ))}
-            </div>
-            {stage(group).map(({ c: criterion, i }) => {
-              const open = details.has(criterion.id);
-              return (
-                <div key={criterion.id}>
-                  {row(
-                    <button
-                      type='button'
-                      className='flex flex-col items-start text-left'
-                      aria-expanded={open}
-                      onClick={() =>
-                        setDetails((d) => {
-                          const next = new Set(d);
-                          if (next.has(criterion.id)) next.delete(criterion.id);
-                          else next.add(criterion.id);
-                          return next;
-                        })
-                      }
-                    >
-                      <span>
-                        <span aria-hidden>{open ? '▾' : '▸'}</span>{' '}
-                        <b className='text-ink'>{criterion.title}</b>
-                      </span>
-                      <small>{t(`${c2}.details`)}</small>
-                    </button>,
-                    criterion.group === 1 ? (
-                      <span className='whitespace-pre-line text-xs'>
-                        {criterion.source_text || t(`${c2}.sourceEmpty`)}
-                      </span>
-                    ) : (
-                      segments(
-                        criterion.own ?? 'unknown',
-                        (v) => onOwn(criterion.id, v),
-                        `${criterion.title} · ${t(`${k}.we`)}`,
-                      )
-                    ),
-                    (c) => {
-                      const answer = c.answers[i] ?? 'unknown';
-                      if (answer === 'not_required')
-                        return (
-                          <span className='text-xs text-ink-muted'>
-                            {t(`${c2}.notRequired`)}
-                          </span>
-                        );
-                      const signal =
-                        criterion.group === 2 &&
-                        criterion.own === 'yes' &&
-                        answer === 'no'
-                          ? '▲'
-                          : criterion.group === 2 &&
-                              criterion.own === 'no' &&
-                              answer === 'yes'
-                            ? '▼'
-                            : '';
-                      return (
-                        <span className='flex items-center gap-2'>
-                          {segments(
-                            answer,
-                            (v) =>
-                              void onPatch(c, {
-                                answer: { criterion: criterion.id, value: v },
-                              }),
-                            `${criterion.title} · ${c.title}`,
-                          )}
-                          {signal && (
-                            <span
-                              aria-label={
-                                signal === '▲'
-                                  ? t(`${c2}.advantage`)
-                                  : t(`${c2}.lag`)
-                              }
-                            >
-                              {signal}
-                            </span>
-                          )}
-                        </span>
-                      );
-                    },
-                    `${criterion.id}-row`,
-                  )}
-                  {open &&
-                    row(
-                      t(`${c2}.details`),
-                      <div className='flex flex-col gap-1 text-xs'>
-                        <strong>{t(`${c2}.source`)}</strong>
-                        <p className='whitespace-pre-line'>
-                          {criterion.source_text || t(`${c2}.sourceEmpty`)}
-                        </p>
-                        {criterion.source !== 'channels' && (
-                          <button
-                            type='button'
-                            className='self-start text-brand hover:underline'
-                            onClick={() => openSource(criterion.source)}
-                          >
-                            {t(`${pk}.guide.openSource`)}
-                          </button>
-                        )}
-                      </div>,
-                      (c) => (
-                        <div className='flex flex-col gap-2 text-xs'>
-                          <strong>{c.title}</strong>
-                          <span className='flex flex-col gap-1 text-ink-muted'>
-                            {t(`${c2}.note`)}
-                            <Saved
-                              multiline
-                              label={t(`${c2}.note`)}
-                              placeholder={t(`${c2}.note`)}
-                              value={c.notes[criterion.id] ?? ''}
-                              onSave={(v) =>
-                                onPatch(c, {
-                                  note: { criterion: criterion.id, value: v },
-                                })
-                              }
-                            />
-                          </span>
-                          <b>
-                            {t(`${c2}.oldFields`, {
-                              fields: criterion.fields
-                                .map((f) => f.label)
-                                .join(', '),
-                            })}
-                          </b>
-                          {criterion.fields.map((f) => (
-                            <span
-                              key={f.key}
-                              className='flex flex-col gap-1 text-ink-muted'
-                            >
-                              {f.label}
-                              <Saved
-                                multiline
-                                label={f.label}
-                                placeholder={t(`${c2}.answerPlaceholder`)}
-                                value={c.fields[f.key] ?? ''}
-                                onSave={(v) =>
-                                  onPatch(c, {
-                                    field: { key: f.key, value: v },
-                                  })
-                                }
-                              />
-                            </span>
-                          ))}
-                        </div>
-                      ),
-                      `${criterion.id}-details`,
-                    )}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+        <ComparisonCriteria
+          template={template}
+          c2={c2}
+          data={data}
+          columns={columns}
+          stage={stage}
+          details={details}
+          row={row}
+          setDetails={setDetails}
+          segments={segments}
+          onOwn={onOwn}
+          k={k}
+          onPatch={onPatch}
+        />
         {row(
           t(`${k}.verified`),
           <span className='text-xs text-ink-muted'>
@@ -2027,6 +1865,232 @@ function Grid({
         )}
       </div>
     </section>
+  );
+}
+
+function ComparisonCriteria({
+  template,
+  c2,
+  data,
+  columns,
+  stage,
+  details,
+  row,
+  setDetails,
+  segments,
+  onOwn,
+  k,
+  onPatch,
+}: {
+  template: { gridTemplateColumns: string };
+  c2: string;
+  data: ProductComparison;
+  columns: ProductCompetitor[];
+  stage: (
+    group: number,
+  ) => { c: ProductComparison['criteria'][number]; i: number }[];
+  details: Set<string>;
+  row: (
+    label: ReactNode,
+    ownCell: ReactNode,
+    cell: (c: ProductCompetitor) => ReactNode,
+    key: string,
+  ) => import('react').JSX.Element;
+  setDetails: import('react').Dispatch<
+    import('react').SetStateAction<Set<string>>
+  >;
+  segments: (
+    value: ProductCriterionAnswer,
+    onPick: (v: string) => void,
+    label: string,
+  ) => import('react').JSX.Element;
+  onOwn: (criterion: string, value: string) => void;
+  k: string;
+  onPatch: (
+    c: ProductCompetitor,
+    body: ProductCompetitorPatch,
+  ) => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div
+        className='grid min-w-fit items-center gap-2 border-t border-line py-2'
+        style={template}
+      >
+        <h4 className='font-semibold'>{t(`${c2}.title`)}</h4>
+        <div className='flex items-center gap-2 text-xs'>
+          <StatusPill status={data.criteria_status} />
+          <small>
+            {t(`${c2}.count`, {
+              answered: data.criteria_answered,
+              total: data.criteria_total,
+            })}
+          </small>
+        </div>
+      </div>
+      {[1, 2].map((group) => (
+        <div key={group}>
+          <div
+            className='grid min-w-fit gap-2 border-t border-line bg-canvas/40 py-2 text-xs font-medium'
+            style={template}
+          >
+            <span>{t(`${c2}.stage${group}`)}</span>
+            <span>{t(`${c2}.stage${group}Own`)}</span>
+            {columns.map((c) => (
+              <span key={c.id}>{t(`${c2}.stage${group}Them`)}</span>
+            ))}
+          </div>
+          {stage(group).map(({ c: criterion, i }) => {
+            const open = details.has(criterion.id);
+            return (
+              <div key={criterion.id}>
+                {row(
+                  <button
+                    type='button'
+                    className='flex flex-col items-start text-left'
+                    aria-expanded={open}
+                    onClick={() =>
+                      setDetails((d) => {
+                        const next = new Set(d);
+                        if (next.has(criterion.id)) next.delete(criterion.id);
+                        else next.add(criterion.id);
+                        return next;
+                      })
+                    }
+                  >
+                    <span>
+                      <span aria-hidden>{open ? '▾' : '▸'}</span>{' '}
+                      <b className='text-ink'>{criterion.title}</b>
+                    </span>
+                    <small>{t(`${c2}.details`)}</small>
+                  </button>,
+                  criterion.group === 1 ? (
+                    <span className='whitespace-pre-line text-xs'>
+                      {criterion.source_text || t(`${c2}.sourceEmpty`)}
+                    </span>
+                  ) : (
+                    segments(
+                      criterion.own ?? 'unknown',
+                      (v) => onOwn(criterion.id, v),
+                      `${criterion.title} · ${t(`${k}.we`)}`,
+                    )
+                  ),
+                  (c) => {
+                    const answer = c.answers[i] ?? 'unknown';
+                    if (answer === 'not_required')
+                      return (
+                        <span className='text-xs text-ink-muted'>
+                          {t(`${c2}.notRequired`)}
+                        </span>
+                      );
+                    const signal =
+                      criterion.group === 2 &&
+                      criterion.own === 'yes' &&
+                      answer === 'no'
+                        ? '▲'
+                        : criterion.group === 2 &&
+                            criterion.own === 'no' &&
+                            answer === 'yes'
+                          ? '▼'
+                          : '';
+                    return (
+                      <span className='flex items-center gap-2'>
+                        {segments(
+                          answer,
+                          (v) =>
+                            void onPatch(c, {
+                              answer: { criterion: criterion.id, value: v },
+                            }),
+                          `${criterion.title} · ${c.title}`,
+                        )}
+                        {signal && (
+                          <span
+                            aria-label={
+                              signal === '▲'
+                                ? t(`${c2}.advantage`)
+                                : t(`${c2}.lag`)
+                            }
+                          >
+                            {signal}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  },
+                  `${criterion.id}-row`,
+                )}
+                {open &&
+                  row(
+                    t(`${c2}.details`),
+                    <div className='flex flex-col gap-1 text-xs'>
+                      <strong>{t(`${c2}.source`)}</strong>
+                      <p className='whitespace-pre-line'>
+                        {criterion.source_text || t(`${c2}.sourceEmpty`)}
+                      </p>
+                      {criterion.source !== 'channels' && (
+                        <button
+                          type='button'
+                          className='self-start text-brand hover:underline'
+                          onClick={() => openSource(criterion.source)}
+                        >
+                          {t(`${pk}.guide.openSource`)}
+                        </button>
+                      )}
+                    </div>,
+                    (c) => (
+                      <div className='flex flex-col gap-2 text-xs'>
+                        <strong>{c.title}</strong>
+                        <span className='flex flex-col gap-1 text-ink-muted'>
+                          {t(`${c2}.note`)}
+                          <Saved
+                            multiline
+                            label={t(`${c2}.note`)}
+                            placeholder={t(`${c2}.note`)}
+                            value={c.notes[criterion.id] ?? ''}
+                            onSave={(v) =>
+                              onPatch(c, {
+                                note: { criterion: criterion.id, value: v },
+                              })
+                            }
+                          />
+                        </span>
+                        <b>
+                          {t(`${c2}.oldFields`, {
+                            fields: criterion.fields
+                              .map((f) => f.label)
+                              .join(', '),
+                          })}
+                        </b>
+                        {criterion.fields.map((f) => (
+                          <span
+                            key={f.key}
+                            className='flex flex-col gap-1 text-ink-muted'
+                          >
+                            {f.label}
+                            <Saved
+                              multiline
+                              label={f.label}
+                              placeholder={t(`${c2}.answerPlaceholder`)}
+                              value={c.fields[f.key] ?? ''}
+                              onSave={(v) =>
+                                onPatch(c, {
+                                  field: { key: f.key, value: v },
+                                })
+                              }
+                            />
+                          </span>
+                        ))}
+                      </div>
+                    ),
+                    `${criterion.id}-details`,
+                  )}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </>
   );
 }
 

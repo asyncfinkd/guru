@@ -47,11 +47,7 @@ const codeOf = (e: unknown) =>
   e instanceof ApiError && e.code ? e.code : 'api_unavailable';
 const isOAuth = (s: YandexSource) => s !== 'wordstat';
 
-/** Passport «Подключение источников данных» (docs/integrations/yandex.md): Yandex OAuth per source, the project
- * resource found and bound through the API, «Проверить права», «Авторизовать заново», «Отключить». Wordstat uses the
- * server Cloud key and runs no request from here. */
-export function PassportSourcesSection({ projectId }: { projectId: string }) {
-  const { t } = useTranslation();
+function usePassportSourceActions(projectId: string) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const sources = useQuery(yandexSourcesQuery(projectId));
@@ -249,6 +245,53 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  return {
+    sources,
+    directImport,
+    requested,
+    open,
+    setOpen,
+    busy,
+    feedback,
+    pending,
+    setPending,
+    say,
+    connect,
+    discover,
+    bind,
+    check,
+    startImport,
+    updateWithFetch,
+    advertiser,
+    disconnect,
+  };
+}
+
+/** Passport «Подключение источников данных» (docs/integrations/yandex.md): Yandex OAuth per source, the project
+ * resource found and bound through the API, «Проверить права», «Авторизовать заново», «Отключить». Wordstat uses the
+ * server Cloud key and runs no request from here. */
+export function PassportSourcesSection({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const {
+    sources,
+    directImport,
+    requested,
+    open,
+    setOpen,
+    busy,
+    feedback,
+    pending,
+    setPending,
+    say,
+    connect,
+    discover,
+    bind,
+    check,
+    startImport,
+    updateWithFetch,
+    advertiser,
+    disconnect,
+  } = usePassportSourceActions(projectId);
   if (sources.error)
     return <Alert>{errorMessage(sources.error, t('errors.generic'))}</Alert>;
   if (!sources.data) return null;

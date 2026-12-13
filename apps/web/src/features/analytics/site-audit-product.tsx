@@ -343,54 +343,15 @@ function ProductPage({
           </section>
         </SiteFrame>,
       )}
-      {section(
-        'meaning',
-        4,
-        sec('meaning'),
-        <SiteFrame>
-          <div className='flex min-w-0 flex-col gap-3'>
-            <CopyFromCard
-              sources={page.meaning_sources}
-              block='meaning'
-              filled={page.meaning_filled}
-              onCopy={(from) => copy('meaning', from)}
-            />
-            {field('meaning_title', { placeholder: t(`${pk}.titleEmpty`) })}
-            {field('meaning_text', { multiline: true })}
-            <MeaningPhoto
-              value={value('meaning_photo')}
-              label={t(`${pk}.photos.meaning`)}
-              empty={t(`${pk}.photos.meaningEmpty`)}
-              removeLabel={t(`${pk}.photos.meaningRemove`)}
-              onChange={(v) => setField('meaning_photo', v)}
-            />
-            {field('meaning_button')}
-          </div>
-        </SiteFrame>,
-      )}
-      {section(
-        'creation',
-        5,
-        sec('creation'),
-        <SiteFrame>{field('creation', { multiline: true })}</SiteFrame>,
-      )}
-      {section(
-        'reviews',
-        6,
-        sec('reviews'),
-        <>
-          <SiteFrame>
-            <div className='flex min-w-0 flex-col gap-3'>
-              {field('reviews_title', { placeholder: t(`${pk}.titleEmpty`) })}
-              <Reviews page={page} setField={setField} />
-            </div>
-          </SiteFrame>
-          <HasCases
-            value={value('reviews_has_cases')}
-            onChange={(v) => setField('reviews_has_cases', v)}
-          />
-        </>,
-      )}
+      <ProductMeaningAndReviews
+        section={section}
+        sec={sec}
+        page={page}
+        copy={copy}
+        field={field}
+        value={value}
+        setField={setField}
+      />
       {section(
         'final_cta',
         7,
@@ -448,6 +409,95 @@ function ProductPage({
         t(`${pk}.seoTilda`),
       )}
     </div>
+  );
+}
+
+function ProductMeaningAndReviews({
+  section,
+  sec,
+  page,
+  copy,
+  field,
+  value,
+  setField,
+}: {
+  section: (
+    s: ProductPageSection,
+    n: number | null,
+    title: string,
+    body: ReactNode,
+    tilda?: string,
+  ) => import('react').JSX.Element;
+  sec: (
+    s: Exclude<ProductPageSection, 'page_semantics' | 'page_heading' | 'seo'>,
+  ) => string;
+  page: ProductPageAudit;
+  copy: (block: 'delivery' | 'meaning', from: string) => undefined;
+  field: (
+    key: string,
+    opts?: {
+      multiline?: boolean;
+      rows?: number;
+      placeholder?: string;
+      base?: string;
+      inputClassName?: string;
+    },
+  ) => import('react').JSX.Element;
+  value: (key: string) => string;
+  setField: (key: string, next: string) => undefined;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {section(
+        'meaning',
+        4,
+        sec('meaning'),
+        <SiteFrame>
+          <div className='flex min-w-0 flex-col gap-3'>
+            <CopyFromCard
+              sources={page.meaning_sources}
+              block='meaning'
+              filled={page.meaning_filled}
+              onCopy={(from) => copy('meaning', from)}
+            />
+            {field('meaning_title', { placeholder: t(`${pk}.titleEmpty`) })}
+            {field('meaning_text', { multiline: true })}
+            <MeaningPhoto
+              value={value('meaning_photo')}
+              label={t(`${pk}.photos.meaning`)}
+              empty={t(`${pk}.photos.meaningEmpty`)}
+              removeLabel={t(`${pk}.photos.meaningRemove`)}
+              onChange={(v) => setField('meaning_photo', v)}
+            />
+            {field('meaning_button')}
+          </div>
+        </SiteFrame>,
+      )}
+      {section(
+        'creation',
+        5,
+        sec('creation'),
+        <SiteFrame>{field('creation', { multiline: true })}</SiteFrame>,
+      )}
+      {section(
+        'reviews',
+        6,
+        sec('reviews'),
+        <>
+          <SiteFrame>
+            <div className='flex min-w-0 flex-col gap-3'>
+              {field('reviews_title', { placeholder: t(`${pk}.titleEmpty`) })}
+              <Reviews page={page} setField={setField} />
+            </div>
+          </SiteFrame>
+          <HasCases
+            value={value('reviews_has_cases')}
+            onChange={(v) => setField('reviews_has_cases', v)}
+          />
+        </>,
+      )}
+    </>
   );
 }
 

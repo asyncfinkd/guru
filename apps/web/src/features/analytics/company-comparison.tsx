@@ -161,6 +161,68 @@ function useComparisonWrites(projectId: string) {
   };
 }
 
+function comparisonGuideActions({
+  ordered,
+  phrase,
+  formTyped,
+  path,
+  run,
+  setChosen,
+  setNotice,
+  t,
+}: {
+  ordered: ComparisonPhrase[];
+  phrase: ComparisonPhrase | null | undefined;
+  formTyped: boolean;
+  path: { params: { path: { id: string } } };
+  run: (task: () => Promise<CompanyComparison>) => Promise<boolean>;
+  setChosen: (key: string) => void;
+  setNotice: (message: string) => void;
+  t: ReturnType<typeof useTranslation>['t'];
+}) {
+  const k = 'analytics.comparison';
+  const goTo = (key: string, guard: 'form' | 'search') => {
+    const blocker = guideNavigationBlocker(guard, formTyped, phrase, key);
+    if (blocker) return setNotice(t(`${k}.guide.${blocker}`));
+    setChosen(key);
+    setNotice('');
+  };
+
+  const finish = () => {
+    if (!phrase) return;
+    if (formTyped) return setNotice(t(`${k}.guide.formFirst`));
+    void run(() =>
+      unwrap(
+        api.POST('/api/projects/{id}/company-comparison/finish', {
+          ...path,
+          body: { key: phrase.key },
+        }),
+      ),
+    ).then((ok) => ok && setNotice(t(`${k}.guide.finishedNotice`)));
+  };
+  const next = () => {
+    if (!phrase || !canLeave(phrase))
+      return setNotice(t(`${k}.guide.nextBlocked`));
+    const n = nextPhrase(ordered, phrase.key);
+    if (n) setChosen(n.key);
+    setNotice('');
+  };
+
+  return { goTo, finish, next };
+}
+
+function guideNavigationBlocker(
+  guard: 'form' | 'search',
+  formTyped: boolean,
+  phrase: ComparisonPhrase | undefined | null,
+  key: string,
+) {
+  if (guard === 'form' && formTyped) return 'formFirst';
+  if (guard === 'search' && phrase && key !== phrase.key && !canLeave(phrase))
+    return 'leaveFirst';
+  return null;
+}
+
 /** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
 export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
@@ -199,34 +261,16 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
   const phrase = currentPhrase(ordered, chosen);
   const formTyped =
     formOpen && [form.domain, form.title, form.name].some((v) => v.trim());
-  const goTo = (key: string, guard: 'form' | 'search') => {
-    if (guard === 'form' && formTyped)
-      return setNotice(t(`${k}.guide.formFirst`));
-    if (guard === 'search' && phrase && key !== phrase.key && !canLeave(phrase))
-      return setNotice(t(`${k}.guide.leaveFirst`));
-    setChosen(key);
-    setNotice('');
-  };
-
-  const finish = () => {
-    if (!phrase) return;
-    if (formTyped) return setNotice(t(`${k}.guide.formFirst`));
-    void run(() =>
-      unwrap(
-        api.POST('/api/projects/{id}/company-comparison/finish', {
-          ...path,
-          body: { key: phrase.key },
-        }),
-      ),
-    ).then((ok) => ok && setNotice(t(`${k}.guide.finishedNotice`)));
-  };
-  const next = () => {
-    if (!phrase || !canLeave(phrase))
-      return setNotice(t(`${k}.guide.nextBlocked`));
-    const n = nextPhrase(ordered, phrase.key);
-    if (n) setChosen(n.key);
-    setNotice('');
-  };
+  const { goTo, finish, next } = comparisonGuideActions({
+    ordered,
+    phrase,
+    formTyped,
+    path,
+    run,
+    setChosen,
+    setNotice,
+    t,
+  });
 
   const existing = findComparisonCompetitor(form.domain, data.competitors);
   const existingMarked =
@@ -271,7 +315,6 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
 
   const typeLabel = (kind: CompetitorKind | null | undefined) =>
     t(`${k}.types.${kind ?? 'none'}`);
-  const counts = (n: ComparisonPhrase) => n.counts;
 
   return (
     <div className='flex flex-col gap-4 text-sm'>
@@ -335,63 +378,7 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
               />
             )}
 
-            <div className='flex flex-wrap items-center gap-2'>
-              {phrase.finished ? (
-                <>
-                  <RelevanceSelect
-                    phrase={phrase}
-                    onChange={(v) =>
-                      void setPhrase(phrase.key, { relevance: v })
-                    }
-                  />
-                  <Button
-                    variant='secondary'
-                    aria-pressed={phrase.selected}
-                    onClick={() =>
-                      void setPhrase(phrase.key, { selected: !phrase.selected })
-                    }
-                  >
-                    {phrase.selected
-                      ? t(`${k}.guide.hide`)
-                      : t(`${k}.guide.show`)}
-                  </Button>
-                </>
-              ) : (
-                <small className='text-xs text-ink-muted'>
-                  {t(`${k}.guide.afterFinish`)}
-                </small>
-              )}
-            </div>
-            {phrase.finished && (
-              <div
-                role='status'
-                className='flex flex-wrap gap-x-4 gap-y-1 text-xs'
-              >
-                <span>
-                  {t(`${k}.guide.found`)}{' '}
-                  <strong>{counts(phrase).total}</strong>
-                </span>
-                {KINDS.map((kind) => (
-                  <span key={kind}>
-                    {t(`${k}.types.${kind}`)}{' '}
-                    <strong>{counts(phrase)[kind]}</strong>
-                  </span>
-                ))}
-                {counts(phrase).unclassified > 0 && (
-                  <span>
-                    {t(`${k}.types.unknown`)}{' '}
-                    <strong>{counts(phrase).unclassified}</strong>
-                  </span>
-                )}
-              </div>
-            )}
-            <small className='text-xs text-ink-muted'>
-              {phrase.finished
-                ? phrase.relevance
-                  ? t(`${k}.guide.ratedNote`)
-                  : t(`${k}.guide.rateNote`)
-                : t(`${k}.guide.pendingNote`)}
-            </small>
+            <ComparisonPhraseResult phrase={phrase} setPhrase={setPhrase} />
           </>
         )}
         {notice && (
@@ -434,6 +421,72 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
         onRemove={remove}
       />
     </div>
+  );
+}
+
+function ComparisonPhraseResult({
+  phrase,
+  setPhrase,
+}: {
+  phrase: ComparisonPhrase;
+  setPhrase: (
+    key: string,
+    values: { relevance?: string; selected?: boolean },
+  ) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const k = 'analytics.comparison';
+  const counts = phrase.counts;
+  return (
+    <>
+      <div className='flex flex-wrap items-center gap-2'>
+        {phrase.finished ? (
+          <>
+            <RelevanceSelect
+              phrase={phrase}
+              onChange={(v) => void setPhrase(phrase.key, { relevance: v })}
+            />
+            <Button
+              variant='secondary'
+              aria-pressed={phrase.selected}
+              onClick={() =>
+                void setPhrase(phrase.key, { selected: !phrase.selected })
+              }
+            >
+              {phrase.selected ? t(`${k}.guide.hide`) : t(`${k}.guide.show`)}
+            </Button>
+          </>
+        ) : (
+          <small className='text-xs text-ink-muted'>
+            {t(`${k}.guide.afterFinish`)}
+          </small>
+        )}
+      </div>
+      {phrase.finished && (
+        <div role='status' className='flex flex-wrap gap-x-4 gap-y-1 text-xs'>
+          <span>
+            {t(`${k}.guide.found`)} <strong>{counts.total}</strong>
+          </span>
+          {KINDS.map((kind) => (
+            <span key={kind}>
+              {t(`${k}.types.${kind}`)} <strong>{counts[kind]}</strong>
+            </span>
+          ))}
+          {counts.unclassified > 0 && (
+            <span>
+              {t(`${k}.types.unknown`)} <strong>{counts.unclassified}</strong>
+            </span>
+          )}
+        </div>
+      )}
+      <small className='text-xs text-ink-muted'>
+        {phrase.finished
+          ? phrase.relevance
+            ? t(`${k}.guide.ratedNote`)
+            : t(`${k}.guide.rateNote`)
+          : t(`${k}.guide.pendingNote`)}
+      </small>{' '}
+    </>
   );
 }
 

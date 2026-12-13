@@ -286,51 +286,12 @@ export function GenericPageCard({
                   {setting('seo_description')}
                   {setting('seo_keywords')}
                 </SectionFrame>
-                {cta && (
-                  <SectionFrame
-                    title={t(`${lg}.cta`)}
-                    tilda=''
-                    status={cta.status}
-                  >
-                    {choice(
-                      'cta_mode',
-                      t(`${lg}.ctaMode`),
-                      t(`${lg}.ctaModes`, { returnObjects: true }) as Record<
-                        string,
-                        string
-                      >,
-                      'needed',
-                    )}
-                    <small className='text-xs text-ink-muted'>
-                      {t(`${lg}.ctaModeHint`)}
-                    </small>
-                    {!cta.off &&
-                      flagged(
-                        'final_cta',
-                        t(`${lg}.ctaText.label`),
-                        t(`${lg}.ctaText.hint`),
-                      )}
-                  </SectionFrame>
-                )}
-                {legal && (
-                  <details className='rounded-lg border border-line'>
-                    <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
-                      {t(`${lg}.related`)}
-                    </summary>
-                    <p className='border-t border-line p-3 text-xs'>
-                      {Object.entries(
-                        t(`${lg}.relatedNames`, {
-                          returnObjects: true,
-                        }) as Record<string, string>,
-                      )
-                        .filter(
-                          ([kind]) => !legal.rules.some((r) => r.page === kind),
-                        )
-                        .map(([, name]) => name)
-                        .join(' · ')}
-                    </p>
-                  </details>
-                )}
+                <GenericPageNextSteps
+                  cta={cta}
+                  choice={choice}
+                  flagged={flagged}
+                  legal={legal}
+                />
               </div>
             )}
             {page.card === 'data-consent' && (
@@ -358,6 +319,73 @@ export function GenericPageCard({
         )}
       </LazyDetails>
     </div>
+  );
+}
+
+function GenericPageNextSteps({
+  cta,
+  choice,
+  flagged,
+  legal,
+}: {
+  cta: Section | undefined;
+  choice: (
+    key: string,
+    label: string,
+    options: Record<string, string>,
+    fallback: string,
+  ) => import('react').JSX.Element;
+  flagged: (
+    key: string,
+    label: string,
+    hint: string,
+    multiline?: boolean,
+  ) => import('react').JSX.Element;
+  legal: GenericPageAudit['legal'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {cta && (
+        <SectionFrame title={t(`${lg}.cta`)} tilda='' status={cta.status}>
+          {choice(
+            'cta_mode',
+            t(`${lg}.ctaMode`),
+            t(`${lg}.ctaModes`, { returnObjects: true }) as Record<
+              string,
+              string
+            >,
+            'needed',
+          )}
+          <small className='text-xs text-ink-muted'>
+            {t(`${lg}.ctaModeHint`)}
+          </small>
+          {!cta.off &&
+            flagged(
+              'final_cta',
+              t(`${lg}.ctaText.label`),
+              t(`${lg}.ctaText.hint`),
+            )}
+        </SectionFrame>
+      )}
+      {legal && (
+        <details className='rounded-lg border border-line'>
+          <summary className='cursor-pointer px-3 py-2 text-xs text-ink-muted'>
+            {t(`${lg}.related`)}
+          </summary>
+          <p className='border-t border-line p-3 text-xs'>
+            {Object.entries(
+              t(`${lg}.relatedNames`, {
+                returnObjects: true,
+              }) as Record<string, string>,
+            )
+              .filter(([kind]) => !legal.rules.some((r) => r.page === kind))
+              .map(([, name]) => name)
+              .join(' · ')}
+          </p>
+        </details>
+      )}
+    </>
   );
 }
 

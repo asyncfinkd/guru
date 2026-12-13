@@ -157,47 +157,13 @@ export function CookieCard({
   const { config, message: m } = cookie;
   const docName = (kind: string) => t(`${ck}.documents.${kind}`);
   const answerName = (q: string) => t(`${ck}.answers.${q}`);
-  const modeLabel = (mode: string) => t(`${ck}.modes.${mode}`);
 
   const reason = (() => {
     if (m.kind === 'clarify') return t(`${ck}.messages.clarify`);
     return t(`${ck}.messages.${m.kind}`);
   })();
-  // «Согласуемые действия посетителя»: reject-capable modes when consent is required.
-  const modeOptions = [
-    ...(cookie.none_allowed ? ['none'] : []),
-    ...MODES.filter(
-      (x) => !cookie.requires_consent || (ACTIONS[x] ?? []).includes('reject'),
-    ),
-  ];
-  const saved = value('cookie_mode');
-  if (saved && !modeOptions.includes(saved)) modeOptions.push(saved);
   const planFields = (
-    <div className='grid gap-3 sm:grid-cols-2'>
-      <Select
-        id='cookie-zone'
-        label={t(`${ck}.zone`)}
-        value={value('cookie_zone')}
-        options={[
-          ['', t(`${ck}.zoneAuto`)],
-          ...ZONES.map((z): [string, string] => [z, t(`${ck}.zones.${z}`)]),
-        ]}
-        onChange={(v) => setField('cookie_zone', v)}
-      />
-      <Select
-        id='cookie-mode'
-        label={t(`${ck}.mode`)}
-        value={saved}
-        options={[
-          [
-            '',
-            `${t(`${ck}.auto`)} · ${modeOptions.includes(cookie.auto_mode) ? modeLabel(cookie.auto_mode) : t(`${ck}.byTerms`)}`,
-          ],
-          ...modeOptions.map((x): [string, string] => [x, modeLabel(x)]),
-        ]}
-        onChange={(v) => setField('cookie_mode', v)}
-      />
-    </div>
+    <CookiePlanFields cookie={cookie} value={value} setField={setField} />
   );
 
   const copy = (content: string) => {
@@ -354,6 +320,55 @@ export function CookieCard({
         </>
       )}
     </LazyDetails>
+  );
+}
+
+function CookiePlanFields({
+  cookie,
+  value,
+  setField,
+}: {
+  cookie: CookieAudit;
+  value: (key: string) => string;
+  setField: (key: string, value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const modeLabel = (mode: string) => t(`${ck}.modes.${mode}`);
+  // «Согласуемые действия посетителя»: reject-capable modes when consent is required.
+  const modeOptions = [
+    ...(cookie.none_allowed ? ['none'] : []),
+    ...MODES.filter(
+      (x) => !cookie.requires_consent || (ACTIONS[x] ?? []).includes('reject'),
+    ),
+  ];
+  const saved = value('cookie_mode');
+  if (saved && !modeOptions.includes(saved)) modeOptions.push(saved);
+  return (
+    <div className='grid gap-3 sm:grid-cols-2'>
+      <Select
+        id='cookie-zone'
+        label={t(`${ck}.zone`)}
+        value={value('cookie_zone')}
+        options={[
+          ['', t(`${ck}.zoneAuto`)],
+          ...ZONES.map((z): [string, string] => [z, t(`${ck}.zones.${z}`)]),
+        ]}
+        onChange={(v) => setField('cookie_zone', v)}
+      />
+      <Select
+        id='cookie-mode'
+        label={t(`${ck}.mode`)}
+        value={saved}
+        options={[
+          [
+            '',
+            `${t(`${ck}.auto`)} · ${modeOptions.includes(cookie.auto_mode) ? modeLabel(cookie.auto_mode) : t(`${ck}.byTerms`)}`,
+          ],
+          ...modeOptions.map((x): [string, string] => [x, modeLabel(x)]),
+        ]}
+        onChange={(v) => setField('cookie_mode', v)}
+      />
+    </div>
   );
 }
 

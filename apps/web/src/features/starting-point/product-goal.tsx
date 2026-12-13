@@ -267,6 +267,29 @@ function useProductGoalDraft(
   };
 }
 
+function describeGoalTarget(
+  draft: Draft,
+  t: ReturnType<typeof useTranslation>['t'],
+) {
+  const k = 'startingPoint.productGoal';
+  const metric = draft.metric;
+  const kind = !metric
+    ? 'none'
+    : COUNT.includes(metric)
+      ? 'count'
+      : MONEY.includes(metric)
+        ? 'money'
+        : 'rate';
+  const targetLabel = !metric
+    ? t(`${k}.target.none`)
+    : metric === 'roi'
+      ? t(`${k}.target.roi`)
+      : t(`${k}.target.${metric}`) +
+        t(weeklySlot(draft) ? `${k}.target.perWeek` : `${k}.target.perPeriod`) +
+        (kind === 'money' ? t(`${k}.target.rub`) : '');
+  return { metric, kind, targetLabel };
+}
+
 function Editor({
   projectId,
   productId,
@@ -289,23 +312,9 @@ function Editor({
     chooseMetric,
     setTarget,
   } = useProductGoalDraft(projectId, productId, initial);
-  const metric = draft.metric;
-  const kind = !metric
-    ? 'none'
-    : COUNT.includes(metric)
-      ? 'count'
-      : MONEY.includes(metric)
-        ? 'money'
-        : 'rate';
+  const { metric, kind, targetLabel } = describeGoalTarget(draft, t);
   const detail = detailOf(draft);
   const weekly = draft.mode === 'weekly';
-  const targetLabel = !metric
-    ? t(`${k}.target.none`)
-    : metric === 'roi'
-      ? t(`${k}.target.roi`)
-      : t(`${k}.target.${metric}`) +
-        t(weeklySlot(draft) ? `${k}.target.perWeek` : `${k}.target.perPeriod`) +
-        (kind === 'money' ? t(`${k}.target.rub`) : '');
   const problem = (field: string) => {
     const p = goal.plan.errors.find((e) => e.field === field);
     return (

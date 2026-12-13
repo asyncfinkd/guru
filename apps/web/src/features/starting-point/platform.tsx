@@ -206,8 +206,165 @@ export function PlatformSection({
     (p) => !p.primary_category_id && !p.additional_category_ids.length,
   );
   const customCommercial = value.pages.filter((p) => p.group === 'commercial');
+  /** «Интент» cell of a page; a choice is saved at once, `null` returns to detection. */
+  const intent = (key: string, name: string) => (
+    <td className={cell}>
+      <IntentCell
+        name={name}
+        intent={intents[key]}
+        onChoose={(choice) => {
+          const next = { ...value.intents };
+          if (choice) next[key] = choice;
+          else delete next[key];
+          set({ intents: next }, true);
+        }}
+      />
+    </td>
+  );
+  /** «Источник»: the page's audit card (Gate 1 «Аналитика»). */
+  const audit = (
+    <td className={cell}>
+      <Link
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId, gateSlug: 'analytics' }}
+        className='inline-flex h-7 items-center rounded-md border border-line px-2 text-xs whitespace-nowrap hover:bg-canvas'
+      >
+        {t('startingPoint.platform.auditCard')}
+      </Link>
+    </td>
+  );
+  const remove = (onClick: () => void) => (
+    <Button
+      variant='ghost'
+      className='!h-7 !px-2'
+      aria-label={t('startingPoint.platform.remove')}
+      onClick={onClick}
+    >
+      ×
+    </Button>
+  );
+
   const customRow = (page: CustomPage) => (
-    <tr key={page.id} data-platform-page={page.name?.trim() ?? ''}>
+    <CommercialCustomRow
+      key={page.id}
+      page={page}
+      categories={categories}
+      setPage={setPage}
+      onCommit={onCommit}
+      url={url}
+      intent={intent}
+      audit={audit}
+      remove={remove}
+      removePage={removePage}
+    />
+  );
+  const intentColumn = t('startingPoint.platform.intent');
+  const sourceColumn = t('startingPoint.platform.source');
+
+  return (
+    <section className='flex flex-col gap-4'>
+      <div>
+        <strong className='text-sm'>{t('startingPoint.platform.title')}</strong>
+        <p className='mt-1 text-xs text-ink-muted'>
+          {t('startingPoint.platform.hint')}
+        </p>
+      </div>
+
+      <FundamentalPages
+        intentColumn={intentColumn}
+        sourceColumn={sourceColumn}
+        projectId={projectId}
+        website={website}
+        intent={intent}
+        audit={audit}
+        fixedUrl={fixedUrl}
+      />
+
+      <CommercialPages
+        intentColumn={intentColumn}
+        sourceColumn={sourceColumn}
+        value={value}
+        set={set}
+        onCommit={onCommit}
+        fixedUrl={fixedUrl}
+        intent={intent}
+        audit={audit}
+        categories={categories}
+        fromCatalog={fromCatalog}
+        url={url}
+        setMap={setMap}
+        inCategory={inCategory}
+        productRow={productRow}
+        uncategorized={uncategorized}
+        customCommercial={customCommercial}
+        customRow={customRow}
+        addPage={addPage}
+      />
+
+      <Sub title={t('startingPoint.platform.legal')}>
+        <LegalSection
+          value={value}
+          model={model}
+          set={set}
+          fixedUrl={fixedUrl}
+          intent={intent}
+          audit={audit}
+        />
+      </Sub>
+
+      <ConversionPages
+        intentColumn={intentColumn}
+        sourceColumn={sourceColumn}
+        fixedUrl={fixedUrl}
+        intent={intent}
+        audit={audit}
+        value={value}
+        setPage={setPage}
+        onCommit={onCommit}
+        remove={remove}
+        removePage={removePage}
+        url={url}
+        addPage={addPage}
+      />
+
+      <ServicePages
+        intentColumn={intentColumn}
+        sourceColumn={sourceColumn}
+        fixedUrl={fixedUrl}
+        intent={intent}
+      />
+    </section>
+  );
+}
+
+function CommercialCustomRow({
+  page,
+  categories,
+  setPage,
+  onCommit,
+  url,
+  intent,
+  audit,
+  remove,
+  removePage,
+}: {
+  page: CustomPage;
+  categories: import('@guru/api-client').Category[];
+  setPage: (id: string, patch: Partial<CustomPage>, save?: boolean) => void;
+  onCommit: () => void;
+  url: (
+    name: string,
+    value: string,
+    onChange: (value: string, save?: boolean) => void,
+  ) => ReactNode;
+  intent: (key: string, name: string) => ReactNode;
+  audit: ReactNode;
+  remove: (onClick: () => void) => ReactNode;
+  removePage: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <tr data-platform-page={page.name?.trim() ?? ''}>
       <td className={cell}>
         <div className='flex flex-col gap-1'>
           <input
@@ -272,298 +429,376 @@ export function PlatformSection({
       <td className={cell}>{remove(() => removePage(page.id))}</td>
     </tr>
   );
-  /** «Интент» cell of a page; a choice is saved at once, `null` returns to detection. */
-  const intent = (key: string, name: string) => (
-    <td className={cell}>
-      <IntentCell
-        name={name}
-        intent={intents[key]}
-        onChoose={(choice) => {
-          const next = { ...value.intents };
-          if (choice) next[key] = choice;
-          else delete next[key];
-          set({ intents: next }, true);
-        }}
-      />
-    </td>
-  );
-  /** «Источник»: the page's audit card (Gate 1 «Аналитика»). */
-  const audit = (
-    <td className={cell}>
-      <Link
-        to='/projects/$projectId/gates/$gateSlug'
-        params={{ projectId, gateSlug: 'analytics' }}
-        className='inline-flex h-7 items-center rounded-md border border-line px-2 text-xs whitespace-nowrap hover:bg-canvas'
-      >
-        {t('startingPoint.platform.auditCard')}
-      </Link>
-    </td>
-  );
-  const remove = (onClick: () => void) => (
-    <Button
-      variant='ghost'
-      className='!h-7 !px-2'
-      aria-label={t('startingPoint.platform.remove')}
-      onClick={onClick}
-    >
-      ×
-    </Button>
-  );
+}
 
-  const intentColumn = t('startingPoint.platform.intent');
-  const sourceColumn = t('startingPoint.platform.source');
-
+function ServicePages({
+  intentColumn,
+  sourceColumn,
+  fixedUrl,
+  intent,
+}: {
+  intentColumn: string;
+  sourceColumn: string;
+  fixedUrl: (
+    key: string,
+    name: string,
+    fallback?: string,
+  ) => import('react').JSX.Element;
+  intent: (key: string, name: string) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
   return (
-    <section className='flex flex-col gap-4'>
-      <div>
-        <strong className='text-sm'>{t('startingPoint.platform.title')}</strong>
-        <p className='mt-1 text-xs text-ink-muted'>
-          {t('startingPoint.platform.hint')}
-        </p>
-      </div>
+    <Sub title={t('startingPoint.platform.service')}>
+      <PageTable
+        columns={[
+          t('startingPoint.platform.page'),
+          t('startingPoint.platform.url'),
+          intentColumn,
+          sourceColumn,
+        ]}
+      >
+        <tr>
+          <td className={`${cell} font-medium`}>
+            {t('startingPoint.platform.notFound')}
+          </td>
+          <td className={cell}>
+            {fixedUrl('not_found', t('startingPoint.platform.notFound'))}
+          </td>
+          {intent('fixed:not_found', t('startingPoint.platform.notFound'))}
+          <td className={cell} />
+        </tr>
+        <tr>
+          <td className={`${cell} font-medium`}>
+            {t('startingPoint.platform.thankYou')}
+          </td>
+          <td className={cell}>
+            {fixedUrl('thank_you', t('startingPoint.platform.thankYou'))}
+          </td>
+          {intent('fixed:thank_you', t('startingPoint.platform.thankYou'))}
+          <td className={cell} />
+        </tr>
+      </PageTable>
+    </Sub>
+  );
+}
 
-      <Sub title={t('startingPoint.platform.fundamental')}>
-        <PageTable
-          columns={[
-            t('startingPoint.platform.page'),
-            t('startingPoint.platform.url'),
-            intentColumn,
-            sourceColumn,
-          ]}
-        >
-          <tr>
-            <td className={`${cell} font-medium`}>
-              {t('startingPoint.platform.home')}
-            </td>
-            <td className={cell}>
-              <Link
-                to='/projects/$projectId/passport'
-                params={{ projectId }}
-                className='inline-flex h-8 items-center rounded-md border border-line px-2 text-sm hover:bg-canvas'
-              >
-                {website || t('startingPoint.platform.setWebsite')}
-              </Link>
-            </td>
-            {intent('fixed:home', t('startingPoint.platform.home'))}
-            {audit}
-          </tr>
-          <tr>
-            <td className={`${cell} font-medium`}>
-              {t('startingPoint.platform.contacts')}
-            </td>
-            <td className={cell}>
-              {fixedUrl('contacts', t('startingPoint.platform.contacts'))}
-            </td>
-            {intent('fixed:contacts', t('startingPoint.platform.contacts'))}
-            {audit}
-          </tr>
-        </PageTable>
-      </Sub>
-
-      <Sub title={t('startingPoint.platform.commercial')}>
-        <PageTable
-          columns={[
-            t('startingPoint.platform.page'),
-            t('startingPoint.platform.type'),
-            t('startingPoint.platform.what'),
-            t('startingPoint.platform.url'),
-            intentColumn,
-            sourceColumn,
-            '×',
-          ]}
-        >
-          <tr>
-            <td className={cell}>
-              <input
-                aria-label={t('startingPoint.platform.pageName')}
-                value={value.hub_name}
-                onChange={(e) => set({ hub_name: e.target.value })}
-                onBlur={onCommit}
-                className={input}
-              />
-            </td>
-            <td className={`${cell} text-xs text-ink-muted`}>
-              {t('startingPoint.platform.types.hub')}
-            </td>
-            <td className={cell} />
-            <td className={cell}>{fixedUrl('catalog', value.hub_name)}</td>
-            {intent('fixed:catalog', value.hub_name)}
-            {audit}
-            <td className={cell} />
-          </tr>
-          {categories.map((c) => [
-            <tr key={c.id}>
-              <td className={`${cell} font-medium`}>{fromCatalog(c.name)}</td>
-              <td className={`${cell} text-xs text-ink-muted`}>
-                {t('startingPoint.platform.types.category')}
-              </td>
-              <td className={cell} />
+function ConversionPages({
+  intentColumn,
+  sourceColumn,
+  fixedUrl,
+  intent,
+  audit,
+  value,
+  setPage,
+  onCommit,
+  remove,
+  removePage,
+  url,
+  addPage,
+}: {
+  intentColumn: string;
+  sourceColumn: string;
+  fixedUrl: (
+    key: string,
+    name: string,
+    fallback?: string,
+  ) => import('react').JSX.Element;
+  intent: (key: string, name: string) => import('react').JSX.Element;
+  audit: import('react').JSX.Element;
+  value: PlatformDoc;
+  setPage: (id: string, patch: Partial<CustomPage>, save?: boolean) => void;
+  onCommit: () => void;
+  remove: (onClick: () => void) => import('react').JSX.Element;
+  removePage: (id: string) => void;
+  url: (
+    name: string,
+    current: string,
+    write: (v: string, save?: boolean) => void,
+  ) => import('react').JSX.Element;
+  addPage: (group: CustomPage['group']) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Sub title={t('startingPoint.platform.conversion')}>
+      <PageTable
+        columns={[
+          t('startingPoint.platform.page'),
+          t('startingPoint.platform.url'),
+          intentColumn,
+          sourceColumn,
+        ]}
+      >
+        <tr>
+          <td className={`${cell} font-medium`}>
+            {t('startingPoint.platform.about')}
+          </td>
+          <td className={cell}>
+            {fixedUrl('about', t('startingPoint.platform.about'))}
+          </td>
+          {intent('fixed:about', t('startingPoint.platform.about'))}
+          {audit}
+        </tr>
+        <tr>
+          <td className={`${cell} font-medium`}>
+            {t('startingPoint.platform.blog')}
+          </td>
+          <td className={cell}>
+            {fixedUrl('blog', t('startingPoint.platform.blog'))}
+          </td>
+          {intent('fixed:blog', t('startingPoint.platform.blog'))}
+          {audit}
+        </tr>
+        {value.pages
+          .filter((p) => p.group === 'conversion')
+          .map((page) => (
+            <tr key={page.id} data-platform-page={page.name?.trim() ?? ''}>
               <td className={cell}>
-                {url(c.name, value.categories[c.id] ?? '', (v, save) =>
-                  setMap('categories', c.id, v, save),
+                <div className='flex items-center gap-1'>
+                  <input
+                    aria-label={t('startingPoint.platform.pageName')}
+                    placeholder={t('startingPoint.platform.pageName')}
+                    value={page.name ?? ''}
+                    onChange={(e) => setPage(page.id, { name: e.target.value })}
+                    onBlur={onCommit}
+                    className={input}
+                  />
+                  {remove(() => removePage(page.id))}
+                </div>
+              </td>
+              <td className={cell}>
+                {url(page.name ?? '', page.url ?? '', (v, save) =>
+                  setPage(page.id, { url: v }, save),
                 )}
               </td>
-              {intent(`category:${c.id}`, c.name)}
-              {audit}
-              <td className={cell} />
-            </tr>,
-            ...inCategory(c.id).map((p) => productRow(p, `${c.id}:${p.id}`)),
-          ])}
-          {!!uncategorized.length && (
-            <tr>
-              <td
-                colSpan={7}
-                className='px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted'
-              >
-                {t('startingPoint.platform.uncategorized')}
+              {intent(`custom:${page.id}`, page.name ?? '')}
+              <td className={`${cell} text-xs text-ink-muted`}>
+                {t('startingPoint.platform.manual')}
               </td>
             </tr>
-          )}
-          {uncategorized.map((p) => productRow(p, p.id))}
-          {customCommercial
-            .filter(
-              (p) => p.page_type === 'category' || p.page_type === 'product',
-            )
-            .map(customRow)}
+          ))}
+      </PageTable>
+      <div>
+        <Button
+          variant='secondary'
+          className='!h-8'
+          onClick={() => addPage('conversion')}
+        >
+          {t('startingPoint.platform.addPage')}
+        </Button>
+      </div>
+    </Sub>
+  );
+}
+
+function CommercialPages({
+  intentColumn,
+  sourceColumn,
+  value,
+  set,
+  onCommit,
+  fixedUrl,
+  intent,
+  audit,
+  categories,
+  fromCatalog,
+  url,
+  setMap,
+  inCategory,
+  productRow,
+  uncategorized,
+  customCommercial,
+  customRow,
+  addPage,
+}: {
+  intentColumn: string;
+  sourceColumn: string;
+  value: PlatformDoc;
+  set: (patch: Partial<PlatformDoc>, save?: boolean) => void;
+  onCommit: () => void;
+  fixedUrl: (
+    key: string,
+    name: string,
+    fallback?: string,
+  ) => import('react').JSX.Element;
+  intent: (key: string, name: string) => import('react').JSX.Element;
+  audit: import('react').JSX.Element;
+  categories: import('@guru/api-client').Category[];
+  fromCatalog: (name: string) => import('react').JSX.Element;
+  url: (
+    name: string,
+    current: string,
+    write: (v: string, save?: boolean) => void,
+  ) => import('react').JSX.Element;
+  setMap: (
+    map: 'fixed' | 'categories' | 'products',
+    key: string,
+    url: string,
+    save?: boolean,
+  ) => void;
+  inCategory: (categoryId: string) => import('@guru/api-client').Product[];
+  productRow: (
+    product: import('@guru/api-client').Product,
+    key: string,
+  ) => ReactNode;
+  uncategorized: import('@guru/api-client').Product[];
+  customCommercial: CustomPage[];
+  customRow: (page: CustomPage) => import('react').JSX.Element;
+  addPage: (group: CustomPage['group']) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Sub title={t('startingPoint.platform.commercial')}>
+      <PageTable
+        columns={[
+          t('startingPoint.platform.page'),
+          t('startingPoint.platform.type'),
+          t('startingPoint.platform.what'),
+          t('startingPoint.platform.url'),
+          intentColumn,
+          sourceColumn,
+          '×',
+        ]}
+      >
+        <tr>
+          <td className={cell}>
+            <input
+              aria-label={t('startingPoint.platform.pageName')}
+              value={value.hub_name}
+              onChange={(e) => set({ hub_name: e.target.value })}
+              onBlur={onCommit}
+              className={input}
+            />
+          </td>
+          <td className={`${cell} text-xs text-ink-muted`}>
+            {t('startingPoint.platform.types.hub')}
+          </td>
+          <td className={cell} />
+          <td className={cell}>{fixedUrl('catalog', value.hub_name)}</td>
+          {intent('fixed:catalog', value.hub_name)}
+          {audit}
+          <td className={cell} />
+        </tr>
+        {categories.map((c) => [
+          <tr key={c.id}>
+            <td className={`${cell} font-medium`}>{fromCatalog(c.name)}</td>
+            <td className={`${cell} text-xs text-ink-muted`}>
+              {t('startingPoint.platform.types.category')}
+            </td>
+            <td className={cell} />
+            <td className={cell}>
+              {url(c.name, value.categories[c.id] ?? '', (v, save) =>
+                setMap('categories', c.id, v, save),
+              )}
+            </td>
+            {intent(`category:${c.id}`, c.name)}
+            {audit}
+            <td className={cell} />
+          </tr>,
+          ...inCategory(c.id).map((p) => productRow(p, `${c.id}:${p.id}`)),
+        ])}
+        {!!uncategorized.length && (
           <tr>
             <td
               colSpan={7}
               className='px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted'
             >
-              {t('startingPoint.platform.additional')}
+              {t('startingPoint.platform.uncategorized')}
             </td>
           </tr>
-          {customCommercial
-            .filter(
-              (p) => p.page_type !== 'category' && p.page_type !== 'product',
-            )
-            .map(customRow)}
-        </PageTable>
-        <div>
-          <Button
-            variant='secondary'
-            className='!h-8'
-            onClick={() => addPage('commercial')}
+        )}
+        {uncategorized.map((p) => productRow(p, p.id))}
+        {customCommercial
+          .filter(
+            (p) => p.page_type === 'category' || p.page_type === 'product',
+          )
+          .map(customRow)}
+        <tr>
+          <td
+            colSpan={7}
+            className='px-2 pt-3 pb-1 text-xs font-semibold text-ink-muted'
           >
-            {t('startingPoint.platform.addPage')}
-          </Button>
-        </div>
-      </Sub>
-
-      <Sub title={t('startingPoint.platform.legal')}>
-        <LegalSection
-          value={value}
-          model={model}
-          set={set}
-          fixedUrl={fixedUrl}
-          intent={intent}
-          audit={audit}
-        />
-      </Sub>
-
-      <Sub title={t('startingPoint.platform.conversion')}>
-        <PageTable
-          columns={[
-            t('startingPoint.platform.page'),
-            t('startingPoint.platform.url'),
-            intentColumn,
-            sourceColumn,
-          ]}
+            {t('startingPoint.platform.additional')}
+          </td>
+        </tr>
+        {customCommercial
+          .filter(
+            (p) => p.page_type !== 'category' && p.page_type !== 'product',
+          )
+          .map(customRow)}
+      </PageTable>
+      <div>
+        <Button
+          variant='secondary'
+          className='!h-8'
+          onClick={() => addPage('commercial')}
         >
-          <tr>
-            <td className={`${cell} font-medium`}>
-              {t('startingPoint.platform.about')}
-            </td>
-            <td className={cell}>
-              {fixedUrl('about', t('startingPoint.platform.about'))}
-            </td>
-            {intent('fixed:about', t('startingPoint.platform.about'))}
-            {audit}
-          </tr>
-          <tr>
-            <td className={`${cell} font-medium`}>
-              {t('startingPoint.platform.blog')}
-            </td>
-            <td className={cell}>
-              {fixedUrl('blog', t('startingPoint.platform.blog'))}
-            </td>
-            {intent('fixed:blog', t('startingPoint.platform.blog'))}
-            {audit}
-          </tr>
-          {value.pages
-            .filter((p) => p.group === 'conversion')
-            .map((page) => (
-              <tr key={page.id} data-platform-page={page.name?.trim() ?? ''}>
-                <td className={cell}>
-                  <div className='flex items-center gap-1'>
-                    <input
-                      aria-label={t('startingPoint.platform.pageName')}
-                      placeholder={t('startingPoint.platform.pageName')}
-                      value={page.name ?? ''}
-                      onChange={(e) =>
-                        setPage(page.id, { name: e.target.value })
-                      }
-                      onBlur={onCommit}
-                      className={input}
-                    />
-                    {remove(() => removePage(page.id))}
-                  </div>
-                </td>
-                <td className={cell}>
-                  {url(page.name ?? '', page.url ?? '', (v, save) =>
-                    setPage(page.id, { url: v }, save),
-                  )}
-                </td>
-                {intent(`custom:${page.id}`, page.name ?? '')}
-                <td className={`${cell} text-xs text-ink-muted`}>
-                  {t('startingPoint.platform.manual')}
-                </td>
-              </tr>
-            ))}
-        </PageTable>
-        <div>
-          <Button
-            variant='secondary'
-            className='!h-8'
-            onClick={() => addPage('conversion')}
-          >
-            {t('startingPoint.platform.addPage')}
-          </Button>
-        </div>
-      </Sub>
+          {t('startingPoint.platform.addPage')}
+        </Button>
+      </div>
+    </Sub>
+  );
+}
 
-      <Sub title={t('startingPoint.platform.service')}>
-        <PageTable
-          columns={[
-            t('startingPoint.platform.page'),
-            t('startingPoint.platform.url'),
-            intentColumn,
-            sourceColumn,
-          ]}
-        >
-          <tr>
-            <td className={`${cell} font-medium`}>
-              {t('startingPoint.platform.notFound')}
-            </td>
-            <td className={cell}>
-              {fixedUrl('not_found', t('startingPoint.platform.notFound'))}
-            </td>
-            {intent('fixed:not_found', t('startingPoint.platform.notFound'))}
-            <td className={cell} />
-          </tr>
-          <tr>
-            <td className={`${cell} font-medium`}>
-              {t('startingPoint.platform.thankYou')}
-            </td>
-            <td className={cell}>
-              {fixedUrl('thank_you', t('startingPoint.platform.thankYou'))}
-            </td>
-            {intent('fixed:thank_you', t('startingPoint.platform.thankYou'))}
-            <td className={cell} />
-          </tr>
-        </PageTable>
-      </Sub>
-    </section>
+function FundamentalPages({
+  intentColumn,
+  sourceColumn,
+  projectId,
+  website,
+  intent,
+  audit,
+  fixedUrl,
+}: {
+  intentColumn: string;
+  sourceColumn: string;
+  projectId: string;
+  website: string;
+  intent: (key: string, name: string) => import('react').JSX.Element;
+  audit: import('react').JSX.Element;
+  fixedUrl: (
+    key: string,
+    name: string,
+    fallback?: string,
+  ) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Sub title={t('startingPoint.platform.fundamental')}>
+      <PageTable
+        columns={[
+          t('startingPoint.platform.page'),
+          t('startingPoint.platform.url'),
+          intentColumn,
+          sourceColumn,
+        ]}
+      >
+        <tr>
+          <td className={`${cell} font-medium`}>
+            {t('startingPoint.platform.home')}
+          </td>
+          <td className={cell}>
+            <Link
+              to='/projects/$projectId/passport'
+              params={{ projectId }}
+              className='inline-flex h-8 items-center rounded-md border border-line px-2 text-sm hover:bg-canvas'
+            >
+              {website || t('startingPoint.platform.setWebsite')}
+            </Link>
+          </td>
+          {intent('fixed:home', t('startingPoint.platform.home'))}
+          {audit}
+        </tr>
+        <tr>
+          <td className={`${cell} font-medium`}>
+            {t('startingPoint.platform.contacts')}
+          </td>
+          <td className={cell}>
+            {fixedUrl('contacts', t('startingPoint.platform.contacts'))}
+          </td>
+          {intent('fixed:contacts', t('startingPoint.platform.contacts'))}
+          {audit}
+        </tr>
+      </PageTable>
+    </Sub>
   );
 }
 

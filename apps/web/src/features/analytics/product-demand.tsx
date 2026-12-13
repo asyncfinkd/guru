@@ -7,7 +7,7 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Card, Popover, Skeleton } from '../../components/ui';
@@ -76,35 +76,13 @@ const SOURCE_TARGETS: Record<Exclude<ProductDemandSource, 'gate0'>, string> = {
 /**
  * Gate 1 «Спрос, ценность, позиционирование · Продукт/Услуга» (docs/domain/01-gates-0-2.md): «Семантика и спрос».
  */
-export function ProductDemandBlock({
-  projectId,
-  productId,
-}: {
-  projectId: string;
-  productId: string;
-}) {
-  const { t } = useTranslation();
+function useProductDemandData(projectId: string, productId: string) {
   const queryClient = useQueryClient();
   const query = productDemandQuery(projectId, productId);
   const demand = useQuery(query);
   const invalidate = useInvalidateProject(projectId);
   const serial = useSerial();
-  const [filter, setFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [narrow, setNarrow] = useState<Narrow>(NO_NARROW);
-  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [copy, setCopy] = useState('');
-  const [undo, setUndo] = useState<Undo | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [newPhrase, setNewPhrase] = useState('');
   const [error, setError] = useState<unknown>(null);
-
-  if (demand.isError)
-    return <Alert>{errorMessage(demand.error, t('errors.generic'))}</Alert>;
-  if (!demand.data) return <Skeleton className='h-24 w-full rounded-xl' />;
-  const data = demand.data;
-  const path = { params: { path: { id: projectId, product_id: productId } } };
-
   /** The answer of every write is the whole block; other blocks (Gate 0 keywords and JTBD, company demand) refetch. */
   const run = (task: () => Promise<ProductDemand>, after?: () => void) =>
     serial(async () => {
@@ -133,6 +111,34 @@ export function ProductDemandBlock({
       }
       await invalidate();
     });
+
+  return { demand, invalidate, serial, run, runJtbd, error, setError };
+}
+
+export function ProductDemandBlock({
+  projectId,
+  productId,
+}: {
+  projectId: string;
+  productId: string;
+}) {
+  const { t } = useTranslation();
+  const { demand, invalidate, serial, run, runJtbd, error, setError } =
+    useProductDemandData(projectId, productId);
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [narrow, setNarrow] = useState<Narrow>(NO_NARROW);
+  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const [copy, setCopy] = useState('');
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newPhrase, setNewPhrase] = useState('');
+
+  if (demand.isError)
+    return <Alert>{errorMessage(demand.error, t('errors.generic'))}</Alert>;
+  if (!demand.data) return <Skeleton className='h-24 w-full rounded-xl' />;
+  const data = demand.data;
+  const path = { params: { path: { id: projectId, product_id: productId } } };
 
   const additional = data.jtbd.slice(1);
   if (
@@ -236,29 +242,6 @@ export function ProductDemandBlock({
       : filter !== 'all'
         ? t(`${pk}.emptyJtbd`)
         : t(`${pk}.empty`);
-  const sortHead = (field: SortField, label: string) => {
-    const active = sort.field === field;
-    const next =
-      active && sort.direction === 'desc'
-        ? t(`${pk}.sortAsc`)
-        : t(`${pk}.sortDesc`);
-    return (
-      <button
-        key={field}
-        type='button'
-        className='text-left'
-        aria-pressed={active}
-        aria-label={t(`${pk}.sortBy`, { label, next })}
-        title={t(`${pk}.sortBy`, { label, next })}
-        onClick={() => setSort(nextSort(sort, field))}
-      >
-        {label}{' '}
-        <span aria-hidden='true'>
-          {active ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}
-        </span>
-      </button>
-    );
-  };
 
   return (
     <Card className='p-0' id='product-demand-block'>
@@ -289,118 +272,31 @@ export function ProductDemandBlock({
             invalidate={invalidate}
           />
 
-          <div className='flex flex-wrap items-end gap-2'>
-            <label className='flex flex-col gap-1 text-xs'>
-              <span>{t(`${pk}.search`)}</span>
-              <input
-                type='search'
-                className='rounded-lg border border-line bg-surface px-2 py-1 text-sm'
-                placeholder={t(`${pk}.searchPlaceholder`)}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-            <button
-              type='button'
-              className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
-              disabled={!visible.length}
-              onClick={() =>
-                download(
-                  exportFileName(data.name, productId, filter),
-                  demandCsv(
-                    [...headers, t(`${pk}.relevance`), t(`${pk}.source.title`)],
-                    visible.map((p) => ({
-                      phrase: p.phrase,
-                      values: [
-                        ...p.values,
-                        t(
-                          `${pk}.relevanceValues.${p.not_relevant ? 'not_relevant' : (p.relevance ?? 'none')}`,
-                        ),
-                        sourceLabel(p),
-                      ],
-                    })),
-                  ),
-                )
-              }
-            >
-              {t(`${pk}.export`)}
-            </button>
-            <button
-              type='button'
-              className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
-              disabled={!visible.length}
-              onClick={() => void copyAll()}
-            >
-              {copy || t(`${pk}.copy`)}
-            </button>
-            <label className='flex flex-col gap-1 text-xs'>
-              <span>{t(`${pk}.source.title`)}</span>
-              <select
-                aria-label={t(`${pk}.membershipFilter`)}
-                className='rounded-lg border border-line bg-surface px-2 py-1 text-sm'
-                value={narrow.membership}
-                onChange={(e) =>
-                  setNarrow({
-                    ...narrow,
-                    membership: e.target.value as Membership | 'all',
-                  })
-                }
-              >
-                <option value='all'>{t(`${pk}.membershipAll`)}</option>
-                {(['jtbd', 'page', 'both', 'neither'] as const).map((m) => (
-                  <option key={m} value={m}>
-                    {t(`${pk}.membership.${m}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {newCount > 0 && (
-              <label className='flex items-center gap-1 self-center text-xs'>
-                <input
-                  type='checkbox'
-                  checked={narrow.newOnly}
-                  onChange={(e) =>
-                    setNarrow({ ...narrow, newOnly: e.target.checked })
-                  }
-                />
-                {t(`${pk}.newOnly`, { count: newCount })}
-              </label>
-            )}
-            <MetricsImport
-              projectId={projectId}
-              productId={productId}
-              filter={filter}
-              last={data.last_import}
-              run={run}
-            />
-          </div>
+          <DemandListControls
+            search={search}
+            setSearch={setSearch}
+            visible={visible}
+            data={data}
+            productId={productId}
+            filter={filter}
+            headers={headers}
+            sourceLabel={sourceLabel}
+            copyAll={copyAll}
+            copy={copy}
+            narrow={narrow}
+            setNarrow={setNarrow}
+            newCount={newCount}
+            projectId={projectId}
+            run={run}
+          />
 
-          {undo && (
-            <p aria-live='polite' className='text-xs'>
-              {t(`${pk}.moved`, { phrase: undo.phrase })}{' '}
-              <button
-                type='button'
-                className='underline'
-                onClick={() => {
-                  const back = undo;
-                  setUndo(null);
-                  void run(() =>
-                    unwrap(
-                      api.PUT(`${demandEndpoint}/assignment`, {
-                        ...path,
-                        body: { key: back.key, bucket: back.previous },
-                      }),
-                    ),
-                  );
-                }}
-              >
-                {t(`${pk}.undo`)}
-              </button>
-            </p>
-          )}
-          {error != null && (
-            <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
-          )}
+          <DemandFeedback
+            undo={undo}
+            error={error}
+            setUndo={setUndo}
+            run={run}
+            path={path}
+          />
 
           <JtbdContext
             key={filter}
@@ -421,39 +317,18 @@ export function ProductDemandBlock({
             path={path}
             assign={assign}
             empty={empty}
-            sortHead={sortHead}
+            sort={sort}
+            setSort={setSort}
             totals={selection?.totals}
           />
           <DemandBenchmarks benchmarks={selection?.benchmarks} />
-          {adding ? (
-            <form className='flex gap-2' onSubmit={addPhrase}>
-              <input
-                autoFocus
-                aria-label={t(`${pk}.newPhrase`)}
-                placeholder={t(`${pk}.newPhrase`)}
-                className='min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1'
-                value={newPhrase}
-                onChange={(e) => setNewPhrase(e.target.value)}
-                onBlur={() => {
-                  if (!newPhrase.trim()) setAdding(false);
-                }}
-              />
-              <button
-                type='submit'
-                className='rounded-lg border border-line px-2 py-1 text-xs'
-              >
-                {t(`${pk}.addPhrase`)}
-              </button>
-            </form>
-          ) : (
-            <button
-              type='button'
-              className='self-start rounded-lg border border-line px-2 py-1 text-xs'
-              onClick={() => setAdding(true)}
-            >
-              {t(`${pk}.addPhrase`)}
-            </button>
-          )}
+          <AddDemandPhrase
+            adding={adding}
+            addPhrase={addPhrase}
+            newPhrase={newPhrase}
+            setNewPhrase={setNewPhrase}
+            setAdding={setAdding}
+          />
           {data.card && (
             <CardCandidates
               projectId={projectId}
@@ -468,6 +343,261 @@ export function ProductDemandBlock({
   );
 }
 
+function DemandFeedback({
+  undo,
+  error,
+  setUndo,
+  run,
+  path,
+}: {
+  undo: Undo | null;
+  error: unknown;
+  setUndo: (undo: Undo | null) => void;
+  run: (task: () => Promise<ProductDemand>) => Promise<unknown>;
+  path: { params: { path: { id: string; product_id: string } } };
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {undo && (
+        <p aria-live='polite' className='text-xs'>
+          {t(`${pk}.moved`, { phrase: undo.phrase })}{' '}
+          <button
+            type='button'
+            className='underline'
+            onClick={() => {
+              const back = undo;
+              setUndo(null);
+              void run(() =>
+                unwrap(
+                  api.PUT(`${demandEndpoint}/assignment`, {
+                    ...path,
+                    body: { key: back.key, bucket: back.previous },
+                  }),
+                ),
+              );
+            }}
+          >
+            {t(`${pk}.undo`)}
+          </button>
+        </p>
+      )}
+      {error != null && (
+        <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+      )}
+    </>
+  );
+}
+
+function AddDemandPhrase({
+  adding,
+  addPhrase,
+  newPhrase,
+  setNewPhrase,
+  setAdding,
+}: {
+  adding: boolean;
+  addPhrase: (e: FormEvent) => void;
+  newPhrase: string;
+  setNewPhrase: import('react').Dispatch<
+    import('react').SetStateAction<string>
+  >;
+  setAdding: import('react').Dispatch<import('react').SetStateAction<boolean>>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {adding ? (
+        <form className='flex gap-2' onSubmit={addPhrase}>
+          <input
+            autoFocus
+            aria-label={t(`${pk}.newPhrase`)}
+            placeholder={t(`${pk}.newPhrase`)}
+            className='min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1'
+            value={newPhrase}
+            onChange={(e) => setNewPhrase(e.target.value)}
+            onBlur={() => {
+              if (!newPhrase.trim()) setAdding(false);
+            }}
+          />
+          <button
+            type='submit'
+            className='rounded-lg border border-line px-2 py-1 text-xs'
+          >
+            {t(`${pk}.addPhrase`)}
+          </button>
+        </form>
+      ) : (
+        <button
+          type='button'
+          className='self-start rounded-lg border border-line px-2 py-1 text-xs'
+          onClick={() => setAdding(true)}
+        >
+          {t(`${pk}.addPhrase`)}
+        </button>
+      )}
+    </>
+  );
+}
+
+function DemandListControls({
+  search,
+  setSearch,
+  visible,
+  data,
+  productId,
+  filter,
+  headers,
+  sourceLabel,
+  copyAll,
+  copy,
+  narrow,
+  setNarrow,
+  newCount,
+  projectId,
+  run,
+}: {
+  search: string;
+  setSearch: import('react').Dispatch<import('react').SetStateAction<string>>;
+  visible: ProductDemandPhrase[];
+  data: ProductDemand;
+  productId: string;
+  filter: string;
+  headers: string[];
+  sourceLabel: (p: ProductDemandPhrase) => string;
+  copyAll: () => Promise<void>;
+  copy: string;
+  narrow: Narrow;
+  setNarrow: import('react').Dispatch<import('react').SetStateAction<Narrow>>;
+  newCount: number;
+  projectId: string;
+  run: (request: () => Promise<ProductDemand>) => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='flex flex-wrap items-end gap-2'>
+      <label className='flex flex-col gap-1 text-xs'>
+        <span>{t(`${pk}.search`)}</span>
+        <input
+          type='search'
+          className='rounded-lg border border-line bg-surface px-2 py-1 text-sm'
+          placeholder={t(`${pk}.searchPlaceholder`)}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </label>
+      <button
+        type='button'
+        className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
+        disabled={!visible.length}
+        onClick={() =>
+          download(
+            exportFileName(data.name, productId, filter),
+            demandCsv(
+              [...headers, t(`${pk}.relevance`), t(`${pk}.source.title`)],
+              visible.map((p) => ({
+                phrase: p.phrase,
+                values: [
+                  ...p.values,
+                  t(
+                    `${pk}.relevanceValues.${p.not_relevant ? 'not_relevant' : (p.relevance ?? 'none')}`,
+                  ),
+                  sourceLabel(p),
+                ],
+              })),
+            ),
+          )
+        }
+      >
+        {t(`${pk}.export`)}
+      </button>
+      <button
+        type='button'
+        className='rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50'
+        disabled={!visible.length}
+        onClick={() => void copyAll()}
+      >
+        {copy || t(`${pk}.copy`)}
+      </button>
+      <label className='flex flex-col gap-1 text-xs'>
+        <span>{t(`${pk}.source.title`)}</span>
+        <select
+          aria-label={t(`${pk}.membershipFilter`)}
+          className='rounded-lg border border-line bg-surface px-2 py-1 text-sm'
+          value={narrow.membership}
+          onChange={(e) =>
+            setNarrow({
+              ...narrow,
+              membership: e.target.value as Membership | 'all',
+            })
+          }
+        >
+          <option value='all'>{t(`${pk}.membershipAll`)}</option>
+          {(['jtbd', 'page', 'both', 'neither'] as const).map((m) => (
+            <option key={m} value={m}>
+              {t(`${pk}.membership.${m}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {newCount > 0 && (
+        <label className='flex items-center gap-1 self-center text-xs'>
+          <input
+            type='checkbox'
+            checked={narrow.newOnly}
+            onChange={(e) =>
+              setNarrow({ ...narrow, newOnly: e.target.checked })
+            }
+          />
+          {t(`${pk}.newOnly`, { count: newCount })}
+        </label>
+      )}
+      <MetricsImport
+        projectId={projectId}
+        productId={productId}
+        filter={filter}
+        last={data.last_import}
+        run={run}
+      />
+    </div>
+  );
+}
+
+function DemandSortButton({
+  field,
+  label,
+  sort,
+  setSort,
+}: {
+  field: SortField;
+  label: string;
+  sort: Sort;
+  setSort: (sort: Sort) => void;
+}) {
+  const { t } = useTranslation();
+  const active = sort.field === field;
+  const next =
+    active && sort.direction === 'desc'
+      ? t(`${pk}.sortAsc`)
+      : t(`${pk}.sortDesc`);
+  return (
+    <button
+      key={field}
+      type='button'
+      className='text-left'
+      aria-pressed={active}
+      aria-label={t(`${pk}.sortBy`, { label, next })}
+      title={t(`${pk}.sortBy`, { label, next })}
+      onClick={() => setSort(nextSort(sort, field))}
+    >
+      {label}{' '}
+      <span aria-hidden='true'>
+        {active ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}
+      </span>
+    </button>
+  );
+}
+
 function DemandPhraseTable({
   visible,
   additional,
@@ -477,7 +607,8 @@ function DemandPhraseTable({
   path,
   assign,
   empty,
-  sortHead,
+  sort,
+  setSort,
   totals,
 }: {
   visible: ProductDemandPhrase[];
@@ -488,7 +619,8 @@ function DemandPhraseTable({
   path: { params: { path: { id: string; product_id: string } } };
   assign: (phrase: ProductDemandPhrase, bucket: string | null) => void;
   empty: string;
-  sortHead: (field: SortField, label: string) => ReactNode;
+  sort: Sort;
+  setSort: (sort: Sort) => void;
   totals: ProductDemand['selections'][number]['totals'] | undefined;
 }) {
   const { t } = useTranslation();
@@ -498,13 +630,24 @@ function DemandPhraseTable({
       <div className='flex min-w-[72rem] flex-col gap-2'>
         <div className={`${grid} text-xs text-ink-muted`}>
           <span>{t(`${pk}.keyword`)}</span>
-          {METRICS.map((m) =>
-            sortHead(m as SortField, t(`analytics.demand.metrics.${m}`)),
-          )}
+          {METRICS.map((m) => (
+            <DemandSortButton
+              key={m}
+              field={m as SortField}
+              label={t(`analytics.demand.metrics.${m}`)}
+              sort={sort}
+              setSort={setSort}
+            />
+          ))}
           <span title={t(`${pk}.copyTitle`)} aria-label={t(`${pk}.copyTitle`)}>
             ⧉
           </span>
-          {sortHead('relevance', t(`${pk}.relevance`))}
+          <DemandSortButton
+            field='relevance'
+            label={t(`${pk}.relevance`)}
+            sort={sort}
+            setSort={setSort}
+          />
           <span>{t(`${pk}.source.title`)}</span>
           <span />
         </div>

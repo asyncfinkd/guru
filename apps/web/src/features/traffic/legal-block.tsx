@@ -485,175 +485,27 @@ function LegalStepItem({
             )}
           </div>
           {step.what && <p className='text-sm text-ink-muted'>{step.what}</p>}
-          <details className='text-sm'>
-            <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
-              {t('traffic.how')}
-            </summary>
-            <ol className='mt-2 flex list-decimal flex-col gap-1 pl-5'>
-              {withListKeys(step.guide).map(({ item: part, key }) => (
-                <li key={key}>
-                  {part.text}{' '}
-                  {part.links.map((l) => (
-                    <GuideLink
-                      key={l.label}
-                      link={l}
-                      serviceId='company-safety'
-                      projectId={projectId}
-                    />
-                  ))}
-                </li>
-              ))}
-            </ol>
-            {step.source_url && (
-              <a
-                href={step.source_url}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='mt-1 inline-block text-xs underline'
-              >
-                {t('traffic.help')}
-              </a>
-            )}
-          </details>
+          <LegalStepGuide step={step} projectId={projectId} />
 
-          {step.kind === 'scope' && (
-            <p className='text-xs text-ink-muted'>{t(`${k}.scopeNote`)}</p>
-          )}
-          {step.kind === 'https' && (
-            <p className='text-xs text-ink-muted'>
-              {t(`${k}.httpsContext`)}{' '}
-              <strong className='text-ink'>
-                {t(
-                  `${k}.${step.state === 'ready' ? 'httpsDone' : 'httpsNotDone'}`,
-                )}
-              </strong>
-            </p>
-          )}
-          {step.kind === 'policy' && (
-            <>
-              <p className='text-xs text-ink-muted'>
-                {t(`${k}.policyContext`)}{' '}
-                {data.legal.privacy_url ? (
-                  <a
-                    href={data.legal.privacy_url}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='text-ink underline'
-                  >
-                    {data.legal.privacy_url}
-                  </a>
-                ) : (
-                  <strong className='text-ink'>{t(`${k}.noPolicy`)}</strong>
-                )}
-              </p>
-              <div>{doneButton}</div>
-              {!data.legal.privacy_url && (
-                <p className='text-xs text-status-work'>
-                  {t(`${k}.policyHint`)}{' '}
-                  <Gate0Link
-                    projectId={projectId}
-                    label={t(`${k}.policyField`)}
-                  />
-                </p>
-              )}
-            </>
-          )}
-          {(step.kind === 'check' || step.kind === 'manual') && (
-            <>
-              {step.kind === 'manual' && (
-                <p className='text-sm'>
-                  {t(`${k}.${done ? 'manualDone' : 'manualPending'}`)}
-                </p>
-              )}
-              {step.kind === 'manual' && !done && step.action && (
-                <div>
-                  <GuideLink
-                    link={step.action}
-                    serviceId='company-safety'
-                    projectId={projectId}
-                  />
-                </div>
-              )}
-              <div>{doneButton}</div>
-            </>
-          )}
-          {step.kind === 'result' && (
-            <LegalResultReview
-              data={data}
-              step={step}
-              disabled={disabled}
-              gate={gate}
-              onMark={onMark}
-            />
-          )}
-          {step.kind === 'page' && step.page && (
-            <>
-              <p className='text-xs text-ink-muted'>
-                {step.gate1_card && (
-                  <>
-                    <Gate1CardLink
-                      projectId={projectId}
-                      card={step.gate1_card}
-                    />
-                    {' · '}
-                  </>
-                )}
-                {t(`${k}.address`)}{' '}
-                <Gate0Link
-                  projectId={projectId}
-                  label={t(`${k}.urlField`, { name: step.page.name })}
-                />
-              </p>
-              {resultKey && (
-                <p className='text-sm'>
-                  {t(`${k}.states.${resultKey}`, {
-                    name: step.page.name,
-                    count: step.page.markers.length,
-                    code: step.page.check?.code ?? '',
-                    found: step.page.found.length,
-                    total: step.page.markers.length,
-                    missing: markerNames(step.page.missing),
-                  })}
-                </p>
-              )}
-              {action === 'run' && (
-                <div>{runButton(t(`${k}.actions.${step.page.state}`))}</div>
-              )}
-              {action === 'run' && run.error && (
-                <p role='alert' className='text-xs text-status-problem'>
-                  {run.error}
-                </p>
-              )}
-              {action === 'gate0' && (
-                <div>
-                  <Gate0Link
-                    projectId={projectId}
-                    label={t(`${k}.actions.${step.page.state}`)}
-                  />
-                </div>
-              )}
-              {action === 'open' && (
-                <div>
-                  <a
-                    href={step.page.url}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className={linkCls}
-                  >
-                    {t(`${k}.actions.${step.page.state}`)} ↗
-                  </a>
-                </div>
-              )}
-            </>
-          )}
-          {step.kind === 'cookie' && step.gate1_card && (
-            <p className='text-xs text-ink-muted'>
-              <Gate1CardLink projectId={projectId} card={step.gate1_card} />
-            </p>
-          )}
-          {step.kind === 'cookie' && (
-            <p className='text-sm'>{t(`${k}.cookie`)}</p>
-          )}
+          <LegalStepChecklist
+            step={step}
+            data={data}
+            doneButton={doneButton}
+            projectId={projectId}
+            done={done}
+            disabled={disabled}
+            gate={gate}
+            onMark={onMark}
+          />
+          <LegalPageCheck
+            step={step}
+            projectId={projectId}
+            resultKey={resultKey}
+            markerNames={markerNames}
+            action={action}
+            runButton={runButton}
+            run={run}
+          />
 
           {step.requirements.length > 0 && (
             <LegalRequirements
@@ -668,6 +520,226 @@ function LegalStepItem({
         </div>
       </div>
     </li>
+  );
+}
+
+function LegalPageCheck({
+  step,
+  projectId,
+  resultKey,
+  markerNames,
+  action,
+  runButton,
+  run,
+}: {
+  step: LegalStep;
+  projectId: string;
+  resultKey: ReturnType<typeof pageResultKey>;
+  markerNames: (list: string[]) => string;
+  action: ReturnType<typeof pageAction>;
+  runButton: (label: string) => import('react').JSX.Element;
+  run: Run;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {step.kind === 'page' && step.page && (
+        <>
+          <p className='text-xs text-ink-muted'>
+            {step.gate1_card && (
+              <>
+                <Gate1CardLink projectId={projectId} card={step.gate1_card} />
+                {' · '}
+              </>
+            )}
+            {t(`${k}.address`)}{' '}
+            <Gate0Link
+              projectId={projectId}
+              label={t(`${k}.urlField`, { name: step.page.name })}
+            />
+          </p>
+          {resultKey && (
+            <p className='text-sm'>
+              {t(`${k}.states.${resultKey}`, {
+                name: step.page.name,
+                count: step.page.markers.length,
+                code: step.page.check?.code ?? '',
+                found: step.page.found.length,
+                total: step.page.markers.length,
+                missing: markerNames(step.page.missing),
+              })}
+            </p>
+          )}
+          {action === 'run' && (
+            <div>{runButton(t(`${k}.actions.${step.page.state}`))}</div>
+          )}
+          {action === 'run' && run.error && (
+            <p role='alert' className='text-xs text-status-problem'>
+              {run.error}
+            </p>
+          )}
+          {action === 'gate0' && (
+            <div>
+              <Gate0Link
+                projectId={projectId}
+                label={t(`${k}.actions.${step.page.state}`)}
+              />
+            </div>
+          )}
+          {action === 'open' && (
+            <div>
+              <a
+                href={step.page.url}
+                target='_blank'
+                rel='noopener noreferrer'
+                className={linkCls}
+              >
+                {t(`${k}.actions.${step.page.state}`)} ↗
+              </a>
+            </div>
+          )}
+        </>
+      )}
+      {step.kind === 'cookie' && step.gate1_card && (
+        <p className='text-xs text-ink-muted'>
+          <Gate1CardLink projectId={projectId} card={step.gate1_card} />
+        </p>
+      )}
+      {step.kind === 'cookie' && <p className='text-sm'>{t(`${k}.cookie`)}</p>}
+    </>
+  );
+}
+
+function LegalStepChecklist({
+  step,
+  data,
+  doneButton,
+  projectId,
+  done,
+  disabled,
+  gate,
+  onMark,
+}: {
+  step: LegalStep;
+  data: TrafficReadiness;
+  doneButton: import('react').JSX.Element;
+  projectId: string;
+  done: boolean;
+  disabled: boolean;
+  gate: ReturnType<typeof testGate>;
+  onMark: (result: TrafficStepResult | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {step.kind === 'scope' && (
+        <p className='text-xs text-ink-muted'>{t(`${k}.scopeNote`)}</p>
+      )}
+      {step.kind === 'https' && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${k}.httpsContext`)}{' '}
+          <strong className='text-ink'>
+            {t(`${k}.${step.state === 'ready' ? 'httpsDone' : 'httpsNotDone'}`)}
+          </strong>
+        </p>
+      )}
+      {step.kind === 'policy' && (
+        <>
+          <p className='text-xs text-ink-muted'>
+            {t(`${k}.policyContext`)}{' '}
+            {data.legal.privacy_url ? (
+              <a
+                href={data.legal.privacy_url}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='text-ink underline'
+              >
+                {data.legal.privacy_url}
+              </a>
+            ) : (
+              <strong className='text-ink'>{t(`${k}.noPolicy`)}</strong>
+            )}
+          </p>
+          <div>{doneButton}</div>
+          {!data.legal.privacy_url && (
+            <p className='text-xs text-status-work'>
+              {t(`${k}.policyHint`)}{' '}
+              <Gate0Link projectId={projectId} label={t(`${k}.policyField`)} />
+            </p>
+          )}
+        </>
+      )}
+      {(step.kind === 'check' || step.kind === 'manual') && (
+        <>
+          {step.kind === 'manual' && (
+            <p className='text-sm'>
+              {t(`${k}.${done ? 'manualDone' : 'manualPending'}`)}
+            </p>
+          )}
+          {step.kind === 'manual' && !done && step.action && (
+            <div>
+              <GuideLink
+                link={step.action}
+                serviceId='company-safety'
+                projectId={projectId}
+              />
+            </div>
+          )}
+          <div>{doneButton}</div>
+        </>
+      )}
+      {step.kind === 'result' && (
+        <LegalResultReview
+          data={data}
+          step={step}
+          disabled={disabled}
+          gate={gate}
+          onMark={onMark}
+        />
+      )}
+    </>
+  );
+}
+
+function LegalStepGuide({
+  step,
+  projectId,
+}: {
+  step: LegalStep;
+  projectId: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className='text-sm'>
+      <summary className='cursor-pointer text-xs font-medium text-ink-muted'>
+        {t('traffic.how')}
+      </summary>
+      <ol className='mt-2 flex list-decimal flex-col gap-1 pl-5'>
+        {withListKeys(step.guide).map(({ item: part, key }) => (
+          <li key={key}>
+            {part.text}{' '}
+            {part.links.map((l) => (
+              <GuideLink
+                key={l.label}
+                link={l}
+                serviceId='company-safety'
+                projectId={projectId}
+              />
+            ))}
+          </li>
+        ))}
+      </ol>
+      {step.source_url && (
+        <a
+          href={step.source_url}
+          target='_blank'
+          rel='noopener noreferrer'
+          className='mt-1 inline-block text-xs underline'
+        >
+          {t('traffic.help')}
+        </a>
+      )}
+    </details>
   );
 }
 

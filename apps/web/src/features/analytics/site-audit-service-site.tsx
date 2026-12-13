@@ -132,49 +132,15 @@ export function ServiceSectionPage({
   switch (section) {
     case 'service_hero':
       body = (
-        <div className='grid min-w-0 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-center gap-[clamp(18px,3vw,40px)] max-[860px]:grid-cols-1'>
-          <div className='flex min-w-0 flex-col gap-[18px] text-left'>
-            {at('service_social_proof', ({ value, save }) => (
-              <span className='flex'>
-                <SiteInput
-                  label={label('service_social_proof')}
-                  value={value}
-                  placeholder={`★ ${hint('service_social_proof')}`}
-                  className={`${siteBox} field-sizing-content max-w-full min-w-[22ch] rounded-full bg-status-work/10! px-4 py-1.5 text-[13px] font-semibold`}
-                  onSave={save}
-                />
-              </span>
-            ))}
-            {text('h1', `${siteBox} w-full resize-none ${siteHeading.h1}`, {
-              multiline: true,
-              placeholder: name,
-            })}
-            {lead('service_subhead')}
-            {button('service_hero_button')}
-            {at('service_mini_block', ({ value, save }) => (
-              <span className='flex items-center gap-2 text-[13px] font-semibold text-ink-muted'>
-                <span
-                  aria-hidden='true'
-                  className='text-[15px] text-status-ready'
-                >
-                  ✓
-                </span>
-                <SiteInput
-                  label={label('service_mini_block')}
-                  value={value}
-                  placeholder={hint('service_mini_block')}
-                  className={`${siteBox} w-full min-w-0 px-2.5 py-1 text-[13px] font-semibold text-ink-muted`}
-                  onSave={save}
-                />
-              </span>
-            ))}
-          </div>
-          <SitePhoto
-            title={t(`${s}.heroPhoto`)}
-            hint={t(`${s}.heroPhotoHint`)}
-            className='aspect-[4/5]! max-[860px]:aspect-[16/9]! max-[860px]:order-first'
-          />
-        </div>
+        <ServicePageHero
+          at={at}
+          label={label}
+          hint={hint}
+          text={text}
+          name={name}
+          lead={lead}
+          button={button}
+        />
       );
       break;
     case 'service_pain_solution':
@@ -199,49 +165,7 @@ export function ServiceSectionPage({
       break;
     case 'service_cases':
       body = (
-        <>
-          {at('service_cases_format', ({ value, save }) => (
-            <span className='flex'>
-              <SiteInput
-                label={label('service_cases_format')}
-                value={value}
-                placeholder={hint('service_cases_format')}
-                className={`${siteBox} field-sizing-content max-w-full min-w-[18ch] rounded-full px-4 py-1.5 text-[13px] font-semibold`}
-                onSave={save}
-              />
-            </span>
-          ))}
-          {cards('service_cases', {
-            min: 2,
-            grid: '@xl:grid-cols-2',
-            head: (i) => (
-              <>
-                <SitePhoto
-                  title={t(`${s}.caseImage`)}
-                  hint={t(`${s}.beforeAfter`)}
-                  className='aspect-[16/9]!'
-                />
-                <span className={eyebrow}>{t(`${s}.case`, { n: i + 1 })}</span>
-              </>
-            ),
-          })}
-          {cards('service_reviews', {
-            min: 2,
-            grid: '@xl:grid-cols-2',
-            head: (i) => (
-              <span className='flex items-center gap-3'>
-                <span
-                  aria-hidden='true'
-                  className='size-12 flex-none rounded-full border border-line bg-ink/[0.07]'
-                />
-                <span className={eyebrow}>
-                  {t(`${s}.review`, { n: i + 1 })}
-                </span>
-              </span>
-            ),
-            textClassName: 'italic',
-          })}
-        </>
+        <ServiceCaseCards at={at} label={label} hint={hint} cards={cards} />
       );
       break;
     case 'service_process':
@@ -346,34 +270,7 @@ export function ServiceSectionPage({
       break;
     case 'service_contacts':
       body = (
-        <div className='grid min-w-0 items-start gap-[clamp(20px,4vw,48px)] @2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]'>
-          <ContactForm
-            form={text(
-              'service_contact_form',
-              `${siteField} min-h-[52px] resize-y`,
-              { multiline: true },
-            )}
-          />
-          <div className='flex min-w-0 flex-col gap-5'>
-            {text(
-              'service_contact_phone',
-              `${siteBox} w-full min-h-11 px-[11px] py-1 text-[clamp(20px,2vw,26px)] font-bold tracking-[-0.01em] text-brand`,
-              { placeholder: t(`${s}.phonePlaceholder`) },
-            )}
-            {at('service_contact_messengers', ({ value, save }) => (
-              <span className='flex'>
-                <SiteInput
-                  label={label('service_contact_messengers')}
-                  value={value}
-                  placeholder={hint('service_contact_messengers')}
-                  className={`${siteBox} field-sizing-content max-w-full min-w-[20ch] rounded-full px-4 py-1.5 text-[13px] font-semibold`}
-                  onSave={save}
-                />
-              </span>
-            ))}
-            {text('service_contact_hours', `${siteField} text-ink-muted`)}
-          </div>
-        </div>
+        <ServiceContactDetails text={text} at={at} label={label} hint={hint} />
       );
       break;
     case 'service_cross':
@@ -391,6 +288,196 @@ export function ServiceSectionPage({
       return null;
   }
   return <SiteFrame>{body}</SiteFrame>;
+}
+
+function ServiceCaseCards({
+  at,
+  label,
+  hint,
+  cards,
+}: {
+  at: (
+    key: string,
+    draw: (text: { value: string; save: (value: string) => void }) => ReactNode,
+    opts?: { className?: string; inverse?: boolean },
+  ) => import('react').JSX.Element;
+  label: (key: string) => string;
+  hint: (key: string) => string;
+  cards: (
+    key: string,
+    opts: Omit<CardsProps, 'label' | 'value' | 'placeholder' | 'onSave'>,
+  ) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {at('service_cases_format', ({ value, save }) => (
+        <span className='flex'>
+          <SiteInput
+            label={label('service_cases_format')}
+            value={value}
+            placeholder={hint('service_cases_format')}
+            className={`${siteBox} field-sizing-content max-w-full min-w-[18ch] rounded-full px-4 py-1.5 text-[13px] font-semibold`}
+            onSave={save}
+          />
+        </span>
+      ))}
+      {cards('service_cases', {
+        min: 2,
+        grid: '@xl:grid-cols-2',
+        head: (i) => (
+          <>
+            <SitePhoto
+              title={t(`${s}.caseImage`)}
+              hint={t(`${s}.beforeAfter`)}
+              className='aspect-[16/9]!'
+            />
+            <span className={eyebrow}>{t(`${s}.case`, { n: i + 1 })}</span>
+          </>
+        ),
+      })}
+      {cards('service_reviews', {
+        min: 2,
+        grid: '@xl:grid-cols-2',
+        head: (i) => (
+          <span className='flex items-center gap-3'>
+            <span
+              aria-hidden='true'
+              className='size-12 flex-none rounded-full border border-line bg-ink/[0.07]'
+            />
+            <span className={eyebrow}>{t(`${s}.review`, { n: i + 1 })}</span>
+          </span>
+        ),
+        textClassName: 'italic',
+      })}
+    </>
+  );
+}
+
+function ServiceContactDetails({
+  text,
+  at,
+  label,
+  hint,
+}: {
+  text: (
+    key: string,
+    className: string,
+    opts?: { multiline?: boolean; placeholder?: string },
+  ) => import('react').JSX.Element;
+  at: (
+    key: string,
+    draw: (text: { value: string; save: (value: string) => void }) => ReactNode,
+    opts?: { className?: string; inverse?: boolean },
+  ) => import('react').JSX.Element;
+  label: (key: string) => string;
+  hint: (key: string) => string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='grid min-w-0 items-start gap-[clamp(20px,4vw,48px)] @2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]'>
+      <ContactForm
+        form={text(
+          'service_contact_form',
+          `${siteField} min-h-[52px] resize-y`,
+          { multiline: true },
+        )}
+      />
+      <div className='flex min-w-0 flex-col gap-5'>
+        {text(
+          'service_contact_phone',
+          `${siteBox} w-full min-h-11 px-[11px] py-1 text-[clamp(20px,2vw,26px)] font-bold tracking-[-0.01em] text-brand`,
+          { placeholder: t(`${s}.phonePlaceholder`) },
+        )}
+        {at('service_contact_messengers', ({ value, save }) => (
+          <span className='flex'>
+            <SiteInput
+              label={label('service_contact_messengers')}
+              value={value}
+              placeholder={hint('service_contact_messengers')}
+              className={`${siteBox} field-sizing-content max-w-full min-w-[20ch] rounded-full px-4 py-1.5 text-[13px] font-semibold`}
+              onSave={save}
+            />
+          </span>
+        ))}
+        {text('service_contact_hours', `${siteField} text-ink-muted`)}
+      </div>
+    </div>
+  );
+}
+
+function ServicePageHero({
+  at,
+  label,
+  hint,
+  text,
+  name,
+  lead,
+  button,
+}: {
+  at: (
+    key: string,
+    draw: (text: { value: string; save: (value: string) => void }) => ReactNode,
+    opts?: { className?: string; inverse?: boolean },
+  ) => import('react').JSX.Element;
+  label: (key: string) => string;
+  hint: (key: string) => string;
+  text: (
+    key: string,
+    className: string,
+    opts?: { multiline?: boolean; placeholder?: string },
+  ) => import('react').JSX.Element;
+  name: string;
+  lead: (key: string, center?: boolean) => import('react').JSX.Element;
+  button: (
+    key: string,
+    variant?: 'primary' | 'inverse',
+    opts?: { center?: boolean },
+  ) => import('react').JSX.Element;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className='grid min-w-0 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-center gap-[clamp(18px,3vw,40px)] max-[860px]:grid-cols-1'>
+      <div className='flex min-w-0 flex-col gap-[18px] text-left'>
+        {at('service_social_proof', ({ value, save }) => (
+          <span className='flex'>
+            <SiteInput
+              label={label('service_social_proof')}
+              value={value}
+              placeholder={`★ ${hint('service_social_proof')}`}
+              className={`${siteBox} field-sizing-content max-w-full min-w-[22ch] rounded-full bg-status-work/10! px-4 py-1.5 text-[13px] font-semibold`}
+              onSave={save}
+            />
+          </span>
+        ))}
+        {text('h1', `${siteBox} w-full resize-none ${siteHeading.h1}`, {
+          multiline: true,
+          placeholder: name,
+        })}
+        {lead('service_subhead')}
+        {button('service_hero_button')}
+        {at('service_mini_block', ({ value, save }) => (
+          <span className='flex items-center gap-2 text-[13px] font-semibold text-ink-muted'>
+            <span aria-hidden='true' className='text-[15px] text-status-ready'>
+              ✓
+            </span>
+            <SiteInput
+              label={label('service_mini_block')}
+              value={value}
+              placeholder={hint('service_mini_block')}
+              className={`${siteBox} w-full min-w-0 px-2.5 py-1 text-[13px] font-semibold text-ink-muted`}
+              onSave={save}
+            />
+          </span>
+        ))}
+      </div>
+      <SitePhoto
+        title={t(`${s}.heroPhoto`)}
+        hint={t(`${s}.heroPhotoHint`)}
+        className='aspect-[4/5]! max-[860px]:aspect-[16/9]! max-[860px]:order-first'
+      />
+    </div>
+  );
 }
 
 function ServiceRelatedCards({
