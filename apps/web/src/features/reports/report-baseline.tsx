@@ -51,6 +51,8 @@ const amountFormatter = new Intl.NumberFormat('ru-RU', {
 });
 const amount = (value: string) => amountFormatter.format(Number(value));
 
+/** ISO calendar date expressed with the report's local date order. */
+const day = (iso: string) => iso.split('-').reverse().join('.');
 /** `2026-12-06T10:00:00.123Z` → `2026-12-06 10:00:00 UTC` (legacy `g7ReportTime`). */
 const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
 
@@ -135,7 +137,7 @@ export function ReportBaseline({
         <div className='flex flex-col gap-1'>
           <p>
             {t(`${k}.currentGoal`)}{' '}
-            {goalLine(t, data.goal, companyMetricMissing)}
+            {currentGoalLine(t, data.goal, data.goal_period)}
           </p>
           {companyMetricMissing && (
             <p>
@@ -195,14 +197,46 @@ export function ReportBaseline({
 }
 
 /** «<описание> · <цель> <показатель>» (legacy «Текущая цель» / «Цель» line). */
-function goalLine(
+function currentGoalLine(
   t: TFunction,
   goal: ReportGoal,
-  companyMetricMissing = false,
+  period: Baseline['goal_period'],
 ) {
+  const title = goal.description || t(`${k}.noData`);
+  const date = period?.start
+    ? t(`${k}.goalPeriod.range`, {
+        start: day(period.start),
+        end: day(period.end),
+      })
+    : period
+      ? t(`${k}.goalPeriod.deadline`, { end: day(period.end) })
+      : t(`${k}.goalPeriod.unknown`);
+  const target =
+    goal.target == null ? null : currentTarget(t, goal.target, goal.metric);
+  const weekly =
+    period?.weekly_minimum == null
+      ? null
+      : t(`${k}.goalPeriod.weekly`, { value: amount(period.weekly_minimum) });
+  return [title, date, target, weekly].filter(Boolean).join(' · ');
+}
+
+function currentTarget(
+  t: TFunction,
+  raw: string,
+  metric: ReportGoal['metric'],
+) {
+  const value = amount(raw);
+  if (metric === 'leads' || metric === 'sales') {
+    return t(`${k}.goalPeriod.${metric}`, { count: Number(raw), value });
+  }
+  return metric
+    ? `${value} ${t(`startingPoint.goal.metrics.${metric}`)}`
+    : value;
+}
+
+function goalLine(t: TFunction, goal: ReportGoal) {
   const text = goal.description || t(`${k}.noData`);
   if (goal.target == null) return text;
-  if (companyMetricMissing) return `${text} · ${amount(goal.target)}`;
   const metric = goal.metric
     ? t(`startingPoint.goal.metrics.${goal.metric}`)
     : t(`${k}.result`);

@@ -11588,6 +11588,7 @@ async fn report_baseline_checkpoints(pool: PgPool) {
     assert_eq!(r.body["checkpoints"], json!([]));
     assert_eq!(r.body["goal"]["description"], Value::Null);
     assert_eq!(r.body["goal"]["metric"], Value::Null);
+    assert_eq!(r.body["goal_period"], Value::Null);
     assert_eq!(
         r.body["goal"]["source"],
         json!({"state": "unset", "label": ""})
@@ -11645,7 +11646,7 @@ async fn report_baseline_checkpoints(pool: PgPool) {
         "PATCH",
         &format!("{goals}/{goal_id}"),
         c,
-        Some(json!({"description": "200 заявок", "metric": "leads", "target_value": "200", "budget": "300000"})),
+        Some(json!({"description": "200 заявок", "metric": "leads", "target_value": "200", "budget": "300000", "deadline": "2027-03-31"})),
         Some("1"),
     )
     .await;
@@ -11662,6 +11663,65 @@ async fn report_baseline_checkpoints(pool: PgPool) {
     assert_eq!(r.body["baseline"]["goal"]["metric"], "leads");
     // The source reads the goal as it is now.
     assert_eq!(list[0]["goal"]["source"]["label"], "200 заявок");
+
+    assert_eq!(
+        r.body["baseline"]["goal_period"],
+        json!({"start": null, "end": "2027-03-31", "weekly_minimum": null})
+    );
+    assert!(list[0].get("goal_period").is_none());
+
+    let create_product = |name| {
+        let path = format!("/api/projects/{project}/products");
+        let app = &app;
+        async move {
+            let r = call(app, "POST", &path, c, Some(json!({"name": name})), None).await;
+            assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+            r.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let goat = create_product("Коза").await;
+    let hat = create_product("Шапка Коза").await;
+    for (product, plan, target, period) in [
+        (
+            &goat,
+            json!({"metric": "leads", "mode": "weekly", "start": "2026-12-07", "weeks": "2", "target": "10"}),
+            "20",
+            json!({"start": "2026-12-07", "end": "2026-12-20", "weekly_minimum": "10"}),
+        ),
+        (
+            &hat,
+            json!({"metric": "leads", "mode": "range", "start": "2026-12-21", "end": "2026-12-31", "target": "7"}),
+            "7",
+            json!({"start": "2026-12-21", "end": "2026-12-31", "weekly_minimum": null}),
+        ),
+    ] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("/api/projects/{project}/products/{product}/goal"),
+            c,
+            Some(plan),
+            Some("0"),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let r = call(
+            &app,
+            "GET",
+            &format!("{base}?product={product}"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        assert_eq!(r.body["goal"]["target"], target);
+        assert_eq!(r.body["goal_period"], period);
+    }
+    let r = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(r.body["goal"]["target"], "200");
+    assert_eq!(r.body["goal_period"]["end"], "2027-03-31");
+    assert_eq!(r.body["goal_period"]["weekly_minimum"], Value::Null);
 
     // The goal archived: the checkpoints' source is unavailable, the current goal unset.
     let r = call(

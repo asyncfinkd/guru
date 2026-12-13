@@ -11,6 +11,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use guru_db::report_checkpoints::Row;
 use guru_domain::gate0;
 use guru_domain::goal::Metric;
+use guru_domain::product_goal;
 use guru_domain::report_baseline::{self as domain, Capture, Content, GoalSnapshot, Readiness};
 use guru_domain::sidebar::Owner;
 use rust_decimal::Decimal;
@@ -64,7 +65,7 @@ pub struct ReportSource {
 pub struct ReportGoal {
     /// Empty → «Нет данных».
     pub description: Option<String>,
-    /// The goal's metric or the one its description names; `null` → «Результат».
+    /// The saved goal metric.
     pub metric: Option<GoalMetric>,
     /// Decimal string.
     pub target: Option<Decimal>,
@@ -93,6 +94,15 @@ pub struct ReportCheckpoint {
     pub readiness: Vec<ReportReadiness>,
 }
 
+/// The saved period of the current goal. Company goals only record the deadline.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+pub struct ReportGoalPeriod {
+    pub start: Option<NaiveDate>,
+    pub end: NaiveDate,
+    /// The saved minimum per seven days, when the product plan uses a weekly target.
+    pub weekly_minimum: Option<Decimal>,
+}
+
 /// The «Точка отсчёта» section of the company report.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ReportBaseline {
@@ -100,6 +110,7 @@ pub struct ReportBaseline {
     pub checkpoints: Vec<ReportCheckpoint>,
     /// «Текущая цель».
     pub goal: ReportGoal,
+    pub goal_period: Option<ReportGoalPeriod>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -178,6 +189,7 @@ fn row_of(id: Uuid, taken_at: DateTime<Utc>, c: &Content) -> Row {
 pub(crate) struct Now {
     pub content: Content,
     pub active: Vec<(Uuid, Option<String>)>,
+    goal_period: Option<ReportGoalPeriod>,
 }
 
 /// A product's «Точка отсчёта»: the product name, its «Бизнес-цель» (the goal id is the product id; its label the
@@ -194,7 +206,19 @@ async fn product_now(
         .find(|p| p.id == product)
         .ok_or(ApiError::NotFound)?;
     let record = guru_db::product_goal::get(&state.pool, user.id, pid, product).await?;
-    let goal = crate::routes::forecasting::product_goal(state, user, pid, product).await?;
+    let saved = crate::routes::product_goal::domain_of(record.as_ref());
+    let goal = guru_domain::forecasting::product_goal(&saved);
+    let goal_period = goal.as_ref().and_then(|goal| {
+        Some(ReportGoalPeriod {
+            start: Some(goal.start?),
+            end: goal.fields.deadline?,
+            weekly_minimum: saved
+                .detail
+                .weekly
+                .filter(|_| product_goal::uses_weekly_target(saved.metric, saved.mode))
+                .map(|value| value.normalize()),
+        })
+    });
     let snapshot =
         domain::goal(
             goal.as_ref()
@@ -220,6 +244,7 @@ async fn product_now(
             goal: snapshot,
             readiness: domain::readiness(&units, Owner::Product),
         },
+        goal_period,
         active: label.map(|l| vec![(product, Some(l))]).unwrap_or_default(),
     })
 }
@@ -250,6 +275,11 @@ pub(crate) async fn now(
                 updated_at: g.updated_at,
             }),
     );
+    let goal_period = goal.deadline.map(|end| ReportGoalPeriod {
+        start: None,
+        end,
+        weekly_minimum: None,
+    });
     let company = crate::routes::gates::traffic_company(state, user, pid).await?;
     let company: Vec<(&str, _)> = company.iter().map(|(k, s)| (k.as_str(), *s)).collect();
     let units = guru_domain::sidebar::traffic(&company, &[]);
@@ -259,6 +289,7 @@ pub(crate) async fn now(
             goal,
             readiness: domain::readiness(&units, Owner::Company),
         },
+        goal_period,
         active: goals
             .iter()
             .filter(|g| g.archived_at.is_none())
@@ -317,6 +348,7 @@ fn view(rows: &[Row], now: &Now) -> ReportBaseline {
             })
             .collect(),
         goal: report_goal(&now.content.goal, &now.active),
+        goal_period: now.goal_period,
     }
 }
 

@@ -503,6 +503,11 @@ facts, finance links, campaign plans or saved forecasts (the slice, its tables,
 economics in a product checkpoint; the source record panels legacy opens for
 records without an editor; remembering which sections are open.
 
+The current goal line shows the saved product period and its total. A plan with
+a target per seven days also shows that minimum. A primary company goal can show
+its own saved deadline. When no period is available, the line says «Период не
+указан». Historical checkpoints keep their saved goal format.
+
 ---
 
 ## Gate header exports (live 2.3.526)

@@ -45831,6 +45831,16 @@
           "goal": {
             "$ref": "#/components/schemas/ReportGoal",
             "description": "«Текущая цель»."
+          },
+          "goal_period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportGoalPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -46054,7 +46064,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/GoalMetric",
-                "description": "The goal's metric or the one its description names; `null` → «Результат»."
+                "description": "The saved goal metric."
               },
               {
                 "type": "null"
@@ -46070,6 +46080,33 @@
               "null"
             ],
             "description": "Decimal string."
+          }
+        }
+      },
+      "ReportGoalPeriod": {
+        "type": "object",
+        "description": "The saved period of the current goal. Company goals only record the deadline.",
+        "required": [
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "weekly_minimum": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The saved minimum per seven days, when the product plan uses a weekly target."
           }
         }
       },
