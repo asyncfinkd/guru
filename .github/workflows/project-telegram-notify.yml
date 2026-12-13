@@ -1,0 +1,52 @@
+name: Project board → Telegram
+
+# The "Guru" board (users/asyncfinkd/projects/5) is user-owned, so GitHub sends
+# no webhook for its changes. This polls the board and diffs it with the
+# snapshot saved by the previous run (kept in the Actions cache).
+on:
+  schedule:
+    - cron: "*/5 * * * *" # GitHub may start scheduled runs a few minutes late
+  workflow_dispatch:
+
+concurrency:
+  group: project-telegram-notify
+  cancel-in-progress: false
+
+permissions:
+  actions: write # save and restore the snapshot cache
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore previous snapshot
+        uses: actions/cache/restore@v4
+        with:
+          path: project-snapshot.json
+          key: project-snapshot-${{ github.run_id }}
+          restore-keys: project-snapshot-
+
+      - name: Diff board and notify
+        run: node .github/scripts/project-notify.mjs
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PROJECT_OWNER: asyncfinkd
+          PROJECT_NUMBER: "5"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SNAPSHOT_PATH: project-snapshot.json
+
+      - name: Save snapshot
+        uses: actions/cache/save@v4
+        with:
+          path: project-snapshot.json
+          key: project-snapshot-${{ github.run_id }}
