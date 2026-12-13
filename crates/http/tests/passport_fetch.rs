@@ -123,6 +123,7 @@ async fn grant(
             target,
             client_login: None,
             campaigns,
+            ..Default::default()
         },
     )
     .await

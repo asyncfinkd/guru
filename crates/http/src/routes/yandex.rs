@@ -13,6 +13,7 @@ use chrono::{DateTime, Duration, Utc};
 use guru_db::oauth_accounts::{self as db, Account};
 use guru_domain::yandex::{self as domain, AccountFacts, ConnectionState, GuideNote, Source};
 use guru_integrations::secrets::{TokenCipher, aad};
+use guru_integrations::yandex::direct::Campaign;
 use guru_integrations::yandex::oauth::{Pkce, digest, random_token};
 use guru_integrations::yandex::webmaster::HostSummary;
 use guru_integrations::yandex::{YandexError, YandexResult};
@@ -93,6 +94,14 @@ pub struct ResourceView {
     pub client_login: String,
     /// Direct: the project campaigns proven by their ad URLs.
     pub campaigns: Vec<String>,
+    #[serde(skip)]
+    campaign_status: Option<DirectCampaignSnapshot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct DirectCampaignSnapshot {
+    pub checked_at: DateTime<Utc>,
+    pub campaigns: Vec<Campaign>,
 }
 
 impl ResourceView {
@@ -104,6 +113,7 @@ impl ResourceView {
             site,
             client_login: String::new(),
             campaigns: Vec::new(),
+            campaign_status: None,
         }
     }
 }
@@ -413,6 +423,7 @@ fn view(
             site: a.resource_target.clone().unwrap_or_default(),
             client_login: a.resource_client_login.clone().unwrap_or_default(),
             campaigns: a.resource_campaigns.clone(),
+            campaign_status: None,
         }),
         access: bound.and_then(|a| a.access.clone()),
         checked_at: acc.and_then(|a| a.checked_at),
@@ -668,12 +679,12 @@ async fn direct_project(
     }
     let cl = client_login.as_deref();
     let strict = !registry_ids.is_empty();
-    let selected: Vec<String> = if strict {
+    let (selected, inventory): (Vec<String>, Vec<Campaign>) = if strict {
         let found = y.direct_campaigns_by_ids(token, registry_ids, cl).await?;
         if found.len() != registry_ids.len() {
             return Ok(DirectOutcome::Reason("campaign_access_missing"));
         }
-        registry_ids.to_vec()
+        (registry_ids.to_vec(), found)
     } else {
         let all = y.direct_campaigns(token, cl).await?;
         tracing::info!(campaigns = all.len(), "yandex direct inventory");
@@ -683,7 +694,7 @@ async fn direct_project(
         if all.len() > domain::DIRECT_PROJECT_CAMPAIGNS {
             return Err(YandexError::InventoryPartial);
         }
-        all.into_iter().map(|c| c.id).collect()
+        (all.iter().map(|c| c.id.clone()).collect(), all)
     };
     let ads = y.direct_ads(token, &selected, cl).await?;
     let mut proven: Vec<String> = ads
@@ -709,6 +720,13 @@ async fn direct_project(
     if project.len() > domain::DIRECT_PROJECT_CAMPAIGNS {
         return Err(YandexError::InventoryPartial);
     }
+    let campaign_status = DirectCampaignSnapshot {
+        checked_at: Utc::now(),
+        campaigns: inventory
+            .into_iter()
+            .filter(|campaign| project.contains(&campaign.id))
+            .collect(),
+    };
     Ok(DirectOutcome::Found(ResourceView {
         id: advertiser.client_id,
         name: String::new(),
@@ -716,10 +734,17 @@ async fn direct_project(
         site: target.to_owned(),
         client_login: client_login.unwrap_or_default(),
         campaigns: project,
+        campaign_status: Some(campaign_status),
     }))
 }
 
 async fn bind(state: &AppState, acc: &Account, r: &ResourceView, target: &str) -> ApiResult<()> {
+    let campaign_status = r
+        .campaign_status
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
     db::bind_resource(
         &state.pool,
         acc.id,
@@ -730,6 +755,7 @@ async fn bind(state: &AppState, acc: &Account, r: &ResourceView, target: &str) -
             target,
             client_login: (!r.client_login.is_empty()).then_some(r.client_login.as_str()),
             campaigns: &r.campaigns,
+            direct_campaign_status: campaign_status.as_ref(),
         },
     )
     .await?;

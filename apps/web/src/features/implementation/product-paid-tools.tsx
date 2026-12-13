@@ -14,6 +14,7 @@ import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { AUDIENCE_ANCHOR } from '../analytics/target-audience';
 import { StatusPill } from '../starting-point/status-pill';
+import { DirectLaunchStatus } from './direct-launch-status';
 import {
   type SearchMutations,
   type ToolsScope,
@@ -247,6 +248,10 @@ function SearchCard({
             total: s.launch.count.total,
           })}
         >
+          <DirectLaunchStatus
+            scope={{ ...scope, placement: 'search' }}
+            pageUrl={s.launch.landing_url}
+          />
           <SearchLaunchStep data={data} mutations={mutations} />
         </Step>
         <Step

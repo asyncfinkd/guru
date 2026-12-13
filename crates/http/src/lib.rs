@@ -134,6 +134,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::content_plan_calendar::router())
                 .merge(routes::yandex::router())
                 .merge(routes::direct_import::router())
+                .merge(routes::direct_campaign_status::router())
                 .fallback(|| async { ApiError::NotFound })
                 .layer(axum::middleware::from_fn(request_log::log_request)),
         )

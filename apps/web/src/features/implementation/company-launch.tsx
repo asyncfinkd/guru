@@ -17,6 +17,7 @@ import { type NavTarget } from '../navigator/navigator-anchors';
 import { StatusPill } from '../starting-point/status-pill';
 import { useOpenTarget } from '../navigator/use-open-target';
 import { smallBtn } from './blog-parts';
+import { DirectLaunchStatus } from './direct-launch-status';
 import { type RsyaImageEdit, RsyaImages, rsyaImageLimit } from './rsya-images';
 
 const k = 'implementation.companyLaunch';
@@ -354,6 +355,13 @@ function LaunchForm({
         data={data}
         scope={scope}
       />
+      {settings.page_key === data.settings.page_key && (
+        <DirectLaunchStatus
+          scope={scope}
+          pageKey={data.page?.key}
+          pageUrl={data.page?.url}
+        />
+      )}
       {version !== data.version && <Alert>{t(`${k}.conflict`)}</Alert>}
       {save.isError && (
         <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>

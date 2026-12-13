@@ -21,7 +21,7 @@ pub struct Advertiser {
     pub representative_role: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Campaign {
     pub id: String,
     pub name: String,

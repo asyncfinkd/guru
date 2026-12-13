@@ -47,6 +47,32 @@ struct CampaignConfirmation {
     confirmation: Confirmation,
 }
 
+pub async fn placement_history(
+    pool: &PgPool,
+    project: Uuid,
+    placement: &str,
+) -> Result<BTreeMap<Uuid, Vec<Confirmation>>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, CampaignConfirmation>(
+        "select l.campaign_id, l.placement, l.id, l.entity_kind, l.entity_id,
+                l.page_key, l.page_url, l.product_id, l.confirmed_url, l.confirmed_at, l.effective_from
+           from evaluation_campaign_landings l join evaluation_campaigns c on c.id = l.campaign_id
+          where c.project_id = $1 and c.family = 'yandex_direct' and l.placement = $2
+          order by l.confirmed_at desc, l.id desc",
+    )
+    .bind(project)
+    .bind(placement)
+    .fetch_all(pool)
+    .await?;
+    let mut history: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for row in rows {
+        history
+            .entry(row.campaign_id)
+            .or_default()
+            .push(row.confirmation);
+    }
+    Ok(history)
+}
+
 /// Include other destinations for a candidate placement so a later reassignment
 /// can end the selected product's historical link.
 pub async fn product_history(

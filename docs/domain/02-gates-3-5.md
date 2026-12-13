@@ -221,6 +221,15 @@ list shows its first three entries (cut to 180 characters at a word) and «По�
 список · N»; a value is cut to 180 characters with «Полный текст»; no value →
 «Нет данных».
 
+The company and product Direct launch sections show the last campaign state from
+«Проверить права» in the Passport. The campaign must belong to the bound
+advertiser and match the selected product or the confirmed page and placement.
+The read includes the campaign ID and its last successful check time. If the
+latest refresh failed, the saved state is marked stale. Impressions require
+confirmed Gate 4 detail for the exact page and placement. Local preparation
+continues to use the launch settings.
+[Direct Campaigns.get](https://yandex.ru/dev/direct/doc/ru/campaigns/get)
+
 **«Исходные данные и источники»** («N фрагмент / фрагмента / фрагментов» = facts
 outside the strategy with a value), in the reading order Потребность / задача,
 Сегмент, Результат, Выгода, Эмоция, Отличие, Позиционирование, УТП, Оффер,

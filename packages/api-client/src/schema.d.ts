@@ -1196,6 +1196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/company-launch/{placement}/{group}/direct-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last Direct campaign state for the selected company's launch page and placement. */
+        get: operations["company_direct_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/company-rsya": {
         parameters: {
             query?: never;
@@ -2445,6 +2462,23 @@ export interface paths {
          *     more than two decimals or does not fit, or «Условия цели» is longer than 2000.
          */
         put: operations["save_product_goal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/direct-status/{placement}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last Direct campaign state for the selected product and placement. */
+        get: operations["product_direct_status"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -6923,6 +6957,8 @@ export interface components {
             /** Format: int32 */
             row: number;
         };
+        /** @enum {string} */
+        DirectCampaignState: "on" | "suspended" | "off" | "ended" | "archived" | "converted" | "unknown";
         /** @description One report of a finished import. */
         DirectImportItem: {
             failed: boolean;
@@ -6985,6 +7021,27 @@ export interface components {
              * @description End of the available range. It precedes `from` when the period has no completed days.
              */
             to: string;
+        };
+        DirectImpressionPeriod: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        DirectLaunchCampaign: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            id: string;
+            impressions?: components["schemas"]["DirectImpressionPeriod"] | null;
+            name: string;
+            stale: boolean;
+            state: components["schemas"]["DirectCampaignState"];
+        };
+        /** @enum {string} */
+        DirectLaunchStatus: "page_missing" | "no_campaign" | "account_unavailable" | "available";
+        DirectLaunchView: {
+            campaigns: components["schemas"]["DirectLaunchCampaign"][];
+            status: components["schemas"]["DirectLaunchStatus"];
         };
         DirectPassport: {
             cabinet: components["schemas"]["DirectPassportStatus"];
@@ -18709,6 +18766,45 @@ export interface operations {
             };
         };
     };
+    company_direct_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectLaunchView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_company_rsya: {
         parameters: {
             query?: never;
@@ -22297,6 +22393,45 @@ export interface operations {
                 };
             };
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    product_direct_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                placement: components["schemas"]["CompanyLaunchPlacement"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectLaunchView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

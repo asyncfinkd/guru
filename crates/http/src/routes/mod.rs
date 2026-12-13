@@ -10,6 +10,7 @@ pub mod comparison;
 pub mod content_plan;
 pub mod content_plan_calendar;
 pub mod demand;
+pub mod direct_campaign_status;
 pub mod direct_import;
 pub mod evaluation;
 pub mod evaluation_approved;

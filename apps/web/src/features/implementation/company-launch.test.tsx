@@ -187,7 +187,14 @@ it("opens only the selected company's launch settings and keeps ad text when the
     goal_issue: 'wrong_counter',
     issues: [],
   };
-  get.mockResolvedValue({ data, response: new Response() });
+  const campaignStatus: Schemas['DirectLaunchView'] = {
+    status: 'available',
+    campaigns: [{ id: '77', name: '', state: 'suspended', stale: false }],
+  };
+  get.mockImplementation(async (endpoint: string) => ({
+    data: endpoint.endsWith('/direct-status') ? campaignStatus : data,
+    response: new Response(),
+  }));
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -211,12 +218,20 @@ it("opens only the selected company's launch settings and keeps ad text when the
   expect(
     screen.getByRole('link', { name: 'Основная цель · Gate 2' }),
   ).toHaveAttribute('href', '#g2-company-yandex-metrika-section-3');
-  expect(get).toHaveBeenCalledExactlyOnceWith(
+  expect(get).toHaveBeenCalledWith(
     '/api/projects/{id}/implementation/company-launch/{placement}/{group}',
     {
       params: { path: { id: 'project', placement: 'search', group: 'group' } },
     },
   );
+  expect(await screen.findByText(/Кампания приостановлена/)).toBeVisible();
+  expect(get).toHaveBeenCalledWith(
+    '/api/projects/{id}/implementation/company-launch/{placement}/{group}/direct-status',
+    {
+      params: { path: { id: 'project', placement: 'search', group: 'group' } },
+    },
+  );
+  expect(get).toHaveBeenCalledTimes(2);
   expect(put).not.toHaveBeenCalled();
   const saved = { ...settings, utm_template: 'utm_source=manual' };
   const final_url =

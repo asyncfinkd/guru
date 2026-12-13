@@ -385,7 +385,7 @@ async fn read_direct_evidence(
     Ok(())
 }
 
-async fn pages(
+pub(super) async fn pages(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,
@@ -495,28 +495,51 @@ pub(super) fn campaign_has_product_page(
     let Ok(sources) = Sources::build(data, campaign, placement) else {
         return false;
     };
-    let mut active = BTreeMap::new();
-    if baseline.is_none() {
-        for link in links
-            .iter()
-            .filter(|link| link.effective_from.is_none_or(|date| date <= today))
-        {
-            active
-                .entry((link.entity_kind.as_str(), link.entity_id.as_str()))
-                .or_insert(link.id);
-        }
-    }
+    let active = baseline
+        .is_none()
+        .then(|| active_confirmations(links, today));
     !collect_results(&sources.reports, links, true, |link, from, to| {
         link.product_id == Some(product)
             && match baseline {
                 Some((start, end)) => from <= end && to >= start,
-                None => {
-                    active.get(&(link.entity_kind.as_str(), link.entity_id.as_str()))
-                        == Some(&link.id)
-                }
+                None => active
+                    .as_ref()
+                    .is_some_and(|active| active.contains(&link.id)),
             }
     })
     .is_empty()
+}
+
+pub(super) fn active_confirmations(links: &[Confirmation], today: NaiveDate) -> BTreeSet<Uuid> {
+    let mut active = BTreeMap::new();
+    for link in links
+        .iter()
+        .filter(|link| link.effective_from.is_none_or(|date| date <= today))
+    {
+        active
+            .entry((link.entity_kind.as_str(), link.entity_id.as_str()))
+            .or_insert(link.id);
+    }
+    active.into_values().collect()
+}
+
+pub(super) fn confirmed_impressions(
+    data: &EvaluationData,
+    campaign: Uuid,
+    placement: &str,
+    links: &[Confirmation],
+    current: impl Fn(&Confirmation) -> bool,
+) -> Option<(NaiveDate, NaiveDate)> {
+    let sources = Sources::build(data, campaign, placement).ok()?;
+    collect_results(&sources.reports, links, true, |link, _, _| current(link))
+        .into_iter()
+        .filter(|result| {
+            result
+                .impressions
+                .is_some_and(|value| value > Decimal::ZERO)
+        })
+        .max_by_key(|result| (result.period_end, result.period_start))
+        .map(|result| (result.period_start, result.period_end))
 }
 
 fn collect_results(

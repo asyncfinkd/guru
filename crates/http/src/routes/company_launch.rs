@@ -57,6 +57,17 @@ impl CompanyLaunchPlacement {
     }
 }
 
+pub(super) async fn launch_page(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    placement: CompanyLaunchPlacement,
+    group: Uuid,
+) -> ApiResult<Option<CompanyRsyaPage>> {
+    let workspace = Workspace::load(state, user, project, placement, placement.key(group)).await?;
+    Ok(workspace.selected_page(placement).cloned())
+}
+
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
 pub struct CompanyLaunchSettings {
     pub headline: String,
@@ -224,19 +235,25 @@ impl Workspace {
         })
     }
 
-    fn view(self, placement: CompanyLaunchPlacement) -> CompanyLaunch {
-        use CompanyLaunchIssue::*;
-        let selected_page = if placement == CompanyLaunchPlacement::Search {
+    fn selected_page_key(&self, placement: CompanyLaunchPlacement) -> Option<&str> {
+        if placement == CompanyLaunchPlacement::Search {
             self.settings.page_key.as_deref()
         } else {
             self.group.page_key.as_deref()
-        };
-        let page = selected_page
+        }
+    }
+
+    fn selected_page(&self, placement: CompanyLaunchPlacement) -> Option<&CompanyRsyaPage> {
+        self.selected_page_key(placement)
             .and_then(|key| self.pages.iter().find(|page| page.key == key))
-            .cloned();
+    }
+
+    fn view(self, placement: CompanyLaunchPlacement) -> CompanyLaunch {
+        use CompanyLaunchIssue::*;
+        let page = self.selected_page(placement).cloned();
         let mut issues = Vec::new();
         if page.is_none() {
-            issues.push(if selected_page.is_some() {
+            issues.push(if self.selected_page_key(placement).is_some() {
                 PageUnavailable
             } else {
                 PageMissing
