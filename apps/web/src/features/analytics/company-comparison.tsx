@@ -51,6 +51,13 @@ function looksLikeDomain(value: string): string {
 
 const copyText = async (text: string) => navigator.clipboard.writeText(text);
 
+type CompetitorDraft = {
+  domain: string;
+  title: string;
+  name: string;
+  kind: CompetitorKind | '';
+};
+
 /** Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md «Сравнение проектов · Компания»). */
 export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
@@ -62,11 +69,11 @@ export function CompanyComparisonBlock({ projectId }: { projectId: string }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<CompetitorDraft>({
     domain: '',
     title: '',
     name: '',
-    kind: '' as CompetitorKind | '',
+    kind: '',
   });
   const [formError, setFormError] = useState('');
 
@@ -476,13 +483,9 @@ function CompetitorIdentityFields({
   existingMarked,
 }: {
   k: string;
-  form: {
-    kind: CompetitorKind | '';
-  };
+  form: CompetitorDraft;
   setForm: import('react').Dispatch<
-    import('react').SetStateAction<{
-      kind: CompetitorKind | '';
-    }>
+    import('react').SetStateAction<CompetitorDraft>
   >;
   setFormError: import('react').Dispatch<
     import('react').SetStateAction<string>
