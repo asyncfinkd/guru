@@ -12616,7 +12616,7 @@ export interface components {
             competitor_domains: string[];
             /** @description «Готово N из M». */
             count: components["schemas"]["RsyaLaunchCount"];
-            /** @description «Счётчики Яндекс Метрики» (Gate 2) and the goal (none until the goal registry). */
+            /** @description Metrika counter and product goal from Gate 2. */
             counter: string;
             /** @description «5. Кнопка · Рекомендация для целевого действия». */
             cta_category: components["schemas"]["RsyaCtaCategory"];
@@ -12629,6 +12629,8 @@ export interface components {
             final_url: string;
             geography: string;
             goal: string;
+            /** @description A saved goal cannot be used with the current Metrika counter or binding. */
+            goal_counter_mismatch: boolean;
             groups: components["schemas"]["RsyaLaunchGroup"][];
             has_competitors: boolean;
             /** @description «1. Страница сайта»: the product URL from the Gate 0 platform. */

@@ -11,7 +11,8 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
@@ -31,6 +32,7 @@ import { MetrikaPrimaryGoal } from './metrika-primary-goal';
 import { VkCatalogFields, VkField } from './vk-field';
 import { ProductServices } from './product-services';
 import { RelatedSettings } from './related-settings';
+import { RSYA_GOAL_STEP_HASH, revealRsyaGoalStep } from './rsya-goal-step';
 import { RetiredCards } from './retired-cards';
 import { StepEditor, StepEditorProvider, StepFieldInputs } from './step-editor';
 import { WebmasterBlock } from './webmaster-block';
@@ -74,6 +76,13 @@ export function Gate2Page({
 }) {
   const { t } = useTranslation();
   const query = useQuery(trafficReadinessQuery(projectId));
+  const page = useRef<HTMLDivElement>(null);
+  const fromRsya = useLocation({
+    select: (location) => location.hash === RSYA_GOAL_STEP_HASH,
+  });
+  useEffect(() => {
+    if (fromRsya && page.current) return revealRsyaGoalStep(page.current);
+  }, [fromRsya, projectId]);
   const data = query.data;
   const byId = (id: string) => data?.services.find((s) => s.id === id);
   const google = ['company-ga4', 'company-gsc', 'company-google-ads']
@@ -91,7 +100,7 @@ export function Gate2Page({
     .filter((s): s is TrafficService => !!s);
 
   return (
-    <div className='flex flex-col gap-10'>
+    <div ref={page} className='flex flex-col gap-10'>
       <header>
         <p className='text-sm font-medium text-ink-muted'>
           {t('gates.number', { n: gate.display_number })}

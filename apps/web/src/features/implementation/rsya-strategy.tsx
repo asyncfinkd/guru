@@ -7,11 +7,13 @@ import type {
   RsyaVolumeMessage,
   RsyaVolumeTone,
 } from '@guru/api-client';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { StatusPill } from '../starting-point/status-pill';
+import { RSYA_GOAL_STEP_HASH } from '../traffic/rsya-goal-step';
 import { smallBtn } from './blog-parts';
 import { num, rub } from './paid-tools-query';
 import { type RsyaMutations, rk } from './rsya-query';
@@ -70,9 +72,11 @@ const volumeText = (t: TFunction, m: RsyaVolumeMessage) =>
 export function RsyaStrategy({
   data,
   mutations,
+  projectId,
 }: {
   data: ProductPaidTools;
   mutations: RsyaMutations;
+  projectId?: string;
 }) {
   const { t } = useTranslation();
   const k = `${rk}.panel`;
@@ -119,7 +123,29 @@ export function RsyaStrategy({
             : t(`${k}.counterNone`)}
         </span>
         <span>
-          {t(`${k}.goals`)}: {l.goal || t(`${k}.goalNone`)}
+          {t(`${k}.goals`)}:{' '}
+          {l.goal ? (
+            [data.rsya.plan.source.goal?.name, l.goal]
+              .filter(Boolean)
+              .join(' · ')
+          ) : (
+            <>
+              {t(
+                `${k}.${l.goal_counter_mismatch ? 'goalCounterMismatch' : 'goalNone'}`,
+              )}{' '}
+              {projectId && (
+                <Link
+                  to='/projects/$projectId/gates/$gateSlug'
+                  params={{ projectId, gateSlug: 'traffic-readiness' }}
+                  hash={RSYA_GOAL_STEP_HASH}
+                  hashScrollIntoView={false}
+                  className='underline'
+                >
+                  {t(`${k}.goalStep`)}
+                </Link>
+              )}
+            </>
+          )}
         </span>
       </div>
       <details className='rounded-lg border border-line'>

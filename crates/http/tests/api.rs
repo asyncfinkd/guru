@@ -14259,20 +14259,11 @@ async fn product_rsya_plan_versions(pool: PgPool) {
     .await
     .unwrap();
 
-    let update_field = |field: &'static str, value: &'static str| {
+    let update_field = |field: &str, value: &str| {
         let app = &app;
         let url = format!("{rsya}/field");
-        async move {
-            call(
-                app,
-                "PUT",
-                &url,
-                c,
-                Some(json!({"field": field, "value": value})),
-                None,
-            )
-            .await
-        }
+        let body = json!({"field": field, "value": value});
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
     };
     let r = update_field("expected_cpa", "175").await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
@@ -14482,6 +14473,68 @@ async fn product_rsya_plan_versions(pool: PgPool) {
     );
     assert_eq!(spend["reason"], Value::Null);
     assert_eq!(read().await, spend);
+
+    // Launch, the period plan and a conversion count all use the same product goal.
+    let today = guru_domain::passport_metrics::control_day(chrono::Utc::now());
+    let from = (today - chrono::Days::new(7)).to_string();
+    let to = (today - chrono::Days::new(1)).to_string();
+    for (field, value) in [
+        ("volume_from", from.as_str()),
+        ("volume_to", to.as_str()),
+        ("volume_evidence", "https://metrika.yandex.ru/"),
+    ] {
+        let r = update_field(field, value).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        assert_eq!(r.body["rsya"]["launch"]["volume"]["complete"], false);
+    }
+    let r = update_field("volume_count", "30").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let launch = &r.body["rsya"]["launch"];
+    let goal = &r.body["rsya"]["plan"]["source"]["goal"];
+    assert_eq!(goal["id"], "485607064");
+    assert_eq!(goal["name"], "Покупка");
+    assert_eq!(launch["goal"], goal["id"]);
+    assert_eq!(launch["counter"], goal["counter_id"]);
+    assert_eq!(launch["volume_check"]["goal_id"], goal["id"]);
+    assert_eq!(launch["volume_check"]["counter_id"], goal["counter_id"]);
+    assert_eq!(launch["volume"]["complete"], true);
+
+    for (counter, id, launch_goal, mismatch) in [
+        ("105213127", "485607065", "485607065", false),
+        ("105213128", "485607064", "", true),
+    ] {
+        guru_db::product_yandex::save_goal(
+            &pool,
+            project_id,
+            product_id,
+            Some(&guru_db::product_yandex::Goal {
+                counter: counter.to_owned(),
+                id: id.to_owned(),
+                name: "Другая цель".to_owned(),
+            }),
+        )
+        .await
+        .unwrap();
+        let r = call(&app, "GET", &tools, c, None, None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let launch = &r.body["rsya"]["launch"];
+        assert_eq!(launch["goal"], launch_goal);
+        assert_eq!(launch["goal_counter_mismatch"], mismatch);
+        assert_eq!(launch["volume"]["complete"], false);
+        assert_eq!(launch["volume_check"]["goal_id"], "485607064");
+        assert_eq!(launch["volume_check"]["counter_id"], "105213127");
+    }
+    sqlx::query("update oauth_accounts set resource_id = '105213128' where project_id = $1 and source = 'metrika'")
+        .bind(project_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = call(&app, "GET", &tools, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let launch = &r.body["rsya"]["launch"];
+    assert_eq!(launch["counter"], "105213128");
+    assert_eq!(launch["goal"], "485607064");
+    assert_eq!(launch["volume"]["complete"], false);
 }
 
 /// docs/domain/02-gates-3-5.md «Яндекс Директ / РСЯ · Продукт/Услуга» and «Яндекс Директ / Мастер кампаний ·
