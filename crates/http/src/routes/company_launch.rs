@@ -68,6 +68,20 @@ pub(super) async fn launch_page(
     Ok(workspace.selected_page(placement).cloned())
 }
 
+pub(super) async fn load_launch(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    placement: CompanyLaunchPlacement,
+    group: Uuid,
+) -> ApiResult<CompanyLaunch> {
+    Ok(
+        Workspace::load(state, user, project, placement, placement.key(group))
+            .await?
+            .view(placement),
+    )
+}
+
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
 pub struct CompanyLaunchSettings {
     pub headline: String,
@@ -523,9 +537,7 @@ pub async fn get_company_launch(
 ) -> ApiResult<Json<CompanyLaunch>> {
     require_project(&state, &user, project).await?;
     Ok(Json(
-        Workspace::load(&state, &user, project, placement, placement.key(group))
-            .await?
-            .view(placement),
+        load_launch(&state, &user, project, placement, group).await?,
     ))
 }
 

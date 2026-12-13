@@ -13,7 +13,7 @@ pub enum GroupKey {
 }
 
 impl GroupKey {
-    fn ids(self) -> (Option<Uuid>, Option<Uuid>) {
+    pub(crate) fn ids(self) -> (Option<Uuid>, Option<Uuid>) {
         match self {
             Self::Search(id) => (Some(id), None),
             Self::Rsya(id) => (None, Some(id)),

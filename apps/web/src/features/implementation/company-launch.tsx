@@ -17,6 +17,7 @@ import { type NavTarget } from '../navigator/navigator-anchors';
 import { StatusPill } from '../starting-point/status-pill';
 import { useOpenTarget } from '../navigator/use-open-target';
 import { smallBtn } from './blog-parts';
+import { CompanyPaidPlan } from './company-paid-plan';
 import { DirectLaunchStatus } from './direct-launch-status';
 import { type RsyaImageEdit, RsyaImages, rsyaImageLimit } from './rsya-images';
 
@@ -206,6 +207,7 @@ function LaunchSettings({
         <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>
       )}
       <LaunchForm scope={scope} data={query.data} onEditGroup={onEditGroup} />
+      <CompanyPaidPlan scope={scope} launch={query.data} />
     </>
   );
 }

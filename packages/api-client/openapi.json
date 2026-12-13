@@ -4837,6 +4837,162 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/company-launch/{placement}/{group}/plan": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "get_company_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPlanView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "approve_company_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CompanyLaunchPlacement"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyPlanApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPlanView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/company-rsya": {
       "get": {
         "tags": [
@@ -26656,6 +26812,205 @@
           }
         }
       },
+      "CompanyPlanApproval": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clicks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "conversions": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "expected_latest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "shared_budget": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanySharedBudgetInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CompanyPlanMissing": {
+        "type": "string",
+        "enum": [
+          "page",
+          "period",
+          "goal"
+        ]
+      },
+      "CompanyPlanSnapshot": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CompanyPlanSource"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "budget": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The budget explicitly approved for this placement, in rubles."
+              },
+              "clicks": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "conversions": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double"
+              },
+              "shared_budget_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The separate campaign-level budget version, if the user linked one."
+              }
+            }
+          }
+        ]
+      },
+      "CompanyPlanSource": {
+        "type": "object",
+        "required": [
+          "group_id",
+          "placement",
+          "page",
+          "period",
+          "goal",
+          "launch_version"
+        ],
+        "properties": {
+          "goal": {
+            "$ref": "#/components/schemas/MetrikaPrimaryGoal"
+          },
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "launch_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "$ref": "#/components/schemas/CompanyRsyaPage"
+          },
+          "period": {
+            "$ref": "#/components/schemas/RsyaPlanDates"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "CompanyPlanVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "approved_at",
+          "snapshot"
+        ],
+        "properties": {
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/CompanyPlanSnapshot"
+          }
+        }
+      },
+      "CompanyPlanView": {
+        "type": "object",
+        "required": [
+          "missing",
+          "revision",
+          "draft_budget",
+          "versions",
+          "campaign_budgets"
+        ],
+        "properties": {
+          "campaign_budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanySharedBudgetVersion"
+            }
+          },
+          "draft_budget": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyPlanMissing"
+            }
+          },
+          "revision": {
+            "type": "string"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyPlanSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanyPlanVersion"
+            }
+          }
+        }
+      },
       "CompanyPositioning": {
         "type": "object",
         "required": [
@@ -27272,6 +27627,105 @@
               "$ref": "#/components/schemas/CompanySegment"
             },
             "description": "Archived segments by creation."
+          }
+        }
+      },
+      "CompanySharedBudgetInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "version_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "existing"
+                ]
+              },
+              "version_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "campaign_key",
+              "name",
+              "budget",
+              "kind"
+            ],
+            "properties": {
+              "budget": {
+                "type": "string"
+              },
+              "campaign_key": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "approve"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "CompanySharedBudgetSnapshot": {
+        "type": "object",
+        "required": [
+          "placement",
+          "campaign_key",
+          "name",
+          "period",
+          "budget"
+        ],
+        "properties": {
+          "budget": {
+            "type": "string"
+          },
+          "campaign_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/RsyaPlanDates"
+          },
+          "placement": {
+            "type": "string"
+          }
+        }
+      },
+      "CompanySharedBudgetVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "approved_at",
+          "snapshot"
+        ],
+        "properties": {
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/CompanySharedBudgetSnapshot"
           }
         }
       },
