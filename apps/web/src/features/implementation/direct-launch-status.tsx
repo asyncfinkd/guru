@@ -90,8 +90,8 @@ export function DirectLaunchStatus({
         query.data && <p>{t(`${k}.reason.${query.data.status}`)}</p>
       )}
       <Link
-        to='/projects/$id/passport'
-        params={{ id: scope.projectId }}
+        to='/projects/$projectId/passport'
+        params={{ projectId: scope.projectId }}
         className='self-start text-accent underline'
       >
         {t(`${k}.passport`)}
