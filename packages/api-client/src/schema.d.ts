@@ -12089,6 +12089,7 @@ export interface components {
             checkpoints: components["schemas"]["ReportCheckpoint"][];
             /** @description «Текущая цель». */
             goal: components["schemas"]["ReportGoal"];
+            goal_period?: components["schemas"]["ReportGoalPeriod"] | null;
         };
         /** @description One line of «Действия календаря». */
         ReportCalendarAction: {
@@ -12166,6 +12167,15 @@ export interface components {
             source: components["schemas"]["ReportSource"];
             /** @description Decimal string. */
             target?: string | null;
+        };
+        /** @description The saved period of the current goal. Company goals only record the deadline. */
+        ReportGoalPeriod: {
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            start?: string | null;
+            /** @description The saved minimum per seven days, when the product plan uses a weekly target. */
+            weekly_minimum?: string | null;
         };
         /** @description One entry of «История развития»: «<время> <событие> <до → после>» and its source. */
         ReportHistoryEvent: {

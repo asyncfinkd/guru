@@ -55,7 +55,7 @@ const json = (body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   });
 
-function renderBaseline(responses: unknown[]) {
+function renderBaseline(responses: unknown[], productId?: string) {
   const fetch = vi.spyOn(globalThis, 'fetch');
   for (const r of responses) fetch.mockResolvedValueOnce(json(r));
   const queryClient = new QueryClient({
@@ -63,7 +63,7 @@ function renderBaseline(responses: unknown[]) {
   });
   const router = createRouter({
     routeTree: createRootRoute({
-      component: () => <ReportBaseline projectId='p1' />,
+      component: () => <ReportBaseline projectId='p1' productId={productId} />,
     }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   });
@@ -84,7 +84,9 @@ describe('«Точка отсчёта» (docs/domain/03 «Точка отсчё�
     expect(
       screen.getByText('Исходное состояние не зафиксировано.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Текущая цель: Нет данных')).toBeInTheDocument();
+    expect(
+      screen.getByText('Текущая цель: Нет данных · Период не указан'),
+    ).toBeInTheDocument();
     expect(
       screen.getByText('Текущий источник · Источник не установлен'),
     ).toBeInTheDocument();
@@ -125,6 +127,41 @@ describe('«Точка отсчёта» (docs/domain/03 «Точка отсчё�
     ).toBeInTheDocument();
   });
 
+  it('shows the saved product period, total and weekly minimum without changing checkpoints', async () => {
+    const baseline: Baseline = {
+      ...recorded,
+      goal: { ...goal, description: 'Цель товара', target: '20' },
+      goal_period: {
+        start: '2026-12-07',
+        end: '2026-12-20',
+        weekly_minimum: '10',
+      },
+    };
+    const client = renderBaseline([baseline], 'goat');
+    expect(
+      await screen.findByText(
+        'Текущая цель: Цель товара · За 07.12.2026–20.12.2026 · 20 заявок · минимум 10 за каждые 7 дней',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/155 заявок · 155 Заявки · до 2027-03-31/),
+    ).toBeVisible();
+
+    act(() =>
+      client.setQueryData(reportBaselineKey('p1', 'goat'), {
+        ...baseline,
+        goal: { ...baseline.goal, target: '7' },
+        goal_period: { start: '2026-12-21', end: '2026-12-31' },
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Текущая цель: Цель товара · За 21.12.2026–31.12.2026 · 7 заявок',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/минимум 10/)).not.toBeInTheDocument();
+  });
+
   it('links the missing company metric to Gate 0 and preserves the historical metric', async () => {
     const baseline: Baseline = {
       ...recorded,
@@ -152,7 +189,9 @@ describe('«Точка отсчёта» (docs/domain/03 «Точка отсчё�
     );
     await waitFor(() =>
       expect(
-        screen.getByText(/Текущая цель: Запросы на заказ · 155 Продажи/),
+        screen.getByText(
+          /Текущая цель: Запросы на заказ · Период не указан · 155 продаж/,
+        ),
       ).toBeVisible(),
     );
     expect(

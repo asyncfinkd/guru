@@ -7809,6 +7809,20 @@
         "rest": "Можно зафиксировать первую доступную точку отсчёта сегодня."
       },
       "currentGoal": "Текущая цель:",
+      "goalPeriod": {
+        "range": "За {{start}}–{{end}}",
+        "deadline": "До {{end}}",
+        "unknown": "Период не указан",
+        "weekly": "минимум {{value}} за каждые 7 дней",
+        "leads_one": "{{value}} заявка",
+        "leads_few": "{{value}} заявки",
+        "leads_many": "{{value}} заявок",
+        "leads_other": "{{value}} заявки",
+        "sales_one": "{{value}} продажа",
+        "sales_few": "{{value}} продажи",
+        "sales_many": "{{value}} продаж",
+        "sales_other": "{{value}} продажи"
+      },
       "noData": "Нет данных",
       "result": "Результат",
       "mode": {
