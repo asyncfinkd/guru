@@ -129,22 +129,19 @@ export function WebmasterBlock({
       className={`rounded-xl border border-line bg-surface ${notNeeded ? 'opacity-70' : ''}`}
     >
       <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4'>
-        <span className='flex min-w-0 flex-1 flex-col gap-1'>
-          <span className='flex flex-wrap items-center gap-2'>
-            <span className='text-sm font-medium'>{t(`${k}.title`)}</span>
-            <Pill status={service.status} />
-          </span>
+        <span className='flex min-w-0 flex-1 basis-40 flex-col gap-1'>
+          <span className='text-sm font-medium'>{t(`${k}.title`)}</span>
           <small className='text-xs text-ink-muted'>
             {t(`${k}.steps`, { done: service.done, total: service.total })}
           </small>
           <progress
-            className='h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
+            className='h-1 w-48 max-w-full overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
             value={service.done}
             max={service.total}
             aria-label={t('traffic.progress')}
           />
         </span>
-        <span className='flex flex-wrap items-center gap-3'>
+        <span className='ml-auto flex max-w-full flex-wrap items-center justify-end gap-3'>
           <small className='text-xs text-ink-muted' aria-live='polite'>
             {t(conn.label)}
           </small>
@@ -157,6 +154,7 @@ export function WebmasterBlock({
               {t(`${k}.connection.connect`)}
             </Link>
           )}
+          <Pill status={service.status} />
         </span>
       </summary>
       <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>

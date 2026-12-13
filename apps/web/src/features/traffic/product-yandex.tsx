@@ -246,23 +246,25 @@ function ServiceBlock({
       className='rounded-lg border border-line'
     >
       <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3'>
-        <span className='flex min-w-0 flex-1 flex-col gap-1'>
+        <span className='flex min-w-0 flex-1 basis-40 flex-col gap-1'>
           <span className='text-sm font-medium'>{service.title}</span>
           <small className='text-xs text-ink-muted'>{service.purpose}</small>
           <small className='text-xs text-ink-muted'>
             {t(`${k}.steps`, { done: service.done, total: service.total })}
           </small>
           <progress
-            className='h-1 w-48 overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
+            className='h-1 w-48 max-w-full overflow-hidden rounded [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-ink'
             value={service.done}
             max={service.total}
             aria-label={t('traffic.progress')}
           />
         </span>
-        <Pill
-          status={service.status}
-          label={statusLabel(t, service.status, true)}
-        />
+        <span className='ml-auto'>
+          <Pill
+            status={service.status}
+            label={statusLabel(t, service.status, true)}
+          />
+        </span>
       </summary>
       <ol className='flex flex-col gap-2 border-t border-line px-4 py-3'>
         {service.steps.map((step, i) => (
