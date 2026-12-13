@@ -66,7 +66,7 @@ export function CompanyLaunchPanel({
   const group =
     groups.find((item) => item.id === selected) ??
     (groups.length === 1 ? groups[0] : undefined);
-  if (!groups.length) return null;
+  const hasGroups = groups.length > 0;
   return (
     <RememberedDetails
       preference='company-launch:CompanyLaunchPanel'
@@ -80,23 +80,29 @@ export function CompanyLaunchPanel({
       </summary>
       {opened && (
         <div className='flex flex-col gap-3 border-t border-line p-3'>
-          <label className='flex flex-col gap-1'>
-            <span>{t(`${k}.group`)}</span>
-            <select
-              className={input}
-              value={group?.id ?? ''}
-              onChange={(event) => setSelected(event.target.value)}
-            >
-              <option value='' disabled>
-                {t(`${k}.chooseGroup`)}
-              </option>
-              {groups.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
+          {hasGroups ? (
+            <label className='flex flex-col gap-1'>
+              <span>{t(`${k}.group`)}</span>
+              <select
+                className={input}
+                value={group?.id ?? ''}
+                onChange={(event) => setSelected(event.target.value)}
+              >
+                <option value='' disabled>
+                  {t(`${k}.chooseGroup`)}
                 </option>
-              ))}
-            </select>
-          </label>
+                {groups.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className='text-sm text-ink-muted'>
+              {t(`${k}.createGroupFirst`)}
+            </p>
+          )}
           {group && (
             <>
               {(group.phrases?.length || group.segment || group.interests) && (
