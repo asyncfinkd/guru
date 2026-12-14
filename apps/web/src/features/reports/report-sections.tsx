@@ -19,6 +19,7 @@ import { ConfirmedBusiness } from '../evaluation/confirmed-business';
 import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
 import { reveal, stepAnchor } from '../gates/sidebar-anchors';
 import { StatusPill } from '../starting-point/status-pill';
+import { WorkflowGroup } from '../gates/workflow-group';
 import { openPrintable, printableTable } from './print';
 import { baselineAnchor } from './report-baseline-model';
 import { ReportPageFacts } from './report-page-facts';
@@ -215,114 +216,120 @@ export function ReportSections({
   const facts = data.page_facts ?? [];
   return (
     <>
-      <Section
-        id={anchor('history')}
-        title={t(`${k}.history.title`)}
-        status={t(`${k}.history.status`, { count: history.length })}
-        ready={false}
-        lead={t(`${k}.history.lead`)}
-      >
-        {history.length === 0 ? (
-          <p>{t(`${k}.history.empty`)}</p>
-        ) : (
-          <>
-            <EventList
+      <WorkflowGroup title={t('gates.workflow.reportResults')} scope={scope}>
+        <Section
+          id={anchor('history')}
+          title={t(`${k}.history.title`)}
+          status={t(`${k}.history.status`, { count: history.length })}
+          ready={false}
+          lead={t(`${k}.history.lead`)}
+        >
+          {history.length === 0 ? (
+            <p>{t(`${k}.history.empty`)}</p>
+          ) : (
+            <>
+              <EventList
+                projectId={projectId}
+                productId={productId}
+                events={history.slice(0, SHOWN)}
+              />
+              {history.length > SHOWN && (
+                <RememberedDetails
+                  preference='report-sections:ReportSections'
+                  className='w-full'
+                >
+                  <summary className='cursor-pointer font-medium'>
+                    {t(`${k}.history.earlier`, {
+                      count: history.length - SHOWN,
+                    })}
+                  </summary>
+                  <EventList
+                    projectId={projectId}
+                    productId={productId}
+                    events={history.slice(SHOWN)}
+                    start={11}
+                  />
+                </RememberedDetails>
+              )}
+            </>
+          )}
+        </Section>
+
+        <Section
+          id={anchor('dynamics')}
+          title={t(`${k}.dynamics.title`)}
+          status={t(`${k}.dynamics.${facts.length ? 'confirmed' : 'status'}`)}
+          ready={facts.length > 0}
+          lead={t(`${k}.dynamics.lead`)}
+        >
+          {facts.length > 0 ? (
+            <ReportPageFacts projectId={projectId} facts={facts} />
+          ) : (
+            <>
+              <p>{t(`${k}.dynamics.empty`)}</p>
+              <Link
+                to='/projects/$projectId/gates/$gateSlug'
+                params={{ projectId, gateSlug: 'evaluation' }}
+                className={linkCls}
+              >
+                {t(`${k}.dynamics.open`)}
+              </Link>
+            </>
+          )}
+        </Section>
+
+        <ComparisonSection
+          id={anchor('comparison')}
+          projectId={projectId}
+          data={data}
+        />
+
+        <EfficiencySection
+          id={anchor('efficiency')}
+          projectId={projectId}
+          productId={productId ?? null}
+        />
+      </WorkflowGroup>
+
+      <WorkflowGroup title={t('gates.workflow.reportActions')} scope={scope}>
+        <Section
+          id={anchor('journal')}
+          title={t(`${k}.journal.title`)}
+          status={t(`${k}.journal.status`, { count: counts.tasks })}
+          ready={counts.tasks > 0}
+          lead={t(`${k}.journal.lead`)}
+          open
+        >
+          <p>
+            {t(`${k}.journal.summary`, {
+              done: counts.done,
+              total: counts.total,
+              linked: counts.linked,
+            })}
+          </p>
+          <div className='flex flex-wrap gap-2'>
+            <Button variant='secondary' onClick={printPdf}>
+              {t(`${k}.journal.pdf.button`)}
+            </Button>
+            <Button variant='secondary' onClick={csv}>
+              {t(`${k}.journal.csv`)}
+            </Button>
+          </div>
+          {problem && <Alert>{problem}</Alert>}
+          {data.calendar.length > 0 && (
+            <CalendarActions
               projectId={projectId}
               productId={productId}
-              events={history.slice(0, SHOWN)}
+              items={data.calendar}
             />
-            {history.length > SHOWN && (
-              <RememberedDetails
-                preference='report-sections:ReportSections'
-                className='w-full'
-              >
-                <summary className='cursor-pointer font-medium'>
-                  {t(`${k}.history.earlier`, { count: history.length - SHOWN })}
-                </summary>
-                <EventList
-                  projectId={projectId}
-                  productId={productId}
-                  events={history.slice(SHOWN)}
-                  start={11}
-                />
-              </RememberedDetails>
-            )}
-          </>
-        )}
-      </Section>
-
-      <Section
-        id={anchor('dynamics')}
-        title={t(`${k}.dynamics.title`)}
-        status={t(`${k}.dynamics.${facts.length ? 'confirmed' : 'status'}`)}
-        ready={facts.length > 0}
-        lead={t(`${k}.dynamics.lead`)}
-      >
-        {facts.length > 0 ? (
-          <ReportPageFacts projectId={projectId} facts={facts} />
-        ) : (
-          <>
-            <p>{t(`${k}.dynamics.empty`)}</p>
-            <Link
-              to='/projects/$projectId/gates/$gateSlug'
-              params={{ projectId, gateSlug: 'evaluation' }}
-              className={linkCls}
-            >
-              {t(`${k}.dynamics.open`)}
-            </Link>
-          </>
-        )}
-      </Section>
-
-      <ComparisonSection
-        id={anchor('comparison')}
-        projectId={projectId}
-        data={data}
-      />
-
-      <EfficiencySection
-        id={anchor('efficiency')}
-        projectId={projectId}
-        productId={productId ?? null}
-      />
-
-      <Section
-        id={anchor('journal')}
-        title={t(`${k}.journal.title`)}
-        status={t(`${k}.journal.status`, { count: counts.tasks })}
-        ready={counts.tasks > 0}
-        lead={t(`${k}.journal.lead`)}
-        open
-      >
-        <p>
-          {t(`${k}.journal.summary`, {
-            done: counts.done,
-            total: counts.total,
-            linked: counts.linked,
-          })}
-        </p>
-        <div className='flex flex-wrap gap-2'>
-          <Button variant='secondary' onClick={printPdf}>
-            {t(`${k}.journal.pdf.button`)}
-          </Button>
-          <Button variant='secondary' onClick={csv}>
-            {t(`${k}.journal.csv`)}
-          </Button>
-        </div>
-        {problem && <Alert>{problem}</Alert>}
-        {data.calendar.length > 0 && (
-          <CalendarActions
-            projectId={projectId}
-            productId={productId}
-            items={data.calendar}
-          />
-        )}
-        {productId ? (
-          <p>{t(`${k}.journal.productEmpty`)}</p>
-        ) : (
-          <div className='w-full'>{journal}</div>
-        )}
-      </Section>
+          )}
+          {productId ? (
+            <p>{t(`${k}.journal.productEmpty`)}</p>
+          ) : (
+            <div className='w-full'>{journal}</div>
+          )}
+        </Section>
+      </WorkflowGroup>
     </>
   );
 }

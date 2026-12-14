@@ -19,6 +19,8 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage, productFoundationQuery } from '../../lib/api';
 import { useSerial } from '../../lib/autosave';
+import { reportFactHash } from '../evaluation/active-tool';
+import { useOpenTarget } from '../navigator/use-open-target';
 import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
 import {
@@ -530,6 +532,8 @@ function Calculator({
       <EconomicsResults calc={calc} nodata={nodata} tr={tr} />
 
       <EconomicsValidation
+        projectId={projectId}
+        productId={productId}
         state={state}
         calc={calc}
         tr={tr}
@@ -631,7 +635,56 @@ function OverheadCostFields({
   );
 }
 
+function EconomicsDestinationLinks({
+  projectId,
+  productId,
+}: {
+  projectId: string;
+  productId: string;
+}) {
+  const { t } = useTranslation();
+  const open = useOpenTarget(projectId);
+  const css = 'text-left font-medium text-brand underline underline-offset-2';
+  const finance = reportFactHash('yandex_search', productId, 'finance');
+  const direct = reportFactHash('yandex_search', productId);
+  return (
+    <div className='flex flex-col items-start gap-1 text-sm'>
+      <p className='text-ink-muted'>{t(`${pk}.check.use2`)}</p>
+      <button
+        type='button'
+        className={css}
+        onClick={() =>
+          void open({
+            page: { gate: 'evaluation' },
+            productId,
+            parent: `#${CSS.escape(direct)}`,
+            selector: `#${CSS.escape(finance)}`,
+          })
+        }
+      >
+        {t(`${pk}.check.financeLink`)}
+      </button>
+      <p className='text-ink-muted'>{t(`${pk}.check.use3`)}</p>
+      <button
+        type='button'
+        className={css}
+        onClick={() =>
+          void open({
+            page: { gate: 'forecasting' },
+            productId,
+            selector: '#command-inputs',
+          })
+        }
+      >
+        {t(`${pk}.check.forecastLink`)}
+      </button>
+    </div>
+  );
+}
+
 function EconomicsValidation({
+  projectId,
+  productId,
   state,
   calc,
   tr,
@@ -643,6 +696,8 @@ function EconomicsValidation({
   setSaving,
   put,
 }: {
+  projectId: string;
+  productId: string;
   state: ReturnType<typeof viewState>;
   calc: ProductUnitEconomics['calc'];
   tr: Translate;
@@ -704,8 +759,10 @@ function EconomicsValidation({
       )}
       <Sub title={t(`${pk}.check.use`)}>
         <p className='text-sm text-ink-muted'>{t(`${pk}.check.use1`)}</p>
-        <p className='text-sm text-ink-muted'>{t(`${pk}.check.use2`)}</p>
-        <p className='text-sm text-ink-muted'>{t(`${pk}.check.use3`)}</p>
+        <EconomicsDestinationLinks
+          projectId={projectId}
+          productId={productId}
+        />
       </Sub>
       <p role='status' className='text-xs text-ink-muted print:hidden'>
         {saving ? t(`${pk}.check.saving`) : t(`${pk}.check.saved`)}

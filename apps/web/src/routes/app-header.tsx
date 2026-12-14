@@ -21,16 +21,18 @@ export function AppHeader() {
 
   return (
     <header className='border-b border-line bg-surface'>
-      <div className='flex h-14 items-center justify-between px-6'>
+      <div className='flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-6'>
         <Link to='/' className='flex items-center gap-2 font-semibold'>
           <span className='flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-sm text-on-brand'>
             Г
           </span>
           {t('app.name')}
         </Link>
-        <div className='flex items-center gap-3 text-sm'>
+        <div className='flex min-w-0 flex-wrap items-center gap-2 text-sm sm:gap-3'>
           <ThemeSwitch />
-          <span className='text-ink-muted'>{me.data?.name}</span>
+          <span className='min-w-0 break-words text-ink-muted'>
+            {me.data?.name}
+          </span>
           <Button
             variant='ghost'
             className='h-8 px-3'

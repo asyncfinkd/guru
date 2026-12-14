@@ -3,13 +3,13 @@ import { useLocation } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Card } from '../../components/ui';
 import { ProductPicker } from '../starting-point/product-picker';
 import { ContentPlanBlock } from './content-plan';
 import { VisualizationBlock } from './content-plan-visualization';
 import { MarketingCalendarBlock } from './marketing-calendar';
 import { MessageBlock } from './message-block';
 import { GateExports } from '../gates/gate-exports';
+import { WorkflowGroup } from '../gates/workflow-group';
 import { directCardHash, revealProductDirectCard } from './product-direct-link';
 
 const k = 'implementation';
@@ -47,7 +47,10 @@ export function Gate3Page({
           <h2 className='text-lg font-semibold'>{t(`${k}.company`)}</h2>
           <p className='mt-1 text-sm text-ink-muted'>{t(`${k}.companyLead`)}</p>
         </div>
-        <div className='flex flex-col gap-2'>
+        <WorkflowGroup
+          title={t('gates.workflow.contentLaunch')}
+          scope='company'
+        >
           <MessageBlock projectId={projectId} />
           <ContentPlanBlock
             scope={{ projectId }}
@@ -59,10 +62,7 @@ export function Gate3Page({
             priority={priority}
             onPriority={setPriority}
           />
-          <Card className='px-6 py-6'>
-            <p className='text-sm text-ink-muted'>{t(`${k}.notBuilt`)}</p>
-          </Card>
-        </div>
+        </WorkflowGroup>
       </section>
       <section>
         <div className='mb-4'>
@@ -76,21 +76,18 @@ export function Gate3Page({
         >
           {(selected) =>
             selected && (
-              <div className='mt-2 flex flex-col gap-2'>
-                <MessageBlock
-                  key={selected.id}
-                  projectId={projectId}
-                  productId={selected.id}
-                  productName={selected.name}
-                />
-                <ProductPlan
-                  key={`plan-${selected.id}`}
-                  projectId={projectId}
-                  productId={selected.id}
-                />
-                <Card className='px-6 py-6'>
-                  <p className='text-sm text-ink-muted'>{t(`${k}.notBuilt`)}</p>
-                </Card>
+              <div className='mt-2 min-w-0' key={selected.id}>
+                <WorkflowGroup
+                  title={t('gates.workflow.contentLaunch')}
+                  scope='product'
+                >
+                  <MessageBlock
+                    projectId={projectId}
+                    productId={selected.id}
+                    productName={selected.name}
+                  />
+                  <ProductPlan projectId={projectId} productId={selected.id} />
+                </WorkflowGroup>
               </div>
             )
           }

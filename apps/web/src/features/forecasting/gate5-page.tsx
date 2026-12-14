@@ -1,4 +1,7 @@
-import { DisclosureScope } from '../../components/disclosure';
+import {
+  DisclosureScope,
+  useDisclosurePreference,
+} from '../../components/disclosure';
 import type { GateDefinition, Product } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -17,6 +20,7 @@ import { ForecastHistory, ForecastSources } from './forecast-sources';
 import { LearningLoop } from './learning-loop';
 import type { ForecastScope } from './scope';
 import { GateExports } from '../gates/gate-exports';
+import { WorkflowGroup } from '../gates/workflow-group';
 import {
   PRODUCT_SELECTION_EVENT,
   peekNavigatorForecastProduct,
@@ -38,7 +42,10 @@ export function Gate5Page({
   projectId: string;
 }) {
   const { t } = useTranslation();
-  const [productId, setProductId] = useState<string | null>(
+  const [rememberedProduct, rememberProduct] = useDisclosurePreference<
+    string | null
+  >('forecast-object');
+  const [targetProduct, setTargetProduct] = useState<string | null>(
     peekNavigatorForecastProduct,
   );
   useEffect(() => {
@@ -46,7 +53,7 @@ export function Gate5Page({
     // The navigator opens a product step of Gate 5 while the page is shown.
     const take = () => {
       const id = takeNavigatorForecastProduct();
-      if (id) setProductId(id);
+      if (id) setTargetProduct(id);
     };
     window.addEventListener(PRODUCT_SELECTION_EVENT, take);
     return () => window.removeEventListener(PRODUCT_SELECTION_EVENT, take);
@@ -54,7 +61,9 @@ export function Gate5Page({
   const catalog = useQuery(catalogQuery(projectId));
   const queryClient = useQueryClient();
   const products = catalog.data?.products ?? [];
+  const productId = targetProduct ?? rememberedProduct;
   const product = products.find((p) => p.id === productId) ?? null;
+  const level = product ? 'product' : 'company';
   const scope: ForecastScope = {
     projectId,
     product: product && { id: product.id, name: product.name },
@@ -62,7 +71,8 @@ export function Gate5Page({
 
   const choose = (value: string) => {
     const next = products.find((p) => p.id === value) ?? null;
-    setProductId(next?.id ?? null);
+    setTargetProduct(null);
+    rememberProduct(next?.id ?? null);
     if (!next) return;
     // The product is also the shared selection of the other gates, so «Источник» opens its blocks.
     const category = categoryOf(next);
@@ -140,12 +150,22 @@ export function Gate5Page({
               ? t(`${k}.productTitle`, { name: product.name })
               : t(`${k}.company`)}
           </h2>
-          <div className='flex flex-col gap-2'>
-            <CompanyCommand scope={scope} />
-            <CompanyFunnel scope={scope} />
-            <LearningLoop scope={scope} />
-            <ForecastHistory scope={scope} />
-            <ForecastSources scope={scope} />
+          <div className='flex min-w-0 flex-col gap-4'>
+            <WorkflowGroup
+              title={t('gates.workflow.forecastInputs')}
+              scope={level}
+            >
+              <CompanyCommand scope={scope} />
+              <CompanyFunnel scope={scope} />
+            </WorkflowGroup>
+            <WorkflowGroup
+              title={t('gates.workflow.forecastDecisions')}
+              scope={level}
+            >
+              <LearningLoop scope={scope} />
+              <ForecastHistory scope={scope} />
+              <ForecastSources scope={scope} />
+            </WorkflowGroup>
           </div>
         </section>
       </DisclosureScope>

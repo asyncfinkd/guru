@@ -81,6 +81,28 @@ accounting → verdict «Допуск заблокирован / Подгото�
 Поиск» (product). Readiness of every step is read from the sidebar's unit
 statuses. See [05-navigator.md](05-navigator.md).
 
+### Company and product workflows
+
+Each gate keeps the company and product workflow in the same relative order
+where the blocks have the same purpose. Group names identify the scope. The
+existing cards provide their own readiness and counts. Shared calendars and the
+company journal appear once.
+
+| Gate | Workflow groups                                                                                      |
+| ---- | ---------------------------------------------------------------------------------------------------- |
+| 0    | Starting data and goals, audience and offer, company infrastructure                                  |
+| 1    | Demand and audience, relevant page audit, product unit economics                                     |
+| 2    | Website or product page and lead checks, then connected platforms                                    |
+| 3    | Message, content and launch. The marketing calendar is shared.                                       |
+| 4    | Results by source and placement. Each active source retains its checks, measurements and evaluation. |
+| 5    | Goal and model inputs, then forecast decisions, learning and sources                                 |
+| 6    | Baseline, history and results, then tasks and exports                                                |
+
+Each card keeps its existing anchor and remembered disclosure. The Gate 1
+product unit-economics links open the selected product's Direct finance in Gate
+4 and its forecast inputs in Gate 5. The links describe where to check those
+values. Gate 5 remembers the user's explicit analysis object per project.
+
 ### Gate progress in the sidebar («N блоков, прогресс X%»)
 
 Every visible gate in the left menu shows «N блоков, прогресс X%» (live
