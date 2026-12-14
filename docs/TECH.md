@@ -153,11 +153,12 @@ pnpm --filter @guru/web test:journeys
 The command prints the path to `results.json`. Each gate check records the
 object, page URL, source states, sidebar status and record counts before and
 after reload. The scenario visits «Коллекции», «Коза», and the control product
-«Шапка Коза», then returns to «Коза» and checks browser back/forward. It records
-the automated gate checks, selector actions, writes and elapsed time. The
-fixture starts without connected providers, so the report records those
-unavailable sources and expects zero imported facts. The Rust API tests cover
-fixtures with confirmed campaign, page, period and report data.
+«Шапка Коза», then compares the return to «Коза» with its first visit. Browser
+back/forward is checked on both the company and product paths. It records the
+automated gate checks, selector actions, writes and elapsed time. The fixture
+starts without connected providers, so the report records those unavailable
+sources and expects zero imported facts. The Rust API tests cover fixtures with
+confirmed campaign, page, period and report data.
 
 ### Rules
 
