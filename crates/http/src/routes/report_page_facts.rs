@@ -26,6 +26,7 @@ pub(super) enum SampleWindow {
     Report,
     Exact(ReportFactPeriod),
     PaidProgress,
+    PaidEvidence,
 }
 
 pub(super) async fn load(
@@ -70,19 +71,20 @@ pub(super) async fn samples(
         .collect();
     let exact_period = match window {
         SampleWindow::Exact(period) => Some(period),
-        SampleWindow::Report | SampleWindow::PaidProgress => None,
+        SampleWindow::Report | SampleWindow::PaidProgress | SampleWindow::PaidEvidence => None,
     };
     let paid_progress = matches!(window, SampleWindow::PaidProgress);
+    let paid_only = paid_progress || matches!(window, SampleWindow::PaidEvidence);
     let (direct, metrika, webmaster, business) = tokio::try_join!(
         direct_samples(state, project, data, &pages, disabled, paid_progress),
         async {
-            if paid_progress || !evaluation_tools::visible(Tool::YandexMetrika, disabled) {
+            if paid_only || !evaluation_tools::visible(Tool::YandexMetrika, disabled) {
                 return Ok(Vec::new());
             }
             evaluation_data::metrika_landings(state, user, project, product, data, true).await
         },
         async {
-            if paid_progress || !evaluation_tools::visible(Tool::YandexOrganic, disabled) {
+            if paid_only || !evaluation_tools::visible(Tool::YandexOrganic, disabled) {
                 return Ok(Vec::new());
             }
             evaluation_data::webmaster_landings(

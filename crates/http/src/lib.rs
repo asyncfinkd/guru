@@ -133,6 +133,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::forecasting::router())
                 .merge(routes::forecast_aladdin::router())
                 .merge(routes::forecast_learning::router())
+                .merge(routes::forecast_campaign_lock::router())
                 .merge(routes::content_plan_calendar::router())
                 .merge(routes::yandex::router())
                 .merge(routes::direct_import::router())

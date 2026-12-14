@@ -102,6 +102,33 @@ fn forecast_period(timing: &Timing) -> Option<ReportFactPeriod> {
     })
 }
 
+pub(super) fn confirmed_page(
+    links: &[guru_db::evaluation_landings::Confirmation],
+    key: &str,
+    url: &str,
+    product: Option<Uuid>,
+    period: ReportFactPeriod,
+) -> bool {
+    links.iter().enumerate().any(|(index, link)| {
+        link.page_key == key
+            && link.page_url == url
+            && link.product_id == product
+            && link.effective_from.is_none_or(|date| date <= period.start)
+            && !links.iter().enumerate().any(|(other, change)| {
+                change.entity_kind == link.entity_kind
+                    && change.entity_id == link.entity_id
+                    && if change
+                        .effective_from
+                        .is_none_or(|date| date <= period.start)
+                    {
+                        other < index
+                    } else {
+                        change.effective_from.is_some_and(|date| date <= period.end)
+                    }
+            })
+    })
+}
+
 pub(super) async fn plans(
     state: &AppState,
     user: &CurrentUser,
@@ -181,28 +208,7 @@ pub(super) async fn plans(
                                 .as_ref()
                                 .and_then(|history| history.get(&row.id))
                                 .is_some_and(|links| {
-                                    links.iter().enumerate().any(|(index, link)| {
-                                        link.page_key == page.key
-                                            && link.page_url == page.url
-                                            && link.product_id == product
-                                            && link
-                                                .effective_from
-                                                .is_none_or(|date| date <= period.start)
-                                            && !links.iter().enumerate().any(|(other, change)| {
-                                                change.entity_kind == link.entity_kind
-                                                    && change.entity_id == link.entity_id
-                                                    && if change
-                                                        .effective_from
-                                                        .is_none_or(|date| date <= period.start)
-                                                    {
-                                                        other < index
-                                                    } else {
-                                                        change
-                                                            .effective_from
-                                                            .is_some_and(|date| date <= period.end)
-                                                    }
-                                            })
-                                    })
+                                    confirmed_page(links, &page.key, &page.url, product, period)
                                 })
                     })
                     .map(|row| ForecastCampaignBinding {
@@ -350,7 +356,7 @@ impl Prepared {
                 .is_some_and(|plan| plan.campaign.is_some())
     }
 
-    fn active_plan(&self) -> Option<&ForecastCampaignPlan> {
+    pub(super) fn active_plan(&self) -> Option<&ForecastCampaignPlan> {
         self.context
             .active_plan_version
             .and_then(|id| self.context.plans.iter().find(|p| p.version == id))
@@ -375,7 +381,7 @@ impl Prepared {
     }
 }
 
-fn belongs_to(plan: &ForecastCampaignPlan, sample: &FactSample) -> bool {
+pub(super) fn belongs_to(plan: &ForecastCampaignPlan, sample: &FactSample) -> bool {
     plan.campaign.as_ref().is_some_and(|campaign| {
         sample.scope.source_id == campaign.id.to_string()
             && sample.scope.account.as_ref() == Some(&campaign.account)
@@ -538,7 +544,7 @@ fn projected_result(
         .map(|value| value.round_dp(2).normalize())
 }
 
-fn comparable_spend(plan: &ForecastCampaignPlan, sample: &FactSample) -> bool {
+pub(super) fn comparable_spend(plan: &ForecastCampaignPlan, sample: &FactSample) -> bool {
     sample.basis.as_ref().is_some_and(|basis| {
         !plan.vat.is_empty()
             && plan.vat.eq_ignore_ascii_case(&basis.vat)

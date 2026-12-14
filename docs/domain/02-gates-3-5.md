@@ -2571,6 +2571,25 @@ below.
   отличие продукта · Уточнить оффер и действие покупателя», A3–A5 «Недостаточно
   данных для рекомендации.»
 
+### Фиксация до запуска · Кампания
+
+The existing Gate 5 learning cycle can freeze a forecast for the exact company
+page or product, approved campaign plan, Direct campaign and placement. If the
+plan has several eligible campaigns, the user confirms one. The candidate uses
+the existing projection with the approved budget and measured efficiency of the
+same confirmed page, campaign and placement. The source period comes from the
+configured completed comparison window, or from the most recent complete
+equal-duration report preceding the plan. Forecasts require compatible currency,
+VAT, time zone and report coverage. Newly approved company budgets can confirm
+that basis in the Gate 3 form.
+
+An immutable record retains the approved version, source report, metrics and
+units, goal version and capture time. The server checks the plan and the
+candidate revision and accepts the initial capture before the first day.
+Reopening or retrying returns the saved record. Gate 6 can read the original
+scope and assumptions after subsequent edits. A legacy product forecast without
+channel attribution remains in the existing product learning cycle.
+
 ### Цикл обучения · Продукт/Услуга (live 2.3.526)
 
 Legacy `gate8-workbench.js` `GURU-LEARNING-LOOP-V1` (`GllMath`, `gllAladdin`,

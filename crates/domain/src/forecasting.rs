@@ -162,19 +162,23 @@ pub struct ProductGoal {
     pub start: Option<NaiveDate>,
 }
 
-pub fn product_goal(g: &crate::product_goal::Goal) -> Option<ProductGoal> {
+pub fn product_goal_metric(metric: crate::product_goal::Metric) -> Metric {
     use crate::product_goal::Metric as P;
-    let plan = crate::product_goal::plan(g);
-    if !plan.valid {
-        return None;
-    }
-    let metric = g.metric.map(|m| match m {
+    match metric {
         P::Leads => Metric::Leads,
         P::Sales => Metric::Sales,
         P::Revenue => Metric::Revenue,
         P::Profit => Metric::Profit,
         P::Roi => Metric::Roi,
-    });
+    }
+}
+
+pub fn product_goal(g: &crate::product_goal::Goal) -> Option<ProductGoal> {
+    let plan = crate::product_goal::plan(g);
+    if !plan.valid {
+        return None;
+    }
+    let metric = g.metric.map(product_goal_metric);
     Some(ProductGoal {
         fields: GoalFields {
             description: g.detail.description.clone(),

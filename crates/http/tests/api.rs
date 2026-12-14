@@ -16777,6 +16777,282 @@ async fn eval_post(app: &Router, cookie: &str, uri: &str, body: Value) -> Res {
     call(app, "POST", uri, Some(cookie), Some(body), None).await
 }
 
+/// Gate 5 · immutable page and campaign projections reuse the exact Gate 4 baseline.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn forecasting_locks_company_and_product_campaigns_before_launch(pool: PgPool) {
+    use chrono::{Days, Utc};
+    use uuid::Uuid;
+
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "scoped-forecast@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let project_id: Uuid = project.parse().unwrap();
+    let root = format!("/api/projects/{project}");
+    let eval = format!("{root}/evaluation");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name":"Коза"})),
+        None,
+    )
+    .await;
+    let product = r.body["id"].as_str().unwrap();
+    let product_id: Uuid = product.parse().unwrap();
+    let catalog = "https://shop.example/kollekcii";
+    let landing = "https://shop.example/simvol-2027-koza";
+    let r = call(
+        &app, "PUT", &format!("{root}/marketing-system"), c,
+        Some(json!({"platform":{"fixed":{"catalog":catalog},"products":{product:landing}},"infra":[],"channels":[]})),
+        Some("0"),
+    ).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let today = guru_domain::passport_metrics::control_day(Utc::now());
+    let (start, end) = (today + Days::new(3), today + Days::new(9));
+    let before = (today - Days::new(14), today - Days::new(8));
+    let mut sheets = eval_direct_search("2000");
+    let rows = sheets[0]["rows"].as_array_mut().unwrap();
+    rows[2][0] = json!(format!("Период: {} - {}", before.0, before.1));
+    rows[7][0] = json!("Фильтры отчёта: API Директа, все кампании кабинета, Тип площадки = Поиск");
+    rows[10][0] = json!("7123457");
+    rows[10][1] = json!("Коза");
+    rows[10][8] = json!("1000");
+    rows[11][8] = json!("3000");
+    let entry = json!({"tool":"yandex_search","product_id":null});
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &format!("{eval}/imports/preview"),
+        json!({
+            "file_name":"baseline.xlsx","sheets":sheets,"entry":entry,
+        }),
+    )
+    .await;
+    let mut meta = preview.body["report"]["meta"].clone();
+    assert!(meta.is_object(), "{:?}", preview.body);
+    meta["confirmed"] = json!(true);
+    let report = eval_post(
+        &app,
+        &cookie,
+        &format!("{eval}/imports"),
+        json!({
+            "file_name":"baseline.xlsx","sheets":sheets,"entry":entry,"meta":meta,"mode":"skip",
+        }),
+    )
+    .await;
+    assert_eq!(
+        report.body["outcome"]["kind"], "imported",
+        "{:?}",
+        report.body
+    );
+    let registry = call(&app, "GET", &format!("{eval}/data"), c, None, None).await;
+    let registry = registry.body["registry"].as_array().unwrap();
+    let campaign = |external| {
+        registry
+            .iter()
+            .find(|row| row["external_id"] == external)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let company_campaign = campaign("7123456");
+    let product_campaign = campaign("7123457");
+    for (id, group, key, url) in [
+        (
+            &company_campaign,
+            "551",
+            "fixed:catalog".to_owned(),
+            catalog,
+        ),
+        (
+            &product_campaign,
+            "552",
+            format!("product:{product}"),
+            landing,
+        ),
+    ] {
+        let r = call(
+            &app, "PUT", &format!("{eval}/registry/{id}/landings?placement=yandex_search"), c,
+            Some(json!({"level":"group","entity_id":group,"page_key":key,"checked_url":url,"same_destination":true})), None,
+        ).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+
+    let basis = "API Директа, все кампании кабинета, Тип площадки = Поиск";
+    let company_plan = Uuid::new_v4();
+    let group = Uuid::new_v4();
+    sqlx::query("insert into product_paid_plan_versions (id,project_id,placement,company_key,snapshot)
+        values ($1,$2,'yandex_search',$3,$4)")
+        .bind(company_plan).bind(project_id).bind(group.to_string()).bind(json!({
+            "group_id":group,"placement":"yandex_search","page":{"key":"fixed:catalog","name":"Коллекции","url":catalog},
+            "period":{"start":start,"end":end},"goal":{"id":"123","name":"Заявка","counter":"456"},
+            "launch_version":1,"budget":"4000","comparison":{"coverage":basis,"time_zone":"Europe/Moscow","vat_mode":"без НДС"},
+        })).execute(&pool).await.unwrap();
+    let product_plan = Uuid::new_v4();
+    sqlx::query("insert into product_paid_plan_versions (id,project_id,product_id,placement,snapshot)
+        values ($1,$2,$3,'yandex_search',$4)")
+        .bind(product_plan).bind(project_id).bind(product_id).bind(json!({
+            "product_id":product,"landing_url":landing,"placement":"yandex_search","groups":[],
+            "forecast":{"period_start":start,"period_end":end,"spend":2000,"missing":[]},
+            "context":{"currency":"RUB","time_zone":"Europe/Moscow","conversion_definition":"Заявка",
+                "attribution_model":"Последний значимый переход","vat_mode":"без НДС","coverage":basis},
+            "goal":{"id":"123","name":"Заявка","counter_id":"456","current_counter":true,"conversion_confirmed":true}
+        })).execute(&pool).await.unwrap();
+
+    let product_goal = format!("{root}/products/{product}/goal");
+    let r = call(
+        &app,
+        "PUT",
+        &product_goal,
+        c,
+        Some(json!({"metric":"leads","mode":"weekly","start":start,"weeks":"1","target":"10"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{root}/forecast/products/{product}/period"),
+        c,
+        Some(json!({"key":"plan","value":product_plan})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let company = format!("{root}/forecast/campaign-locks");
+    let product_route = format!("{company}?product_id={product}");
+    for (route, plan, id, wrong_campaign, url, clicks) in [
+        (
+            &company,
+            company_plan,
+            &company_campaign,
+            &product_campaign,
+            catalog,
+            "120",
+        ),
+        (
+            &product_route,
+            product_plan,
+            &product_campaign,
+            &company_campaign,
+            landing,
+            "40",
+        ),
+    ] {
+        let view = call(&app, "GET", route, c, None, None).await;
+        assert_eq!(view.status, StatusCode::OK, "{:?}", view.body);
+        let candidate = &view.body["candidate"];
+        assert_eq!(
+            candidate["snapshot"]["plan_id"],
+            json!(plan),
+            "{:?}",
+            view.body
+        );
+        assert_eq!(candidate["snapshot"]["scope"]["page_url"], url);
+        assert_eq!(
+            candidate["snapshot"]["baseline_report_id"],
+            report.body["import_id"]
+        );
+        let values = candidate["snapshot"]["values"].as_array().unwrap();
+        assert_eq!(
+            values
+                .iter()
+                .find(|row| row["metric"] == "paid_clicks")
+                .unwrap()["value"],
+            clicks
+        );
+        assert!(
+            !values
+                .iter()
+                .any(|row| row["metric"] == "qualified_leads" || row["metric"] == "paid_orders")
+        );
+        let request =
+            json!({"plan_id": plan, "campaign_id": id, "revision": candidate["revision"]});
+        let mut wrong = request.clone();
+        wrong["campaign_id"] = json!(wrong_campaign);
+        assert_eq!(
+            call(&app, "POST", route, c, Some(wrong), None).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let first = call(&app, "POST", route, c, Some(request.clone()), None).await;
+        assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+        let retry = call(&app, "POST", route, c, Some(request), None).await;
+        assert_eq!(retry.body, first.body);
+        let view = call(&app, "GET", route, c, None, None).await;
+        assert_eq!(view.body["locks"], json!([first.body]));
+    }
+
+    let saved = call(&app, "GET", &product_route, c, None, None).await;
+    assert_eq!(saved.body["locks"][0]["snapshot"]["goal"]["version"], 1);
+    let changed = call(
+        &app,
+        "PUT",
+        &product_goal,
+        c,
+        Some(json!({"metric":"leads","mode":"weekly","start":start,"weeks":"1","target":"20"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    let latest = call(&app, "GET", &product_route, c, None, None).await;
+    assert_eq!(latest.body["candidate"]["snapshot"]["goal"]["version"], 2);
+    assert_eq!(latest.body["locks"], saved.body["locks"]);
+
+    let earlier = Uuid::new_v4();
+    sqlx::query(
+        "insert into product_paid_plan_versions (id,project_id,placement,company_key,snapshot)
+        select $1,project_id,placement,$2,snapshot || jsonb_build_object('period',$3::jsonb)
+        from product_paid_plan_versions where id=$4",
+    )
+    .bind(earlier)
+    .bind(earlier.to_string())
+    .bind(json!({"start":today - Days::new(1),"end":today + Days::new(5)}))
+    .bind(company_plan)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{root}/forecast/company/period"),
+        c,
+        Some(json!({"key":"plan","value":earlier})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let late = call(&app, "GET", &company, c, None, None).await;
+    assert_eq!(late.body["block"], "started");
+    assert_eq!(late.body["locks"].as_array().unwrap().len(), 1);
+    let refused = call(
+        &app,
+        "POST",
+        &company,
+        c,
+        Some(json!({"plan_id":earlier,"campaign_id":company_campaign,"revision":"outdated"})),
+        None,
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let product_learning = call(
+        &app,
+        "GET",
+        &format!("{root}/forecast/products/{product}/learning"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(product_learning.body["locks"], json!([]));
+}
+
 /// #57: link the same eligible version in both gates without comparing another placement or all-goals conversions.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool: PgPool) {
