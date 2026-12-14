@@ -15371,6 +15371,7 @@ async fn product_rsya_plan_versions(pool: PgPool) {
 /// Продукт/Услуга»: groups per JTBD, ads, fixation, duplicate, launch values, placements and the campaign card.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn product_rsya_master(pool: PgPool) {
+    let db = pool.clone();
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;
     let project = new_project(&app, &cookie).await;
@@ -15470,6 +15471,32 @@ async fn product_rsya_master(pool: PgPool) {
     assert_eq!(available.len(), 2, "{available:?}");
     assert_eq!(available[0]["key"], "primary");
 
+    let demand = format!("{base}/products/{p}/demand");
+    let suggestion = "маргарита с доставкой";
+    let imported = call(
+        &app,
+        "POST",
+        &format!("{demand}/import"),
+        c,
+        Some(json!({"file_name":"direct.csv", "filter":"all", "rows":[
+            ["Фраза", "Показы в месяц", "Переходы в мес", "Бюджет"],
+            [suggestion, "1000", "50", "1000"]
+        ]})),
+        None,
+    )
+    .await;
+    assert_eq!(imported.status, StatusCode::OK, "{:?}", imported.body);
+    let assigned = call(
+        &app,
+        "PUT",
+        &format!("{demand}/assignment"),
+        c,
+        Some(json!({"key":suggestion,"bucket":"primary"})),
+        None,
+    )
+    .await;
+    assert_eq!(assigned.status, StatusCode::OK, "{:?}", assigned.body);
+
     // A group starts as a separate draft with an empty ad.
     let r = call(
         &app,
@@ -15485,6 +15512,7 @@ async fn product_rsya_master(pool: PgPool) {
     let group = g["id"].as_str().unwrap().to_owned();
     let ad = g["ads"][0]["ad"]["id"].as_str().unwrap().to_owned();
     assert_eq!(g["number"], 1);
+    assert_eq!(g["default_keywords"], json!([suggestion]));
     assert_eq!(g["readiness"]["ready"], false);
     assert_eq!(g["can_delete"], false);
     assert_eq!(
@@ -15501,6 +15529,21 @@ async fn product_rsya_master(pool: PgPool) {
     )
     .await;
     assert_eq!(invalid.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Older groups have no audience JSON. Keep their saved conditions, and never select a suggestion for them.
+    sqlx::query("update product_rsya_groups set audience = null where id = $1")
+        .bind(group.parse::<uuid::Uuid>().unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+    let legacy = call(&app, "GET", &tools, c, None, None).await;
+    assert_eq!(legacy.status, StatusCode::OK, "{:?}", legacy.body);
+    assert_eq!(
+        legacy.body["rsya"]["groups"][0]["default_keywords"],
+        json!([suggestion])
+    );
+    assert_eq!(legacy.body["rsya"]["groups"][0]["phrase_count"], 0);
+    assert_eq!(legacy.body["rsya"]["launch"]["groups"][0]["keywords"], "");
 
     // Not ready: fixation refused.
     let gu = format!("{rsya}/groups/{group}");

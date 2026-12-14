@@ -415,7 +415,7 @@ fn today(now: DateTime<Utc>) -> chrono::NaiveDate {
     guru_domain::passport_metrics::control_day(now)
 }
 
-/// A group as the rules read it: the manual name / keywords or their Gate 1 defaults.
+/// A group as the rules read it, with Gate 1 phrase suggestions kept separate.
 fn rule_group(l: &Loaded, g: &RsyaGroupRow) -> (domain::Group, Vec<String>, String) {
     let jtbd = l.jtbd_text(&g.jtbd_key);
     // The Search group of the same JTBD, else every Gate 1 phrase of the JTBD.
@@ -436,20 +436,14 @@ fn rule_group(l: &Loaded, g: &RsyaGroupRow) -> (domain::Group, Vec<String>, Stri
     } else {
         g.name.clone()
     };
-    let stored = stored_audience(g);
-    let keywords = match &stored {
-        Some(audience) => audience.keywords.clone().unwrap_or_default(),
-        None if g.keywords.trim().is_empty() => defaults.join("\n"),
-        None => g.keywords.clone(),
-    };
-    let audience = stored.unwrap_or_else(|| domain::Audience {
+    let audience = stored_audience(g).unwrap_or_else(|| domain::Audience {
         keywords: (!g.keywords.trim().is_empty()).then(|| g.keywords.clone()),
         ..domain::Audience::default()
     });
     (
         domain::Group {
             name,
-            keywords,
+            keywords: audience.keywords.clone().unwrap_or_default(),
             interests: g.interests.clone(),
             audience,
             ads: ads_of(g),
