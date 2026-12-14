@@ -1,3 +1,4 @@
+import { DirectGoalFacts } from './direct-goal-facts';
 import type {
   EvalObservationView,
   EvalPlanLine,
@@ -342,6 +343,7 @@ export function FactCard({
       </p>
       <PartialPeriod observation={o} />
       <MetricTable o={o} plan={false} />
+      {o.direct_api && <DirectGoalFacts observation={o} />}
     </article>
   );
 }
@@ -368,6 +370,7 @@ function CompareCard({ o }: { o: EvalObservationView }) {
     <div className={card} data-evaluation-observation={o.campaign_id}>
       <PartialPeriod observation={o} />
       <MetricTable o={o} plan />
+      {o.selected_goal && <DirectGoalFacts observation={o} />}
       <RememberedDetails
         preference={`plan-fact:${o.campaign_id}:${o.period_start}:${o.period_end}`}
         className={disclosure}

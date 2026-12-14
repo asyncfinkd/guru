@@ -817,6 +817,9 @@ pub struct Evidence {
     /// The end of the requested passport period when a Direct API report covers only its completed days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_requested_end: Option<NaiveDate>,
+    /// Goal-specific results of this API import. The ordinary metrics remain all-goal totals.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub direct_goals: Vec<crate::direct_goal_report::DirectGoalResult>,
     /// Scoped period totals from the bound counter's entry-page report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrika_landing: Option<crate::metrika_landing::MetrikaLandingFact>,

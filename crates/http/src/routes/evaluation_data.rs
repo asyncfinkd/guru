@@ -13,8 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use guru_db::evaluation::{EvaluationData, ImportRow};
+use guru_db::evaluation::{CampaignRow, EvaluationData, ImportRow};
 use guru_db::evaluation_plans::IterationRow;
+use guru_domain::direct_goal_report::{ATTRIBUTION, DirectGoalResult, cpa as goal_cpa};
 use guru_domain::evaluation_card::Facts;
 use guru_domain::evaluation_import::{
     DirectReport, Metric, Metrics, Record, ReportType, StructureRow,
@@ -91,6 +92,8 @@ pub struct EvalHistoryItem {
     /// `EvalImportFailure` of a failed import.
     #[schema(value_type = Option<Object>)]
     pub error: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub direct_goals: Vec<DirectGoalResult>,
 }
 
 /// «Фактические результаты» line of the active tool (legacy `g5EvalObservations`) with its plan / fact / deviation
@@ -123,6 +126,16 @@ pub struct EvalObservationView {
     /// «Динамика сопоставимого периода» (`null`: no comparable earlier period).
     pub dynamics: Option<EvalDynamicsView>,
     pub finance: EvalObservationFinance,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_goal: Option<EvalSelectedDirectGoal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direct_api: Option<bool>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalSelectedDirectGoal {
+    pub result: DirectGoalResult,
+    pub cpa: Option<Decimal>,
 }
 
 /// A row of the plan / fact / deviation table.
@@ -1031,8 +1044,13 @@ impl<'a> Scoped<'a> {
     }
 }
 
-fn history_item(i: &ImportRow, names: &BTreeMap<String, String>) -> EvalHistoryItem {
-    let (meta, _) = stored_meta(&i.meta.0);
+fn history_item(
+    i: &ImportRow,
+    names: &BTreeMap<String, String>,
+    product: Option<Uuid>,
+) -> EvalHistoryItem {
+    let (meta, evidence) = stored_meta(&i.meta.0);
+    let scope = product.map(|id| id.to_string());
     let counts = &i.counts.0;
     EvalHistoryItem {
         id: i.id,
@@ -1058,6 +1076,11 @@ fn history_item(i: &ImportRow, names: &BTreeMap<String, String>) -> EvalHistoryI
         period_start: meta.period_start,
         period_end: meta.period_end,
         error: i.error.as_ref().map(|e| e.0.clone()),
+        direct_goals: evidence
+            .direct_goals
+            .into_iter()
+            .filter(|goal| i.source == "api" && goal.selection.product_id == scope)
+            .collect(),
     }
 }
 
@@ -1339,7 +1362,21 @@ fn data_view(
         .filter(|c| !c.name.is_empty())
         .map(|c| (c.external_id.clone(), c.name.clone()))
         .collect();
-    let history: Vec<EvalHistoryItem> = s.imports.iter().map(|i| history_item(i, &names)).collect();
+    let scoped_imports: BTreeSet<_> = s.imports.iter().map(|item| item.id).collect();
+    let history: Vec<EvalHistoryItem> = data
+        .imports
+        .iter()
+        .filter(|i| {
+            i.tool
+                .as_deref()
+                .and_then(tool_of)
+                .is_none_or(|tool| evaluation_tools::visible(tool, disabled))
+        })
+        .filter_map(|i| {
+            let item = history_item(i, &names, product);
+            (scoped_imports.contains(&i.id) || !item.direct_goals.is_empty()).then_some(item)
+        })
+        .collect();
     let per = s.campaign_snapshots();
     let all: Vec<&Snapshot> = s.snapshots.iter().collect();
     let links: Vec<&Link> = s.links.iter().map(|(l, _)| l).collect();
@@ -1760,6 +1797,7 @@ fn observation_view(
             .collect(),
     });
     let f = plan::observation_finance(o, plan::observation_link(o, links));
+    let api_report = direct_performance_import(data, o);
     EvalObservationView {
         campaign: s.name(&o.campaign_id),
         campaign_id,
@@ -1779,6 +1817,8 @@ fn observation_view(
         currency: o.currency.clone(),
         time_zone: o.time_zone.clone(),
         conversion_definition: o.conversion_definition.clone(),
+        selected_goal: api_report.and_then(|import| saved_direct_goal(import, o, campaign)),
+        direct_api: api_report.map(|_| true),
         metrics: o.metrics.clone(),
         source: o.source.clone(),
         plan_key: check.key,
@@ -1797,6 +1837,109 @@ fn observation_view(
             romi: f.romi,
         },
     }
+}
+
+fn direct_performance_import<'a>(
+    data: &'a EvaluationData,
+    observation: &view::Observation,
+) -> Option<&'a ImportRow> {
+    if !evaluation_tools::direct(observation.tool) {
+        return None;
+    }
+    let snapshot_id: Uuid = observation.snapshot_id.as_deref()?.parse().ok()?;
+    let snapshot = data.snapshots.iter().find(|row| row.id == snapshot_id)?;
+    data.imports.iter().find(|row| {
+        row.id == snapshot.import_id
+            && row.source == "api"
+            && row.report_type.as_deref() == Some("perf")
+            && matches!(row.status.as_str(), "imported" | "updated")
+    })
+}
+
+fn saved_direct_goal(
+    import: &ImportRow,
+    observation: &view::Observation,
+    campaign: Option<&CampaignRow>,
+) -> Option<EvalSelectedDirectGoal> {
+    let campaign = campaign?;
+    let (_, evidence) = stored_meta(&import.meta.0);
+    let result = evidence
+        .direct_goals
+        .into_iter()
+        .find(|goal| goal.selection.campaign == campaign.external_id)?;
+    Some(EvalSelectedDirectGoal {
+        cpa: goal_cpa(
+            observation.metrics.get(&Metric::Spend).copied(),
+            result.conversions,
+        ),
+        result,
+    })
+}
+
+async fn validate_direct_goals(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &EvaluationData,
+    tools: &mut [EvalToolData],
+) -> ApiResult<()> {
+    use crate::jobs::direct_goal_report::{Selections, selections};
+    use guru_domain::yandex::{ConnectionState, Source};
+
+    if !tools.iter().any(|tool| {
+        tool.observations
+            .iter()
+            .any(|obs| obs.direct_api == Some(true))
+    }) {
+        return Ok(());
+    }
+    let direct = super::yandex::reload_view(state, user, project, Source::Direct).await?;
+    let account = if direct.state == ConnectionState::Connected {
+        guru_db::oauth_accounts::get(&state.pool, user.id, project, Source::Direct.key()).await?
+    } else {
+        None
+    };
+    let confirmed = if let Some(account) = account {
+        selections(state, user, project, &account, &data.campaigns).await?
+    } else {
+        Selections::new()
+    };
+    let scope = product.map(|id| id.to_string());
+    for state in tools
+        .iter_mut()
+        .filter(|state| evaluation_tools::direct(state.tool))
+    {
+        for observation in state
+            .observations
+            .iter_mut()
+            .filter(|obs| obs.direct_api == Some(true))
+        {
+            let key = (observation.external_id.clone(), state.tool);
+            let selection = confirmed.get(&key).filter(|selection| {
+                selection.product_id == scope
+                    && observation.product_id == product
+                    && selection.registry_campaign == observation.campaign_id.to_string()
+            });
+            let saved = observation.selected_goal.take();
+            observation.selected_goal = selection.map(|selection| {
+                saved
+                    .filter(|saved| {
+                        saved.result.selection == *selection
+                            && saved.result.attribution == ATTRIBUTION
+                    })
+                    .unwrap_or_else(|| EvalSelectedDirectGoal {
+                        result: DirectGoalResult {
+                            selection: selection.clone(),
+                            attribution: ATTRIBUTION.into(),
+                            conversions: None,
+                        },
+                        cpa: None,
+                    })
+            });
+        }
+    }
+    Ok(())
 }
 
 async fn metrika_landings(
@@ -2029,6 +2172,7 @@ pub async fn get_evaluation_data(
         view.webmaster_landings =
             webmaster_landings(&state, &user, id, q.product_id, &data).await?;
     }
+    validate_direct_goals(&state, &user, id, q.product_id, &data, &mut view.tools).await?;
     Ok(Json(view))
 }
 

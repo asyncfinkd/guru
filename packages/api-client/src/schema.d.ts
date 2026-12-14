@@ -7323,6 +7323,18 @@ export interface components {
         };
         /** @enum {string} */
         DirectCampaignState: "on" | "suspended" | "off" | "ended" | "archived" | "converted" | "unknown";
+        DirectGoalResult: {
+            attribution: string;
+            conversions?: string | null;
+            selection: components["schemas"]["DirectGoalSelection"];
+        };
+        DirectGoalSelection: {
+            campaign: string;
+            counter_id: string;
+            goal_id: string;
+            product_id?: string | null;
+            registry_campaign: string;
+        };
         /** @description One report of a finished import. */
         DirectImportItem: {
             failed: boolean;
@@ -7620,6 +7632,7 @@ export interface components {
             campaigns: string[];
             /** Format: date-time */
             created_at: string;
+            direct_goals?: components["schemas"]["DirectGoalResult"][];
             /** @description `EvalImportFailure` of a failed import. */
             error?: Record<string, never> | null;
             file_name: string;
@@ -7736,6 +7749,8 @@ export interface components {
             company_id: string;
             detected_platform?: components["schemas"]["EvaluationPlatform"] | null;
             detected_tool?: components["schemas"]["EvalImportDetectedTool"] | null;
+            /** @description Goal-specific results of this API import. The ordinary metrics remain all-goal totals. */
+            direct_goals?: components["schemas"]["DirectGoalResult"][];
             /**
              * Format: date
              * @description The end of the requested passport period when a Direct API report covers only its completed days.
@@ -8323,6 +8338,7 @@ export interface components {
             campaign_id: string;
             conversion_definition: string;
             currency: string;
+            direct_api?: boolean | null;
             dynamics?: components["schemas"]["EvalDynamicsView"] | null;
             /** @description The cabinet id of the campaign. */
             external_id: string;
@@ -8345,6 +8361,7 @@ export interface components {
             requested_period_end?: string | null;
             /** @description «Показатель / единица · План · Факт · Отклонение». */
             rows: components["schemas"]["EvalPlanFactRow"][];
+            selected_goal?: components["schemas"]["EvalSelectedDirectGoal"] | null;
             source: string;
             time_zone: string;
         };
@@ -8540,6 +8557,10 @@ export interface components {
          * @enum {string}
          */
         EvalSearchTrendReason: "not_confirmed" | "no_previous" | "ambiguous";
+        EvalSelectedDirectGoal: {
+            cpa?: string | null;
+            result: components["schemas"]["DirectGoalResult"];
+        };
         /** @description «1. Настройка отчётности». */
         EvalSetup: {
             /** Format: int64 */

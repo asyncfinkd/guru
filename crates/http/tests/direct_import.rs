@@ -1062,3 +1062,342 @@ async fn cleanup_job_runs_hourly(pool: PgPool) {
     assert!((59.0..=60.5).contains(&minutes), "{minutes}");
     assert!(guru_jobs::get(&pool, old.id).await.unwrap().is_none());
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn direct_import_keeps_selected_goal_and_all_goal_results_separate(pool: PgPool) {
+    use chrono::{Days, Duration, Utc};
+    use guru_db::oauth_accounts::{Binding, NewGrant, bind_resource, replace};
+    use guru_integrations::secrets::{TokenCipher, aad};
+    use uuid::Uuid;
+
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (cookie, project) = connected_project(&app, "direct-selected-goal@example.com").await;
+    let c = Some(cookie.as_str());
+    let user: Uuid = call(&app, "GET", "/api/auth/me", c, None).await.body["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let project_id: Uuid = project.parse().unwrap();
+    let counter = "105213127";
+    let access = Uuid::now_v7();
+    let cipher = TokenCipher::from_base64(YANDEX_KEY).unwrap();
+    replace(
+        &pool,
+        &NewGrant {
+            id: access,
+            project_id,
+            source: "metrika",
+            connected_by: user,
+            client_id: "test-client",
+            account_id: "1",
+            login: "metrika-owner",
+            role: "CLIENT",
+            representative: "",
+            scopes: "metrika:read",
+            access_token: &cipher.seal("metrika-token", &aad(access.as_bytes(), "access")),
+            refresh_token: &cipher.seal("refresh", &aad(access.as_bytes(), "refresh")),
+            expires_at: Utc::now() + Duration::hours(1),
+        },
+    )
+    .await
+    .unwrap();
+    bind_resource(
+        &pool,
+        access,
+        &Binding {
+            resource_id: counter,
+            name: "Пиццерия",
+            owner: "metrika-owner",
+            target: "https://pizza.ru/",
+            client_login: None,
+            campaigns: &[],
+            direct_campaign_status: None,
+        },
+    )
+    .await
+    .unwrap();
+    let (_, last) = guru_domain::evaluation_api::direct_window(Utc::now());
+    let from = last - Days::new(6);
+    guru_db::passport_periods::save(
+        &pool,
+        project_id,
+        &guru_db::passport_periods::Row {
+            scope: "company".into(),
+            change: (from - Days::new(1)).to_string(),
+            duration: "7".into(),
+            custom: String::new(),
+            from_date: (from - Days::new(8)).to_string(),
+            after_date: from.to_string(),
+        },
+    )
+    .await
+    .unwrap();
+    let perf = "CampaignId\tCampaignName\tAdGroupId\tAdId\tAdNetworkType\tImpressions\tClicks\tCost\tConversions\n\
+        72057594037927937\tПицца · ЕПК\t551\t9001\tAD_NETWORK\t1200\t60\t1000\t8\n\
+        72057594037927937\tПицца · ЕПК\t552\t9002\tSEARCH\t800\t20\t400\t3\n\
+        7200\tДругой оффер\t553\t9003\tAD_NETWORK\t100\t5\t50\t1\n";
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(perf))
+        .expect(4)
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
+        .expect(4)
+        .mount(&stub)
+        .await;
+    const OLD: &str = "485607064";
+    const NEW: &str = "485607065";
+    for (goal, tsv) in [
+        (
+            OLD,
+            "CampaignId\tAdNetworkType\tConversions_485607064_LC\n\
+            72057594037927937\tAD_NETWORK\t2\n72057594037927937\tSEARCH\t0\n",
+        ),
+        (
+            NEW,
+            "CampaignId\tAdNetworkType\tConversions\n72057594037927937\tAD_NETWORK\t8\n",
+        ),
+    ] {
+        report("CAMPAIGN_PERFORMANCE_REPORT")
+            .and(body_partial_json(json!({
+                "params":{
+                    "Goals":[goal], "AttributionModels":["LC"],
+                    "SelectionCriteria":{"DateFrom":from.to_string(),"DateTo":last.to_string(),"Filter":[
+                        {"Field":"CampaignId","Operator":"IN","Values":["72057594037927937"]}
+                    ]}
+                }
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_string(tsv))
+            .expect(if goal == OLD { 2 } else { 1 })
+            .mount(&stub).await;
+    }
+
+    let root = format!("/api/projects/{project}");
+    let refresh = || async {
+        let reply = call(
+            &app,
+            "POST",
+            &format!("{root}/yandex/direct/import"),
+            c,
+            None,
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::ACCEPTED, "{:?}", reply.body);
+        assert_eq!(worker.run_due().await.unwrap(), 1);
+    };
+    let choose = |goal: &'static str| {
+        let pool = &pool;
+        async move {
+            guru_db::metrika_company::save(
+                pool,
+                project_id,
+                &guru_db::metrika_company::Values {
+                    counter_id: Some(counter.into()),
+                    primary_goal_id: Some(goal.into()),
+                    primary_goal_name: Some("Покупка".into()),
+                    primary_goal_counter: Some(counter.into()),
+                    primary_goal_state: Some("works".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+    };
+    let evaluation = || async {
+        let result = call(&app, "GET", &format!("{root}/evaluation/data"), c, None).await;
+        assert_eq!(result.status, StatusCode::OK, "{:?}", result.body);
+        result.body
+    };
+    let observation = |body: &Value, tool: &str, external_id: &str| {
+        body["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["tool"] == tool)
+            .unwrap()["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["external_id"] == external_id)
+            .unwrap()
+            .clone()
+    };
+    let campaign = "72057594037927937";
+    refresh().await;
+    choose(OLD).await;
+    refresh().await;
+    let body = evaluation().await;
+    let rsya = observation(&body, "yandex_rsya", campaign);
+    assert_eq!(rsya["metrics"]["conversions"], "8", "{rsya:?}");
+    assert_eq!(rsya["metrics"]["spend"], "1000");
+    assert_eq!(rsya["selected_goal"]["result"]["selection"]["goal_id"], OLD);
+    assert_eq!(rsya["selected_goal"]["result"]["attribution"], "LC");
+    assert_eq!(rsya["selected_goal"]["result"]["conversions"], "2");
+    assert_eq!(rsya["selected_goal"]["cpa"], "500");
+    let search = observation(&body, "yandex_search", campaign);
+    assert_eq!(search["selected_goal"]["result"]["conversions"], "0");
+    assert!(search["selected_goal"]["cpa"].is_null());
+    assert!(observation(&body, "yandex_rsya", "7200")["selected_goal"].is_null());
+
+    // A repeat uses the same enriched import receipt. A changed confirmed goal fetches again.
+    refresh().await;
+    choose(NEW).await;
+    let unsynced = observation(&evaluation().await, "yandex_rsya", campaign);
+    assert_eq!(
+        unsynced["selected_goal"]["result"]["selection"]["goal_id"],
+        NEW
+    );
+    assert!(unsynced["selected_goal"]["cpa"].is_null());
+    refresh().await;
+    let body = evaluation().await;
+    let rsya = observation(&body, "yandex_rsya", campaign);
+    assert_eq!(rsya["metrics"]["conversions"], "8");
+    assert!(rsya["selected_goal"]["result"]["conversions"].is_null());
+    assert!(rsya["selected_goal"]["cpa"].is_null());
+    assert!(body["history"].as_array().unwrap().iter().any(|entry| {
+        entry["status"] == "superseded"
+            && entry["tool"] == "yandex_rsya"
+            && entry["direct_goals"][0]["selection"]["goal_id"] == OLD
+            && entry["direct_goals"][0]["conversions"] == "2"
+    }));
+
+    // The product's reviewed goal wins when this registry campaign belongs to the product.
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Пицца"})),
+    )
+    .await;
+    assert_eq!(category.status, StatusCode::CREATED, "{:?}", category.body);
+    let product = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({
+            "name":"Маргарита", "primary_category_id":category.body["id"]
+        })),
+    )
+    .await;
+    assert_eq!(product.status, StatusCode::CREATED, "{:?}", product.body);
+    let product_id: Uuid = product.body["id"].as_str().unwrap().parse().unwrap();
+    let product_key = product_id.to_string();
+    let product_url = "https://pizza.ru/margherita";
+    let action = "Заказать";
+    let goal_name = "Покупка пиццы";
+    let marketing = call(
+        &app,
+        "PUT",
+        &format!("{root}/marketing-system"),
+        c,
+        Some(json!({
+            "platform":{"products":{(product_key.clone()):product_url}}, "channels":[], "infra":[]
+        })),
+    )
+    .await;
+    assert_eq!(marketing.status, StatusCode::OK, "{:?}", marketing.body);
+    use guru_domain::{
+        product_traffic::{LANDING_ID, Route},
+        product_yandex::{self, METRIKA_ID},
+    };
+    guru_db::product_services::set_route(
+        &pool,
+        project_id,
+        product_id,
+        LANDING_ID,
+        Route::Website.key(),
+    )
+    .await
+    .unwrap();
+    guru_db::product_yandex::save_values(
+        &pool,
+        project_id,
+        product_id,
+        &guru_db::product_yandex::Values {
+            main_action: Some(action.into()),
+            ..Default::default()
+        },
+        false,
+    )
+    .await
+    .unwrap();
+    guru_db::product_yandex::save_goal(
+        &pool,
+        project_id,
+        product_id,
+        Some(&guru_db::product_yandex::Goal {
+            id: OLD.into(),
+            name: goal_name.into(),
+            counter: counter.into(),
+        }),
+    )
+    .await
+    .unwrap();
+    let fingerprint = product_yandex::fingerprint(
+        METRIKA_ID,
+        "goal",
+        &product_yandex::Source {
+            product_id: &product_key,
+            route: Route::Website,
+            url: product_url,
+            counter_id: counter,
+            main_action: action,
+            goal_id: OLD,
+            goal_name,
+            goal_counter: counter,
+            ..Default::default()
+        },
+    );
+    guru_db::product_yandex::save_review(
+        &pool,
+        project_id,
+        product_id,
+        METRIKA_ID,
+        "goal",
+        "passed",
+        &fingerprint,
+    )
+    .await
+    .unwrap();
+    sqlx::query("update evaluation_campaigns set product_id = $1 where project_id = $2 and external_id = $3")
+        .bind(product_id).bind(project_id).bind(campaign).execute(&pool).await.unwrap();
+    refresh().await;
+    let product_view = call(
+        &app,
+        "GET",
+        &format!("{root}/evaluation/data?product_id={product_key}"),
+        c,
+        None,
+    )
+    .await;
+    assert_eq!(
+        product_view.status,
+        StatusCode::OK,
+        "{:?}",
+        product_view.body
+    );
+    let rsya = observation(&product_view.body, "yandex_rsya", campaign);
+    assert_eq!(
+        rsya["selected_goal"]["result"]["selection"]["goal_id"], OLD,
+        "{rsya:?}"
+    );
+    assert_eq!(
+        rsya["selected_goal"]["result"]["selection"]["product_id"],
+        product_key
+    );
+    assert_eq!(rsya["selected_goal"]["cpa"], "500");
+    assert!(observation(&evaluation().await, "yandex_rsya", campaign)["selected_goal"].is_null());
+}
