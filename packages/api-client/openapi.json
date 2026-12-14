@@ -27113,6 +27113,179 @@
           }
         }
       },
+      "CampaignReportComparison": {
+        "type": "object",
+        "required": [
+          "scope",
+          "campaign_name",
+          "period",
+          "metrics"
+        ],
+        "properties": {
+          "campaign_name": {
+            "type": "string"
+          },
+          "forecast_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "forecast_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "forecast_plan_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastGoalAssessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignReportMetric"
+            }
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "plan_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "plan_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "report_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "report_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReportFactScope"
+          }
+        }
+      },
+      "CampaignReportMetric": {
+        "type": "object",
+        "required": [
+          "metric",
+          "unit"
+        ],
+        "properties": {
+          "fact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forecast": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forecast_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forecast_percent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forecast_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastComparisonReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metric": {
+            "$ref": "#/components/schemas/ReportFactMetric"
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan_percent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalApprovedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
       "Case": {
         "type": "object",
         "description": "A case card of «Кейсы».",
@@ -31948,7 +32121,20 @@
             "type": "string",
             "format": "date"
           },
+          "plan_currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "report_id": {
             "type": [
               "string",
               "null"
@@ -37772,6 +37958,16 @@
           }
         }
       },
+      "ForecastComparisonReason": {
+        "type": "string",
+        "enum": [
+          "no_forecast",
+          "several_forecasts",
+          "no_metric",
+          "no_fact",
+          "basis_mismatch"
+        ]
+      },
       "ForecastGoal": {
         "type": "object",
         "description": "«Цель»: the primary company goal of Gate 0 as the forecast reads it.",
@@ -37830,6 +38026,38 @@
           }
         }
       },
+      "ForecastGoalAssessment": {
+        "type": "object",
+        "required": [
+          "schedule",
+          "intervals",
+          "total_result",
+          "interval_result"
+        ],
+        "properties": {
+          "interval_result": {
+            "$ref": "#/components/schemas/ForecastGoalResult"
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastIntervalProgress"
+            }
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ForecastGoalSchedule"
+          },
+          "total_actual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_result": {
+            "$ref": "#/components/schemas/ForecastGoalResult"
+          }
+        }
+      },
       "ForecastGoalGap": {
         "type": "string",
         "description": "What the goal still needs for the check («Для проверки достижения цели укажите …»).",
@@ -37837,6 +38065,14 @@
           "metric",
           "target",
           "deadline"
+        ]
+      },
+      "ForecastGoalResult": {
+        "type": "string",
+        "enum": [
+          "achieved",
+          "missed",
+          "pending"
         ]
       },
       "ForecastGoalSchedule": {
@@ -38001,6 +38237,12 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "difference": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "index": {
             "type": "integer",
@@ -50305,6 +50547,12 @@
               "$ref": "#/components/schemas/ReportCalendarAction"
             },
             "description": "«Действия календаря»."
+          },
+          "campaign_comparisons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignReportComparison"
+            }
           },
           "export": {
             "type": "array",

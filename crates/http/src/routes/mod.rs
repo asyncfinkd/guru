@@ -68,6 +68,7 @@ pub mod projects;
 pub mod report;
 pub mod report_baseline;
 mod report_page_facts;
+mod report_plan_forecast;
 pub mod segments;
 pub mod site_audit;
 pub mod site_images;

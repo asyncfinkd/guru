@@ -93,7 +93,9 @@ pub struct EvalApprovedComparison {
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
     pub currency: String,
+    pub plan_currency: Option<String>,
     pub source: Option<String>,
+    pub report_id: Option<Uuid>,
     pub linked_version_id: Option<Uuid>,
     pub versions: Vec<EvalApprovedChoice>,
     pub metrics: Vec<EvalApprovedMetric>,
@@ -493,11 +495,16 @@ struct ComparisonInput<'a> {
 }
 
 impl ComparisonInput<'_> {
-    fn rows(&self, sources: Sources<'_>, landings: &[Confirmation]) -> Vec<EvalApprovedComparison> {
-        let factual = landings::results_by_report(&sources.reports, landings);
+    fn rows(
+        &self,
+        sources: &[ReportRows<'_>],
+        landings: &[Confirmation],
+        saved_forecasts: Option<&[super::forecast_campaign_lock::CampaignForecastLock]>,
+    ) -> Vec<EvalApprovedComparison> {
+        let factual = landings::results_by_report(sources, landings);
         // Keep explicit report windows, including windows with only campaign totals.
         let mut windows = BTreeMap::new();
-        for report in &sources.reports {
+        for report in sources {
             if let Some(window) = report.meta.period_start.zip(report.meta.period_end) {
                 windows.entry(window).or_insert(Some(report));
             }
@@ -512,6 +519,30 @@ impl ComparisonInput<'_> {
                 windows
                     .entry((v.plan.period_start, v.plan.period_end))
                     .or_insert(None);
+            }
+        }
+        if let Some(forecasts) = saved_forecasts {
+            for forecast in forecasts.iter().filter(|row| {
+                row.snapshot.campaign_id == self.campaign.id
+                    && row.snapshot.scope.tool == self.query.placement
+            }) {
+                let period = forecast.snapshot.period;
+                windows.entry((period.start, period.end)).or_insert(None);
+            }
+            for link in self
+                .saved
+                .iter()
+                .filter(|link| link.campaign_id == self.campaign.id)
+            {
+                if let Some(version) = self
+                    .versions
+                    .iter()
+                    .find(|row| row.id == link.approved_version_id)
+                {
+                    windows
+                        .entry((version.plan.period_start, version.plan.period_end))
+                        .or_insert(None);
+                }
             }
         }
         let mut rows = Vec::new();
@@ -571,7 +602,6 @@ impl ComparisonInput<'_> {
                     })
                     .filter_map(|row| {
                         sources
-                            .reports
                             .iter()
                             .find(|r| r.import.id == row.report_id)
                             .map(|r| (r, row))
@@ -601,8 +631,11 @@ impl ComparisonInput<'_> {
                         .map(|(r, _)| r)
                         .or(report)
                         .map(|r| r.meta.currency.clone())
+                        .or_else(|| version.map(|v| v.plan.currency.clone()))
                         .unwrap_or_default(),
+                    plan_currency: version.map(|v| v.plan.currency.clone()),
                     source: fact.map(|(r, _)| r.import.file_name.clone()),
+                    report_id: fact.map(|(r, _)| r.import.id),
                     linked_version_id: version.map(|v| v.id),
                     versions: choices.into_iter().map(Version::choice).collect(),
                     metrics,
@@ -637,7 +670,20 @@ pub async fn get_approved_comparisons(
                 .extend(db::import_records(&state.pool, user.id, project, &[id]).await?);
         }
     }
-    let versions = versions(&state, project, query.product_id, query.placement).await?;
+    Ok(Json(
+        comparison_rows(&state, project, &query, &data, None).await?,
+    ))
+}
+
+pub(super) async fn comparison_rows(
+    state: &AppState,
+    project: Uuid,
+    query: &EvalApprovedQuery,
+    data: &EvaluationData,
+    forecasts: Option<&[super::forecast_campaign_lock::CampaignForecastLock]>,
+) -> ApiResult<Vec<EvalApprovedComparison>> {
+    let (placement, _) = placement(query.placement)?;
+    let versions = versions(state, project, query.product_id, query.placement).await?;
     let saved = db::approved_links(&state.pool, project, placement).await?;
     let mut out = Vec::new();
     for campaign in data
@@ -645,11 +691,12 @@ pub async fn get_approved_comparisons(
         .iter()
         .filter(|c| c.family == "yandex_direct")
     {
-        let Ok(sources) = Sources::for_report(&data, campaign.id, placement, query.report_id)
-        else {
-            continue;
+        let sources = match Sources::for_report(data, campaign.id, placement, query.report_id) {
+            Ok(sources) => sources.reports,
+            Err(_) if forecasts.is_some() => Vec::new(),
+            Err(_) => continue,
         };
-        if query.report_id.is_some() && sources.reports.is_empty() {
+        if query.report_id.is_some() && sources.is_empty() {
             continue;
         }
         let links =
@@ -658,9 +705,9 @@ pub async fn get_approved_comparisons(
             campaign,
             versions: &versions,
             saved: &saved,
-            query: &query,
+            query,
         };
-        out.extend(input.rows(sources, &links));
+        out.extend(input.rows(&sources, &links, forecasts));
     }
-    Ok(Json(out))
+    Ok(out)
 }

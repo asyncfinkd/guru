@@ -135,11 +135,9 @@ describe('Report sections (docs/domain/03 «Report sections (live 2.3.526)»)', 
     expect(
       screen.getByText('Сопоставимых подтверждённых отчётов пока нет.'),
     ).toBeInTheDocument();
+    expect(screen.getByText('План, прогноз и факт')).toBeInTheDocument();
     expect(
-      screen.getByText('Исторический прогноз для этого уровня отсутствует.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Источник сопоставления · Источник не установлен'),
+      screen.getByText('Нет данных для сопоставления в выбранном срезе.'),
     ).toBeInTheDocument();
     expect(
       await screen.findByText('Нет подтверждённых данных'),

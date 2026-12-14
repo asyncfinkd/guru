@@ -129,6 +129,7 @@ pub struct ForecastIntervalProgress {
     pub completed_days: u64,
     pub days_left: u64,
     pub actual: Option<Decimal>,
+    pub difference: Option<Decimal>,
     pub remaining: Option<Decimal>,
     pub current_daily: Option<Decimal>,
     pub required_daily: Option<Decimal>,
@@ -165,6 +166,7 @@ pub fn progress(
         completed_days: elapsed,
         days_left: left,
         actual,
+        difference: actual.and_then(|value| value.checked_sub(minimum)),
         remaining,
         current_daily: actual.and_then(|value| daily(value, elapsed)),
         required_daily: remaining.and_then(|value| daily(value, left)),
@@ -175,6 +177,73 @@ pub fn progress(
             (_, 0, Some(_)) => Status::Missed,
             _ => Status::InProgress,
         },
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ForecastGoalResult {
+    Achieved,
+    Missed,
+    Pending,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ForecastGoalAssessment {
+    pub schedule: ForecastGoalSchedule,
+    pub intervals: Vec<ForecastIntervalProgress>,
+    pub total_actual: Option<Decimal>,
+    pub total_result: ForecastGoalResult,
+    pub interval_result: ForecastGoalResult,
+}
+
+/// Gate 6 uses the saved interval rule. A surplus in a later week cannot fill
+/// an earlier week and an absent result is never counted as zero.
+pub fn assess(
+    schedule: ForecastGoalSchedule,
+    today: NaiveDate,
+    fact: impl Fn(ReportFactPeriod) -> Option<Decimal>,
+) -> ForecastGoalAssessment {
+    use ForecastGoalResult as Result;
+    use ForecastIntervalStatus as Status;
+
+    let intervals: Vec<_> = (0..schedule.intervals)
+        .filter_map(|index| {
+            let period = schedule.interval(index)?;
+            let actual = complete_period(period, today).and_then(&fact);
+            Some(progress(index + 1, period, schedule.minimum, today, actual))
+        })
+        .collect();
+    let interval_result = if intervals.iter().any(|row| row.status == Status::Missed) {
+        Result::Missed
+    } else if !intervals.is_empty() && intervals.iter().all(|row| row.status == Status::Achieved) {
+        Result::Achieved
+    } else {
+        Result::Pending
+    };
+    let total_actual = if today > schedule.period.end {
+        let whole = fact(schedule.period);
+        let sum = intervals
+            .iter()
+            .try_fold(Decimal::ZERO, |sum, row| sum.checked_add(row.actual?));
+        match (whole, sum) {
+            (Some(whole), Some(parts)) if whole != parts => None,
+            (whole, sum) => whole.or(sum),
+        }
+    } else {
+        None
+    };
+    let total_result = match total_actual {
+        Some(actual) if actual >= schedule.total => Result::Achieved,
+        Some(_) => Result::Missed,
+        None => Result::Pending,
+    };
+    ForecastGoalAssessment {
+        schedule,
+        intervals,
+        total_actual,
+        total_result,
+        interval_result,
     }
 }
 
@@ -221,7 +290,61 @@ pub fn budget_pace(
 
 #[cfg(test)]
 mod tests {
+    use chrono::Datelike;
+
     use super::*;
+
+    #[test]
+    fn gate6_goal_assessment_keeps_equal_totals_and_weekly_minimums_separate() {
+        let date = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        let period = ReportFactPeriod {
+            start: date(7),
+            end: date(20),
+        };
+        let schedule = ForecastGoalSchedule {
+            version: 3,
+            metric: Metric::Leads,
+            mode: Mode::Weekly,
+            period,
+            minimum: 10.into(),
+            total: 20.into(),
+            interval_days: Some(7),
+            intervals: 2,
+            budget: None,
+        };
+        let ended = date(21);
+        let assess_weeks = |first, second| {
+            assess(schedule.clone(), ended, |range| match range.end.day() {
+                13 => Some(Decimal::from(first)),
+                20 if range == period => Some(Decimal::from(first + second)),
+                20 => Some(Decimal::from(second)),
+                _ => None,
+            })
+        };
+        let uneven = assess_weeks(5, 15);
+        assert_eq!(uneven.total_actual, Some(20.into()));
+        assert_eq!(uneven.total_result, ForecastGoalResult::Achieved);
+        assert_eq!(uneven.interval_result, ForecastGoalResult::Missed);
+        let even = assess_weeks(10, 10);
+        assert_eq!(even.total_result, ForecastGoalResult::Achieved);
+        assert_eq!(even.interval_result, ForecastGoalResult::Achieved);
+        let only_total = assess(schedule.clone(), ended, |range| {
+            (range == period).then_some(20.into())
+        });
+        assert_eq!(only_total.total_result, ForecastGoalResult::Achieved);
+        assert_eq!(only_total.interval_result, ForecastGoalResult::Pending);
+        assert!(only_total.intervals.iter().all(|row| row.actual.is_none()));
+
+        let open = assess(schedule, date(16), |range| {
+            (range.end == date(13)).then_some(5.into())
+        });
+        assert_eq!(open.interval_result, ForecastGoalResult::Missed);
+        assert_eq!(open.total_result, ForecastGoalResult::Pending);
+        assert_eq!(
+            open.intervals[1].status,
+            ForecastIntervalStatus::AwaitingEvidence
+        );
+    }
 
     #[test]
     fn gate5_weekly_minimum_and_pacing_use_only_completed_days_and_own_budget() {

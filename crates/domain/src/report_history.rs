@@ -714,6 +714,7 @@ pub struct ExportInput<'a> {
     pub history: &'a [HistoryEvent],
     pub tasks: &'a [Task],
     pub page_facts: &'a [ReportPageFact],
+    pub has_campaign_period: bool,
 }
 
 fn stamp(at: DateTime<Utc>) -> String {
@@ -757,11 +758,13 @@ pub fn export_rows(input: &ExportInput<'_>) -> Vec<Vec<String>> {
     rows.push(vec![
         s("Сведения"),
         s("Период"),
-        s(if input.page_facts.is_empty() {
-            "Период пока не определён"
-        } else {
-            "Периоды указаны по источникам"
-        }),
+        s(
+            if input.page_facts.is_empty() && !input.has_campaign_period {
+                "Период пока не определён"
+            } else {
+                "Периоды указаны по источникам"
+            },
+        ),
     ]);
     rows.push(vec![
         s("Точка отсчёта"),
@@ -1248,6 +1251,7 @@ mod tests {
             history: &history,
             tasks: &tasks,
             page_facts: &[],
+            has_campaign_period: false,
         });
         assert_eq!(rows[0], EXPORT_HEADER.map(str::to_owned).to_vec());
         assert_eq!(rows[1], vec!["Сведения", "Проект", "test"]);
@@ -1300,6 +1304,7 @@ mod tests {
             history: &[],
             tasks: &[],
             page_facts: &[],
+            has_campaign_period: false,
         });
         assert_eq!(product[2][2], "Маргарита");
         assert_eq!(product[4][2], "155 заявок");

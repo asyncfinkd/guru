@@ -200,6 +200,8 @@ pub struct ProjectReport {
     pub calendar: Vec<ReportCalendarAction>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub page_facts: Vec<ReportPageFact>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub campaign_comparisons: Vec<super::report_plan_forecast::CampaignReportComparison>,
     /// «Отчёт PDF»: the export table, header row first (the same rows as «Отчёт CSV»).
     pub export: Vec<Vec<String>>,
 }
@@ -275,15 +277,21 @@ async fn build(
         })
         .collect();
     let first = checkpoint_rows.first();
-    let page_facts = super::report_page_facts::load(state, user, pid, product, &disabled).await?;
-    let export = domain::export_rows(&domain::ExportInput {
+    let evaluation = guru_db::evaluation::load(pool, user.id, pid).await?;
+    let (page_facts, campaign_comparisons) = tokio::try_join!(
+        super::report_page_facts::load(state, user, pid, product, &disabled, &evaluation),
+        super::report_plan_forecast::load(state, user, pid, product, &disabled, &evaluation),
+    )?;
+    let mut export = domain::export_rows(&domain::ExportInput {
         project_name: &project.name,
         product_name: product_name.as_deref(),
         baseline: first.map(|c| (c.taken_at, c.goal_description.as_deref())),
         history: &history,
         tasks: &tasks,
         page_facts: &page_facts,
+        has_campaign_period: !campaign_comparisons.is_empty(),
     });
+    super::report_plan_forecast::append_export(&mut export, &campaign_comparisons);
     let to_view = |e: &HistoryEvent| ReportHistoryEvent {
         key: e.key.clone(),
         at: e.at,
@@ -307,6 +315,7 @@ async fn build(
         journal: domain::journal_summary(&tasks),
         calendar,
         page_facts,
+        campaign_comparisons,
         export,
     })
 }
