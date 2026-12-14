@@ -9367,6 +9367,8 @@ export interface components {
             goal_schedule?: components["schemas"]["ForecastGoalSchedule"] | null;
             period_source: components["schemas"]["ForecastPeriodSource"];
             plan_budget?: string | null;
+            /** @description The latest complete report for the exact campaign and period used another VAT basis. */
+            plan_budget_vat_mismatch: boolean;
             plan_period_matches: boolean;
             plans: components["schemas"]["ForecastCampaignPlan"][];
             progress: components["schemas"]["ForecastIntervalProgress"][];

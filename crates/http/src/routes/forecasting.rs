@@ -318,7 +318,7 @@ async fn view(
         async { Ok::<_, ApiError>(guru_db::evaluation::load(pool, user.id, pid).await?) },
         super::marketing::disabled_for_project(state, user, pid),
     )?;
-    let mut prepared = super::forecast_plan_context::prepare(
+    let prepared = super::forecast_plan_context::prepare(
         state,
         user,
         pid,
@@ -328,21 +328,6 @@ async fn view(
         &settings,
     )
     .await?;
-    let samples = if prepared.has_progress_campaign() {
-        super::report_page_facts::samples(
-            state,
-            user,
-            pid,
-            product,
-            &evaluation,
-            &disabled,
-            super::report_page_facts::SampleWindow::PaidProgress,
-        )
-        .await?
-    } else {
-        Vec::new()
-    };
-    prepared.measure(&samples, settings.plan_version_id.is_some(), today);
     let goal = prepared.goal(fields.as_ref(), today);
     let baseline = super::forecast_baseline::load(
         state,

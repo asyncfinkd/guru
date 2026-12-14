@@ -38665,6 +38665,7 @@
           "plans",
           "selection_unavailable",
           "plan_period_matches",
+          "plan_budget_vat_mismatch",
           "progress"
         ],
         "properties": {
@@ -38703,6 +38704,10 @@
               "string",
               "null"
             ]
+          },
+          "plan_budget_vat_mismatch": {
+            "type": "boolean",
+            "description": "The latest complete report for the exact campaign and period used another VAT basis."
           },
           "plan_period_matches": {
             "type": "boolean"
