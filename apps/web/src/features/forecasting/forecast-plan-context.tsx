@@ -98,6 +98,9 @@ export function ForecastPlanProgress({
   const plan = context.plans.find(
     (plan) => plan.version === context.active_plan_version,
   );
+  const noPlan = context.progress_issue === 'no_approved_plan';
+  const planAnchor = productId ? 'g4-product-paid-tools' : 'g4-company-tools';
+  const factsAnchor = plan && reportFactHash(plan.tool, productId);
   if (!goal && !plan) return null;
   return (
     <section className='flex flex-col gap-3 rounded-lg border border-line p-3 text-xs'>
@@ -139,11 +142,14 @@ export function ForecastPlanProgress({
       {(context.progress_issue || context.plan_period_matches) && (
         <Link
           to='/projects/$projectId/gates/$gateSlug'
-          params={{ projectId, gateSlug: 'evaluation' }}
-          hash={plan ? reportFactHash(plan.tool, productId) : undefined}
+          params={{
+            projectId,
+            gateSlug: noPlan ? 'implementation' : 'evaluation',
+          }}
+          hash={noPlan ? planAnchor : factsAnchor}
           className='self-start font-medium text-brand underline underline-offset-2'
         >
-          {t(`${k}.sourceFacts`)}
+          {t(`${k}.${noPlan ? 'sourcePlan' : 'sourceFacts'}`)}
         </Link>
       )}
     </section>

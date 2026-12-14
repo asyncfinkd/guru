@@ -9381,7 +9381,7 @@ export interface components {
             direct: components["schemas"]["ForecastRegistryCampaign"][];
         };
         /** @enum {string} */
-        ForecastProgressIssue: "goal_period_mismatch" | "confirm_campaign_scope" | "campaign_unlinked" | "missing_facts";
+        ForecastProgressIssue: "goal_period_mismatch" | "no_approved_plan" | "confirm_campaign_scope" | "campaign_unlinked" | "missing_facts";
         ForecastRegistryCampaign: {
             account_id: string;
             external_id: string;

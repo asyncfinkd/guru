@@ -38770,6 +38770,7 @@
         "type": "string",
         "enum": [
           "goal_period_mismatch",
+          "no_approved_plan",
           "confirm_campaign_scope",
           "campaign_unlinked",
           "missing_facts"

@@ -13857,7 +13857,7 @@ async fn forecasting_uses_the_saved_weekly_goal_without_a_change_date(pool: PgPo
         json!({"start":"2026-12-14","end":"2026-12-20"})
     );
     assert!(intervals.iter().all(|row| row["actual"].is_null()));
-    assert_eq!(context["progress_issue"], "confirm_campaign_scope");
+    assert_eq!(context["progress_issue"], "no_approved_plan");
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
