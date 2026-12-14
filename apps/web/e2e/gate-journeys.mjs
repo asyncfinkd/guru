@@ -238,6 +238,8 @@ try {
   });
 
   const results = [];
+  const firstGoatVisit = new Map();
+  const navigation = [];
   let selectorActions = 0;
   const started = performance.now();
   for (const [scope, product, selected, visitGates] of [
@@ -294,22 +296,40 @@ try {
       );
       if (gate === 'analytics' && product)
         await verifyPhrase(page, scope, product);
+      if (scope === 'goat') {
+        if (visitGates === gates) {
+          firstGoatVisit.set(gate, before);
+        } else {
+          assert.deepEqual(
+            before,
+            firstGoatVisit.get(gate),
+            `goat/${gate}: returning from the hat changed the first visit`,
+          );
+        }
+      }
       results.push({ gate, scope, before, after, headings });
       console.log(`${scope}/${gate}: verified ${after.page}`);
     }
+    if (scope === 'company' || (scope === 'goat' && visitGates !== gates)) {
+      for (const [direction, gate, expected] of [
+        ['back', 'forecasting', results.at(-2).after],
+        ['forward', 'reports', results.at(-1).after],
+      ]) {
+        if (direction === 'back') await page.goBack();
+        else await page.goForward();
+        await page.waitForURL(`${origin}${root}/gates/${gate}`);
+        await waitScope(page, gate, product, selected);
+        const observed = await evidence(root, gate, scope, product, selected);
+        assert.deepEqual(
+          observed,
+          expected,
+          `${scope}/${gate}: history ${direction}`,
+        );
+        navigation.push({ scope, gate, direction, observed });
+      }
+    }
   }
 
-  const navigation = [];
-  await page.goBack();
-  await page.waitForURL(/\/gates\/forecasting$/);
-  await waitScope(page, 'forecasting', goat, goat);
-  navigation.push(await evidence(root, 'forecasting', 'goat', goat, goat));
-  assert.deepEqual(navigation[0], results.at(-2).after);
-  await page.goForward();
-  await page.waitForURL(/\/gates\/reports$/);
-  await waitScope(page, 'reports', goat, goat);
-  navigation.push(await evidence(root, 'reports', 'goat', goat, goat));
-  assert.deepEqual(navigation[1], results.at(-1).after);
   assert(
     writes.every(
       ({ method, path }) =>
