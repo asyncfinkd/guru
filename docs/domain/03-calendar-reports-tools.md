@@ -263,8 +263,8 @@ a result to a snapshot, tasks created by Forecasting / Evaluation.
 
 **Sidebar count:** the gate's «N блоков» is the number of journal tasks (not the
 six report sections). Tasks in «Готово» count as ready, others by status
-(`regular` counts as not started). A new project has no tasks → «0 блоков,
-прогресс 0%». Formula: 00 «Gate progress in the sidebar».
+(`regular` counts as not started). With no tasks, the sidebar shows the gate
+number and title. Formula: 00 «Gate progress in the sidebar».
 
 ### Report panel (company and product scope), six sections (summary; the live details follow)
 
