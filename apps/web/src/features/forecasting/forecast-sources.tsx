@@ -32,6 +32,7 @@ export function ForecastHistory({ scope }: { scope: ForecastScope }) {
       )}
       {query.data?.locks.map((row) => (
         <article
+          id={`campaign-forecast-${row.id}`}
           className='flex flex-col gap-2 rounded-lg border border-line p-3'
           key={row.id}
         >

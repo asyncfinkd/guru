@@ -6389,6 +6389,39 @@ export interface components {
             candidate?: components["schemas"]["CampaignForecastCandidate"] | null;
             locks: components["schemas"]["CampaignForecastLock"][];
         };
+        CampaignReportComparison: {
+            campaign_name: string;
+            /** Format: date-time */
+            forecast_at?: string | null;
+            /** Format: uuid */
+            forecast_id?: string | null;
+            /** Format: uuid */
+            forecast_plan_id?: string | null;
+            goal?: components["schemas"]["ForecastGoalAssessment"] | null;
+            metrics: components["schemas"]["CampaignReportMetric"][];
+            period: components["schemas"]["ReportFactPeriod"];
+            /** Format: date-time */
+            plan_at?: string | null;
+            /** Format: uuid */
+            plan_id?: string | null;
+            /** Format: uuid */
+            report_id?: string | null;
+            report_name?: string | null;
+            scope: components["schemas"]["ReportFactScope"];
+        };
+        CampaignReportMetric: {
+            fact?: string | null;
+            forecast?: string | null;
+            forecast_difference?: string | null;
+            forecast_percent?: string | null;
+            forecast_reason?: components["schemas"]["ForecastComparisonReason"] | null;
+            metric: components["schemas"]["ReportFactMetric"];
+            plan?: string | null;
+            plan_difference?: string | null;
+            plan_percent?: string | null;
+            plan_reason?: components["schemas"]["EvalApprovedReason"] | null;
+            unit: string;
+        };
         /** @description A case card of «Кейсы». */
         Case: {
             category?: string;
@@ -7682,6 +7715,8 @@ export interface components {
             period_start: string;
             /** Format: uuid */
             product_id?: string | null;
+            /** Format: uuid */
+            report_id?: string | null;
             source?: string | null;
             versions: components["schemas"]["EvalApprovedChoice"][];
         };
@@ -9164,6 +9199,8 @@ export interface components {
             /** Format: uuid */
             version: string;
         };
+        /** @enum {string} */
+        ForecastComparisonReason: "no_forecast" | "several_forecasts" | "no_metric" | "no_fact" | "basis_mismatch";
         /** @description «Цель»: the primary company goal of Gate 0 as the forecast reads it. */
         ForecastGoal: {
             /** @description The deadline is the last day of the forecast period and not past. */
@@ -9180,11 +9217,20 @@ export interface components {
             /** @description A metric and a target: «Данные GURU», else «Цель не подтверждена». */
             valid: boolean;
         };
+        ForecastGoalAssessment: {
+            interval_result: components["schemas"]["ForecastGoalResult"];
+            intervals: components["schemas"]["ForecastIntervalProgress"][];
+            schedule: components["schemas"]["ForecastGoalSchedule"];
+            total_actual?: string | null;
+            total_result: components["schemas"]["ForecastGoalResult"];
+        };
         /**
          * @description What the goal still needs for the check («Для проверки достижения цели укажите …»).
          * @enum {string}
          */
         ForecastGoalGap: "metric" | "target" | "deadline";
+        /** @enum {string} */
+        ForecastGoalResult: "achieved" | "missed" | "pending";
         ForecastGoalSchedule: {
             budget?: string | null;
             /** Format: int32 */
@@ -9221,6 +9267,7 @@ export interface components {
             current_daily?: string | null;
             /** Format: int64 */
             days_left: number;
+            difference?: string | null;
             /** Format: int64 */
             index: number;
             minimum: string;
@@ -12995,6 +13042,7 @@ export interface components {
         ProjectReport: {
             /** @description «Действия календаря». */
             calendar: components["schemas"]["ReportCalendarAction"][];
+            campaign_comparisons?: components["schemas"]["CampaignReportComparison"][];
             /** @description «Отчёт PDF»: the export table, header row first (the same rows as «Отчёт CSV»). */
             export: string[][];
             /** @description «История развития», newest first (10 shown, the rest under «Более ранние события · N»). */

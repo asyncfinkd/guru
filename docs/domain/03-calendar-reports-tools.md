@@ -396,16 +396,20 @@ untouched.
 - **Динамика результатов** — «Нет сопоставимого среза», «Фактические показатели
   за сопоставимые периоды.»; «Сопоставимых подтверждённых отчётов пока нет.» +
   «Открыть источники факта →» (Gate 4 «Оценка»).
-- **План, прогноз и факт** — «Без снимков прогноза», «Цель, сохранённый прогноз
-  и отклонения.»; «Период пока не определён. Для отклонения используется первый
-  доступный ориентир: исторический план или сохранённый прогноз. Цель приведена
-  справочно, пока не подтверждены её период и охват.», «Нет данных для
-  сопоставления в выбранном срезе.», «Исходная цель: <описание>[ · до <срок>]»
-  (the first checkpoint's goal, only with a description), «Исторический прогноз
-  для этого уровня отсутствует.», «Прогноз сопоставляется только при совпадении
-  кампании, периода, валюты, часового пояса и определения показателя.»,
-  disclosure «Источники · 0» → «Источник сопоставления · Источник не
-  установлен».
+- **План, прогноз и факт** shows the approved Gate 4 comparison and the Gate 5
+  pre-start snapshot for the same object, page, campaign, placement, dates and
+  reporting basis. Deviations are calculated separately as fact minus plan and
+  fact minus forecast. A zero reference leaves the percentage empty. The plan,
+  forecast, fact and the reason a comparison is unavailable remain visible
+  independently. The initial checkpoint goal stays historical. Without a frozen
+  goal, the matching saved goal must precede the period to supply its rules.
+- **Условия цели** uses the saved goal version and its exact intervals. With a
+  minimum of 10 per week, 5 followed by 15 meets the total of 20 and misses the
+  first interval. 10 followed by 10 meets both conditions. A whole-period fact
+  alone leaves each interval unknown. An unfinished or incompletely measured
+  interval cannot establish success. Screen, PDF and CSV use the same
+  measurement and status rows, including the report, approved version and
+  forecast capture time.
 - **Эффективность и факторы** — «Нет подтверждённых данных», «Затраты,
   финансовый результат и основания для выводов.»; «**Факт.** Подтверждённых
   финансовых данных для выбранного среза пока нет.», «**Совпадение во времени.**

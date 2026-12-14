@@ -17566,6 +17566,115 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     assert_eq!(metric(&rsya.body, "clicks")["reason"], "no_eligible_plan");
     assert_eq!(rsya.body[0]["linked_version_id"], Value::Null);
 
+    // Gate 6 keeps the Gate 4 deviation until an exact, pre-start forecast is available.
+    let new_goal = call(&app, "PUT", &format!("{root}/products/{product}/goal"), c,
+        Some(json!({"metric":"leads","mode":"weekly","start":"2026-11-01","weeks":"1","target":"10"})),
+        Some("0"),
+    ).await;
+    assert_eq!(new_goal.status, StatusCode::OK, "{:?}", new_goal.body);
+    let report_path = format!("{root}/report?product={product}");
+    let search_comparison = |body: &Value| {
+        body["campaign_comparisons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| {
+                row["scope"]["tool"] == "yandex_search" && row["report_id"] == search_report
+            })
+            .unwrap()
+            .clone()
+    };
+    let report = call(&app, "GET", &report_path, c, None, None).await;
+    assert_eq!(report.status, StatusCode::OK, "{:?}", report.body);
+    let no_forecast = search_comparison(&report.body);
+    assert_eq!(no_forecast["goal"], Value::Null);
+    let clicks = metric(&json!([no_forecast]), "paid_clicks");
+    assert_eq!(clicks["plan_percent"], "-20");
+    assert_eq!(clicks["forecast"], Value::Null);
+    assert_eq!(clicks["forecast_reason"], "no_forecast");
+
+    // A legacy product-wide lock and a lock made after the period started cannot supply numbers.
+    let id = uuid::Uuid::new_v4();
+    sqlx::query(
+        "insert into forecast_learning_locks
+        (id,project_id,product_id,content_hash,period_start,period_end,lock,locked_at)
+        values ($1,$2,$3,'00000001','2026-11-01','2026-11-07','{}','2026-10-31T12:00:00Z')",
+    )
+    .bind(id)
+    .bind(project_id)
+    .bind(product_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let campaign_id = campaign.parse::<uuid::Uuid>().unwrap();
+    let scoped = json!({
+        "plan_id":approved,"plan_approved_at":"2026-10-30T12:00:00Z","campaign_id":campaign_id,
+        "campaign_name":"Кофе зерно",
+        "scope":{"product_id":product_id,"page_key":format!("product:{product}"),"page_name":"Коза",
+            "page_url":landing,"source":"direct","tool":"yandex_search","source_id":campaign,
+            "account":after.body[0]["account_id"],"campaign_id":after.body[0]["external_id"]},
+        "period":{"start":"2026-11-01","end":"2026-11-07"},
+        "basis":{"currency":"RUB","time_zone":"Europe/Moscow","conversion":"Заявка",
+            "attribution":"Последний значимый переход","vat":"без НДС","coverage":"Тип площадки = Поиск"},
+        "baseline_report_id":uuid::Uuid::new_v4(),"baseline_period":{"start":"2026-10-18","end":"2026-10-24"},
+        "baseline_checked_at":"2026-10-25T12:00:00Z","budget":"5000",
+        "values":[{"metric":"paid_clicks","unit":"клики","value":"90"}]
+    });
+    let store = |id, hash: &'static str, locked: &'static str| {
+        let pool = &pool;
+        let scoped = &scoped;
+        async move {
+            sqlx::query("insert into forecast_learning_locks
+                (id,project_id,product_id,content_hash,period_start,period_end,lock,locked_at,approved_plan_version_id,campaign_id)
+                values ($1,$2,$3,$4,'2026-11-01','2026-11-07',$5,$6::text::timestamptz,$7,$8)")
+                .bind(id).bind(project_id).bind(product_id).bind(hash).bind(scoped).bind(locked)
+                .bind(approved).bind(campaign_id).execute(pool).await.unwrap();
+        }
+    };
+    store(uuid::Uuid::new_v4(), "00000002", "2026-11-05T12:00:00Z").await;
+    let report = call(&app, "GET", &report_path, c, None, None).await;
+    assert_eq!(search_comparison(&report.body)["forecast_id"], Value::Null);
+
+    let forecast_id = uuid::Uuid::new_v4();
+    store(forecast_id, "00000003", "2026-10-31T12:00:00Z").await;
+    let report = call(&app, "GET", &report_path, c, None, None).await;
+    let compared = search_comparison(&report.body);
+    assert_eq!(compared["forecast_id"], json!(forecast_id));
+    let clicks = metric(&json!([compared]), "paid_clicks");
+    assert_eq!(clicks["plan_percent"], "-20");
+    assert_eq!(clicks["forecast"], "90");
+    assert_eq!(clicks["forecast_difference"], "-10");
+    assert_eq!(clicks["forecast_reason"], Value::Null);
+    let pdf_data = report.body["export"].to_string();
+    assert!(pdf_data.contains("От плана: -20 (-20%)"), "{pdf_data}");
+    assert!(
+        pdf_data.contains("От прогноза: -10 (-11.11%)"),
+        "{pdf_data}"
+    );
+    let csv = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("{root}/report/export.csv?product={product}"))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(csv.status(), StatusCode::OK);
+    let body = csv.into_body().collect().await.unwrap().to_bytes();
+    let body = std::str::from_utf8(&body).unwrap();
+    assert!(body.contains("От плана: -20 (-20%)"), "{body}");
+    assert!(body.contains("От прогноза: -10 (-11.11%)"), "{body}");
+    assert!(body.contains(&forecast_id.to_string()));
+    let company = call(&app, "GET", &format!("{root}/report"), c, None, None).await;
+    assert!(
+        !company.body["campaign_comparisons"]
+            .to_string()
+            .contains(&forecast_id.to_string())
+    );
+
     // #56: once the same campaign page is confirmed in the company scope,
     // Gate 4 can read that approved version without copying it from Gate 3.
     let campaign_id: uuid::Uuid = campaign.parse().unwrap();

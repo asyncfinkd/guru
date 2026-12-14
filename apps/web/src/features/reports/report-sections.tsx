@@ -22,6 +22,7 @@ import { StatusPill } from '../starting-point/status-pill';
 import { openPrintable, printableTable } from './print';
 import { baselineAnchor } from './report-baseline-model';
 import { ReportPageFacts } from './report-page-facts';
+import { ReportPlanForecast } from './report-plan-forecast';
 
 const k = 'reports.sections';
 const linkCls =
@@ -95,21 +96,37 @@ function Section({
   );
 }
 
-/** «<Режим> · Источник не установлен» inside «Источники · 0» (no source of facts yet). */
-function NoSources({ mode }: { mode: string }) {
+function ComparisonSection({
+  id,
+  projectId,
+  data,
+}: {
+  id: string;
+  projectId: string;
+  data: ProjectReport;
+}) {
   const { t } = useTranslation();
   return (
-    <RememberedDetails
-      preference='report-sections:NoSources'
-      className='w-full'
+    <Section
+      id={id}
+      title={t(`${k}.comparison.title`)}
+      ready={false}
+      lead={t(`${k}.comparison.lead`)}
     >
-      <summary className='cursor-pointer font-medium'>
-        {t(`${k}.sources`, { count: 0 })}
-      </summary>
-      <p className='mt-1 text-ink-muted'>
-        {mode} · {t('reports.baseline.source.unset')}
-      </p>
-    </RememberedDetails>
+      {data.initial_goal && (
+        <p>
+          {t(`${k}.comparison.initialGoal`, {
+            description: data.initial_goal.description,
+          })}
+          {data.initial_goal.deadline &&
+            ` · ${t('reports.baseline.until', { date: data.initial_goal.deadline })}`}
+        </p>
+      )}
+      <ReportPlanForecast
+        projectId={projectId}
+        rows={data.campaign_comparisons ?? []}
+      />
+    </Section>
   );
 }
 
@@ -257,28 +274,11 @@ export function ReportSections({
         )}
       </Section>
 
-      <Section
+      <ComparisonSection
         id={anchor('comparison')}
-        title={t(`${k}.comparison.title`)}
-        status={t(`${k}.comparison.status`)}
-        ready={false}
-        lead={t(`${k}.comparison.lead`)}
-      >
-        <p>{t(`${k}.comparison.period`)}</p>
-        <p>{t(`${k}.comparison.empty`)}</p>
-        {data.initial_goal && (
-          <p>
-            {t(`${k}.comparison.initialGoal`, {
-              description: data.initial_goal.description,
-            })}
-            {data.initial_goal.deadline &&
-              ` · ${t('reports.baseline.until', { date: data.initial_goal.deadline })}`}
-          </p>
-        )}
-        <p>{t(`${k}.comparison.noForecast`)}</p>
-        <p>{t(`${k}.comparison.rule`)}</p>
-        <NoSources mode={t(`${k}.comparison.mode`)} />
-      </Section>
+        projectId={projectId}
+        data={data}
+      />
 
       <EfficiencySection
         id={anchor('efficiency')}

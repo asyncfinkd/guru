@@ -35,15 +35,15 @@ pub(super) async fn load(
     project: Uuid,
     product: Option<Uuid>,
     disabled: &BTreeSet<String>,
+    data: &EvaluationData,
 ) -> ApiResult<Vec<ReportPageFact>> {
-    let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
     Ok(page_dynamics(
         samples(
             state,
             user,
             project,
             product,
-            &data,
+            data,
             disabled,
             SampleWindow::Report,
         )
