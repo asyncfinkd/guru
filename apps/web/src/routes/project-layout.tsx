@@ -202,6 +202,10 @@ function GateLink({
         }))
     : company;
   const listId = `sidebar-blocks-${gate.slug}`;
+  const showProgress =
+    list?.blocks != null &&
+    list.progress != null &&
+    (gate.slug !== 'reports' || list.blocks > 0);
   const toggleLabel = t(
     expanded ? 'gates.sidebar.hide' : 'gates.sidebar.show',
     { gate: name },
@@ -223,11 +227,11 @@ function GateLink({
           </span>
           <span className='flex flex-col leading-snug'>
             <span>{gate.title}</span>
-            {list?.blocks != null && (
+            {showProgress && (
               <span className='text-xs font-normal text-ink-faint'>
                 {t('startingPoint.gate.progress', {
                   blocks: list.blocks,
-                  progress: list.progress ?? 0,
+                  progress: list.progress,
                 })}
               </span>
             )}
