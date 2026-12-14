@@ -32,7 +32,7 @@ pub struct Campaign {
     pub kind: String,
     #[serde(default)]
     pub strategies: DirectCampaignStrategies,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search_placements: Option<guru_domain::direct_gallery::DirectSearchPlacements>,
 }
 
@@ -207,10 +207,14 @@ fn campaign(c: CampaignRow) -> Campaign {
             Some("NO") => Some(false),
             _ => None,
         };
-        Some(guru_domain::direct_gallery::DirectSearchPlacements {
-            search_results: yes_no(search_field),
-            product_gallery: yes_no("ProductGallery"),
-        })
+        let search_results = yes_no(search_field);
+        let product_gallery = yes_no("ProductGallery");
+        (search_results.is_some() || product_gallery.is_some()).then_some(
+            guru_domain::direct_gallery::DirectSearchPlacements {
+                search_results,
+                product_gallery,
+            },
+        )
     } else {
         None
     };
@@ -729,12 +733,12 @@ mod tests {
         let read = |campaign_settings| {
             let raw = serde_json::json!({"Id": 10, "Type": "UNIFIED_CAMPAIGN", "UnifiedCampaign": campaign_settings});
             let row = serde_json::from_value::<super::CampaignRow>(raw).unwrap();
-            super::campaign(row).search_placements.unwrap()
+            super::campaign(row).search_placements
         };
         let settings = serde_json::json!({"BiddingStrategy":{"Search":{"PlacementTypes":{
             "SearchResults":"YES","ProductGallery":"NO"
         }}}});
-        let ordinary = read(settings.clone());
+        let ordinary = read(settings.clone()).unwrap();
         assert_eq!(ordinary.search_results, Some(true));
         assert_eq!(ordinary.product_gallery, Some(false));
 
@@ -742,10 +746,10 @@ mod tests {
         package["PackageBiddingStrategy"] = serde_json::json!({"StrategyId":3,"Platforms":{
             "SearchResult":"NO","ProductGallery":"YES"
         }});
-        let package = read(package);
+        let package = read(package).unwrap();
         assert_eq!(package.search_results, Some(false));
         assert_eq!(package.product_gallery, Some(true));
-        assert_eq!(read(serde_json::json!({})).product_gallery, None);
+        assert_eq!(read(serde_json::json!({})), None);
     }
 
     use super::super::test_support::client;
