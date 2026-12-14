@@ -639,7 +639,8 @@ pub async fn last_api_import(
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select i.created_at, i.meta->'meta'->>'period_end'
            from evaluation_imports i
-          where i.project_id = $1 and i.source = 'api' and i.kind = 'report' and {}
+          where i.project_id = $1 and i.source = 'api' and i.kind = 'report'
+            and i.tool in ('yandex_search', 'yandex_rsya') and {}
           order by i.created_at desc, i.id desc limit 1",
         project_access("i.project_id", "$2")
     )))
@@ -647,6 +648,88 @@ pub async fn last_api_import(
     .bind(user_id)
     .fetch_optional(pool)
     .await
+}
+
+/// Keep the latest failed refresh for an exact recording scope in the existing import history.
+pub async fn record_metrika_landing_failure(
+    pool: &PgPool,
+    project: Uuid,
+    user: Uuid,
+    product: Option<Uuid>,
+    name: &str,
+    failure: &Value,
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("select id from projects where id = $1 for update")
+        .bind(project)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let latest: Option<Uuid> = sqlx::query_scalar(
+        "select id from evaluation_imports
+          where project_id = $1 and product_id is not distinct from $2
+            and source = 'api' and kind = 'failed' and tool = 'yandex_metrika'
+            and ((error->'metrika_landing') - 'checked_at' - 'issue') = ($3::jsonb - 'checked_at' - 'issue')
+          order by created_at desc, id desc limit 1",
+    )
+    .bind(project)
+    .bind(product)
+    .bind(Json(failure))
+    .fetch_optional(&mut *tx)
+    .await?;
+    let error = Json(serde_json::json!({ "metrika_landing": failure }));
+    if let Some(id) = latest {
+        sqlx::query(
+            "update evaluation_imports set error = $2, created_at = now() where id = $1
+              and (error #>> '{metrika_landing,checked_at}')::timestamptz
+                <= ($2 #>> '{metrika_landing,checked_at}')::timestamptz",
+        )
+        .bind(id)
+        .bind(error)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        sqlx::query(
+            "insert into evaluation_imports (id, project_id, product_id, kind, source, tool,
+                                             file_name, status, error, created_by)
+             values ($1,$2,$3,'failed','api','yandex_metrika',$4,'failed',$5,$6)",
+        )
+        .bind(crate::new_id())
+        .bind(project)
+        .bind(product)
+        .bind(name)
+        .bind(error)
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// A repeat reading with identical metrics reports a fresh verification time without another import.
+pub async fn refresh_metrika_landing(
+    pool: &PgPool,
+    project: Uuid,
+    import_key: &str,
+    digest: &str,
+    checked_at: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query(
+        "update evaluation_imports
+            set meta = jsonb_set(meta, '{evidence,metrika_landing,checked_at}', to_jsonb($3::timestamptz))
+          where project_id = $1 and import_key = $2 and source = 'api'
+            and tool = 'yandex_metrika' and kind = 'report'
+            and status in ('imported','updated') and meta #> '{evidence,metrika_landing}' is not null
+            and digest = $4
+            and (meta #>> '{evidence,metrika_landing,checked_at}')::timestamptz <= $3",
+    )
+    .bind(project)
+    .bind(import_key)
+    .bind(checked_at)
+    .bind(digest)
+    .execute(pool)
+    .await?;
+    Ok(updated.rows_affected() != 0)
 }
 
 pub async fn direct_import_receipt(

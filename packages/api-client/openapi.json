@@ -31952,6 +31952,17 @@
             ],
             "format": "date",
             "description": "The end of the requested passport period when a Direct API report covers only its completed days."
+          },
+          "metrika_landing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetrikaLandingFact",
+                "description": "Scoped period totals from the bound counter's entry-page report."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -34170,6 +34181,45 @@
           }
         }
       },
+      "EvalMetrikaLanding": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "url"
+        ],
+        "properties": {
+          "fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetrikaLandingFact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetrikaLandingAttempt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "EvalObservationFinance": {
         "type": "object",
         "description": "«Финансовая оценка» of one observation.",
@@ -35467,6 +35517,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EvalJournalRow"
+            }
+          },
+          "metrika_landings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalMetrikaLanding"
             }
           },
           "plans": {
@@ -42151,6 +42207,116 @@
         "enum": [
           "works",
           "not_works"
+        ]
+      },
+      "MetrikaLandingAttempt": {
+        "type": "object",
+        "required": [
+          "page_key",
+          "url",
+          "counter_id",
+          "start",
+          "end",
+          "checked_at",
+          "issue"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counter_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/MetrikaLandingIssue"
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "MetrikaLandingFact": {
+        "type": "object",
+        "required": [
+          "page_key",
+          "url",
+          "counter_id",
+          "start",
+          "end",
+          "complete_through",
+          "checked_at",
+          "visits",
+          "visitors"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete_through": {
+            "type": "string",
+            "format": "date"
+          },
+          "counter_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "target_visits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string"
+          },
+          "visitors": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "visits": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "MetrikaLandingIssue": {
+        "type": "string",
+        "enum": [
+          "incomplete",
+          "unavailable"
         ]
       },
       "MetrikaPrimaryGoal": {

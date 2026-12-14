@@ -1,4 +1,8 @@
-import type { EvalHistoryItem, EvaluationTool } from '@guru/api-client';
+import type {
+  EvalHistoryItem,
+  EvaluationTool,
+  Schemas,
+} from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +22,7 @@ import {
 import { ImportFlow } from './import-dialog';
 import { AiButton, CompareSection, FactCard, PlanSection } from './plan-fact';
 import { ApprovedComparisons } from './approved-comparison';
+import { MetrikaLandingFacts } from './metrika-landing-facts';
 
 const a = 'evaluation.active';
 const im = 'evaluation.imports';
@@ -153,15 +158,11 @@ export function ActiveCard({
           productId={productId}
         />
       </Step>
-      <Step title={t(`${a}.facts.title`)}>
-        {state && state.observations.length > 0 ? (
-          state.observations.map((o, n) => (
-            <FactCard key={n} o={o} tool={tool} />
-          ))
-        ) : (
-          <p className={note}>{t(`${a}.facts.empty`)}</p>
-        )}
-      </Step>
+      <ToolFacts
+        tool={tool}
+        observations={state?.observations}
+        pages={view.data?.metrika_landings}
+      />
       <Step title={t(`${a}.plan.title`)}>
         <PlanSection
           projectId={projectId}
@@ -185,6 +186,34 @@ export function ActiveCard({
         <AiButton />
       </Step>
     </>
+  );
+}
+
+function ToolFacts({
+  tool,
+  observations = [],
+  pages,
+}: {
+  tool: EvaluationTool;
+  observations?: Schemas['EvalObservationView'][];
+  pages?: Schemas['EvalMetrikaLanding'][];
+}) {
+  const { t } = useTranslation();
+  const entryPages = tool === 'yandex_metrika' ? (pages ?? []) : [];
+  return (
+    <Step title={t(`${a}.facts.title`)}>
+      {entryPages.length > 0 && <MetrikaLandingFacts pages={entryPages} />}
+      {observations.map((observation) => (
+        <FactCard
+          key={`${observation.campaign_id}:${observation.period_start}:${observation.period_end}`}
+          o={observation}
+          tool={tool}
+        />
+      ))}
+      {entryPages.length === 0 && observations.length === 0 && (
+        <p className={note}>{t(`${a}.facts.empty`)}</p>
+      )}
+    </Step>
   );
 }
 

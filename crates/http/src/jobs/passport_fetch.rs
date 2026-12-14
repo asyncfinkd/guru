@@ -283,6 +283,7 @@ async fn metrika(
     let fields = metrika_fields(&state.pool, current, project)
         .await
         .map_err(job_error)?;
+    let mut active_goals = None;
     let goal = match metrika_company::confirmed_goal(&fields, Some(counter)) {
         Some(wanted) => {
             let goals = with_token(state, acc, |t| {
@@ -291,10 +292,10 @@ async fn metrika(
             })
             .await
             .map_err(job_error)?;
-            goals
-                .iter()
-                .any(|g| g.id == wanted)
-                .then(|| wanted.to_owned())
+            let ids: std::collections::BTreeSet<_> = goals.into_iter().map(|g| g.id).collect();
+            let chosen = ids.contains(wanted).then(|| wanted.to_owned());
+            active_goals = Some(ids);
+            chosen
         }
         None => None,
     };
@@ -354,9 +355,9 @@ async fn metrika(
         .await?;
         saved.push("baseline");
     }
-    let current = stat(plan.current.clone()).await?;
+    let current_stats = stat(plan.current.clone()).await?;
     let (current_start, _) = parse(&plan.current)?;
-    let cutoff = through(&current).filter(|c| *c >= current_start);
+    let cutoff = through(&current_stats).filter(|c| *c >= current_start);
     let mut through_text = Value::Null;
     if let Some((before, after)) = cutoff.and_then(|c| plan.pair(c)) {
         through_text = Value::from(after.end.clone());
@@ -379,7 +380,7 @@ async fn metrika(
             saved.push("before");
         }
         let right = if after == plan.current {
-            current
+            current_stats
         } else {
             stat(after.clone()).await?
         };
@@ -397,6 +398,27 @@ async fn metrika(
             saved.push("after");
         }
     }
+    let (_, end) = parse(&plan.current)?;
+    super::metrika_landing::import(
+        state,
+        current,
+        project,
+        acc,
+        MetrikaStatQuery {
+            counter,
+            host: &host,
+            date1: &plan.current.start,
+            date2: &plan.current.end,
+            goal: None,
+        },
+        &plan.current,
+        end,
+        now,
+        zone,
+        &fields,
+        active_goals.as_ref(),
+    )
+    .await?;
     // Diagnostics: roles only (no counter, no figures).
     tracing::info!(saved = saved.len(), "passport metrika fetch");
     Ok(Outcome::Done(

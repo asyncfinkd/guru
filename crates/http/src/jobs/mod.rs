@@ -3,6 +3,7 @@
 
 pub mod cleanup;
 pub mod direct_import;
+pub(crate) mod metrika_landing;
 pub mod passport_fetch;
 pub mod webmaster_product_index;
 

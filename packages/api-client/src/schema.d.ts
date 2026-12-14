@@ -7741,6 +7741,7 @@ export interface components {
              * @description The end of the requested passport period when a Direct API report covers only its completed days.
              */
             direct_requested_end?: string | null;
+            metrika_landing?: components["schemas"]["MetrikaLandingFact"] | null;
         };
         /** @description Why a file cannot be imported; one field is set. */
         EvalImportFailure: {
@@ -8289,6 +8290,13 @@ export interface components {
             metric: components["schemas"]["EvalImportMetric"];
             relative?: string | null;
         };
+        EvalMetrikaLanding: {
+            fact?: components["schemas"]["MetrikaLandingFact"] | null;
+            issue?: components["schemas"]["MetrikaLandingAttempt"] | null;
+            key: string;
+            name: string;
+            url: string;
+        };
         /** @description «Финансовая оценка» of one observation. */
         EvalObservationFinance: {
             cac?: string | null;
@@ -8651,6 +8659,7 @@ export interface components {
             input: components["schemas"]["EvalInput"];
             iteration_comparisons: components["schemas"]["EvalIteratedComparison"][];
             journal: components["schemas"]["EvalJournalRow"][];
+            metrika_landings?: components["schemas"]["EvalMetrikaLanding"][];
             /** @description «План и прогноз»: the Gate 3 campaign cards of the scope (company: every product). */
             plans: components["schemas"]["EvalPlanLine"][];
             /** @description The first 200 «Проблемные зоны». */
@@ -10596,6 +10605,40 @@ export interface components {
          * @enum {string}
          */
         MetrikaGoalState: "works" | "not_works";
+        MetrikaLandingAttempt: {
+            /** Format: date-time */
+            checked_at: string;
+            counter_id: string;
+            /** Format: date */
+            end: string;
+            issue: components["schemas"]["MetrikaLandingIssue"];
+            page_key: string;
+            /** Format: date */
+            start: string;
+            url: string;
+        };
+        MetrikaLandingFact: {
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: date */
+            complete_through: string;
+            counter_id: string;
+            /** Format: date */
+            end: string;
+            goal_id?: string | null;
+            page_key: string;
+            /** Format: date */
+            start: string;
+            /** Format: int64 */
+            target_visits?: number | null;
+            url: string;
+            /** Format: int64 */
+            visitors: number;
+            /** Format: int64 */
+            visits: number;
+        };
+        /** @enum {string} */
+        MetrikaLandingIssue: "incomplete" | "unavailable";
         /**
          * @description The main conversion goal of the company (legacy `metrikaCompanyV374.goals.primaryGoal`): a goal of the counter
          *     bound in the passport, picked from the Metrika goal list.

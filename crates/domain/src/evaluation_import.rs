@@ -817,6 +817,9 @@ pub struct Evidence {
     /// The end of the requested passport period when a Direct API report covers only its completed days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_requested_end: Option<NaiveDate>,
+    /// Scoped period totals from the bound counter's entry-page report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metrika_landing: Option<crate::metrika_landing::MetrikaLandingFact>,
 }
 
 /// A problem of the file that blocks the import until fixed.

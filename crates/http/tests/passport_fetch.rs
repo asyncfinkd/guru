@@ -1232,3 +1232,197 @@ async fn webmaster_refresh_updates_exact_product_search_statuses(pool: PgPool) {
     assert_eq!(switched["webmaster_index"]["state"], "not_checked");
     assert_eq!(switched["webmaster_index"]["evidence"], Value::Null);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_metrika_import_keeps_separate_entry_pages_and_last_complete_result(pool: PgPool) {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use wiremock::matchers::query_param;
+
+    let stub = MockServer::start().await;
+    let sampled = Arc::new(AtomicBool::new(false));
+    let sampled_reply = sampled.clone();
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/12345678"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"counter": {
+            "id":12345678, "name":"Пиццерия", "site":"pizza.ru", "time_zone_name":"Europe/Moscow"
+        }})))
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/stat/v1/data"))
+        .and(query_param("dimensions", "ym:s:startURL"))
+        .respond_with(move |req: &WireRequest| {
+            let q: BTreeMap<_, _> = req.url.query_pairs().into_owned().collect();
+            ResponseTemplate::new(200).set_body_json(json!({
+                "query": {"ids":[12345678],"date1":q["date1"],"date2":q["date2"],
+                    "metrics":["ym:s:visits","ym:s:users"],"dimensions":["ym:s:startURL"],"filters":q["filters"]},
+                "data":[
+                    {"dimensions":[{"name":"https://pizza.ru/kollekcii?utm_source=search"}],"metrics":[1,1]},
+                    {"dimensions":[{"name":"https://pizza.ru/kollekcii?utm_source=rsya"}],"metrics":[1,1]},
+                    {"dimensions":[{"name":"https://pizza.ru/koza?shape=red"}],"metrics":[1,1]},
+                    {"dimensions":[{"name":"https://pizza.ru/koza?shape=blue"}],"metrics":[4,4]}
+                ],
+                "total_rows":4,"total_rows_rounded":false,"sampled":sampled_reply.load(Ordering::SeqCst),
+                "contains_sensitive_data":false,"data_lag":60,"totals":[7,5]
+            }))
+        })
+        .with_priority(1)
+        .mount(&stub).await;
+    Mock::given(method("GET"))
+        .and(path("/stat/v1/data"))
+        .respond_with(|req: &WireRequest| {
+            let q: BTreeMap<_, _> = req.url.query_pairs().into_owned().collect();
+            if !q["filters"].contains("ym:s:startURL==") {
+                return metrika_stat(req);
+            }
+            assert!(q["filters"].contains("/kollekcii?utm_source=search"));
+            assert!(q["filters"].contains("/kollekcii?utm_source=rsya"));
+            assert!(!q["filters"].contains("/koza"));
+            ResponseTemplate::new(200).set_body_json(json!({
+                "query": {"ids":[12345678],"date1":q["date1"],"date2":q["date2"],
+                   "metrics":["ym:s:visits","ym:s:users"],"filters":q["filters"]},
+                "totals":[2,1],"sampled":false,"contains_sensitive_data":false,"data_lag":60
+            }))
+        })
+        .with_priority(5)
+        .mount(&stub)
+        .await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (status, _, cookie) = call(&app, "POST", "/api/auth/register", None, Some(json!({
+        "email":"metrika-entry-page@example.com", "name":"Тест", "password":"очень-длинный-пароль"
+    }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user: Uuid = me["id"].as_str().unwrap().parse().unwrap();
+    let (_, project, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name":"Gift shop"})),
+    )
+    .await;
+    let project: Uuid = project["id"].as_str().unwrap().parse().unwrap();
+    let root = format!("/api/projects/{project}");
+    let (status, _, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/profile"),
+        c,
+        Some(json!({
+            "website":"https://pizza.ru/", "niche":"подарки", "geography":"Москва"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, category, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Игрушки"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, product, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({
+            "name":"Коза","primary_category_id":category["id"],"additional_category_ids":[]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let product = product["id"].as_str().unwrap();
+    let (status, platform, _) = call(&app, "PUT", &format!("{root}/marketing-system"), c, Some(json!({
+        "platform":{"fixed":{"catalog":"/kollekcii"},"products":{product:"https://pizza.ru/koza?shape=red"}},
+        "channels":[],"infra":[]
+    }))).await;
+    assert_eq!(status, StatusCode::OK, "{platform:?}");
+    let (_, sources, _) = call(&app, "GET", &format!("{root}/yandex"), c, None).await;
+    grant(
+        &pool,
+        project,
+        user,
+        "metrika",
+        "12345678",
+        sources["target"].as_str().unwrap(),
+        &[],
+    )
+    .await;
+    let (status, setup, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/passport-metrics/period"),
+        c,
+        Some(json!({
+            "scope":"","key":"change","value":(today() - Duration::days(40)).to_string()
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{setup:?}");
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let company_uri = format!("{root}/evaluation/data");
+    let product_uri = format!("{company_uri}?product_id={product}");
+    let find = |body: &Value, key: &str| {
+        body["metrika_landings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;
+    let catalog = find(&company, "fixed:catalog");
+    assert_eq!(catalog["fact"]["visits"], 2, "{catalog:?}");
+    assert_eq!(catalog["fact"]["visitors"], 1);
+    assert_eq!(catalog["fact"]["target_visits"], Value::Null);
+    let (_, product_data, _) = call(&app, "GET", &product_uri, c, None).await;
+    let chosen = find(&product_data, &format!("product:{product}"));
+    assert_eq!(chosen["fact"]["visits"], 1, "{chosen:?}");
+    assert_eq!(chosen["fact"]["visitors"], 1);
+    assert_eq!(
+        product_data["metrika_landings"].as_array().unwrap().len(),
+        1
+    );
+    let imports = || {
+        sqlx::query_scalar::<_, i64>(
+        "select count(*) from evaluation_imports where project_id=$1 and tool='yandex_metrika' and kind='report'",
+    ).bind(project).fetch_one(&pool)
+    };
+    let before = imports().await.unwrap();
+    assert_eq!(before, 3);
+    let refresh = || {
+        guru_http::jobs::passport_fetch::enqueue(
+            &pool,
+            user,
+            project,
+            guru_http::jobs::passport_fetch::METRIKA,
+            "manual",
+        )
+    };
+    refresh().await.unwrap();
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    assert_eq!(imports().await.unwrap(), before);
+    sampled.store(true, Ordering::SeqCst);
+    refresh().await.unwrap();
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let (_, data, _) = call(&app, "GET", &company_uri, c, None).await;
+    let retained = find(&data, "fixed:catalog");
+    assert_eq!(retained["fact"]["visits"], 2);
+    assert_eq!(retained["issue"]["issue"], "incomplete");
+    assert_eq!(imports().await.unwrap(), before);
+}

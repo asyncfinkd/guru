@@ -46,6 +46,7 @@ pub mod marketing_calendar;
 pub mod marketing_view;
 pub mod master_campaign;
 pub mod metrika_company;
+pub mod metrika_landing;
 pub mod money;
 pub mod navigator;
 pub mod offer;
