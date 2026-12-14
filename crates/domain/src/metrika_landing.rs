@@ -5,6 +5,16 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EcommerceTraffic {
+    #[default]
+    All,
+    Search,
+    Network,
+    Organic,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MetrikaLandingFact {
     pub page_key: String,
@@ -90,23 +100,4 @@ mod tests {
             page_identity(page)
         );
     }
-}
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    serde::Deserialize,
-    serde::Serialize,
-    utoipa::ToSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum EcommerceTraffic {
-    #[default]
-    All,
-    Search,
-    Network,
-    Organic,
 }

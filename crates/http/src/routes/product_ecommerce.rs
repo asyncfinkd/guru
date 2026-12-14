@@ -76,7 +76,8 @@ async fn item_status(
     let counter_id = connected_sources(state, user, project)
         .await?
         .into_iter()
-        .find_map(|(source, resource)| (source == Source::Metrika).then_some(resource).flatten());
+        .find(|(source, _)| *source == Source::Metrika)
+        .and_then(|(_, resource)| resource);
     let saved = db::ecommerce_item(&state.pool, user.id, project, product)
         .await?
         .filter(|item| Some(&item.counter_id) == counter_id.as_ref());
