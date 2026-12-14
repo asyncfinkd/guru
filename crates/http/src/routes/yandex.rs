@@ -599,20 +599,26 @@ async fn find_resources(
             } else {
                 named
             };
-            let ids: Vec<String> = registry
-                .iter()
-                .filter(|(a, _)| !account.is_empty() && *a == account)
-                .map(|(_, id)| id.clone())
-                .collect();
+            let account = if account.is_empty() {
+                acc.resource_client_login.clone().unwrap_or_default()
+            } else {
+                account
+            };
             let out = with_token(state, acc, |t| {
-                let (y, account, ids, target, own) = (
+                let (y, account, registry, target, own, bound) = (
                     y.clone(),
                     account.clone(),
-                    ids.clone(),
+                    registry.clone(),
                     target.to_owned(),
                     acc.account_id.clone(),
+                    acc.resource_id
+                        .clone()
+                        .filter(|_| acc.resource_target.as_deref() == Some(target)),
                 );
-                async move { direct_project(&y, &t, &own, &account, &ids, &target).await }
+                async move {
+                    direct_project(&y, &t, &own, &account, &registry, &target, bound.as_deref())
+                        .await
+                }
             })
             .await?;
             match out {
@@ -632,7 +638,7 @@ enum DirectOutcome {
 /// The Direct advertiser of the project and its campaigns (legacy `directDiscover` / `discoverDirectProject`):
 /// the token's own account, an agency sub-client (`AgencyClients.get`) or an advertiser that invited the `CHIEF`
 /// representative to manage it (`Clients.get` with `Client-Login`); then the named registry campaigns
-/// (`campaign_access_missing` when some are not visible) or the whole inventory (`direct_cabinet_empty`, more
+/// (a current binding can refresh with a verified subset) or the whole inventory (`direct_cabinet_empty`, more
 /// than 50 → `inventory_partial`); then the ad-URL proof: only campaigns whose ads link to the project site count
 /// (`direct_project_campaigns_not_found`). Every call for another advertiser sends its `Client-Login`.
 async fn direct_project(
@@ -640,14 +646,15 @@ async fn direct_project(
     token: &str,
     own_id: &str,
     account: &str,
-    registry_ids: &[String],
+    registry: &[(String, String)],
     target: &str,
+    bound_advertiser: Option<&str>,
 ) -> YandexResult<DirectOutcome> {
     use domain::DirectRoute;
     let me = y.direct_principal(token).await?;
     // Diagnostics: roles and counts only (no logins, ids or tokens).
     tracing::info!(role = %me.role, representative = %me.representative_role, named = !account.is_empty(),
-        registry = registry_ids.len(), "yandex direct discover");
+        registry = registry.len(), "yandex direct discover");
     if me.client_id != own_id {
         return Err(YandexError::AccountMismatch);
     }
@@ -678,13 +685,27 @@ async fn direct_project(
         return Err(YandexError::ApiSchema);
     }
     let cl = client_login.as_deref();
+    // Reports may name the same proved advertiser by login or numeric client ID.
+    let mut registry_ids: Vec<_> = registry
+        .iter()
+        .filter(|(account, _)| {
+            advertiser.login.eq_ignore_ascii_case(account) || advertiser.client_id == *account
+        })
+        .map(|(_, campaign)| campaign.clone())
+        .collect();
+    registry_ids.sort_unstable();
+    registry_ids.dedup();
     let strict = !registry_ids.is_empty();
+    let refresh = bound_advertiser == Some(advertiser.client_id.as_str());
     let (selected, inventory): (Vec<String>, Vec<Campaign>) = if strict {
-        let found = y.direct_campaigns_by_ids(token, registry_ids, cl).await?;
-        if found.len() != registry_ids.len() {
+        let found = y.direct_campaigns_by_ids(token, &registry_ids, cl).await?;
+        if found.is_empty() || (!refresh && found.len() != registry_ids.len()) {
             return Ok(DirectOutcome::Reason("campaign_access_missing"));
         }
-        (registry_ids.to_vec(), found)
+        (
+            found.iter().map(|campaign| campaign.id.clone()).collect(),
+            found,
+        )
     } else {
         let all = y.direct_campaigns(token, cl).await?;
         tracing::info!(campaigns = all.len(), "yandex direct inventory");
@@ -704,16 +725,10 @@ async fn direct_project(
         .collect();
     proven.sort();
     proven.dedup();
-    let project = if strict {
-        if selected.iter().any(|c| !proven.contains(c)) {
-            return Ok(DirectOutcome::Reason("direct_project_campaigns_not_found"));
-        }
-        let mut s = selected;
-        s.sort();
-        s
-    } else {
-        proven
-    };
+    if strict && !refresh && selected.iter().any(|c| !proven.contains(c)) {
+        return Ok(DirectOutcome::Reason("direct_project_campaigns_not_found"));
+    }
+    let project = proven;
     if project.is_empty() {
         return Ok(DirectOutcome::Reason("direct_project_campaigns_not_found"));
     }

@@ -59,7 +59,44 @@ export function ProductDirectTracking({
           <TrackingField label='goal' field={campaign.goal} />
         </div>
       ))}
-      {!!result?.skipped && <p>{t(`${k}.skipped`)}</p>}
+      <TrackingOmissions
+        items={result?.omissions ?? []}
+        projectId={projectId}
+      />
+    </div>
+  );
+}
+
+function TrackingOmissions({
+  items,
+  projectId,
+}: {
+  items: Schemas['TrackingOmission'][];
+  projectId: string;
+}) {
+  const { t } = useTranslation();
+  if (!items.length) return null;
+  const unique = new Map(
+    items.map((item) => [`${item.campaign_id}:${item.reason}`, item] as const),
+  );
+  return (
+    <div className='flex flex-col gap-1'>
+      <ul className='list-disc pl-5'>
+        {[...unique].map(([key, { campaign_id, reason }]) => (
+          <li key={key}>
+            {t(`${k}.campaign`, { id: campaign_id })} ·{' '}
+            {t(`${k}.omission.${reason}`)}
+          </li>
+        ))}
+      </ul>
+      {items.some(({ reason }) => reason === 'missing_from_passport') && (
+        <a
+          className='self-start text-accent underline'
+          href={`/projects/${projectId}/passport`}
+        >
+          {t(`${k}.refreshPassport`)}
+        </a>
+      )}
     </div>
   );
 }

@@ -44967,6 +44967,12 @@
               "$ref": "#/components/schemas/ProductDirectCampaignTracking"
             }
           },
+          "omissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackingOmission"
+            }
+          },
           "skipped": {
             "type": "integer",
             "minimum": 0
@@ -54634,6 +54640,29 @@
           "match",
           "mismatch",
           "manual"
+        ]
+      },
+      "TrackingOmission": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "reason"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/TrackingOmissionReason"
+          }
+        }
+      },
+      "TrackingOmissionReason": {
+        "type": "string",
+        "enum": [
+          "different_account",
+          "missing_from_passport",
+          "account_unavailable"
         ]
       },
       "TrafficCustomField": {

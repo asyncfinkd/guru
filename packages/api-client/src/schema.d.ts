@@ -11703,6 +11703,7 @@ export interface components {
         };
         ProductDirectTracking: {
             campaigns: components["schemas"]["ProductDirectCampaignTracking"][];
+            omissions?: components["schemas"]["TrackingOmission"][];
             skipped: number;
             state: components["schemas"]["ProductDirectTrackingState"];
         };
@@ -14558,6 +14559,12 @@ export interface components {
         };
         /** @enum {string} */
         TrackingMatch: "match" | "mismatch" | "manual";
+        TrackingOmission: {
+            campaign_id: string;
+            reason: components["schemas"]["TrackingOmissionReason"];
+        };
+        /** @enum {string} */
+        TrackingOmissionReason: "different_account" | "missing_from_passport" | "account_unavailable";
         /** @description A field the user gave a step («Поля шага» → «+ Поле»). */
         TrafficCustomField: {
             /** @description `field_` + 32 hex digits. */

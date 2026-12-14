@@ -772,11 +772,12 @@ async fn product_tracking_reads_only_linked_campaigns_from_the_bound_account(poo
     for (account, id) in [
         ("pizza-ads", "72057594037927937"),
         ("another-account", "3200"),
+        ("9007199254740993", "7200"),
     ] {
         sqlx::query(
             "insert into evaluation_campaigns
             (id, project_id, tool, family, account_id, external_id, name, product_id)
-            values ($1,$2,'yandex_search','yandex_direct',$3,$4,'Поиск',$5)",
+            values ($1,$2,case when $4 = '7200' then 'yandex_rsya' else 'yandex_search' end,'yandex_direct',$3,$4,'Кампания',$5)",
         )
         .bind(uuid::Uuid::new_v4())
         .bind(project_id)
@@ -807,7 +808,14 @@ async fn product_tracking_reads_only_linked_campaigns_from_the_bound_account(poo
     let result = call(&app, "GET", &path(product), c, None).await;
     assert_eq!(result.status, StatusCode::OK, "{:?}", result.body);
     assert_eq!(result.body["state"], "checked");
-    assert_eq!(result.body["skipped"], 1);
+    assert_eq!(result.body["skipped"], 2);
+    assert_eq!(
+        result.body["omissions"],
+        json!([
+            {"campaign_id":"3200","reason":"different_account"},
+            {"campaign_id":"7200","reason":"missing_from_passport"}
+        ])
+    );
     assert_eq!(
         result.body["campaigns"],
         json!([{
@@ -815,6 +823,75 @@ async fn product_tracking_reads_only_linked_campaigns_from_the_bound_account(poo
             "counter":{"expected":"125","actual":["125"],"state":"match"},
             "goal":{"expected":"1200","actual":["900"],"state":"mismatch"}
         }])
+    );
+    stub.verify().await;
+    stub.reset().await;
+    mount_account(&stub, "RUB").await;
+    sqlx::query(
+        "insert into evaluation_campaigns
+        (id, project_id, tool, family, account_id, external_id, name, product_id)
+        values ($1,$2,'yandex_rsya','yandex_direct','pizza-ads','7300','Недоступная',$3)",
+    )
+    .bind(uuid::Uuid::new_v4())
+    .bind(project_id)
+    .bind(product_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::path("/json/v501/campaigns"))
+        .and(body_partial_json(json!({
+            "params":{"SelectionCriteria":{"Ids":[7200,72057594037927937_u64,7300]}}
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Campaigns":[
+            {"Id":7200,"Name":"РСЯ","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
+            {"Id":72057594037927937_u64,"Name":"Поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"}
+        ]}}))).with_priority(1).expect(1).mount(&stub).await;
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::path("/json/v501/campaigns"))
+        .and(body_partial_json(json!({
+            "params":{"SelectionCriteria":{"Ids":[7200,72057594037927937_u64]},
+                "UnifiedCampaignFieldNames":["CounterIds","BiddingStrategy","PackageBiddingStrategy"]}
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Campaigns":[
+            {"Id":7200,"Type":"UNIFIED_CAMPAIGN","UnifiedCampaign":{"CounterIds":{"Items":[125]}}},
+            {"Id":72057594037927937_u64,"Type":"UNIFIED_CAMPAIGN","UnifiedCampaign":{"CounterIds":{"Items":[125]}}}
+        ]}}))).with_priority(1).expect(1).mount(&stub).await;
+    Mock::given(method("POST")).and(wiremock::matchers::path("/json/v501/ads"))
+        .and(body_partial_json(json!({
+            "params":{"SelectionCriteria":{"CampaignIds":[7200,72057594037927937_u64]}}
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Ads":[
+            {"Id":1,"CampaignId":72057594037927937_u64,"AdGroupId":5,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/"}},
+            {"Id":2,"CampaignId":7200,"AdGroupId":6,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/menu"}}
+        ]}}))).with_priority(1).expect(1).mount(&stub).await;
+    let discovery = call(
+        &app,
+        "POST",
+        &format!("{root}/yandex/direct/discover"),
+        c,
+        None,
+    )
+    .await;
+    assert_eq!(discovery.status, StatusCode::OK, "{:?}", discovery.body);
+    assert_eq!(
+        discovery.body["view"]["resource"]["campaigns"],
+        json!(["7200", "72057594037927937"])
+    );
+    let refreshed = call(&app, "GET", &path(product), c, None).await;
+    assert_eq!(
+        refreshed.body["campaigns"].as_array().unwrap().len(),
+        2,
+        "{:?}",
+        refreshed.body
+    );
+    assert_eq!(refreshed.body["campaigns"][0]["campaign_id"], "7200");
+    assert_eq!(
+        refreshed.body["omissions"],
+        json!([
+            {"campaign_id":"3200","reason":"different_account"},
+            {"campaign_id":"7300","reason":"missing_from_passport"}
+        ])
     );
     let other = call(&app, "GET", &path(other), c, None).await;
     assert_eq!(other.body["state"], "no_campaign");
