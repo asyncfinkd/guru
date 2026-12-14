@@ -132,6 +132,20 @@ pub struct FactBasis {
     pub conversion: String,
 }
 
+impl FactBasis {
+    fn compatible_with(&self, other: &Self, metric: ReportFactMetric) -> bool {
+        self.time_zone == other.time_zone
+            && self.currency == other.currency
+            && self.vat == other.vat
+            && self.coverage == other.coverage
+            && self.attribution == other.attribution
+            && (!matches!(
+                metric,
+                ReportFactMetric::DirectConversions | ReportFactMetric::TargetVisits
+            ) || (!self.conversion.is_empty() && self.conversion == other.conversion))
+    }
+}
+
 pub struct FactSample {
     pub scope: ReportFactScope,
     pub period: ReportFactPeriod,
@@ -167,13 +181,13 @@ pub fn page_dynamics(samples: Vec<FactSample>) -> Vec<ReportPageFact> {
                 .iter()
                 .map(|(&metric, &value)| {
                     let previous = entries.iter().find_map(|candidate| {
-                        let same_basis = current.basis == candidate.basis
-                            || (scope.source == ReportFactSource::Metrika
-                                && metric != ReportFactMetric::TargetVisits
-                                && candidate.basis.is_some());
+                        let same_basis = current
+                            .basis
+                            .as_ref()
+                            .zip(candidate.basis.as_ref())
+                            .is_some_and(|(current, other)| current.compatible_with(other, metric));
                         if candidate.period.end >= current.period.start
                             || candidate.period.end - candidate.period.start != duration
-                            || current.basis.is_none()
                             || !same_basis
                         {
                             return None;

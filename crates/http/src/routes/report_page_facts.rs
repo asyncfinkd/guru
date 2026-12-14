@@ -87,7 +87,7 @@ fn direct_basis(
     attribution: &str,
     conversion: &str,
 ) -> Option<FactBasis> {
-    [time_zone, currency, vat, coverage, attribution, conversion]
+    [time_zone, currency, vat, coverage, attribution]
         .iter()
         .all(|value| !value.trim().is_empty())
         .then(|| FactBasis {
@@ -323,16 +323,14 @@ async fn business_samples(
                 .get(&c.target.page_key)
                 .filter(|page| page.url == c.page_url)?;
             let checked_at = period.records.iter().map(|row| row.confirmed_at).max()?;
-            let basis = period.period_costs.and_then(|_| {
-                direct_basis(
-                    &c.time_zone,
-                    &c.currency,
-                    &c.vat,
-                    &c.coverage,
-                    &c.attribution,
-                    "qualified",
-                )
-            });
+            let basis = direct_basis(
+                &c.time_zone,
+                &c.currency,
+                &c.vat,
+                &c.coverage,
+                &c.attribution,
+                "qualified",
+            );
             Some(FactSample {
                 scope: ReportFactScope {
                     product_id: page.product_id,
