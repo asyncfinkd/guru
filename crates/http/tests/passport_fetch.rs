@@ -1526,7 +1526,16 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
                         },
                     ),
                 ],
+                "https://pizza.ru/simvol-2027-koza" if phase == 3 => {
+                    let days: Vec<_> = (2..=8).map(|ago| (ago, 100, 3)).collect();
+                    vec![row(url, stats(&days))]
+                }
                 "https://pizza.ru/simvol-2027-koza" => vec![row(url, stats(&[(2, 100, 3)]))],
+                "https://pizza.ru/shapka-koza" if phase == 3 => {
+                    let days: Vec<_> = (2..=8).map(|ago| (ago, 30, 2)).collect();
+                    vec![row(url, stats(&days))]
+                }
+                "https://pizza.ru/shapka-koza" => vec![row(url, stats(&[(2, 30, 2)]))],
                 "https://pizza.ru/" => Vec::new(),
                 other => panic!("unexpected URL {other}"),
             };
@@ -1593,6 +1602,18 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     .await;
     assert_eq!(status, StatusCode::CREATED);
     let product = product["id"].as_str().unwrap();
+    let (status, hat, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({
+            "name":"Шапка Коза","continuum":"pure_product","primary_category_id":category["id"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hat:?}");
+    let hat = hat["id"].as_str().unwrap();
     let (status, platform, _) = call(
         &app,
         "PUT",
@@ -1601,7 +1622,10 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
         Some(json!({
             "platform":{
                 "fixed":{"catalog":"/kollekcii"},
-                "products":{product:"https://pizza.ru/simvol-2027-koza"}
+                "products":{
+                    product:"https://pizza.ru/simvol-2027-koza",
+                    hat:"https://pizza.ru/shapka-koza"
+                }
             },
             "channels":[],"infra":[]
         })),
@@ -1904,6 +1928,40 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     let csv = std::str::from_utf8(&csv).unwrap();
     assert!(csv.contains("Органические клики,40 · клики"));
     assert!(csv.contains("Входы на страницу,35 · визиты"));
+    // #137: the same reporting period must keep the company, selected product and
+    // control product apart across the live evaluation view, report and export.
+    let before_reads = active_count().await;
+    for (id, path, impressions, clicks) in [
+        (product, "simvol-2027-koza", 700, 21),
+        (hat, "shapka-koza", 210, 14),
+        (product, "simvol-2027-koza", 700, 21),
+    ] {
+        let uri = format!("{company_uri}?product_id={id}");
+        let (status, evaluation, _) = call(&app, "GET", &uri, c, None).await;
+        assert_eq!(status, StatusCode::OK, "{evaluation:?}");
+        let landing = get_page(&evaluation, &format!("product:{id}"));
+        let url = format!("https://pizza.ru/{path}");
+        assert_eq!(landing["url"], url);
+        assert_eq!(landing["totals"]["impressions"], impressions);
+        assert_eq!(landing["totals"]["clicks"], clicks);
+
+        let (status, scoped, _) =
+            call(&app, "GET", &format!("{root}/report?product={id}"), c, None).await;
+        assert_eq!(status, StatusCode::OK, "{scoped:?}");
+        let facts = scoped["page_facts"].as_array().unwrap();
+        assert_eq!(facts.len(), 1, "{facts:?}");
+        let fact = &facts[0];
+        assert_eq!(fact["scope"]["product_id"], id);
+        assert_eq!(fact["scope"]["page_url"], url);
+        assert_eq!(fact["metrics"][1]["value"], clicks.to_string());
+        assert_eq!(fact["metrics"][1]["previous"], Value::Null);
+        let rows = scoped["export"].as_array().unwrap();
+        assert!(
+            rows.iter()
+                .any(|row| row[1] == "Органические клики" && row[2] == format!("{clicks} · клики"))
+        );
+    }
+    assert_eq!(active_count().await, before_reads);
     let (_, product_report, _) = call(
         &app,
         "GET",

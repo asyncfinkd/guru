@@ -17977,6 +17977,23 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     )
     .await;
     assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+    // #137: the declared canonical URL of a live page is not proof of a Direct destination.
+    let unverified_alias = confirm(
+        search.clone(),
+        "ad",
+        "9001",
+        "fixed:catalog".to_owned(),
+        Some("https://shop.example/Kollekcii"),
+    )
+    .await;
+    assert_eq!(unverified_alias.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let unchanged = read(search.clone()).await;
+    assert_eq!(
+        ad(&unchanged.body)["confirmed"],
+        ad(&first.body)["confirmed"]
+    );
+    assert_eq!(unchanged.body["results"], first.body["results"]);
+
     let reassigned = confirm(
         search.clone(),
         "ad",
@@ -18096,7 +18113,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
 
     let another = call(
         &app, "POST", &format!("{root}/products"), c,
-        Some(json!({"name":"Другой продукт","continuum":"pure_product","primary_category_id":category.body["id"]})),
+        Some(json!({"name":"Шапка Коза","continuum":"pure_product","primary_category_id":category.body["id"]})),
         None,
     ).await;
     let other_product = read(format!(
