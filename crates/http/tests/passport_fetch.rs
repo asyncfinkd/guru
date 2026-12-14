@@ -1490,6 +1490,9 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
                 } else {
                     Vec::new()
                 }),
+                (Some("URL"), Some("QUERY")) if url == "Каталог подарков" => {
+                    Some(Vec::new())
+                }
                 (Some("URL"), Some("QUERY")) => {
                     assert_eq!(url, QUERY);
                     Some(vec![
@@ -1641,18 +1644,36 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{audit:?}");
-    let (status, semantics, _) = call(
-        &app,
-        "PUT",
-        &format!("{root}/site-audit/semantics"),
-        c,
-        Some(json!({
-            "page":format!("product:{product}"),
-            "keywords":["Купить символ 2027 года"]
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{semantics:?}");
+    for (page, phrase, volume) in [
+        (
+            format!("product:{product}"),
+            "Купить символ 2027 года",
+            "1200",
+        ),
+        ("catalog-hub".into(), "Каталог подарков", "900"),
+    ] {
+        let (status, semantics, _) = call(
+            &app,
+            "POST",
+            &format!("{root}/site-audit/semantics/import"),
+            c,
+            Some(json!({
+                "page":page,
+                "mode":"add",
+                "rows":[
+                    ["Отчёт Директа"],
+                    ["Фраза","Объём показов/мес","Цена клика, руб."],
+                    [phrase,volume,"15"]
+                ]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{semantics:?}");
+        let pages = semantics["semantics"].as_array().unwrap();
+        let term = &pages.iter().find(|row| row["page"] == page).unwrap()["keywords"][0];
+        assert_eq!(term["value"], phrase);
+        assert_eq!(term["metrics"]["vol"], volume);
+    }
     grant(
         &pool,
         project,
@@ -1742,13 +1763,25 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     );
     let query = &koza["queries"][0];
     assert_eq!(query["phrase"], "Купить символ 2027 года");
+    assert!(query["target"].is_object());
+    assert!(query["target"]["wordstat_frequency"].is_null());
     assert_eq!(query["status"], "several_pages", "{query:?}");
     assert_eq!(query["urls"][0]["current"]["totals"]["impressions"], 100);
     assert_eq!(query["urls"][0]["current"]["totals"]["clicks"], 4);
     assert_eq!(query["urls"][1]["current"]["totals"]["impressions"], 50);
     assert_eq!(query["urls"][1]["current"]["totals"]["clicks"], 1);
     assert!(query["urls"][0]["change"].is_null());
-    let company_query = &catalog["queries"][0];
+    let catalog_queries = catalog["queries"].as_array().unwrap();
+    let company_target = catalog_queries
+        .iter()
+        .find(|row| row["phrase"] == "Каталог подарков")
+        .unwrap();
+    assert!(company_target["target"].is_object());
+    assert!(company_target["target"]["wordstat_frequency"].is_null());
+    let company_query = catalog_queries
+        .iter()
+        .find(|row| row["phrase"] == "Купить символ 2027 года")
+        .unwrap();
     assert_eq!(company_query["status"], "unassessed");
     assert_eq!(company_query["urls"].as_array().unwrap().len(), 1);
     assert_eq!(

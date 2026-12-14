@@ -947,7 +947,9 @@ pub(crate) async fn webmaster_targets(
                     phrase: term.value,
                     source_id,
                     semantic_page: page.page.clone(),
-                    wordstat_frequency: term.metrics.and_then(|m| m.vol),
+                    // Gate 1's imported volume can be a Direct impression forecast.
+                    // Wordstat frequency requires evidence from Wordstat itself.
+                    wordstat_frequency: None,
                     relevance,
                     not_relevant: term.not_relevant,
                     jtbd_id: demand.and_then(|row| row.additional_jtbd_id),
