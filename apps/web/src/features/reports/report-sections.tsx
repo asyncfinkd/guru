@@ -14,10 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
-import {
-  businessQuery,
-  ConfirmedBusiness,
-} from '../evaluation/confirmed-business';
+import { businessQuery } from '../evaluation/business-api';
+import { ConfirmedBusiness } from '../evaluation/confirmed-business';
 import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
 import { reveal, stepAnchor } from '../gates/sidebar-anchors';
 import { StatusPill } from '../starting-point/status-pill';
@@ -114,6 +112,43 @@ function NoSources({ mode }: { mode: string }) {
   );
 }
 
+function EfficiencySection({
+  id,
+  projectId,
+  productId,
+}: {
+  id: string;
+  projectId: string;
+  productId: string | null;
+}) {
+  const { t } = useTranslation();
+  const business = useQuery(businessQuery(projectId, productId));
+  const hasBusiness =
+    business.data?.some((period) => period.records.length > 0) ?? false;
+  return (
+    <Section
+      id={id}
+      title={t(`${k}.efficiency.title`)}
+      status={
+        business.isSuccess
+          ? t(`${k}.efficiency.${hasBusiness ? 'confirmed' : 'status'}`)
+          : undefined
+      }
+      ready={hasBusiness}
+      lead={t(`${k}.efficiency.lead`)}
+    >
+      {(['timing', 'hypotheses', 'causality', 'next'] as const).map((part) => (
+        <p key={part}>
+          <strong>{t(`${k}.efficiency.${part}.label`)}</strong>{' '}
+          {t(`${k}.efficiency.${part}.text`)}
+        </p>
+      ))}
+      <p>{t(`${k}.efficiency.caveat`)}</p>
+      <ConfirmedBusiness projectId={projectId} productId={productId} />
+    </Section>
+  );
+}
+
 /**
  * The report sections after «Точка отсчёта» (docs/domain/03-calendar-reports-tools.md «Report sections (live
  * 2.3.526)»): «История развития», «Динамика результатов», «План, прогноз и факт», «Эффективность и факторы» and
@@ -133,9 +168,6 @@ export function ReportSections({
 }) {
   const { t } = useTranslation();
   const query = useQuery(projectReportQuery(projectId, productId));
-  const business = useQuery(businessQuery(projectId, productId ?? null));
-  const hasBusiness =
-    business.data?.some((period) => period.records.length > 0) ?? false;
   const [problem, setProblem] = useState<string | null>(null);
   if (query.isPending) return <Skeleton className='h-60' />;
   if (query.isError)
@@ -240,31 +272,11 @@ export function ReportSections({
         <NoSources mode={t(`${k}.comparison.mode`)} />
       </Section>
 
-      <Section
+      <EfficiencySection
         id={anchor('efficiency')}
-        title={t(`${k}.efficiency.title`)}
-        status={
-          business.isSuccess
-            ? t(`${k}.efficiency.${hasBusiness ? 'confirmed' : 'status'}`)
-            : undefined
-        }
-        ready={hasBusiness}
-        lead={t(`${k}.efficiency.lead`)}
-      >
-        {(['timing', 'hypotheses', 'causality', 'next'] as const).map(
-          (part) => (
-            <p key={part}>
-              <strong>{t(`${k}.efficiency.${part}.label`)}</strong>{' '}
-              {t(`${k}.efficiency.${part}.text`)}
-            </p>
-          ),
-        )}
-        <p>{t(`${k}.efficiency.caveat`)}</p>
-        <ConfirmedBusiness
-          projectId={projectId}
-          productId={productId ?? null}
-        />
-      </Section>
+        projectId={projectId}
+        productId={productId ?? null}
+      />
 
       <Section
         id={anchor('journal')}

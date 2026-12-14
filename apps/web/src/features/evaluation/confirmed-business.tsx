@@ -1,16 +1,12 @@
 import { type Schemas, unwrap } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
-import { evaluationKey, fmt } from './import-api';
+import { businessKey, businessPath, businessQuery } from './business-api';
+import { fmt } from './import-api';
 
 type Period = Schemas['BusinessPeriod'];
 type Revision = Schemas['BusinessRevision'];
@@ -19,7 +15,6 @@ type Order = Schemas['BusinessOrder'];
 type Costs = Schemas['BusinessCosts'];
 
 const k = 'evaluation.business';
-const path = '/api/projects/{id}/evaluation/business';
 const field = 'rounded border border-line bg-surface px-2 py-1 text-sm';
 const idPattern = String.raw`[A-Za-z0-9._:\-]+`;
 const btn =
@@ -42,24 +37,6 @@ const COSTS = [
   'taxes',
   'other',
 ] as const;
-
-const businessKey = (projectId: string) => [
-  ...evaluationKey(projectId),
-  'business',
-];
-export const businessQuery = (projectId: string, productId: string | null) =>
-  queryOptions({
-    queryKey: [...businessKey(projectId), productId],
-    queryFn: () =>
-      unwrap(
-        api.GET(path, {
-          params: {
-            path: { id: projectId },
-            query: { product_id: productId ?? undefined },
-          },
-        }),
-      ),
-  });
 
 function periodKey(period: Period) {
   const { target } = period.context;
@@ -321,7 +298,7 @@ function BusinessEditor({
   const write = useMutation({
     mutationFn: (lead: Lead) =>
       unwrap(
-        api.PUT(path, {
+        api.PUT(businessPath, {
           params: {
             path: { id: projectId },
             query: { product_id: productId ?? undefined },
@@ -460,7 +437,7 @@ function applyOperation(lead: Lead, action: Action, form: FormData): Lead {
       orders: [...lead.orders, { id, date, status, payments: [], costs: {} }],
     };
   }
-  const orders = lead.orders.map((order) => {
+  const orders = lead.orders.map((order): Order => {
     if (order.id !== orderId) return order;
     switch (action) {
       case 'order':
