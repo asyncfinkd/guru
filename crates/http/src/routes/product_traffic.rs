@@ -428,12 +428,53 @@ impl Context {
         }
     }
 
+    /// Reuse product-specific observations where the existing source is applicable.
+    fn landing_evidence(&self, step_id: &str) -> Option<bool> {
+        if self.route().0 != Route::Website {
+            return None;
+        }
+        match step_id {
+            "action" if self.lead_needed => {
+                let lead_passed = self.evaluate(&domain::LEAD).status == ServiceStatus::Ready;
+                let product_id = self.product_id.to_string();
+                let source = self.source(&product_id, lead_passed);
+                Some(
+                    self.lead_metrika(&source)
+                        .is_some_and(|proof| proof.goal_reached),
+                )
+            }
+            "meta" if self.webmaster_applicable => Some(
+                self.webmaster_technical
+                    .as_ref()
+                    .is_some_and(|page| page.result == Verdict::Passed),
+            ),
+            _ => None,
+        }
+    }
+
     fn evaluate(&self, s: &domain::Service) -> Evaluation {
+        let inputs = self.inputs();
+        let evidence: Vec<_> = if s.id == domain::LANDING_ID {
+            s.steps
+                .iter()
+                .filter_map(|step| {
+                    let passed = self.landing_evidence(step.id)?;
+                    Some((step.id, passed.then(|| domain::context(s, step, &inputs))))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let marks: Vec<(&str, &str)> = self
             .marks
             .iter()
-            .filter(|m| m.service_id == s.id)
+            .filter(|m| m.service_id == s.id && !evidence.iter().any(|(id, _)| *id == m.step_id))
             .map(|m| (m.step_id.as_str(), m.context.as_str()))
+            .chain(
+                evidence
+                    .iter()
+                    .filter_map(|(id, context)| Some((*id, context.as_deref()?))),
+            )
             .collect();
         let state = self.states.iter().find(|x| x.service_id == s.id);
         let outcome = state.and_then(|x| {
@@ -729,7 +770,8 @@ fn service_view(c: &Context, s: &domain::Service) -> ProductService {
             .iter()
             .find(|m| m.service_id == s.id && m.step_id == st.id)
             .map(|m| m.context.as_str());
-        let marked = domain::step_done(s, st, saved, &inputs);
+        let uses_evidence = s.id == domain::LANDING_ID && c.landing_evidence(st.id).is_some();
+        let marked = !uses_evidence && domain::step_done(s, st, saved, &inputs);
         ProductStep {
             id: st.id.to_owned(),
             what: st.what.to_owned(),
@@ -739,8 +781,8 @@ fn service_view(c: &Context, s: &domain::Service) -> ProductService {
             extra: st.extra,
             ready: e.ready[i],
             marked,
-            stale: saved.is_some() && !marked,
-            can_mark: applicable && domain::can_mark(s, st, &inputs),
+            stale: !uses_evidence && saved.is_some() && !marked,
+            can_mark: applicable && !uses_evidence && domain::can_mark(s, st, &inputs),
             title: st.title.to_owned(),
             technical: st.technical.map(|t| ProductTechnical {
                 purpose: t.purpose.to_owned(),
@@ -1050,6 +1092,12 @@ pub async fn set_product_step(
         .ok_or(ApiError::NotFound)?;
     let context = if input.done {
         let c = load(&state, &user, project_id, product_id).await?;
+        if service.id == domain::LANDING_ID && c.landing_evidence(step.id).is_some() {
+            return Err(ApiError::validation(
+                "done",
+                "this step uses the current verification result",
+            ));
+        }
         let ctx = domain::context(service, step, &c.inputs());
         if ctx.is_empty() {
             return Err(ApiError::validation("done", "the product URL is not set"));

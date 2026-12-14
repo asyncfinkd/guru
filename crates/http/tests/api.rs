@@ -8874,19 +8874,24 @@ async fn traffic_readiness_product_services(pool: PgPool) {
     );
     let landing = svc(&r.body, "product-landing");
     assert_eq!(landing["sections"][0]["steps"][1]["stale"], true);
-    assert_eq!(landing["sections"][2]["steps"][0]["can_mark"], true);
+    assert_eq!(landing["sections"][2]["steps"][0]["can_mark"], false);
     assert_eq!(
         landing["sections"][2]["steps"][1]["technical"]["action"]["href"],
         "https://shop.example/margarita"
     );
-    for step in [
-        "route", "url", "open", "mobile", "cta", "action", "meta", "images", "cwv",
-    ] {
+    for step in ["route", "url", "open", "mobile", "cta", "images", "cwv"] {
         mark("product-landing", step, true).await;
     }
     let r = call(&app, "GET", &base, c, None, None).await;
-    assert_eq!(svc(&r.body, "product-landing")["status"], "ready");
-    assert_eq!(r.body["ready"], 1);
+    assert_eq!(svc(&r.body, "product-landing")["status"], "in_progress");
+    assert_eq!(svc(&r.body, "product-landing")["done"], 7);
+    assert_eq!(r.body["ready"], 0);
+    for step in ["action", "meta"] {
+        assert_eq!(
+            mark("product-landing", step, true).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
     // Another route: the route-bound marks no longer count.
     let r = call(
         &app,
@@ -8904,7 +8909,7 @@ async fn traffic_readiness_product_services(pool: PgPool) {
             landing["status"].as_str(),
             landing["done"].as_u64()
         ),
-        (Some("messenger"), Some("in_progress"), Some(3))
+        (Some("messenger"), Some("in_progress"), Some(2))
     );
     let r = call(
         &app,
@@ -9212,10 +9217,13 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
             .clone()
     };
 
+    let landing_action = |body: &Value| body["services"][0]["sections"][1]["steps"][2].clone();
     let general = save(json!({"outcome":"passed"})).await;
     assert_eq!(general.status, StatusCode::OK, "{:?}", general.body);
     assert_eq!(general.body["yandex"]["lead_passed"], true);
     assert_ne!(step(&general.body, "conversion")["status"], "ready");
+    assert_eq!(landing_action(&general.body)["id"], "action");
+    assert_eq!(landing_action(&general.body)["ready"], false);
     let binding = general.body["yandex"]["lead_metrika"]["binding"].clone();
     assert!(binding.is_string());
     let proof = |pageview| {
@@ -9230,6 +9238,9 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
         true
     );
     assert_ne!(step(&with_goal.body, "counter")["status"], "ready");
+    assert_eq!(landing_action(&with_goal.body)["ready"], true);
+    assert_eq!(landing_action(&with_goal.body)["marked"], false);
+    assert_eq!(landing_action(&with_goal.body)["can_mark"], false);
     let with_view = save(proof(true)).await;
     assert_eq!(with_view.status, StatusCode::OK, "{:?}", with_view.body);
     let saved = read().await.body;
@@ -9247,6 +9258,7 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
     )
     .await;
     assert_ne!(step(&outsider.body, "conversion")["status"], "ready");
+    assert_eq!(landing_action(&outsider.body)["ready"], false);
 
     let saved_reviews: i64 =
         sqlx::query_scalar("select count(*) from product_yandex_reviews where product_id = $1")
@@ -9291,6 +9303,7 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
     let moved = read().await.body;
     assert_ne!(step(&moved, "conversion")["status"], "ready");
     assert_ne!(step(&moved, "counter")["status"], "ready");
+    assert_eq!(landing_action(&moved)["ready"], false);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
@@ -9453,6 +9466,8 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
     );
     assert_eq!(m["steps"][0]["review"]["current"], false);
 
+    let landing_meta = |body: &Value| body["services"][0]["sections"][2]["steps"][0].clone();
+
     // The manual search-index note does not determine the technical Webmaster result.
     let r = values(json!({"indexed": "no", "checked_note": " 06.12 "})).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
@@ -9460,6 +9475,8 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
         svc(&r.body, "product-yandex-webmaster")["status"],
         "not_started"
     );
+    assert_eq!(landing_meta(&r.body)["id"], "meta");
+    assert_eq!(landing_meta(&r.body)["ready"], false);
     assert_eq!(r.body["yandex"]["checked_note"], "06.12");
     let r =
         values(json!({"indexed": "yes", "checked_note": "06.12", "main_action": "Заказ"})).await;
@@ -9503,10 +9520,46 @@ async fn traffic_readiness_product_yandex(pool: PgPool) {
     let r = review("product-yandex-webmaster", "indexing", "passed").await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(svc(&r.body, "product-yandex-webmaster")["status"], "ready");
+    assert_eq!(landing_meta(&r.body)["ready"], true);
+    assert_eq!(landing_meta(&r.body)["marked"], false);
+    assert_eq!(landing_meta(&r.body)["can_mark"], false);
     assert_eq!(
         (r.body["yandex"]["ready"].as_u64(), r.body["ready"].as_u64()),
         (Some(1), Some(1))
     );
+    for (checked_url, checked_at, verdict) in [
+        ("https://shop.example/other", chrono::Utc::now(), "passed"),
+        (
+            "https://shop.example/margarita",
+            chrono::Utc::now() - chrono::Duration::days(30),
+            "passed",
+        ),
+        (
+            "https://shop.example/margarita",
+            chrono::Utc::now(),
+            "failed",
+        ),
+    ] {
+        guru_db::product_yandex::save_webmaster_check(
+            &pool,
+            project.parse().unwrap(),
+            product.parse().unwrap(),
+            &json!({
+                "target": "https://shop.example/",
+                "checked_at": checked_at,
+                "page": {
+                    "input": checked_url,
+                    "url": checked_url,
+                    "name": "", "code": 200, "available": true, "issues": [],
+                    "rule": "", "canonical": "", "result": verdict
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        let checked = call(&app, "GET", &base, c, None, None).await;
+        assert_eq!(landing_meta(&checked.body)["ready"], false);
+    }
     assert_eq!(
         values(json!({"main_action": "x".repeat(501)})).await.status,
         StatusCode::UNPROCESSABLE_ENTITY

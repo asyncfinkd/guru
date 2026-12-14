@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   currentStep,
   groupProgress,
+  groupStatus,
   productHint,
   productNumbers,
   reviewButtons,
@@ -123,6 +124,16 @@ describe('traffic readiness view', () => {
       total: 2,
       notNeeded: 1,
     });
+  });
+
+  it('summarizes applicable sections without marking an empty group ready', () => {
+    const of = (status: TrafficService['status']) => ({ status });
+    expect(groupStatus([])).toBe('not_needed');
+    expect(groupStatus([of('not_needed')])).toBe('not_needed');
+    expect(groupStatus([of('ready'), of('not_needed')])).toBe('ready');
+    expect(groupStatus([of('ready'), of('not_started')])).toBe('in_progress');
+    expect(groupStatus([of('ready'), of('recheck')])).toBe('recheck');
+    expect(groupStatus([of('recheck'), of('problem')])).toBe('problem');
   });
 
   it('sums the VK group like live', () => {

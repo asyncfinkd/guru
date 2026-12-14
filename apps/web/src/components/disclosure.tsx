@@ -143,10 +143,12 @@ export function Disclosure({
   ref,
   onToggle,
   onManualToggle,
+  scopeChildren = true,
   children,
   ...props
 }: ComponentPropsWithRef<'details'> & {
   preference?: string;
+  scopeChildren?: boolean;
   onManualToggle?: (details: HTMLDetailsElement) => void;
 }) {
   const name = preference ?? id;
@@ -172,7 +174,9 @@ export function Disclosure({
         onToggle?.(event);
       }}
     >
-      <DisclosureScope name={name ?? null}>{children}</DisclosureScope>
+      <DisclosureScope name={scopeChildren ? (name ?? null) : null}>
+        {children}
+      </DisclosureScope>
     </details>
   );
 }

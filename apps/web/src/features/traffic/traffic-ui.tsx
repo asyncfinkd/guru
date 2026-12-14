@@ -5,7 +5,7 @@ import type {
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
-import { stepAnchor } from './traffic-view';
+import { groupProgress, groupStatus, stepAnchor } from './traffic-view';
 
 const k = 'traffic';
 
@@ -32,6 +32,35 @@ export function Pill({
     >
       {label ?? t(`${k}.status.${status}`)}
     </span>
+  );
+}
+
+export function ReadinessGroupSummary({
+  title,
+  services,
+  description,
+}: {
+  title: string;
+  services: { status: TrafficServiceStatus }[];
+  description?: string;
+}) {
+  const { t } = useTranslation();
+  const { ready, total } = groupProgress(services);
+  return (
+    <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4'>
+      <span className='flex flex-col gap-0.5'>
+        <span className='text-sm font-semibold'>{title}</span>
+        {description && (
+          <small className='text-xs text-ink-muted'>{description}</small>
+        )}
+      </span>
+      <span className='flex flex-wrap items-center gap-2'>
+        <Pill status={groupStatus(services)} />
+        <small className='text-xs text-ink-muted'>
+          {t('traffic.sectionReadiness', { done: ready, total })}
+        </small>
+      </span>
+    </summary>
   );
 }
 

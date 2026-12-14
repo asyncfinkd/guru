@@ -38,10 +38,9 @@ import { RetiredCards } from './retired-cards';
 import { StepEditor, StepEditorProvider, StepFieldInputs } from './step-editor';
 import { WebmasterBlock } from './webmaster-block';
 import { metrikaAuditFact } from './webmaster-view';
-import { GuideLink, Pill } from './traffic-ui';
+import { GuideLink, Pill, ReadinessGroupSummary } from './traffic-ui';
 import {
   currentStep,
-  groupProgress,
   reviewButtons,
   sectionAnchor,
   stepAnchor,
@@ -52,6 +51,7 @@ import {
   vkGroup,
 } from './traffic-view';
 import { GateExports } from '../gates/gate-exports';
+import { reveal } from '../gates/sidebar-anchors';
 
 const k = 'traffic';
 
@@ -78,12 +78,17 @@ export function Gate2Page({
   const { t } = useTranslation();
   const query = useQuery(trafficReadinessQuery(projectId));
   const page = useRef<HTMLDivElement>(null);
-  const fromRsya = useLocation({
-    select: (location) => location.hash === RSYA_GOAL_STEP_HASH,
-  });
+  const hash = useLocation({ select: (location) => location.hash });
   useEffect(() => {
-    if (fromRsya && page.current) return revealRsyaGoalStep(page.current);
-  }, [fromRsya, projectId]);
+    if (hash === RSYA_GOAL_STEP_HASH && page.current)
+      return revealRsyaGoalStep(page.current);
+    if (/^(g2-|product-step-)[a-z0-9-]+$/.test(hash)) {
+      const parent = /^g2-company-(webmaster|yandex)-?/.test(hash)
+        ? 'g2-group-yandex'
+        : undefined;
+      reveal({ id: hash, parent });
+    }
+  }, [hash, projectId]);
   const data = query.data;
   const byId = (id: string) =>
     data?.services.find((s) => s.id === id && s.status !== 'not_needed');
@@ -123,15 +128,7 @@ export function Gate2Page({
         {data && (
           <StepEditorProvider>
             <div className='flex flex-col gap-2'>
-              <DomainBlock
-                projectId={projectId}
-                domain={data.domain}
-                title={t(`${k}.companyTitle`, {
-                  title: t(`${k}.domain.title`),
-                })}
-                pill={<Pill status={data.domain.status} />}
-                related={data.related['company-domain']}
-              />
+              <CompanySiteGroup projectId={projectId} data={data} />
               {(yandex.length > 0 ||
                 data.webmaster.status !== 'not_needed') && (
                 <YandexGroup
@@ -163,14 +160,6 @@ export function Gate2Page({
                   services={google}
                 />
               )}
-              {byId('company-leads') && (
-                <ServiceBlock
-                  projectId={projectId}
-                  data={data}
-                  service={byId('company-leads') as TrafficService}
-                />
-              )}
-              <LegalBlock projectId={projectId} data={data} />
               <RetiredCards projectId={projectId} />
             </div>
           </StepEditorProvider>
@@ -206,6 +195,49 @@ export function Gate2Page({
   );
 }
 
+function CompanySiteGroup({
+  projectId,
+  data,
+}: {
+  projectId: string;
+  data: TrafficReadiness;
+}) {
+  const { t } = useTranslation();
+  const leads = data.services.find(
+    (service) =>
+      service.id === 'company-leads' && service.status !== 'not_needed',
+  );
+  const services = leads
+    ? [data.domain, leads, data.legal]
+    : [data.domain, data.legal];
+  return (
+    <RememberedDetails
+      id='g2-group-company-site'
+      scopeChildren={false}
+      open
+      className='rounded-xl border border-line bg-surface'
+    >
+      <ReadinessGroupSummary
+        title={t(`${k}.companySite`)}
+        services={services}
+      />
+      <div className='flex flex-col gap-2 border-t border-line px-3 py-3'>
+        <DomainBlock
+          projectId={projectId}
+          domain={data.domain}
+          title={t(`${k}.companyTitle`, { title: t(`${k}.domain.title`) })}
+          pill={<Pill status={data.domain.status} />}
+          related={data.related['company-domain']}
+        />
+        {leads && (
+          <ServiceBlock projectId={projectId} data={data} service={leads} />
+        )}
+        <LegalBlock projectId={projectId} data={data} />
+      </div>
+    </RememberedDetails>
+  );
+}
+
 /** The sub-groups of «Яндекс» in live order (legacy `G2Y_COMPANY_GROUPS`); «Поиск и карты» starts with
  * «Яндекс Вебмастер». */
 const yandexGroups: [string, string[]][] = [
@@ -225,11 +257,6 @@ function YandexGroup({
   services: TrafficService[];
 }) {
   const { t } = useTranslation();
-  const progress = groupProgress(
-    data.webmaster.status === 'not_needed'
-      ? services
-      : [...services, data.webmaster],
-  );
   return (
     <LazyDetails
       id='g2-group-yandex'
@@ -237,24 +264,11 @@ function YandexGroup({
       className='rounded-xl border border-line bg-surface'
       bodyClassName='flex flex-col gap-4 border-t border-line px-3 py-3'
       summary={
-        <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4'>
-          <span className='flex flex-col gap-0.5'>
-            <span className='text-sm font-semibold'>
-              {t(`${k}.yandex.title`)}
-            </span>
-            <small className='text-xs text-ink-muted'>
-              {t(`${k}.yandex.lead`)}
-            </small>
-          </span>
-          <small className='text-xs text-ink-muted'>
-            {t(`${k}.yandex.ready`, {
-              done: progress.ready,
-              total: progress.total,
-            })}
-            {progress.notNeeded > 0 &&
-              t(`${k}.sectionsNotNeeded`, { count: progress.notNeeded })}
-          </small>
-        </summary>
+        <ReadinessGroupSummary
+          title={t(`${k}.yandex.title`)}
+          description={t(`${k}.yandex.lead`)}
+          services={[...services, data.webmaster]}
+        />
       }
     >
       {yandexGroups.map(([key, ids]) => {
