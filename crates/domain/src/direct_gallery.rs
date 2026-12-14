@@ -51,8 +51,20 @@ pub struct DirectGalleryAd {
     pub feed_processing: Option<String>,
     pub generate_offers: Option<bool>,
     pub generate_catalogs: Option<bool>,
+    /// Filter status for the linked page's generation type.
     pub filter_configured: Option<bool>,
+    pub offer_filter_configured: Option<bool>,
+    pub catalog_filter_configured: Option<bool>,
     pub feed: Option<DirectGalleryFeed>,
+}
+
+impl DirectGalleryAd {
+    pub fn filter_for(&self, target: DirectGalleryTarget) -> Option<bool> {
+        match target {
+            DirectGalleryTarget::Product => self.offer_filter_configured,
+            DirectGalleryTarget::Catalog => self.catalog_filter_configured,
+        }
+    }
 }
 
 pub const REPORT_FIELDS: [&str; 6] = [
