@@ -2,7 +2,7 @@ import { useDisclosurePreference } from '../../components/disclosure';
 import type { EvaluationTool, GateDefinition } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
@@ -15,9 +15,12 @@ import {
 import {
   type ActiveView,
   directRegistryView,
+  reportFactHash,
+  reportFactView,
   resolveActive,
   sameView,
 } from './active-tool';
+import { revealTarget } from '../navigator/navigator-anchors';
 import { EvaluationPicker } from './evaluation-picker';
 import { evaluationToolsQuery } from './import-api';
 import { type Ctx, ToolGroups } from './tool-groups';
@@ -53,7 +56,22 @@ export function Gate4Page({
   const [scopeChoice, saveScope] =
     useDisclosurePreference<ActiveView['scope']>('active-tool-scope');
   const hash = useLocation({ select: (location) => location.hash });
-  const [temporary, setTemporary] = useState(() => directRegistryView(hash));
+  const [temporary, setTemporary] = useState(
+    () => reportFactView(hash) ?? directRegistryView(hash),
+  );
+  useEffect(() => {
+    const source = reportFactView(hash);
+    if (
+      !source ||
+      (source.scope === 'product' && source.productId !== selectedProduct)
+    )
+      return;
+    const parent = reportFactHash(source.tool, source.productId);
+    revealTarget({
+      selector: `#${CSS.escape(hash)}`,
+      parent: `#${CSS.escape(parent)}`,
+    });
+  }, [hash, selectedProduct]);
   const choice =
     scopeChoice === 'product' && selectedProduct ? product : company;
   const target =

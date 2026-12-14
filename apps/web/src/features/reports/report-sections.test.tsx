@@ -159,6 +159,79 @@ describe('Report sections (docs/domain/03 «Report sections (live 2.3.526)»)', 
     expect(screen.getByText('Журнал')).toBeInTheDocument();
   });
 
+  it('shows separate page metrics and changes only where a comparable result exists', async () => {
+    const period = { start: '2026-12-08', end: '2026-12-14' };
+    const scope = {
+      account: null,
+      campaign_id: null,
+      page_key: 'fixed:catalog',
+      page_name: 'Коллекции',
+      page_url: 'https://shop.example/kollekcii',
+      product_id: null,
+    };
+    const observation = {
+      period,
+      complete_through: period.end,
+      checked_at: '2026-12-15T02:00:00Z',
+      source_detail: 'shop.example',
+    };
+    renderSections({
+      ...fresh,
+      page_facts: [
+        {
+          ...observation,
+          scope: {
+            ...scope,
+            source: 'webmaster',
+            tool: 'yandex_organic',
+            source_id: 'shop.example',
+          },
+          metrics: [
+            {
+              metric: 'organic_clicks',
+              value: '40',
+              unit: 'клики',
+              previous: {
+                value: '32',
+                period: { start: '2026-12-01', end: '2026-12-07' },
+                percent: '25',
+              },
+            },
+          ],
+        },
+        {
+          ...observation,
+          scope: {
+            ...scope,
+            source: 'metrika',
+            tool: 'yandex_metrika',
+            source_id: '7',
+          },
+          metrics: [
+            {
+              metric: 'entry_visits',
+              value: '35',
+              unit: 'визиты',
+              previous: null,
+            },
+          ],
+        },
+      ],
+    });
+    expect(await screen.findByText('Органические клики')).toBeInTheDocument();
+    expect(screen.getByText('Входы на страницу')).toBeInTheDocument();
+    expect(screen.getByText(/40.*клики/)).toBeInTheDocument();
+    expect(screen.getByText(/35.*визиты/)).toBeInTheDocument();
+    expect(screen.getByText(/\+25%/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Нет сопоставимого предыдущего периода'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/75.*визиты/)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole('link', { name: 'Открыть источник в Gate 4 →' }),
+    ).toHaveLength(2);
+  });
+
   it('labels events, values and sources', async () => {
     renderSections(busy);
     expect(await screen.findByText('3 событий')).toBeInTheDocument();

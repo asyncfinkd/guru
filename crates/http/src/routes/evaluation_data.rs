@@ -494,6 +494,8 @@ pub struct EvalMetrikaLanding {
     pub url: String,
     pub fact: Option<guru_domain::metrika_landing::MetrikaLandingFact>,
     pub issue: Option<guru_domain::metrika_landing::MetrikaLandingAttempt>,
+    #[serde(skip)]
+    pub(super) fact_history: Vec<guru_domain::metrika_landing::MetrikaLandingFact>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -511,6 +513,16 @@ pub struct EvalWebmasterLanding {
     pub checked_at: Option<chrono::DateTime<chrono::Utc>>,
     pub days: Vec<guru_domain::webmaster_landing::WebmasterLandingDay>,
     pub totals: Option<guru_domain::webmaster_landing::WebmasterLandingTotals>,
+    #[serde(skip)]
+    pub(super) history: Vec<WebmasterPrevious>,
+}
+
+#[derive(Debug)]
+pub(super) struct WebmasterPrevious {
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    pub checked_at: DateTime<Utc>,
+    pub totals: guru_domain::webmaster_landing::WebmasterLandingTotals,
 }
 
 /// Everything Gate 4 shows from imported data for the company or one product.
@@ -1942,12 +1954,13 @@ async fn validate_direct_goals(
     Ok(())
 }
 
-async fn metrika_landings(
+pub(super) async fn metrika_landings(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,
     product: Option<Uuid>,
     data: &EvaluationData,
+    include_history: bool,
 ) -> ApiResult<Vec<EvalMetrikaLanding>> {
     use guru_domain::metrika_landing::{MetrikaLandingAttempt, MetrikaLandingFact, page_identity};
     let fields = super::traffic_readiness::metrika_fields(&state.pool, user, project).await?;
@@ -2003,7 +2016,7 @@ async fn metrika_landings(
                     && row.tool.as_deref() == Some("yandex_metrika")
                     && row.product_id == product
             });
-            let mut fact = imports
+            let mut fact_history: Vec<_> = imports
                 .clone()
                 .filter(|row| matches!(row.status.as_str(), "imported" | "updated"))
                 .filter_map(|row| row.meta.0.pointer("/evidence/metrika_landing").cloned())
@@ -2011,13 +2024,17 @@ async fn metrika_landings(
                 .filter(|fact| {
                     fact.page_key == page.key && fact.url == url && fact.counter_id == counter
                 })
-                .max_by_key(|fact| (fact.end, fact.checked_at));
-            if let Some(fact) = &mut fact
-                && fact.goal_id != goal
-            {
-                fact.goal_id = None;
-                fact.target_visits = None;
+                .collect();
+            for fact in &mut fact_history {
+                if fact.goal_id != goal {
+                    fact.goal_id = None;
+                    fact.target_visits = None;
+                }
             }
+            let fact = fact_history
+                .iter()
+                .max_by_key(|fact| (fact.end, fact.checked_at))
+                .cloned();
             let issue = imports
                 .filter_map(|row| row.error.as_ref()?.0.get("metrika_landing").cloned())
                 .filter_map(|value| serde_json::from_value::<MetrikaLandingAttempt>(value).ok())
@@ -2036,17 +2053,23 @@ async fn metrika_landings(
                 url,
                 fact,
                 issue,
+                fact_history: if include_history {
+                    fact_history
+                } else {
+                    Vec::new()
+                },
             })
         })
         .collect())
 }
 
-async fn webmaster_landings(
+pub(super) async fn webmaster_landings(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,
     product: Option<Uuid>,
     data: &EvaluationData,
+    include_history: bool,
 ) -> ApiResult<Vec<EvalWebmasterLanding>> {
     use crate::error::ApiError;
     use crate::jobs::webmaster_landing::{product_pages, saved_reports};
@@ -2116,18 +2139,44 @@ async fn webmaster_landings(
         .into_iter()
         .filter_map(|page| {
             let url = exact_url(&site, &page.url)?;
-            let mut days = BTreeMap::new();
-            let mut checked_at = None;
+            let mut saved_days = BTreeMap::new();
             for report in reports
                 .iter()
                 .filter(|report| report.page_key == page.key && report.url == url)
             {
-                for (&date, day) in report.days.range(start..=end) {
-                    days.entry(date).or_insert_with(|| day.clone());
-                    checked_at = checked_at.max(Some(report.checked_at));
+                for (&date, day) in report.days.range(..=end) {
+                    if include_history || date >= start {
+                        saved_days.entry(date).or_insert((day, report.checked_at));
+                    }
                 }
             }
-            let days: Vec<_> = days.into_values().collect();
+            let window = |from, to| {
+                let rows = saved_days.range(from..=to).map(|(_, row)| row);
+                let checked_at = rows.clone().map(|(_, at)| *at).max();
+                let days: Vec<_> = rows.map(|(day, _)| (*day).clone()).collect();
+                (days, checked_at)
+            };
+            let (days, checked_at) = window(start, end);
+            let duration = (end - start).num_days();
+            let complete_before = |before| {
+                saved_days.range(..before).rev().find_map(|(&end, _)| {
+                    let start = end.checked_sub_signed(chrono::Duration::days(duration))?;
+                    let (days, checked_at) = window(start, end);
+                    (days.len() as i64 == duration + 1).then_some(())?;
+                    Some(WebmasterPrevious {
+                        start,
+                        end,
+                        checked_at: checked_at?,
+                        totals: totals(&days)?,
+                    })
+                })
+            };
+            let mut history: Vec<_> = complete_before(start).into_iter().collect();
+            if days.len() as i64 != duration + 1
+                && let Some(previous) = history.first().and_then(|last| complete_before(last.start))
+            {
+                history.push(previous);
+            }
             Some(EvalWebmasterLanding {
                 key: page.key,
                 name: page.name,
@@ -2142,6 +2191,7 @@ async fn webmaster_landings(
                 checked_at,
                 totals: totals(&days),
                 days,
+                history,
             })
         })
         .collect())
@@ -2166,11 +2216,12 @@ pub async fn get_evaluation_data(
             evaluation_change_comparison::load(&state, &user, id, q.product_id, &data).await?;
     }
     if evaluation_tools::visible(Tool::YandexMetrika, &disabled) {
-        view.metrika_landings = metrika_landings(&state, &user, id, q.product_id, &data).await?;
+        view.metrika_landings =
+            metrika_landings(&state, &user, id, q.product_id, &data, false).await?;
     }
     if evaluation_tools::visible(Tool::YandexOrganic, &disabled) {
         view.webmaster_landings =
-            webmaster_landings(&state, &user, id, q.product_id, &data).await?;
+            webmaster_landings(&state, &user, id, q.product_id, &data, false).await?;
     }
     validate_direct_goals(&state, &user, id, q.product_id, &data, &mut view.tools).await?;
     Ok(Json(view))

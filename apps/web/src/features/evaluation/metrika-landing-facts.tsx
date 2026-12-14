@@ -1,6 +1,7 @@
 import type { Schemas } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
 
+import { reportFactHash } from './active-tool';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
 
 const k = 'evaluation.metrikaLanding';
@@ -16,6 +17,11 @@ export function MetrikaLandingFacts({
       {pages.map(({ key, name, url, fact, issue }) => (
         <section
           key={key}
+          id={reportFactHash(
+            'yandex_metrika',
+            key.startsWith('product:') ? key.slice(8) : null,
+            key,
+          )}
           className='flex flex-col gap-2 rounded-lg border border-line p-3 text-xs'
         >
           <div className='flex flex-wrap items-baseline gap-2'>

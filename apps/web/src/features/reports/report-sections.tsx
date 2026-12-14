@@ -21,6 +21,7 @@ import { reveal, stepAnchor } from '../gates/sidebar-anchors';
 import { StatusPill } from '../starting-point/status-pill';
 import { openPrintable, printableTable } from './print';
 import { baselineAnchor } from './report-baseline-model';
+import { ReportPageFacts } from './report-page-facts';
 
 const k = 'reports.sections';
 const linkCls =
@@ -194,6 +195,7 @@ export function ReportSections({
   };
 
   const { history, journal: counts } = data;
+  const facts = data.page_facts ?? [];
   return (
     <>
       <Section
@@ -235,18 +237,24 @@ export function ReportSections({
       <Section
         id={anchor('dynamics')}
         title={t(`${k}.dynamics.title`)}
-        status={t(`${k}.dynamics.status`)}
-        ready={false}
+        status={t(`${k}.dynamics.${facts.length ? 'confirmed' : 'status'}`)}
+        ready={facts.length > 0}
         lead={t(`${k}.dynamics.lead`)}
       >
-        <p>{t(`${k}.dynamics.empty`)}</p>
-        <Link
-          to='/projects/$projectId/gates/$gateSlug'
-          params={{ projectId, gateSlug: 'evaluation' }}
-          className={linkCls}
-        >
-          {t(`${k}.dynamics.open`)}
-        </Link>
+        {facts.length > 0 ? (
+          <ReportPageFacts projectId={projectId} facts={facts} />
+        ) : (
+          <>
+            <p>{t(`${k}.dynamics.empty`)}</p>
+            <Link
+              to='/projects/$projectId/gates/$gateSlug'
+              params={{ projectId, gateSlug: 'evaluation' }}
+              className={linkCls}
+            >
+              {t(`${k}.dynamics.open`)}
+            </Link>
+          </>
+        )}
       </Section>
 
       <Section

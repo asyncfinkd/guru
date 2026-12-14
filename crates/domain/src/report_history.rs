@@ -3,9 +3,8 @@
 //! log plus events read from the journal, the checkpoints and the project), «Журнал и выводы» (the counts and
 //! «Действия календаря»), and the report export («Отчёт PDF» / «Отчёт CSV»).
 //!
-//! «Динамика результатов», «План, прогноз и факт» and «Эффективность и факторы» read confirmed Evaluation facts and
-//! saved forecasts. Neither is ported, so there is never a current reporting slice: those sections always show the
-//! texts of a report without data, and the export rows carry «Нет данных» for every metric.
+//! «Динамика результатов» reads confirmed page-level Evaluation facts. The
+//! export uses those same facts for every reported period.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -15,9 +14,11 @@ use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::evaluation_tools::Tool;
 use crate::goal::{GoalFields, Metric};
 use crate::journal::{Section, Status, Task};
 use crate::marketing_calendar::{self as calendar, Event as CalendarEvent};
+use crate::report_page_facts::ReportPageFact;
 
 // ---------- The event log ----------
 
@@ -712,6 +713,7 @@ pub struct ExportInput<'a> {
     pub baseline: Option<(DateTime<Utc>, Option<&'a str>)>,
     pub history: &'a [HistoryEvent],
     pub tasks: &'a [Task],
+    pub page_facts: &'a [ReportPageFact],
 }
 
 fn stamp(at: DateTime<Utc>) -> String {
@@ -742,9 +744,7 @@ pub fn event_label(e: &HistoryEvent) -> String {
     }
 }
 
-/// 03 «Отчёт PDF / CSV» (legacy `g7ReportExportRows`) with no reporting slice: «Сведения», «Точка отсчёта», the 13
-/// metrics of «Динамика» with «Нет данных», every dated event of «История» (newest first), every completed task
-/// («Выполнено», the measured result never linked), and the fixed limitation rows. The header row first.
+/// 03 «Отчёт PDF / CSV»: scope, baseline, page facts, history and completed tasks.
 pub fn export_rows(input: &ExportInput<'_>) -> Vec<Vec<String>> {
     let s = |v: &str| v.to_owned();
     let mut rows = vec![EXPORT_HEADER.iter().map(|h| s(h)).collect::<Vec<_>>()];
@@ -757,7 +757,11 @@ pub fn export_rows(input: &ExportInput<'_>) -> Vec<Vec<String>> {
     rows.push(vec![
         s("Сведения"),
         s("Период"),
-        s("Период пока не определён"),
+        s(if input.page_facts.is_empty() {
+            "Период пока не определён"
+        } else {
+            "Периоды указаны по источникам"
+        }),
     ]);
     rows.push(vec![
         s("Точка отсчёта"),
@@ -773,8 +777,69 @@ pub fn export_rows(input: &ExportInput<'_>) -> Vec<Vec<String>> {
         s("Фиксация"),
         input.baseline.map(|(at, _)| stamp(at)).unwrap_or_default(),
     ]);
-    for m in METRICS {
-        rows.push(vec![s("Динамика"), s(m), s("Нет данных"), s("Нет данных")]);
+    if input.page_facts.is_empty() {
+        for m in METRICS {
+            rows.push(vec![s("Динамика"), s(m), s("Нет данных"), s("Нет данных")]);
+        }
+    }
+    for fact in input.page_facts {
+        let scope = &fact.scope;
+        let placement = match scope.tool {
+            Tool::YandexSearch => " · Поиск",
+            Tool::YandexRsya => " · РСЯ",
+            _ => "",
+        };
+        let level = if scope.product_id.is_some() {
+            "Продукт/Услуга"
+        } else {
+            "Компания"
+        };
+        let mut source = format!(
+            "{}{} · {}",
+            scope.source.label(),
+            placement,
+            fact.source_detail
+        );
+        if let Some(account) = &scope.account {
+            source.push_str(" · ");
+            source.push_str(account);
+        }
+        let page = format!("{level} · {} · {}", scope.page_name, scope.page_url);
+        let coverage = format!(
+            "{} — {} · Данные по {}",
+            fact.period.start, fact.period.end, fact.complete_through
+        );
+        for value in &fact.metrics {
+            let comparison = value.previous.as_ref().map_or_else(
+                || s("Нет сопоставимого периода"),
+                |previous| {
+                    let change = previous
+                        .percent
+                        .map_or_else(|| s("Процент не определён"), |pct| format!("{pct:+}%"));
+                    format!(
+                        "{} — {} · {} · {} · {}",
+                        previous.period.start,
+                        previous.period.end,
+                        previous.value,
+                        value.unit,
+                        change
+                    )
+                },
+            );
+            rows.push(vec![
+                s("Динамика"),
+                s(value.metric.label()),
+                format!("{} · {}", value.value, value.unit),
+                comparison,
+                coverage.clone(),
+                page.clone(),
+                source.clone(),
+                scope
+                    .campaign_id
+                    .clone()
+                    .unwrap_or_else(|| scope.source_id.clone()),
+            ]);
+        }
     }
     for e in input.history {
         let value = |v: &Option<Value>| v.as_ref().map(Value::label).unwrap_or_default();
@@ -1182,6 +1247,7 @@ mod tests {
             baseline: None,
             history: &history,
             tasks: &tasks,
+            page_facts: &[],
         });
         assert_eq!(rows[0], EXPORT_HEADER.map(str::to_owned).to_vec());
         assert_eq!(rows[1], vec!["Сведения", "Проект", "test"]);
@@ -1233,6 +1299,7 @@ mod tests {
             baseline: Some((at("2026-12-05T10:00:00Z"), Some("155 заявок"))),
             history: &[],
             tasks: &[],
+            page_facts: &[],
         });
         assert_eq!(product[2][2], "Маргарита");
         assert_eq!(product[4][2], "155 заявок");

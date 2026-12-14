@@ -1475,6 +1475,10 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
                     "statistics": stats
                 })
             };
+            let complete_window = (2..=8)
+                .map(|ago| (ago, 100, if ago == 2 { 4 } else { 6 }))
+                .chain((10..=16).map(|ago| (ago, 100, if ago == 10 { 2 } else { 5 })))
+                .collect::<Vec<_>>();
             let rows = match url {
                 "https://pizza.ru/kollekcii" => vec![
                     row("https://pizza.ru/Kollekcii", stats(&[(2, 900, 90)])),
@@ -1482,6 +1486,8 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
                         url,
                         if phase == 0 {
                             stats(&[(4, 100, 5), (2, 100, 5)])
+                        } else if phase == 3 {
+                            stats(&complete_window)
                         } else {
                             stats(&[(2, 120, 6)])
                         },
@@ -1671,4 +1677,114 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     repeat().await;
     let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;
     assert_eq!(get_page(&company, "fixed:catalog"), catalog);
+
+    // #67: the Gate 6 report and export read the same saved page observations.
+    let day = |ago| (today() - Duration::days(ago)).to_string();
+    let report_period = guru_db::passport_periods::Row {
+        scope: "company".into(),
+        change: day(9),
+        duration: "7".into(),
+        custom: "42".into(),
+        from_date: day(16),
+        after_date: day(8),
+    };
+    guru_db::passport_periods::save(&pool, project, &report_period)
+        .await
+        .unwrap();
+    stage.store(3, Ordering::SeqCst);
+    repeat().await;
+
+    let (_, sources, _) = call(&app, "GET", &format!("{root}/yandex"), c, None).await;
+    grant(
+        &pool,
+        project,
+        user,
+        "metrika",
+        "12345678",
+        sources["target"].as_str().unwrap(),
+        &[],
+    )
+    .await;
+    let metrika = json!({"evidence":{"metrika_landing":{
+        "page_key":"fixed:catalog","url":"https://pizza.ru/kollekcii",
+        "counter_id":"12345678","goal_id":null,
+        "start":day(8),"end":day(2),"complete_through":day(2),
+        "checked_at":Utc::now(),"visits":35,"visitors":31,"target_visits":null
+    }}});
+    sqlx::query(
+        "insert into evaluation_imports
+         (id, project_id, kind, source, tool, report_type, file_name, status, import_key,
+          import_axis, entity_ids, digest, signature, meta, counts)
+         values ($1,$2,'report','api','yandex_metrika','perf','Метрика: входы','imported',
+                 'gate6-metrika-fixture','fixture',array[]::text[],'fixture','fixture',$3,'{}')",
+    )
+    .bind(uuid::Uuid::new_v4())
+    .bind(project)
+    .bind(sqlx::types::Json(metrika))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, report, _) = call(&app, "GET", &format!("{root}/report"), c, None).await;
+    assert_eq!(status, StatusCode::OK, "{report:?}");
+    let facts = report["page_facts"].as_array().unwrap();
+    assert_eq!(facts.len(), 2, "{facts:?}");
+    let fact = |source| {
+        facts
+            .iter()
+            .find(|row| row["scope"]["source"] == source)
+            .unwrap()
+    };
+    let entries = fact("metrika");
+    assert_eq!(entries["scope"]["page_key"], "fixed:catalog");
+    assert_eq!(entries["metrics"][0]["metric"], "entry_visits");
+    assert_eq!(entries["metrics"][0]["value"], "35");
+    assert_eq!(entries["metrics"][0]["previous"], Value::Null);
+    let organic = fact("webmaster");
+    assert_eq!(organic["scope"]["page_key"], "fixed:catalog");
+    assert_eq!(organic["metrics"][1]["metric"], "organic_clicks");
+    assert_eq!(organic["metrics"][1]["value"], "40");
+    assert_eq!(organic["metrics"][1]["previous"]["value"], "32");
+    let percent = organic["metrics"][1]["previous"]["percent"]
+        .as_str()
+        .unwrap();
+    assert_eq!(percent.parse::<rust_decimal::Decimal>().unwrap(), 25.into());
+    let export = report["export"].as_array().unwrap();
+    assert!(
+        export
+            .iter()
+            .any(|row| row[1] == "Входы на страницу" && row[2] == "35 · визиты")
+    );
+    assert!(export.iter().any(|row| row[1] == "Органические клики"
+        && row[2] == "40 · клики"
+        && row[3].as_str().unwrap().contains("25")));
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("{root}/report/export.csv"))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let csv = response.into_body().collect().await.unwrap().to_bytes();
+    let csv = std::str::from_utf8(&csv).unwrap();
+    assert!(csv.contains("Органические клики,40 · клики"));
+    assert!(csv.contains("Входы на страницу,35 · визиты"));
+    let (_, product_report, _) = call(
+        &app,
+        "GET",
+        &format!("{root}/report?product={product}"),
+        c,
+        None,
+    )
+    .await;
+    assert!(!product_report.to_string().contains("/kollekcii"));
+    let imports = active_count().await;
+    let (_, same, _) = call(&app, "GET", &format!("{root}/report"), c, None).await;
+    assert_eq!(same["page_facts"], report["page_facts"]);
+    assert_eq!(active_count().await, imports);
 }
