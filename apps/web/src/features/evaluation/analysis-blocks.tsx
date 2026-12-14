@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { directRegistryHash } from './active-tool';
+import { ConfirmedBusiness } from './confirmed-business';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
 import { JournalBody } from './journal';
 import { RegistryLandings } from './registry-landings';
@@ -89,6 +90,7 @@ const period = (
  */
 export function AnalysisBlocks({
   data,
+  direct,
   view,
   scope,
   showSharedHeading,
@@ -96,6 +98,7 @@ export function AnalysisBlocks({
   productId,
 }: {
   data: AnalysisData;
+  direct: boolean;
   view: EvaluationDataView | undefined;
   scope: 'company' | 'product';
   showSharedHeading: boolean;
@@ -159,6 +162,7 @@ export function AnalysisBlocks({
           <div className='flex flex-col gap-3 border-t border-line px-4 py-3 text-sm'>
             <BlockBody
               block={block.block}
+              direct={direct}
               checks={data.finance_checks}
               view={view}
               projectId={projectId}
@@ -305,12 +309,14 @@ function InputsBody({
 
 function BlockBody({
   block,
+  direct,
   checks,
   view,
   projectId,
   productId,
 }: {
   block: EvaluationBlock;
+  direct: boolean;
   checks: EvaluationFinanceCheckView[];
   view: EvaluationDataView | undefined;
   projectId: string;
@@ -367,6 +373,14 @@ function BlockBody({
     case 'bridge':
       return (
         <>
+          {direct && (
+            <ConfirmedBusiness
+              projectId={projectId}
+              productId={productId}
+              placement='yandex_rsya'
+              editable
+            />
+          )}
           {(view?.bridge.length ?? 0) === 0 && (
             <p className={note}>{t(`${k}.none`)}</p>
           )}
@@ -385,7 +399,18 @@ function BlockBody({
         </>
       );
     case 'finance':
-      return <FinanceBody checks={checks} view={view} />;
+      return (
+        <>
+          <FinanceBody checks={checks} view={view} />
+          {direct && (
+            <ConfirmedBusiness
+              projectId={projectId}
+              productId={productId}
+              placement='yandex_rsya'
+            />
+          )}
+        </>
+      );
     case 'journal':
       return (
         <JournalBody view={view} projectId={projectId} productId={productId} />

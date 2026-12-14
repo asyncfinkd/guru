@@ -14,6 +14,10 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import {
+  businessQuery,
+  ConfirmedBusiness,
+} from '../evaluation/confirmed-business';
 import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
 import { reveal, stepAnchor } from '../gates/sidebar-anchors';
 import { StatusPill } from '../starting-point/status-pill';
@@ -59,7 +63,7 @@ function Section({
 }: {
   id: string;
   title: string;
-  status: string;
+  status?: string;
   ready: boolean;
   lead: string;
   open?: boolean;
@@ -75,10 +79,12 @@ function Section({
         <span className='inline-flex flex-col gap-0.5 align-top'>
           <span className='flex flex-wrap items-center gap-2'>
             <strong className='text-sm font-semibold'>{title}</strong>
-            <StatusPill
-              status={ready ? 'ready' : 'not_started'}
-              label={status}
-            />
+            {status && (
+              <StatusPill
+                status={ready ? 'ready' : 'not_started'}
+                label={status}
+              />
+            )}
           </span>
           <span className='text-xs text-ink-muted'>{lead}</span>
         </span>
@@ -127,6 +133,9 @@ export function ReportSections({
 }) {
   const { t } = useTranslation();
   const query = useQuery(projectReportQuery(projectId, productId));
+  const business = useQuery(businessQuery(projectId, productId ?? null));
+  const hasBusiness =
+    business.data?.some((period) => period.records.length > 0) ?? false;
   const [problem, setProblem] = useState<string | null>(null);
   if (query.isPending) return <Skeleton className='h-60' />;
   if (query.isError)
@@ -234,11 +243,15 @@ export function ReportSections({
       <Section
         id={anchor('efficiency')}
         title={t(`${k}.efficiency.title`)}
-        status={t(`${k}.efficiency.status`)}
-        ready={false}
+        status={
+          business.isSuccess
+            ? t(`${k}.efficiency.${hasBusiness ? 'confirmed' : 'status'}`)
+            : undefined
+        }
+        ready={hasBusiness}
         lead={t(`${k}.efficiency.lead`)}
       >
-        {(['fact', 'timing', 'hypotheses', 'causality', 'next'] as const).map(
+        {(['timing', 'hypotheses', 'causality', 'next'] as const).map(
           (part) => (
             <p key={part}>
               <strong>{t(`${k}.efficiency.${part}.label`)}</strong>{' '}
@@ -247,7 +260,10 @@ export function ReportSections({
           ),
         )}
         <p>{t(`${k}.efficiency.caveat`)}</p>
-        <NoSources mode={t('reports.baseline.mode.current')} />
+        <ConfirmedBusiness
+          projectId={projectId}
+          productId={productId ?? null}
+        />
       </Section>
 
       <Section

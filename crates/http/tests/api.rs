@@ -16368,6 +16368,199 @@ async fn eval_post(app: &Router, cookie: &str, uri: &str, body: Value) -> Res {
 
 /// #57: link the same eligible version in both gates without comparing another placement or all-goals conversions.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "business-evidence@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let root = format!("/api/projects/{project}");
+    let base = format!("{root}/evaluation");
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Подарки"})),
+        None,
+    )
+    .await;
+    let product = call(
+        &app, "POST", &format!("{root}/products"), c,
+        Some(json!({"name":"Коза","continuum":"pure_product","primary_category_id":category.body["id"]})), None,
+    ).await;
+    let product = product.body["id"].as_str().unwrap();
+    let landing = "https://shop.example/simvol-2027-koza";
+    let config = call(
+        &app,
+        "PUT",
+        &format!("{root}/marketing-system"),
+        c,
+        Some(json!({"platform":{"products":{product:landing}},"infra":[],"channels":[]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(config.status, StatusCode::OK, "{:?}", config.body);
+
+    let mut sheets = eval_direct_search("3000");
+    let rows = sheets[0]["rows"].as_array_mut().unwrap();
+    rows[2][0] = json!("Период: 01.11.2026 - 07.11.2026");
+    rows[10][2] = json!("551");
+    let entry = json!({"tool":"yandex_search","product_id":null});
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &format!("{base}/imports/preview"),
+        json!({"file_name":"report.xlsx","sheets":sheets,"entry":entry}),
+    )
+    .await;
+    let mut meta = preview.body["report"]["meta"].clone();
+    assert!(meta.is_object(), "{:?}", preview.body);
+    meta["confirmed"] = json!(true);
+    let report = eval_post(
+        &app,
+        &cookie,
+        &format!("{base}/imports"),
+        json!({"file_name":"report.xlsx","sheets":sheets,"entry":entry,"meta":meta,"mode":"skip"}),
+    )
+    .await;
+    assert_eq!(
+        report.body["outcome"]["kind"], "imported",
+        "{:?}",
+        report.body
+    );
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    let campaign = data.body["registry"][0]["id"].as_str().unwrap();
+    let linked = call(
+        &app,
+        "PUT",
+        &format!("{base}/registry/{campaign}/landings?placement=yandex_search"),
+        c,
+        Some(
+            json!({"level":"group","entity_id":"551","page_key":format!("product:{product}"),
+            "checked_url":landing,"same_destination":true}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(linked.status, StatusCode::OK, "{:?}", linked.body);
+
+    let business = format!("{base}/business");
+    let scoped = format!("{business}?product_id={product}");
+    let initial = call(&app, "GET", &scoped, c, None, None).await;
+    assert_eq!(initial.status, StatusCode::OK, "{:?}", initial.body);
+    assert_eq!(initial.body[0]["metrics"]["qualified_leads"], Value::Null);
+    let target = initial.body[0]["context"]["target"].clone();
+    assert_eq!(target["report_id"], report.body["import_id"]);
+    let mut lead = json!({"source":"tilda","lead_id":"L1","date":"2026-11-03",
+        "qualification":"qualified","orders":[{"id":"O1","date":"2026-11-03",
+        "status":"awaiting_payment","payments":[],"costs":{}}]});
+    let save = |target: Value, lead: Value, version: &'static str| {
+        let app = &app;
+        let scoped = &scoped;
+        async move {
+            call(
+                app,
+                "PUT",
+                scoped,
+                c,
+                Some(json!({ "target": target, "lead": lead })),
+                Some(version),
+            )
+            .await
+        }
+    };
+    let mut wrong_placement = target.clone();
+    wrong_placement["placement"] = json!("yandex_rsya");
+    assert_eq!(
+        save(wrong_placement, lead.clone(), "0").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    for _ in 0..2 {
+        let saved = save(target.clone(), lead.clone(), "0").await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        assert_eq!(saved.body["version"], 1);
+    }
+    let pending = call(&app, "GET", &scoped, c, None, None).await;
+    assert_eq!(pending.body[0]["metrics"]["qualified_leads"], 1);
+    assert_eq!(pending.body[0]["metrics"]["paid_orders"], Value::Null);
+    assert_eq!(pending.body[0]["metrics"]["received"], Value::Null);
+
+    lead["orders"][0]["status"] = json!("confirmed");
+    lead["orders"][0]["payments"] = json!([{"id":"P1","date":"2026-11-10","amount":"2000",
+        "refunds":[{"id":"R1","date":"2026-11-11","amount":"300"}]}]);
+    lead["orders"][0]["costs"] = json!({"goods":"300","packaging":"0","commission":"0",
+        "seller_shipping":"0","fixed":"0","taxes":"0","other":"0"});
+    let paid = save(target.clone(), lead.clone(), "1").await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    assert_eq!(paid.body["version"], 2);
+    let mut duplicate = lead.clone();
+    duplicate["lead_id"] = json!("L2");
+    duplicate["source"] = json!("workshop");
+    assert_eq!(
+        save(target.clone(), duplicate, "0").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    let company = call(&app, "GET", &business, c, None, None).await;
+    let product_view = call(&app, "GET", &scoped, c, None, None).await;
+    assert_eq!(company.body[0], product_view.body[0]);
+    let row = &product_view.body[0];
+    assert_eq!(row["metrics"]["qualified_leads"], 1);
+    assert_eq!(row["metrics"]["paid_orders"], 1);
+    assert_eq!(row["metrics"]["received"], "1700");
+    assert_eq!(row["metrics"]["qualified_cpl"], row["spend"]);
+    assert_eq!(row["net_profit"], Value::Null);
+
+    let closure = format!("{business}/close?product_id={product}");
+    let closed = call(
+        &app,
+        "PUT",
+        &closure,
+        c,
+        Some(json!({
+            "target":target,"basis":row["profit_basis"],"period_costs":"10"
+        })),
+        None,
+    )
+    .await;
+    assert_eq!(
+        closed.status,
+        StatusCode::NO_CONTENT,
+        "{:?} {:?}",
+        closed.body,
+        row
+    );
+    let confirmed = call(&app, "GET", &scoped, c, None, None).await;
+    assert!(confirmed.body[0]["net_profit"].is_string());
+
+    lead["orders"][0]["payments"][0]["refunds"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"R2","date":"2026-11-13","amount":"100"}));
+    assert_eq!(
+        save(target.clone(), lead.clone(), "1").await.status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(save(target, lead, "2").await.status, StatusCode::OK);
+    let revised = call(&app, "GET", &scoped, c, None, None).await;
+    assert_eq!(revised.body[0]["metrics"]["received"], "1600");
+    assert_eq!(revised.body[0]["net_profit"], Value::Null);
+
+    let entries: i64 = sqlx::query_scalar("select count(*) from evaluation_business_leads")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(entries, 3);
+    let outsider = register(&app, "other-business-evidence@example.com").await;
+    assert_eq!(
+        call(&app, "GET", &scoped, Some(&outsider), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     let app = app(pool.clone(), true);
     let cookie = register(&app, "approved-plan-comparison@example.com").await;

@@ -1,0 +1,351 @@
+//! Gate 4 «Связка с бизнесом»: manually verified commercial outcomes.
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use utoipa::ToSchema;
+
+use crate::money::valid_money;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BusinessSource {
+    Tilda,
+    Workshop,
+    Crm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Qualification {
+    Unverified,
+    Qualified,
+    Duplicate,
+    Spam,
+    Test,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderStatus {
+    AwaitingPayment,
+    Confirmed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BusinessLead {
+    pub source: BusinessSource,
+    pub lead_id: String,
+    pub date: NaiveDate,
+    pub qualification: Qualification,
+    pub orders: Vec<BusinessOrder>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BusinessOrder {
+    pub id: String,
+    pub date: NaiveDate,
+    pub status: OrderStatus,
+    pub payments: Vec<BusinessPayment>,
+    pub costs: BusinessCosts,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BusinessCosts {
+    pub goods: Option<Decimal>,
+    pub packaging: Option<Decimal>,
+    pub commission: Option<Decimal>,
+    pub seller_shipping: Option<Decimal>,
+    pub fixed: Option<Decimal>,
+    pub taxes: Option<Decimal>,
+    pub other: Option<Decimal>,
+}
+
+impl BusinessCosts {
+    fn amounts(&self) -> [Option<Decimal>; 7] {
+        [
+            self.goods,
+            self.packaging,
+            self.commission,
+            self.seller_shipping,
+            self.fixed,
+            self.taxes,
+            self.other,
+        ]
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BusinessPayment {
+    pub id: String,
+    pub date: NaiveDate,
+    pub amount: Decimal,
+    pub refunds: Vec<BusinessRefund>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BusinessRefund {
+    pub id: String,
+    pub date: NaiveDate,
+    pub amount: Decimal,
+}
+
+fn external_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+}
+
+fn positive_money(amount: Decimal) -> bool {
+    amount > Decimal::ZERO && valid_money(amount)
+}
+
+impl BusinessLead {
+    pub fn valid(&self, today: NaiveDate) -> bool {
+        if !external_id(&self.lead_id) || self.date > today || self.orders.len() > 100 {
+            return false;
+        }
+        let mut orders = BTreeSet::new();
+        let mut payments = BTreeSet::new();
+        let mut refunds = BTreeSet::new();
+        self.orders.iter().all(|order| {
+            external_id(&order.id)
+                && orders.insert(&order.id)
+                && (self.date..=today).contains(&order.date)
+                && order.payments.len() <= 100
+                && order.costs.amounts().into_iter().flatten().all(valid_money)
+                && (order.status != OrderStatus::AwaitingPayment || order.payments.is_empty())
+                && order.payments.iter().all(|payment| {
+                    external_id(&payment.id)
+                        && payments.insert(&payment.id)
+                        && (order.date..=today).contains(&payment.date)
+                        && positive_money(payment.amount)
+                        && payment.refunds.len() <= 100
+                        && payment.refunds.iter().all(|refund| {
+                            external_id(&refund.id)
+                                && refunds.insert(&refund.id)
+                                && (payment.date..=today).contains(&refund.date)
+                                && positive_money(refund.amount)
+                        })
+                        && payment
+                            .refunds
+                            .iter()
+                            .map(|refund| refund.amount)
+                            .sum::<Decimal>()
+                            <= payment.amount
+                })
+        })
+    }
+
+    /// Keep confirmed monetary events intact. Qualification, order state and costs can be revised.
+    pub fn preserves_events(&self, previous: &Self) -> bool {
+        self.date == previous.date
+            && previous.orders.iter().all(|before| {
+                self.orders.iter().any(|order| {
+                    order.id == before.id
+                        && order.date == before.date
+                        && before.payments.iter().all(|paid| {
+                            order.payments.iter().any(|payment| {
+                                payment.id == paid.id
+                                    && payment.date == paid.date
+                                    && payment.amount == paid.amount
+                                    && paid
+                                        .refunds
+                                        .iter()
+                                        .all(|refund| payment.refunds.contains(refund))
+                            })
+                        })
+                })
+            })
+    }
+
+    pub fn shares_events(&self, other: &Self) -> bool {
+        let orders: BTreeSet<_> = other.orders.iter().map(|order| &order.id).collect();
+        let payments: BTreeSet<_> = other
+            .orders
+            .iter()
+            .flat_map(|order| &order.payments)
+            .map(|payment| &payment.id)
+            .collect();
+        let refunds: BTreeSet<_> = other
+            .orders
+            .iter()
+            .flat_map(|order| &order.payments)
+            .flat_map(|payment| &payment.refunds)
+            .map(|refund| &refund.id)
+            .collect();
+        self.orders.iter().any(|order| {
+            orders.contains(&order.id)
+                || order.payments.iter().any(|payment| {
+                    payments.contains(&payment.id)
+                        || payment
+                            .refunds
+                            .iter()
+                            .any(|refund| refunds.contains(&refund.id))
+                })
+        })
+    }
+}
+
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct BusinessMetrics {
+    pub qualified_leads: Option<u64>,
+    pub excluded_leads: u64,
+    pub unverified_leads: u64,
+    pub paid_orders: Option<u64>,
+    pub payments: Option<Decimal>,
+    pub refunds: Option<Decimal>,
+    pub received: Option<Decimal>,
+    pub verified_costs: Option<Decimal>,
+    pub qualified_cpl: Option<Decimal>,
+    pub paid_order_cost: Option<Decimal>,
+}
+
+pub fn metrics<'a>(
+    leads: impl Iterator<Item = &'a BusinessLead>,
+    spend: Option<Decimal>,
+) -> BusinessMetrics {
+    let mut result = BusinessMetrics::default();
+    for lead in leads {
+        match lead.qualification {
+            Qualification::Qualified => *result.qualified_leads.get_or_insert(0) += 1,
+            Qualification::Unverified => result.unverified_leads += 1,
+            _ => result.excluded_leads += 1,
+        }
+        if lead.qualification != Qualification::Qualified {
+            continue;
+        }
+        for order in &lead.orders {
+            let paid: Decimal = order.payments.iter().map(|payment| payment.amount).sum();
+            let refunds: Decimal = order
+                .payments
+                .iter()
+                .flat_map(|p| &p.refunds)
+                .map(|refund| refund.amount)
+                .sum();
+            if paid > Decimal::ZERO {
+                *result.payments.get_or_insert(Decimal::ZERO) += paid;
+                *result.refunds.get_or_insert(Decimal::ZERO) += refunds;
+                *result.received.get_or_insert(Decimal::ZERO) += paid - refunds;
+                if order.status != OrderStatus::Cancelled && paid > refunds {
+                    *result.paid_orders.get_or_insert(0) += 1;
+                }
+            }
+            for amount in order.costs.amounts().into_iter().flatten() {
+                *result.verified_costs.get_or_insert(Decimal::ZERO) += amount;
+            }
+        }
+    }
+    let per = |count: Option<u64>| {
+        spend
+            .zip(count.filter(|count| *count > 0))
+            .map(|(spend, count)| (spend / Decimal::from(count)).round_dp(2))
+    };
+    result.qualified_cpl = per(result.qualified_leads);
+    result.paid_order_cost = per(result.paid_orders);
+    result
+}
+
+/// The operator separately confirms that the period's receipts, refunds and expenses are complete.
+pub fn net_profit<'a>(
+    mut leads: impl Iterator<Item = &'a BusinessLead>,
+    metrics: &BusinessMetrics,
+    spend: Option<Decimal>,
+    period_costs: Decimal,
+) -> Option<Decimal> {
+    if !valid_money(period_costs)
+        || leads.any(|lead| {
+            lead.qualification == Qualification::Unverified
+                || (lead.qualification == Qualification::Qualified
+                    && lead
+                        .orders
+                        .iter()
+                        .any(|order| order.costs.amounts().contains(&None)))
+        })
+    {
+        return None;
+    }
+    Some(
+        metrics.received.unwrap_or_default()
+            - metrics.verified_costs.unwrap_or_default()
+            - spend?
+            - period_costs,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn business_link_counts_unique_orders_and_deducts_partial_refunds_once() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let mut lead = BusinessLead {
+            source: BusinessSource::Tilda,
+            lead_id: "L1".into(),
+            date,
+            qualification: Qualification::Qualified,
+            orders: vec![BusinessOrder {
+                id: "O1".into(),
+                date,
+                status: OrderStatus::AwaitingPayment,
+                payments: vec![],
+                costs: BusinessCosts::default(),
+            }],
+        };
+        let calculate = |lead| metrics(std::iter::once(lead), Some(Decimal::from(30)));
+        let pending = calculate(&lead);
+        assert_eq!(pending.qualified_cpl, Some(Decimal::from(30)));
+        assert_eq!(pending.paid_order_cost, None);
+        assert_eq!(pending.received, None);
+
+        lead.orders[0].status = OrderStatus::Confirmed;
+        lead.orders[0].payments.push(BusinessPayment {
+            id: "P1".into(),
+            date,
+            amount: Decimal::from(100),
+            refunds: vec![BusinessRefund {
+                id: "R1".into(),
+                date,
+                amount: Decimal::from(20),
+            }],
+        });
+        assert!(lead.valid(date));
+        let paid = calculate(&lead);
+        assert_eq!(paid.paid_orders, Some(1));
+        assert_eq!(paid.paid_order_cost, Some(Decimal::from(30)));
+        assert_eq!(paid.received, Some(Decimal::from(80)));
+        assert_eq!(paid.verified_costs, None);
+        let spend = Some(Decimal::from(30));
+        assert_eq!(
+            net_profit(std::iter::once(&lead), &paid, spend, Decimal::ZERO),
+            None
+        );
+        lead.orders[0].costs = BusinessCosts {
+            goods: Some(Decimal::from(20)),
+            packaging: Some(Decimal::ZERO),
+            commission: Some(Decimal::ZERO),
+            seller_shipping: Some(Decimal::ZERO),
+            fixed: Some(Decimal::ZERO),
+            taxes: Some(Decimal::from(10)),
+            other: Some(Decimal::ZERO),
+        };
+        let with_costs = calculate(&lead);
+        assert_eq!(
+            net_profit(std::iter::once(&lead), &with_costs, spend, Decimal::from(5)),
+            Some(Decimal::from(15))
+        );
+        assert_eq!(
+            net_profit(std::iter::once(&lead), &with_costs, None, Decimal::ZERO),
+            None
+        );
+
+        let previous = lead.clone();
+        lead.orders[0].payments[0].refunds[0].amount = Decimal::from(101);
+        assert!(!lead.preserves_events(&previous));
+        assert!(!lead.valid(date));
+    }
+}

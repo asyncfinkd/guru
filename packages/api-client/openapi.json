@@ -2155,6 +2155,248 @@
         }
       }
     },
+    "/api/projects/{id}/evaluation/business": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "operationId": "get_business",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "The product subsection; absent = the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BusinessPeriod"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "evaluation"
+        ],
+        "operationId": "save_business",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Lead revision, 0 to create",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "The product subsection; absent = the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessRevision"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/business/close": {
+      "put": {
+        "tags": [
+          "evaluation"
+        ],
+        "operationId": "close_business",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "The product subsection; absent = the company.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessCloseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/evaluation/data": {
       "get": {
         "tags": [
@@ -24958,6 +25200,445 @@
           }
         }
       },
+      "BusinessCloseInput": {
+        "type": "object",
+        "required": [
+          "target",
+          "basis",
+          "period_costs"
+        ],
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "period_costs": {
+            "type": "string"
+          },
+          "previous_period_costs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/BusinessTarget"
+          }
+        }
+      },
+      "BusinessContext": {
+        "type": "object",
+        "required": [
+          "target",
+          "campaign",
+          "external_campaign_id",
+          "account_id",
+          "page_url",
+          "period_start",
+          "period_end",
+          "currency",
+          "time_zone",
+          "attribution",
+          "vat",
+          "coverage"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "attribution": {
+            "type": "string"
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "external_campaign_id": {
+            "type": "string"
+          },
+          "page_url": {
+            "type": "string"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "target": {
+            "$ref": "#/components/schemas/BusinessTarget"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "vat": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessCosts": {
+        "type": "object",
+        "properties": {
+          "commission": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fixed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goods": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "other": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "packaging": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seller_shipping": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taxes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BusinessInput": {
+        "type": "object",
+        "required": [
+          "target",
+          "lead"
+        ],
+        "properties": {
+          "lead": {
+            "$ref": "#/components/schemas/BusinessLead"
+          },
+          "target": {
+            "$ref": "#/components/schemas/BusinessTarget"
+          }
+        }
+      },
+      "BusinessLead": {
+        "type": "object",
+        "required": [
+          "source",
+          "lead_id",
+          "date",
+          "qualification",
+          "orders"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "lead_id": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessOrder"
+            }
+          },
+          "qualification": {
+            "$ref": "#/components/schemas/Qualification"
+          },
+          "source": {
+            "$ref": "#/components/schemas/BusinessSource"
+          }
+        }
+      },
+      "BusinessMetrics": {
+        "type": "object",
+        "required": [
+          "excluded_leads",
+          "unverified_leads"
+        ],
+        "properties": {
+          "excluded_leads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "paid_order_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paid_orders": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "payments": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qualified_cpl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qualified_leads": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "received": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refunds": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unverified_leads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "verified_costs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BusinessOrder": {
+        "type": "object",
+        "required": [
+          "id",
+          "date",
+          "status",
+          "payments",
+          "costs"
+        ],
+        "properties": {
+          "costs": {
+            "$ref": "#/components/schemas/BusinessCosts"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessPayment"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          }
+        }
+      },
+      "BusinessPayment": {
+        "type": "object",
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "refunds"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessRefund"
+            }
+          }
+        }
+      },
+      "BusinessPeriod": {
+        "type": "object",
+        "required": [
+          "context",
+          "accepts_new",
+          "metrics",
+          "records"
+        ],
+        "properties": {
+          "accepts_new": {
+            "type": "boolean"
+          },
+          "context": {
+            "$ref": "#/components/schemas/BusinessContext"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/BusinessMetrics"
+          },
+          "net_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_costs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profit_basis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessRevision"
+            }
+          },
+          "spend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BusinessRefund": {
+        "type": "object",
+        "required": [
+          "id",
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessRevision": {
+        "type": "object",
+        "required": [
+          "target",
+          "version",
+          "lead",
+          "confirmed_at"
+        ],
+        "properties": {
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lead": {
+            "$ref": "#/components/schemas/BusinessLead"
+          },
+          "target": {
+            "$ref": "#/components/schemas/BusinessTarget"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BusinessSource": {
+        "type": "string",
+        "enum": [
+          "tilda",
+          "workshop",
+          "crm"
+        ]
+      },
+      "BusinessTarget": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "placement",
+          "report_id",
+          "page_key"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "CalendarAction": {
         "type": "string",
         "description": "A button on an event card.",
@@ -41456,6 +42137,14 @@
           "cta_alternative"
         ]
       },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "awaiting_payment",
+          "confirmed",
+          "cancelled"
+        ]
+      },
       "Outcome": {
         "type": "string",
         "description": "«Работает» / «Не работает» of «Проверка результата».",
@@ -47198,6 +47887,16 @@
             "description": "«Журнал и выводы»."
           }
         }
+      },
+      "Qualification": {
+        "type": "string",
+        "enum": [
+          "unverified",
+          "qualified",
+          "duplicate",
+          "spam",
+          "test"
+        ]
       },
       "Question": {
         "type": "string",

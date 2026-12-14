@@ -1,7 +1,7 @@
 //! One `tracing` event per `/api` request after the response: method, path, status, duration,
 //! request id, the user when known and, for every method except GET, the request body with
 //! secrets masked. In production these JSON lines go from journald to Loki (docs/DEPLOY.md).
-//! Query strings are never logged.
+//! Query strings and manual business-confirmation bodies are never logged.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
@@ -63,7 +63,7 @@ pub async fn log_request(req: Request, next: Next) -> Response {
         let Ok(bytes) = axum::body::to_bytes(body, crate::BODY_LIMIT_BYTES).await else {
             return (StatusCode::PAYLOAD_TOO_LARGE, "request body too large").into_response();
         };
-        let logged = body_for_log(&bytes);
+        let logged = logs_body(&path).then(|| body_for_log(&bytes)).flatten();
         (Request::from_parts(parts, Body::from(bytes)), logged)
     };
 
@@ -80,6 +80,11 @@ pub async fn log_request(req: Request, next: Next) -> Response {
         log_line!(info, request_body, %method, path, status, duration_ms, request_id, user_id);
     }
     response
+}
+
+fn logs_body(path: &str) -> bool {
+    !(path.starts_with("/api/projects/")
+        && (path.ends_with("/evaluation/business") || path.ends_with("/evaluation/business/close")))
 }
 
 /// The body as it goes into the log: JSON with secrets masked, a size note for anything else,
@@ -134,6 +139,15 @@ fn truncate(text: String) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn manual_business_payloads_are_excluded_from_request_logs() {
+        assert!(!logs_body("/api/projects/project-id/evaluation/business"));
+        assert!(!logs_body(
+            "/api/projects/project-id/evaluation/business/close"
+        ));
+        assert!(logs_body("/api/projects/project-id/evaluation/imports"));
+    }
 
     #[test]
     fn masks_secrets_at_any_depth() {

@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure } from '../../components/disclosure';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
+import { ConfirmedBusiness } from '../evaluation/confirmed-business';
 import { CompanyGoalMetricLink } from '../starting-point/company-goal-metric-link';
 import { CompanyAladdinParts } from './company-aladdin';
 import {
@@ -403,7 +404,6 @@ function InputsPart({
         />
       </div>
       <div className='flex flex-col gap-1 text-sm text-ink-muted'>
-        <span>{t(`${k}.inputs.noFacts`)}</span>
         {inputs.product_campaigns ? (
           <ProductCampaignRegistry rows={inputs.product_campaigns} />
         ) : (
@@ -428,6 +428,10 @@ function InputsPart({
           ))}
         </span>
       </div>
+      <ConfirmedBusiness
+        projectId={scope.projectId}
+        productId={scope.product?.id ?? null}
+      />
     </div>
   );
 }

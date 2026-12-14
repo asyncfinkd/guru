@@ -92,7 +92,10 @@ const json = (body: unknown) =>
   });
 
 function renderSections(report: ProjectReport, productId?: string) {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(report));
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (request) => {
+    const url = request instanceof Request ? request.url : String(request);
+    return json(url.includes('/evaluation/business') ? [] : report);
+  });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -138,7 +141,9 @@ describe('Report sections (docs/domain/03 «Report sections (live 2.3.526)»)', 
     expect(
       screen.getByText('Источник сопоставления · Источник не установлен'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Нет подтверждённых данных')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Нет подтверждённых данных'),
+    ).toBeInTheDocument();
     expect(screen.getByText('0 задач')).toBeInTheDocument();
     expect(
       screen.getByText(

@@ -122,6 +122,7 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::evaluation_approved::router())
                 .merge(routes::evaluation_import::router())
                 .merge(routes::evaluation_data::router())
+                .merge(routes::evaluation_business::router())
                 .merge(routes::evaluation_landings::router())
                 .merge(routes::evaluation_plans::router())
                 .merge(routes::implementation_blog::router())
