@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "doctor": "react-doctor --no-telemetry --no-supply-chain",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:journeys": "node e2e/gate-journeys.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",
@@ -36,6 +37,7 @@
     "eslint-plugin-react-hooks": "^5",
     "globals": "^15",
     "jsdom": "^25",
+    "playwright": "1.66.0",
     "react-doctor": "0.9.23",
     "tailwindcss": "^4",
     "typescript": "^5.7",
