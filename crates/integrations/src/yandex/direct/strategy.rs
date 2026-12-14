@@ -43,6 +43,8 @@ fn strategy(row: &Value, scope: DirectLimitScope) -> Option<DirectStrategySettin
         "WEEKLY_CLICK_PACKAGE" => ("WeeklyClickPackage", Some(Clicks)),
         "AVERAGE_CPC" => ("AverageCpc", Some(Clicks)),
         "AVERAGE_CPA" => ("AverageCpa", Some(Clicks)),
+        "AVERAGE_CPA_MULTIPLE_GOALS" => ("AverageCpaMultipleGoals", Some(Clicks)),
+        "MAXIMUM_VISIBILITY" => ("MaximumVisibility", None),
         "AVERAGE_CRR" => ("AverageCrr", Some(Clicks)),
         "WB_MAXIMUM_CONVERSION_RATE" => ("WbMaximumConversionRate", Some(Clicks)),
         "MAX_PROFIT" => ("MaxProfit", Some(Clicks)),
