@@ -83,6 +83,8 @@ pub struct EvalLandingResult {
     pub(super) incomplete: BTreeSet<Metric>,
     #[serde(skip)]
     pub(super) complete_scope: bool,
+    #[serde(skip)]
+    pub(super) page_key: Option<String>,
     pub report_id: Uuid,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
@@ -622,7 +624,8 @@ fn collect_results(
                 })
                 .filter(|l| same_interval(l, from, to))
         };
-        let mut by_page: BTreeMap<(String, Option<Uuid>), LandingTotals> = BTreeMap::new();
+        let mut by_page: BTreeMap<(String, Option<Uuid>, Option<String>), LandingTotals> =
+            BTreeMap::new();
         let mut campaign_by_interval = BTreeMap::new();
         let mut unassigned = Vec::new();
         for record in &report.records {
@@ -658,7 +661,10 @@ fn collect_results(
                             && !links.iter().any(|detail| {
                                 detail.entity_kind != "campaign"
                                     && (detail.page_url != campaign.page_url
-                                        || detail.product_id != campaign.product_id)
+                                        || detail.product_id != campaign.product_id
+                                        || (!latest_only
+                                            && campaign.product_id.is_none()
+                                            && detail.page_key != campaign.page_key))
                                     && (detail
                                         .effective_from
                                         .is_some_and(|date| from < date && date <= to)
@@ -683,7 +689,11 @@ fn collect_results(
                 continue;
             }
             let totals = by_page
-                .entry((link.page_url.clone(), link.product_id))
+                .entry((
+                    link.page_url.clone(),
+                    link.product_id,
+                    (!latest_only && link.product_id.is_none()).then(|| link.page_key.clone()),
+                ))
                 .or_default();
             for metric in LANDING_METRICS {
                 if let Some(value) = record.metric(metric) {
@@ -693,25 +703,30 @@ fn collect_results(
                 }
             }
         }
-        out.extend(by_page.into_iter().map(|((page_url, product_id), totals)| {
-            EvalLandingResult {
-                complete_scope: unassigned
-                    .iter()
-                    .all(|urls| !urls.is_empty() && !urls.contains(&page_url)),
-                incomplete: totals.incomplete,
-                report_id: report.import.id,
-                period_start: start,
-                period_end: end,
-                source: report.import.file_name.clone(),
-                page_url,
-                product_id,
-                currency: report.meta.currency.clone(),
-                impressions: totals.metrics.get(&Metric::Impressions).copied(),
-                clicks: totals.metrics.get(&Metric::Clicks).copied(),
-                spend: totals.metrics.get(&Metric::Spend).copied(),
-                conversions: totals.metrics.get(&Metric::Conversions).copied(),
-            }
-        }));
+        out.extend(
+            by_page
+                .into_iter()
+                .map(
+                    |((page_url, product_id, page_key), totals)| EvalLandingResult {
+                        complete_scope: unassigned
+                            .iter()
+                            .all(|urls| !urls.is_empty() && !urls.contains(&page_url)),
+                        incomplete: totals.incomplete,
+                        report_id: report.import.id,
+                        period_start: start,
+                        period_end: end,
+                        source: report.import.file_name.clone(),
+                        page_url,
+                        product_id,
+                        page_key,
+                        currency: report.meta.currency.clone(),
+                        impressions: totals.metrics.get(&Metric::Impressions).copied(),
+                        clicks: totals.metrics.get(&Metric::Clicks).copied(),
+                        spend: totals.metrics.get(&Metric::Spend).copied(),
+                        conversions: totals.metrics.get(&Metric::Conversions).copied(),
+                    },
+                ),
+        );
     }
     out
 }

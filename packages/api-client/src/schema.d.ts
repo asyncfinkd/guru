@@ -7257,12 +7257,13 @@ export interface components {
             /** Format: uuid */
             linked_version_id?: string | null;
             metrics: components["schemas"]["EvalApprovedMetric"][];
+            page_key?: string | null;
             /** Format: date */
             period_end: string;
             /** Format: date */
             period_start: string;
             /** Format: uuid */
-            product_id: string;
+            product_id?: string | null;
             source?: string | null;
             versions: components["schemas"]["EvalApprovedChoice"][];
         };
@@ -17127,6 +17128,7 @@ export interface operations {
             query: {
                 placement: components["schemas"]["EvaluationTool"];
                 product_id?: string | null;
+                company_only?: boolean | null;
                 version_id?: string | null;
                 report_id?: string | null;
             };

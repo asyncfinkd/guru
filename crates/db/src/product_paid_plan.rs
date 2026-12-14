@@ -56,9 +56,9 @@ pub async fn version(
 }
 
 #[derive(Debug, FromRow)]
-pub struct ProductVersion {
+pub struct ComparisonVersion {
     pub id: Uuid,
-    pub product_id: Uuid,
+    pub product_id: Option<Uuid>,
     pub approved_at: DateTime<Utc>,
     pub snapshot: Json<Value>,
 }
@@ -69,10 +69,10 @@ pub async fn comparison_versions(
     project: Uuid,
     placement: Placement,
     product: Option<Uuid>,
-) -> Result<Vec<ProductVersion>, sqlx::Error> {
+) -> Result<Vec<ComparisonVersion>, sqlx::Error> {
     sqlx::query_as(
         "select id, product_id, approved_at, snapshot from product_paid_plan_versions
-        where project_id = $1 and placement = $2 and product_id is not null
+        where project_id = $1 and placement = $2
           and ($3::uuid is null or product_id = $3)
         order by approved_at desc, id desc",
     )

@@ -9,7 +9,7 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use guru_db::evaluation::{CampaignRow, EvaluationData};
 use guru_db::evaluation_landings::{self, Confirmation};
 use guru_db::evaluation_plans::{self as db, ApprovedLink, ApprovedLinkInput};
-use guru_db::product_paid_plan::{self, Placement, ProductVersion};
+use guru_db::product_paid_plan::{self, ComparisonVersion, Placement};
 use guru_domain::evaluation_import::{Meta, Metric, Metrics};
 use guru_domain::evaluation_plan::{ApprovedPlan, deviation};
 use guru_domain::evaluation_tools::Tool;
@@ -21,6 +21,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::routes::company_paid_plan::CompanyPlanSnapshot;
 use crate::routes::evaluation_landings::{
     self as landings, EvalLandingResult, ReportRows, Sources,
 };
@@ -39,6 +40,7 @@ pub fn router() -> Router<AppState> {
 pub struct EvalApprovedQuery {
     pub placement: Tool,
     pub product_id: Option<Uuid>,
+    pub company_only: Option<bool>,
     pub version_id: Option<Uuid>,
     pub report_id: Option<Uuid>,
 }
@@ -84,7 +86,9 @@ pub struct EvalApprovedComparison {
     pub campaign_name: String,
     pub account_id: String,
     pub external_id: String,
-    pub product_id: Uuid,
+    pub product_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_key: Option<String>,
     pub landing_url: String,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
@@ -97,7 +101,8 @@ pub struct EvalApprovedComparison {
 
 struct Version {
     id: Uuid,
-    product_id: Uuid,
+    product_id: Option<Uuid>,
+    page_key: Option<String>,
     approved_at: DateTime<Utc>,
     landing: String,
     plan: ApprovedPlan,
@@ -125,7 +130,39 @@ fn forecast(values: [(Metric, Option<f64>); 4]) -> Metrics {
         .collect()
 }
 
-fn decode(row: ProductVersion, tool: Tool) -> Option<Version> {
+fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
+    if row.product_id.is_none() {
+        let snapshot: CompanyPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
+        let source = snapshot.source;
+        let mut metrics = forecast([
+            (Metric::Clicks, snapshot.clicks.map(f64::from)),
+            (Metric::Conversions, snapshot.conversions),
+            (Metric::Spend, None),
+            (Metric::Impressions, None),
+        ]);
+        if let Some(budget) = snapshot.budget {
+            metrics.insert(Metric::Spend, budget.parse().ok()?);
+        }
+        return Some(Version {
+            id: row.id,
+            product_id: None,
+            page_key: Some(source.page.key),
+            approved_at: row.approved_at,
+            landing: landings::destination(&source.page.url)?,
+            plan: ApprovedPlan {
+                tool: Some(source.placement),
+                period_start: source.period.start,
+                period_end: source.period.end,
+                currency: "RUB".into(),
+                time_zone: "Europe/Moscow".into(),
+                conversion_definition: String::new(),
+                metrics,
+            },
+            coverage: String::new(),
+            vat: String::new(),
+            attribution: String::new(),
+        });
+    }
     let (landing, plan, coverage, vat, attribution) = match tool {
         Tool::YandexSearch => {
             let snapshot: SearchPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
@@ -188,6 +225,7 @@ fn decode(row: ProductVersion, tool: Tool) -> Option<Version> {
     Some(Version {
         id: row.id,
         product_id: row.product_id,
+        page_key: None,
         approved_at: row.approved_at,
         landing: landings::destination(&landing)?,
         plan,
@@ -198,6 +236,15 @@ fn decode(row: ProductVersion, tool: Tool) -> Option<Version> {
 }
 
 impl Version {
+    fn matches_landing(&self, landing: &Confirmation) -> bool {
+        self.product_id == landing.product_id
+            && self.landing == landing.page_url
+            && self
+                .page_key
+                .as_ref()
+                .is_none_or(|key| *key == landing.page_key)
+    }
+
     fn choice(&self) -> EvalApprovedChoice {
         EvalApprovedChoice {
             id: self.id,
@@ -239,8 +286,14 @@ async fn versions(
     )
 }
 
-fn slot(product: Uuid, start: NaiveDate, end: NaiveDate) -> String {
-    format!("{product}/{start}/{end}")
+fn slot(landing: &Confirmation, start: NaiveDate, end: NaiveDate) -> String {
+    match landing.product_id {
+        Some(product) => format!("{product}/{start}/{end}"),
+        None => format!(
+            "company/{start}/{end}/{}/{}",
+            landing.page_key, landing.page_url
+        ),
+    }
 }
 
 fn active_landings(links: &[Confirmation], start: NaiveDate, end: NaiveDate) -> Vec<&Confirmation> {
@@ -264,7 +317,7 @@ pub(super) async fn change_link(
 ) -> ApiResult<()> {
     let (key, _) = placement(tool)?;
     let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
-    Sources::for_report(&data, campaign, key, None)?;
+    let sources = Sources::for_report(&data, campaign, key, None)?;
     if remove {
         db::remove_approved_link(&state.pool, project, campaign, key, version_id).await?;
         return Ok(());
@@ -272,23 +325,28 @@ pub(super) async fn change_link(
     let version = versions(state, project, None, tool).await?.into_iter()
         .find(|version| version.id == version_id && version.eligible_at_start())
         .ok_or_else(|| ApiError::validation("approved_version_id", "Версия плана должна быть утверждена до начала периода и соответствовать месту показа."))?;
+    if version.product_id.is_none()
+        && !sources.reports.iter().any(|report| {
+            report.meta.period_start == Some(version.plan.period_start)
+                && report.meta.period_end == Some(version.plan.period_end)
+        })
+    {
+        return Err(ApiError::validation(
+            "approved_version_id",
+            "Для этого периода нет подтверждённого отчёта кампании.",
+        ));
+    }
     let links = evaluation_landings::history(&state.pool, project, campaign, key).await?;
     let landing = active_landings(&links, version.plan.period_start, version.plan.period_end)
         .into_iter()
-        .find(|link| {
-            link.product_id == Some(version.product_id) && link.page_url == version.landing
-        })
+        .find(|link| version.matches_landing(link))
         .ok_or_else(|| {
             ApiError::validation(
                 "approved_version_id",
                 "Версия плана не соответствует подтверждённой странице кампании на этот период.",
             )
         })?;
-    let period_slot = slot(
-        version.product_id,
-        version.plan.period_start,
-        version.plan.period_end,
-    );
+    let period_slot = slot(landing, version.plan.period_start, version.plan.period_end);
     match db::set_approved_link(
         &state.pool,
         ApprovedLinkInput {
@@ -322,7 +380,8 @@ fn metric_reason(
     landing: &EvalLandingResult,
 ) -> Option<EvalApprovedReason> {
     use EvalApprovedReason::*;
-    if version.plan.tool == Some(Tool::YandexRsya) && version.coverage.is_empty() {
+    let company = version.product_id.is_none();
+    if !company && version.plan.tool == Some(Tool::YandexRsya) && version.coverage.is_empty() {
         return Some(PlanComparisonMissing);
     }
     let Meta {
@@ -340,7 +399,7 @@ fn metric_reason(
         .get("evidence")
         .and_then(|e| e.get("direct_requested_end"))
         .is_some_and(|v| !v.is_null());
-    if !landing.complete_scope || !same(&version.coverage, coverage) || partial {
+    if !landing.complete_scope || (!company && !same(&version.coverage, coverage)) || partial {
         return Some(Coverage);
     }
     if !same(&version.plan.time_zone, time_zone) {
@@ -355,6 +414,9 @@ fn metric_reason(
         }
     }
     if metric == Metric::Conversions {
+        if company {
+            return Some(Goal);
+        }
         if !same(
             &version.plan.conversion_definition,
             &report.meta.conversion_definition,
@@ -449,15 +511,18 @@ impl ComparisonInput<'_> {
         for ((start, end), report) in windows {
             let mut pages = BTreeSet::new();
             for landing in active_landings(landings, start, end) {
-                let Some(product_id) = landing.product_id else {
-                    continue;
-                };
-                if !pages.insert((product_id, landing.page_url.as_str()))
-                    || self.query.product_id.is_some_and(|id| id != product_id)
+                let product_id = landing.product_id;
+                let page_key = product_id.is_none().then_some(landing.page_key.as_str());
+                if !pages.insert((product_id, page_key, landing.page_url.as_str()))
+                    || self
+                        .query
+                        .product_id
+                        .is_some_and(|id| Some(id) != product_id)
+                    || self.query.company_only.unwrap_or(false) && product_id.is_some()
                 {
                     continue;
                 }
-                let period_slot = slot(product_id, start, end);
+                let period_slot = slot(landing, start, end);
                 let linked = self.saved.iter().find(|link| {
                     link.campaign_id == self.campaign.id && link.period_slot == period_slot
                 });
@@ -465,8 +530,7 @@ impl ComparisonInput<'_> {
                     .versions
                     .iter()
                     .filter(|v| {
-                        v.product_id == product_id
-                            && v.landing == landing.page_url
+                        v.matches_landing(landing)
                             && v.plan.period_start == start
                             && v.plan.period_end == end
                             && v.eligible_at_start()
@@ -494,7 +558,8 @@ impl ComparisonInput<'_> {
                     .filter(|row| {
                         row.period_start == start
                             && row.period_end == end
-                            && row.product_id == Some(product_id)
+                            && row.product_id == product_id
+                            && row.page_key.as_deref() == page_key
                             && row.page_url == landing.page_url
                     })
                     .filter_map(|row| {
@@ -521,6 +586,7 @@ impl ComparisonInput<'_> {
                     account_id: self.campaign.account_id.clone(),
                     external_id: self.campaign.external_id.clone(),
                     product_id,
+                    page_key: page_key.map(str::to_owned),
                     landing_url: landing.page_url.clone(),
                     period_start: start,
                     period_end: end,

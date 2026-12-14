@@ -661,14 +661,16 @@ function Loaded({
               })}
             </p>
           )}
-          {panel.kind === 'search' && !imp.from_api && !partial && (
-            <ApprovedComparisons
-              projectId={projectId}
-              productId={productId}
-              placement='yandex_search'
-              reportId={imp.id}
-            />
-          )}
+          {panel.kind === 'search' &&
+            !partial &&
+            (!imp.from_api || productId === null) && (
+              <ApprovedComparisons
+                projectId={projectId}
+                productId={productId}
+                placement='yandex_search'
+                reportId={imp.id}
+              />
+            )}
           <button
             type='button'
             className={btn}
