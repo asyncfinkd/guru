@@ -27238,6 +27238,12 @@
               }
             ]
           },
+          "forecast_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "metric": {
             "$ref": "#/components/schemas/ReportFactMetric"
           },
@@ -27267,6 +27273,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "plan_unit": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "unit": {
@@ -32108,6 +32120,12 @@
           "period_start": {
             "type": "string",
             "format": "date"
+          },
+          "plan_currency": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "product_id": {
             "type": [

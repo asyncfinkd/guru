@@ -6415,11 +6415,13 @@ export interface components {
             forecast_difference?: string | null;
             forecast_percent?: string | null;
             forecast_reason?: components["schemas"]["ForecastComparisonReason"] | null;
+            forecast_unit?: string | null;
             metric: components["schemas"]["ReportFactMetric"];
             plan?: string | null;
             plan_difference?: string | null;
             plan_percent?: string | null;
             plan_reason?: components["schemas"]["EvalApprovedReason"] | null;
+            plan_unit?: string | null;
             unit: string;
         };
         /** @description A case card of «Кейсы». */
@@ -7713,6 +7715,7 @@ export interface components {
             period_end: string;
             /** Format: date */
             period_start: string;
+            plan_currency?: string | null;
             /** Format: uuid */
             product_id?: string | null;
             /** Format: uuid */

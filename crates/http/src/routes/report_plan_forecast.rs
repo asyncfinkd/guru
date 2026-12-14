@@ -56,6 +56,8 @@ impl ForecastComparisonReason {
 pub struct CampaignReportMetric {
     pub metric: Metric,
     pub unit: String,
+    pub plan_unit: Option<String>,
+    pub forecast_unit: Option<String>,
     pub plan: Option<Decimal>,
     pub forecast: Option<Decimal>,
     pub fact: Option<Decimal>,
@@ -296,14 +298,7 @@ fn compare(
         scope.page_name.clone_from(&saved.snapshot.scope.page_name);
     }
     let basis = evidence.paid.and_then(|s| s.basis.as_ref());
-    let currency = basis
-        .map(|b| b.currency.as_str())
-        .or_else(|| {
-            forecast
-                .ok()
-                .map(|saved| saved.snapshot.basis.currency.as_str())
-        })
-        .unwrap_or(&row.currency);
+    let currency = basis.map_or(row.currency.as_str(), |basis| basis.currency.as_str());
     let goal = match forecast {
         Ok(saved) => saved
             .snapshot
@@ -333,13 +328,14 @@ fn compare(
                 &evidence,
                 forecast,
                 currency,
+                row.plan_currency.as_deref(),
             ))
         })
         .chain(
             [Metric::QualifiedLeads, Metric::PaidOrders]
                 .into_iter()
                 .filter_map(|metric| {
-                    let row = metric_row(metric, None, &evidence, forecast, currency);
+                    let row = metric_row(metric, None, &evidence, forecast, currency, None);
                     (row.fact.is_some() || row.forecast.is_some()).then_some(row)
                 }),
         )
@@ -369,6 +365,7 @@ fn metric_row(
     evidence: &Evidence<'_>,
     forecast: Result<&CampaignForecastLock, ForecastComparisonReason>,
     currency: &str,
+    plan_currency: Option<&str>,
 ) -> CampaignReportMetric {
     use ForecastComparisonReason as Reason;
 
@@ -376,8 +373,8 @@ fn metric_row(
     let fact = plan.and_then(|row| row.fact).or(verified);
     let expected = forecast
         .ok()
-        .and_then(|row| row.snapshot.values.iter().find(|row| row.metric == metric))
-        .map(|row| row.value);
+        .and_then(|row| row.snapshot.values.iter().find(|row| row.metric == metric));
+    let forecast_value = expected.map(|row| row.value);
     let forecast_reason = match forecast {
         Err(reason) => Some(reason),
         Ok(_) if expected.is_none() => Some(Reason::NoMetric),
@@ -390,7 +387,7 @@ fn metric_row(
         Ok(_) => None,
     };
     let delta = if forecast_reason.is_none() {
-        deviation(expected, verified)
+        deviation(forecast_value, verified)
     } else {
         Default::default()
     };
@@ -402,8 +399,10 @@ fn metric_row(
     CampaignReportMetric {
         metric,
         unit: metric.unit(currency),
+        plan_unit: plan_currency.map(|currency| metric.unit(currency)),
+        forecast_unit: expected.map(|row| row.unit.clone()),
         plan: plan.and_then(|row| row.plan),
-        forecast: expected,
+        forecast: forecast_value,
         fact,
         plan_difference: plan.and_then(|row| row.absolute),
         plan_percent: percent(plan.and_then(|row| row.relative)),
@@ -494,6 +493,7 @@ fn from_snapshot(saved: &CampaignForecastLock, today: NaiveDate) -> CampaignRepo
                     &evidence,
                     Ok(saved),
                     &snapshot.basis.currency,
+                    None,
                 )
             })
             .collect(),
@@ -539,6 +539,15 @@ fn display_difference(value: Option<Decimal>, percent: Option<Decimal>) -> Strin
     )
 }
 
+fn value_with_unit(value: Option<Decimal>, unit: Option<&str>, metric: Metric) -> String {
+    match (value, unit, metric) {
+        (Some(value), Some(unit), Metric::AdSpend) if !unit.is_empty() => {
+            format!("{} {unit}", value.normalize())
+        }
+        _ => display(value),
+    }
+}
+
 pub(super) fn append_export(rows: &mut Vec<Vec<String>>, reports: &[CampaignReportComparison]) {
     const SECTION: &str = "План, прогноз и факт";
     for report in reports {
@@ -580,13 +589,16 @@ pub(super) fn append_export(rows: &mut Vec<Vec<String>>, reports: &[CampaignRepo
                 SECTION.to_owned(),
                 metric.metric.label().to_owned(),
                 format!(
-                    "План {} · Прогноз {} · {}",
-                    display(metric.plan),
-                    display(metric.forecast),
-                    metric.unit
+                    "План {} · Прогноз {}",
+                    value_with_unit(metric.plan, metric.plan_unit.as_deref(), metric.metric),
+                    value_with_unit(
+                        metric.forecast,
+                        metric.forecast_unit.as_deref(),
+                        metric.metric
+                    ),
                 ),
                 format!("От плана: {from_plan} · От прогноза: {from_forecast}"),
-                display(metric.fact),
+                value_with_unit(metric.fact, Some(&metric.unit), metric.metric),
                 scope.clone(),
                 format!("{source} · {times}"),
                 origin.clone(),

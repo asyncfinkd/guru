@@ -120,6 +120,11 @@ function CampaignComparison({
   );
 }
 
+function formatMetric(value: string | null | undefined, unit?: string | null) {
+  if (value == null || !unit) return fmt(value);
+  return `${fmt(value)} ${unit === 'RUB' ? '₽' : unit}`;
+}
+
 function ComparisonMetrics({ metrics }: { metrics: Comparison['metrics'] }) {
   const { t } = useTranslation();
   return (
@@ -150,11 +155,25 @@ function ComparisonMetrics({ metrics }: { metrics: Comparison['metrics'] }) {
             <tr key={row.metric} className='border-t border-line'>
               <th scope='row' className={`${cell} font-normal`}>
                 {t(`reports.sections.dynamics.metric.${row.metric}`)}
-                {row.unit === 'RUB' && ' · ₽'}
               </th>
-              <td className={number}>{fmt(row.plan)}</td>
-              <td className={number}>{fmt(row.forecast)}</td>
-              <td className={number}>{fmt(row.fact)}</td>
+              <td className={number}>
+                {formatMetric(
+                  row.plan,
+                  row.metric === 'ad_spend' ? row.plan_unit : null,
+                )}
+              </td>
+              <td className={number}>
+                {formatMetric(
+                  row.forecast,
+                  row.metric === 'ad_spend' ? row.forecast_unit : null,
+                )}
+              </td>
+              <td className={number}>
+                {formatMetric(
+                  row.fact,
+                  row.metric === 'ad_spend' ? row.unit : null,
+                )}
+              </td>
               <td className={number}>
                 {row.plan_reason
                   ? t(`evaluation.approved.reasons.${row.plan_reason}`)

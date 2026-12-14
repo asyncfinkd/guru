@@ -93,6 +93,7 @@ pub struct EvalApprovedComparison {
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
     pub currency: String,
+    pub plan_currency: Option<String>,
     pub source: Option<String>,
     pub report_id: Option<Uuid>,
     pub linked_version_id: Option<Uuid>,
@@ -632,6 +633,7 @@ impl ComparisonInput<'_> {
                         .map(|r| r.meta.currency.clone())
                         .or_else(|| version.map(|v| v.plan.currency.clone()))
                         .unwrap_or_default(),
+                    plan_currency: version.map(|v| v.plan.currency.clone()),
                     source: fact.map(|(r, _)| r.import.file_name.clone()),
                     report_id: fact.map(|(r, _)| r.import.id),
                     linked_version_id: version.map(|v| v.id),
