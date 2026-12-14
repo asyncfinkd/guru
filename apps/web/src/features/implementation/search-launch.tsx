@@ -38,7 +38,6 @@ function Item({
   checked,
   disabled,
   onCheck,
-  children,
   after,
 }: {
   after?: ReactNode;
@@ -48,7 +47,6 @@ function Item({
   checked: boolean;
   disabled?: boolean;
   onCheck: (key: string, checked: boolean) => void;
-  children?: (line: string) => ReactNode;
 }) {
   const [title, ...rest] = lines;
   return (
@@ -67,7 +65,7 @@ function Item({
         </span>
         {rest.map((line, i) => (
           <span key={i} className='text-ink-muted'>
-            {children?.(line) ?? line}
+            {line}
           </span>
         ))}
         {after}
@@ -161,22 +159,29 @@ export function SearchLaunchStep({
       />
     ),
     4: (
-      <>
-        <span className='rounded-lg bg-canvas px-2 py-1'>
-          {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
-          <small className='text-ink-muted'>
-            {base?.weekly == null
-              ? t(`${kl}.noData`)
-              : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
-                  value: weeklyValue,
-                })}
-          </small>
-        </span>
-        <DirectStrategySummary
-          scope={{ ...scope, placement: 'search' }}
-          pageUrl={l.landing_url}
-        />
-      </>
+      <DirectStrategySummary
+        scope={{ ...scope, placement: 'search' }}
+        pageUrl={l.landing_url}
+        recommended={
+          <>
+            {withListKeys(campaign[3]?.slice(1) ?? []).map(({ item, key }) => (
+              <div key={key} className='text-ink-muted'>
+                {strategyLine(item)}
+              </div>
+            ))}
+            <p className='rounded-lg bg-canvas px-2 py-1'>
+              {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
+              <small className='text-ink-muted'>
+                {base?.weekly == null
+                  ? t(`${kl}.noData`)
+                  : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
+                      value: weeklyValue,
+                    })}
+              </small>
+            </p>
+          </>
+        }
+      />
     ),
     7: <UrlBlock data={data} mutations={mutations} />,
   };
@@ -217,13 +222,11 @@ export function SearchLaunchStep({
               key={key}
               number={i + 1}
               checkKey={`campaign:${i + 1}`}
-              lines={lines}
+              lines={i === 3 ? lines.slice(0, 1) : lines}
               checked={checks.has(`campaign:${i + 1}`)}
               onCheck={check}
               after={after[i + 1]}
-            >
-              {i === 3 ? strategyLine : undefined}
-            </Item>
+            />
           ))}
         </ol>
       </section>
