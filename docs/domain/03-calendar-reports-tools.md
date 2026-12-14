@@ -625,3 +625,9 @@ database:
 | **Company offer versions / CTA sync**                     | Version history of company offer and CTAs; read-only CTA picker from offer records.                                                                                                                            | `strategy_value_versions` table.                                                                                                                                                                                                                                |
 | **Upstream links**                                        | Read-only projection of Implementation Search metrics back into earlier gates.                                                                                                                                 | Query, not stored.                                                                                                                                                                                                                                              |
 | **Access code**                                           | `ACCESS_CODE = "1111"` in localStorage is the only «auth».                                                                                                                                                     | Replace with real auth.                                                                                                                                                                                                                                         |
+
+The «Эффективность и факторы» section also reads the confirmed business outcomes
+of the selected company or product shown in Gate 4. The period is the
+application cohort from the confirmed Direct report. Subsequent receipts and
+refunds retain their operation dates and update that cohort. Net profit appears
+only for a completely confirmed set of amounts and expenses.

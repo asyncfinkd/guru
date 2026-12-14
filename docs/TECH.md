@@ -95,9 +95,10 @@ latest stable − 2.
   otherwise. For every method except GET it also logs `request_body`: JSON with
   the value of any key containing `password`, `token`, `secret` or `apikey`
   replaced by `***` at any depth, `<N bytes, not JSON>` for other bodies, cut at
-  4000 characters. Query strings are never logged. `/healthz`, `/readyz` are not
-  logged. In production the JSON lines go journald → Alloy → Loki
-  (`docs/DEPLOY.md`). There is no activity table (dropped 2026-12-05).
+  4000 characters. Query strings and manual Gate 4 business-confirmation request
+  bodies are never logged. `/healthz`, `/readyz` are not logged. In production
+  the JSON lines go journald → Alloy → Loki (`docs/DEPLOY.md`). There is no
+  activity table (dropped 2026-12-05).
 - Audit: `workspace_snapshots`/per-table `*_history` via triggers where history
   matters (strategy values, offers, plan approvals).
 

@@ -2647,3 +2647,39 @@ Implement **4b + 4c** as a pure, tested domain module (`packages/domain-ts` for
 UI, mirrored in Rust `crates/domain` for server-side recalculation). Drop 4a.
 Keep the evidence-first rule: no benchmarks, assumptions always labelled, NaN
 never 0.
+
+### Confirmed business outcomes for Direct
+
+The Gate 4 business link can also record a workshop's confirmation of a
+particular application, order, received payment or refund from Tilda or another
+order ledger. Select the Direct account, campaign, placement, confirmed Gate 0
+landing, and imported reporting period. A manually verified link is required for
+each application. Store only source record IDs, dates, status and amounts.
+
+A record is keyed by source and application ID within the project. Order,
+payment and refund IDs identify operations in the business ledger across lead
+sources. Qualification is reviewed per application. Duplicate, spam and test are
+exclusion reasons. Unreviewed applications are counted separately. Orders
+awaiting payment remain linked to the qualified application. Only a recorded
+receipt contributes to received money. Payments, cancellations and refunds are
+dated independently. Revisions preserve earlier confirmations and prevent stale
+edits from replacing current records. Repeating a confirmation leaves the
+current revision intact.
+
+Confirmed metrics are per campaign, placement, landing, attribution and period
+of application. Later payments and refunds remain in the application cohort.
+Advertising spend comes once from the confirmed page detail for that period.
+Qualified CPL is this spend divided by the number of unique qualified
+applications. Cost per paid order uses the number of orders with a retained
+payment and no cancellation. These ratios need a known spend and positive
+denominator. Amounts from recorded payments and refunds are shown separately
+from the orders count and the Direct goal count.
+
+Net profit equals confirmed receipts minus refunds, advertising spend, verified
+order expenses and any additional costs for the period. Enter a confirmed zero
+for a cost category that does not apply. Enter packaging, seller-paid shipping,
+commissions, fixed expenses and taxes separately only when not already included
+in another cost. The operator confirms the completeness of the exact set of
+records before net profit is shown. Editing any record or replacing the report
+requires fresh confirmation. Gate 5 displays the same business outcomes in its
+inputs, alongside the current forecast assumptions.

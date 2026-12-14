@@ -548,6 +548,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/evaluation/business": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_business"];
+        put: operations["save_business"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/evaluation/business/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["close_business"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/evaluation/data": {
         parameters: {
             query?: never;
@@ -5834,6 +5866,116 @@ export interface components {
             higher?: string | null;
             unified?: string | null;
         };
+        BusinessCloseInput: {
+            basis: string;
+            period_costs: string;
+            previous_period_costs?: string | null;
+            target: components["schemas"]["BusinessTarget"];
+        };
+        BusinessContext: {
+            account_id: string;
+            attribution: string;
+            campaign: string;
+            coverage: string;
+            currency: string;
+            external_campaign_id: string;
+            page_url: string;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            /** Format: uuid */
+            product_id?: string | null;
+            target: components["schemas"]["BusinessTarget"];
+            time_zone: string;
+            vat: string;
+        };
+        BusinessCosts: {
+            commission?: string | null;
+            fixed?: string | null;
+            goods?: string | null;
+            other?: string | null;
+            packaging?: string | null;
+            seller_shipping?: string | null;
+            taxes?: string | null;
+        };
+        BusinessInput: {
+            lead: components["schemas"]["BusinessLead"];
+            target: components["schemas"]["BusinessTarget"];
+        };
+        BusinessLead: {
+            /** Format: date */
+            date: string;
+            lead_id: string;
+            orders: components["schemas"]["BusinessOrder"][];
+            qualification: components["schemas"]["Qualification"];
+            source: components["schemas"]["BusinessSource"];
+        };
+        BusinessMetrics: {
+            /** Format: int64 */
+            excluded_leads: number;
+            paid_order_cost?: string | null;
+            /** Format: int64 */
+            paid_orders?: number | null;
+            payments?: string | null;
+            qualified_cpl?: string | null;
+            /** Format: int64 */
+            qualified_leads?: number | null;
+            received?: string | null;
+            refunds?: string | null;
+            /** Format: int64 */
+            unverified_leads: number;
+            verified_costs?: string | null;
+        };
+        BusinessOrder: {
+            costs: components["schemas"]["BusinessCosts"];
+            /** Format: date */
+            date: string;
+            id: string;
+            payments: components["schemas"]["BusinessPayment"][];
+            status: components["schemas"]["OrderStatus"];
+        };
+        BusinessPayment: {
+            amount: string;
+            /** Format: date */
+            date: string;
+            id: string;
+            refunds: components["schemas"]["BusinessRefund"][];
+        };
+        BusinessPeriod: {
+            accepts_new: boolean;
+            context: components["schemas"]["BusinessContext"];
+            metrics: components["schemas"]["BusinessMetrics"];
+            net_profit?: string | null;
+            period_costs?: string | null;
+            profit_basis?: string | null;
+            records: components["schemas"]["BusinessRevision"][];
+            spend?: string | null;
+        };
+        BusinessRefund: {
+            amount: string;
+            /** Format: date */
+            date: string;
+            id: string;
+        };
+        BusinessRevision: {
+            /** Format: date-time */
+            confirmed_at: string;
+            lead: components["schemas"]["BusinessLead"];
+            target: components["schemas"]["BusinessTarget"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        BusinessSource: "tilda" | "workshop" | "crm";
+        BusinessTarget: {
+            /** Format: uuid */
+            campaign_id: string;
+            page_key: string;
+            placement: components["schemas"]["EvaluationTool"];
+            /** Format: uuid */
+            report_id: string;
+        };
         /**
          * @description A button on an event card.
          * @enum {string}
@@ -10516,6 +10658,8 @@ export interface components {
          * @enum {string}
          */
         OfferWording: "unified" | "cta_primary" | "cta_secondary" | "cta_alternative";
+        /** @enum {string} */
+        OrderStatus: "awaiting_payment" | "confirmed" | "cancelled";
         /**
          * @description «Работает» / «Не работает» of «Проверка результата».
          * @enum {string}
@@ -12348,6 +12492,8 @@ export interface components {
             /** @description «Журнал и выводы». */
             journal: components["schemas"]["ReportJournalSummary"];
         };
+        /** @enum {string} */
+        Qualification: "unverified" | "qualified" | "duplicate" | "spam" | "test";
         /** @enum {string} */
         Question: "processes_personal_data" | "data_basis" | "tracking_consent" | "audience" | "sale_type" | "distance_goods" | "contract" | "site_functions" | "site_rules_placement";
         RegisterRequest: {
@@ -17164,6 +17310,167 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_business: {
+        parameters: {
+            query?: {
+                /** @description The product subsection; absent = the company. */
+                product_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessPeriod"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_business: {
+        parameters: {
+            query?: {
+                /** @description The product subsection; absent = the company. */
+                product_id?: string | null;
+            };
+            header: {
+                /** @description Lead revision, 0 to create */
+                "If-Match": number;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessRevision"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    close_business: {
+        parameters: {
+            query?: {
+                /** @description The product subsection; absent = the company. */
+                product_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessCloseInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

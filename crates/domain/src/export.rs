@@ -196,6 +196,8 @@ pub const TABLES: &[Table] = &[
     t("evaluation_rows", G4),
     t("evaluation_snapshots", G4),
     t("evaluation_links", G4),
+    t("evaluation_business_leads", G4),
+    t("evaluation_business_closures", G4),
     t("evaluation_structure_rows", G4),
     t("evaluation_journal", G4),
     t("evaluation_plan_links", G4),

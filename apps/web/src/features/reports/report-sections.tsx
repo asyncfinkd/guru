@@ -14,6 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { businessQuery } from '../evaluation/business-api';
+import { ConfirmedBusiness } from '../evaluation/confirmed-business';
 import { CALENDAR_ANCHOR } from '../implementation/marketing-calendar-query';
 import { reveal, stepAnchor } from '../gates/sidebar-anchors';
 import { StatusPill } from '../starting-point/status-pill';
@@ -59,7 +61,7 @@ function Section({
 }: {
   id: string;
   title: string;
-  status: string;
+  status?: string;
   ready: boolean;
   lead: string;
   open?: boolean;
@@ -75,10 +77,12 @@ function Section({
         <span className='inline-flex flex-col gap-0.5 align-top'>
           <span className='flex flex-wrap items-center gap-2'>
             <strong className='text-sm font-semibold'>{title}</strong>
-            <StatusPill
-              status={ready ? 'ready' : 'not_started'}
-              label={status}
-            />
+            {status && (
+              <StatusPill
+                status={ready ? 'ready' : 'not_started'}
+                label={status}
+              />
+            )}
           </span>
           <span className='text-xs text-ink-muted'>{lead}</span>
         </span>
@@ -105,6 +109,43 @@ function NoSources({ mode }: { mode: string }) {
         {mode} · {t('reports.baseline.source.unset')}
       </p>
     </RememberedDetails>
+  );
+}
+
+function EfficiencySection({
+  id,
+  projectId,
+  productId,
+}: {
+  id: string;
+  projectId: string;
+  productId: string | null;
+}) {
+  const { t } = useTranslation();
+  const business = useQuery(businessQuery(projectId, productId));
+  const hasBusiness =
+    business.data?.some((period) => period.records.length > 0) ?? false;
+  return (
+    <Section
+      id={id}
+      title={t(`${k}.efficiency.title`)}
+      status={
+        business.isSuccess
+          ? t(`${k}.efficiency.${hasBusiness ? 'confirmed' : 'status'}`)
+          : undefined
+      }
+      ready={hasBusiness}
+      lead={t(`${k}.efficiency.lead`)}
+    >
+      {(['timing', 'hypotheses', 'causality', 'next'] as const).map((part) => (
+        <p key={part}>
+          <strong>{t(`${k}.efficiency.${part}.label`)}</strong>{' '}
+          {t(`${k}.efficiency.${part}.text`)}
+        </p>
+      ))}
+      <p>{t(`${k}.efficiency.caveat`)}</p>
+      <ConfirmedBusiness projectId={projectId} productId={productId} />
+    </Section>
   );
 }
 
@@ -231,24 +272,11 @@ export function ReportSections({
         <NoSources mode={t(`${k}.comparison.mode`)} />
       </Section>
 
-      <Section
+      <EfficiencySection
         id={anchor('efficiency')}
-        title={t(`${k}.efficiency.title`)}
-        status={t(`${k}.efficiency.status`)}
-        ready={false}
-        lead={t(`${k}.efficiency.lead`)}
-      >
-        {(['fact', 'timing', 'hypotheses', 'causality', 'next'] as const).map(
-          (part) => (
-            <p key={part}>
-              <strong>{t(`${k}.efficiency.${part}.label`)}</strong>{' '}
-              {t(`${k}.efficiency.${part}.text`)}
-            </p>
-          ),
-        )}
-        <p>{t(`${k}.efficiency.caveat`)}</p>
-        <NoSources mode={t('reports.baseline.mode.current')} />
-      </Section>
+        projectId={projectId}
+        productId={productId ?? null}
+      />
 
       <Section
         id={anchor('journal')}

@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { errorMessage } from '../../lib/api';
+import { ConfirmedBusiness } from './confirmed-business';
 import {
   commitImport,
   evaluationDataQuery,
@@ -150,6 +151,37 @@ export function SearchWorkspace({
           data={panels.find((p) => p.kind === panel)}
         />
       ))}
+      <RememberedDetails
+        preference='evaluation-search:business'
+        className={disclosure}
+      >
+        <summary className={disclosureSummary}>
+          {t('evaluation.business.title')}
+        </summary>
+        <div className='border-t border-line p-3'>
+          <ConfirmedBusiness
+            projectId={projectId}
+            productId={productId}
+            placement='yandex_search'
+            editable
+          />
+        </div>
+      </RememberedDetails>
+      <RememberedDetails
+        preference='evaluation-search:finance'
+        className={disclosure}
+      >
+        <summary className={disclosureSummary}>
+          {t('evaluation.blocks.finance.title')}
+        </summary>
+        <div className='border-t border-line p-3'>
+          <ConfirmedBusiness
+            projectId={projectId}
+            productId={productId}
+            placement='yandex_search'
+          />
+        </div>
+      </RememberedDetails>
     </div>
   );
 }

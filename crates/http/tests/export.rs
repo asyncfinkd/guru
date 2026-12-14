@@ -200,7 +200,7 @@ async fn doc_03_gate_header_exports_files(pool: PgPool) {
     );
     assert!(table(&f["content"], "report_checkpoints").is_empty());
 
-    // Evaluation exports project tables, reports, landing confirmations, plan links, and iterations.
+    // Evaluation includes the business confirmation history and financial closures.
     let r = call(
         &app,
         "GET",
@@ -210,8 +210,11 @@ async fn doc_03_gate_header_exports_files(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(r.body["content"].as_array().unwrap().len(), 16);
-    assert!(table(&r.body["content"], "evaluation_campaign_landings").is_empty());
+    let content = &r.body["content"];
+    assert_eq!(content.as_array().unwrap().len(), 18);
+    assert!(table(content, "evaluation_campaign_landings").is_empty());
+    assert!(table(content, "evaluation_business_leads").is_empty());
+    assert!(table(content, "evaluation_business_closures").is_empty());
 
     // The calendar has no page (and no header) of its own; unknown gates are not found.
     for gate in ["calendar", "gate-0", "nope"] {

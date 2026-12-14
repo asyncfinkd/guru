@@ -145,6 +145,7 @@ export function ActiveCard({
         ))}
         <AnalysisBlocks
           data={data}
+          direct={tool === 'yandex_rsya'}
           view={view.data}
           scope={scope.kind}
           showSharedHeading={showSharedHeading}
