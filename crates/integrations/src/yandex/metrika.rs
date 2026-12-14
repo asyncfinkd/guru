@@ -2,6 +2,7 @@
 //! project's site, one counter, its goals and the visits / users totals of a period.
 
 use chrono::{NaiveDate, NaiveDateTime};
+use guru_domain::metrika_landing::EcommerceTraffic;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -38,6 +39,24 @@ pub struct MetrikaTotals {
     pub visits: f64,
     pub users: f64,
     pub sampled: bool,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct EcommerceVisits {
+    pub detail: Option<u64>,
+    pub add: Option<u64>,
+    pub purchase: Option<u64>,
+    pub sampled: bool,
+    pub data_lag: Option<u64>,
+}
+
+pub struct EcommerceQuery<'a> {
+    pub counter: &'a str,
+    pub item: &'a str,
+    pub host: &'a str,
+    pub start: &'a str,
+    pub end: &'a str,
+    pub traffic: EcommerceTraffic,
 }
 
 #[derive(Deserialize)]
@@ -157,6 +176,60 @@ pub fn map_error(raw: &Raw) -> YandexError {
 }
 
 impl Yandex {
+    /// Independent counts of visits by event type for one exact Ecommerce item.
+    pub async fn metrika_ecommerce_visits(
+        &self,
+        token: &str,
+        q: &EcommerceQuery<'_>,
+    ) -> YandexResult<EcommerceVisits> {
+        let dimensions = "ym:s:productID,ym:s:productEventType";
+        let traffic_filter = match q.traffic {
+            EcommerceTraffic::All => "",
+            EcommerceTraffic::Search => " AND ym:s:lastDirectPlatformType=='search'",
+            EcommerceTraffic::Network => " AND ym:s:lastDirectPlatformType=='context'",
+            EcommerceTraffic::Organic => " AND ym:s:lastTrafficSource=='organic'",
+        };
+        let filter = format!(
+            "ym:s:productID=='{}' AND ym:s:startURLDomain=='{}'{}",
+            filter_value(q.item),
+            filter_value(q.host),
+            traffic_filter,
+        );
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("ids", q.counter)
+            .append_pair("dimensions", dimensions)
+            .append_pair("metrics", "ym:s:visits")
+            .append_pair("date1", q.start)
+            .append_pair("date2", q.end)
+            .append_pair("filters", &filter)
+            .append_pair("accuracy", "full")
+            .append_pair("attribution", "last")
+            .append_pair("limit", "100")
+            .finish();
+        let response = self
+            .metrika_get(token, &format!("/stat/v1/data?{query}"))
+            .await?;
+        let issued = &response["query"];
+        let counter_matches = issued["ids"].as_array().is_some_and(|ids| {
+            ids.len() == 1
+                && (ids[0].as_str() == Some(q.counter)
+                    || ids[0]
+                        .as_u64()
+                        .is_some_and(|id| id.to_string() == q.counter))
+        });
+        if !counter_matches
+            || issued["date1"].as_str() != Some(q.start)
+            || issued["date2"].as_str() != Some(q.end)
+            || issued["dimensions"]
+                != serde_json::json!(["ym:s:productID", "ym:s:productEventType"])
+            || issued["metrics"] != serde_json::json!(["ym:s:visits"])
+            || issued["filters"].as_str() != Some(&filter)
+        {
+            return Err(YandexError::ApiSchema);
+        }
+        ecommerce_visits(&response, q.item)
+    }
+
     async fn metrika_get(
         &self,
         token: &str,
@@ -624,6 +697,51 @@ fn filter_value(value: &str) -> String {
     value.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
+fn ecommerce_visits(response: &Value, item: &str) -> YandexResult<EcommerceVisits> {
+    let sampled = response["sampled"]
+        .as_bool()
+        .ok_or(YandexError::ApiSchema)?;
+    if sampled {
+        return Ok(EcommerceVisits {
+            sampled: true,
+            ..EcommerceVisits::default()
+        });
+    }
+    let rows = response["data"].as_array().ok_or(YandexError::ApiSchema)?;
+    if response["total_rows"].as_u64() != Some(rows.len() as u64) {
+        return Err(YandexError::ApiSchema);
+    }
+    let mut result = EcommerceVisits {
+        data_lag: response["data_lag"].as_u64(),
+        ..EcommerceVisits::default()
+    };
+    for row in rows {
+        let dims = row["dimensions"]
+            .as_array()
+            .filter(|dimensions| dimensions.len() == 2)
+            .ok_or(YandexError::ApiSchema)?;
+        let dimension = |index: usize| {
+            dims[index]["id"]
+                .as_str()
+                .or_else(|| dims[index]["name"].as_str())
+        };
+        if dimension(0) != Some(item) {
+            return Err(YandexError::ResourceMismatch);
+        }
+        let value = match dimension(1) {
+            Some("detail") => &mut result.detail,
+            Some("add") => &mut result.add,
+            Some("purchase") => &mut result.purchase,
+            Some(_) => continue,
+            None => return Err(YandexError::ApiSchema),
+        };
+        if value.replace(counts(&row["metrics"], 1)?[0]).is_some() {
+            return Err(YandexError::ApiSchema);
+        }
+    }
+    Ok(result)
+}
+
 fn counts(raw: &Value, size: usize) -> YandexResult<Vec<u64>> {
     let values = raw
         .as_array()
@@ -692,6 +810,37 @@ mod tests {
     use serde_json::json;
     use wiremock::matchers::{header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn ecommerce_stages_keep_unknown_zero_and_sampled_counts_distinct() {
+        let payload = json!({
+            "sampled":false,
+            "total_rows":2,
+            "data":[
+                {"dimensions":[{"name":"K-2"},{"name":"detail"}],"metrics":[25]},
+                {"dimensions":[{"name":"K-2"},{"name":"add"}],"metrics":[0]}
+            ]
+        });
+        assert_eq!(
+            ecommerce_visits(&payload, "K-2").unwrap(),
+            EcommerceVisits {
+                detail: Some(25),
+                add: Some(0),
+                ..EcommerceVisits::default()
+            }
+        );
+        assert!(matches!(
+            ecommerce_visits(&payload, "K-1"),
+            Err(YandexError::ResourceMismatch)
+        ));
+        assert_eq!(
+            ecommerce_visits(&json!({"sampled":true}), "K-2").unwrap(),
+            EcommerceVisits {
+                sampled: true,
+                ..EcommerceVisits::default()
+            }
+        );
+    }
 
     #[tokio::test]
     async fn counters_of_the_site_goals_and_totals() {

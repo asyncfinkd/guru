@@ -14,12 +14,13 @@ use crate::routes::{
     report_baseline, segments, site_audit, site_images, spreadsheet, starting_point as sp,
     traffic_readiness, unit_economics, usp,
 };
-use crate::routes::{direct_import, yandex};
+use crate::routes::{direct_import, product_ecommerce, yandex};
 
 #[derive(OpenApi)]
 #[openapi(
     info(title = "GURU API", version = "0.1.0", description = "GURU marketing operating system API. Session cookie auth."),
     paths(
+        product_ecommerce::get_item, product_ecommerce::confirm_item, product_ecommerce::get_visits,
         forecast_campaign_lock::get_campaign_forecasts, forecast_campaign_lock::lock_campaign_forecast,
         company_launch::get_company_launch, company_launch::save_company_launch,
         company_rsya::get_company_rsya, company_rsya::create_company_rsya_group, company_rsya::update_company_rsya_group,
@@ -74,6 +75,9 @@ use crate::routes::{direct_import, yandex};
         yandex::get_webmaster_summary, direct_import::get_direct_import, direct_import::start_direct_import,
     ),
     components(schemas(
+        product_ecommerce::EcommerceItemStatus, product_ecommerce::EcommerceItemInput,
+        product_ecommerce::EcommerceVisitTotals,
+        guru_domain::metrika_landing::EcommerceTraffic,
         company_launch::CompanyLaunchPlacement,
         ErrorBody, ErrorDetail,
         guru_domain::GateDefinition, guru_domain::GateSlug, gates::SidebarGate, gates::SidebarStep,

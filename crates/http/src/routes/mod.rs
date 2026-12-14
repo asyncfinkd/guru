@@ -53,6 +53,7 @@ pub mod product_comparison;
 pub mod product_demand;
 pub mod product_demand_import;
 pub mod product_description;
+pub mod product_ecommerce;
 pub mod product_foundation;
 pub mod product_goal;
 pub mod product_offers;

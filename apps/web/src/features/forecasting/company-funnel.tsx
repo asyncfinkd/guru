@@ -6,7 +6,8 @@ import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
 import { StageAladdin } from './company-aladdin';
-import { type ForecastScope, funnelQuery } from './scope';
+import { EcommerceEvidence } from '../traffic/ecommerce-evidence';
+import { type ForecastScope, forecastQuery, funnelQuery } from './scope';
 import { TargetLink } from './target-link';
 import { metricTarget, SOURCE_TARGET } from './targets';
 
@@ -18,6 +19,10 @@ const k = 'forecasting.funnel';
 export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
   const query = useQuery(funnelQuery(scope));
+  const forecast = useQuery({
+    ...forecastQuery(scope),
+    enabled: !!scope.product,
+  });
   return (
     <section
       aria-labelledby='forecast-funnel-title'
@@ -27,6 +32,12 @@ export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
         {t(`${k}.title`)}
       </h2>
       <p className='text-sm text-ink-muted'>{t(`${k}.note`)}</p>
+      {scope.product && (
+        <EcommerceEvidence
+          scope={{ projectId: scope.projectId, productId: scope.product.id }}
+          period={forecast.data?.inputs.baseline?.period}
+        />
+      )}
       {query.isPending ? (
         <Skeleton className='h-64' />
       ) : query.isError ? (
