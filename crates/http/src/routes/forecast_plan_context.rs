@@ -601,7 +601,7 @@ mod tests {
     use super::*;
 
     use guru_domain::forecasting_baseline::ForecastBaselineStatus;
-    use guru_domain::report_page_facts::ReportFactScope;
+    use guru_domain::report_page_facts::{FactBasis, ReportFactScope};
 
     #[test]
     fn gate5_baseline_never_borrows_the_other_placement_of_the_same_campaign() {
