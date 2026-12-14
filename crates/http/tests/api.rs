@@ -18145,7 +18145,7 @@ async fn evaluation_change_compares_the_verified_page_around_the_recorded_date(p
         "PUT",
         &format!("{root}/marketing-system"),
         c,
-        Some(json!({"platform":{"fixed":{"home":page}},"infra":[],"channels":[]})),
+        Some(json!({"platform":{"fixed":{"catalog":page}},"infra":[],"channels":[]})),
         Some("0"),
     )
     .await;
@@ -18209,7 +18209,7 @@ async fn evaluation_change_compares_the_verified_page_around_the_recorded_date(p
         &format!("{eval}/registry/{campaign}/landings?placement=yandex_rsya"),
         c,
         Some(
-            json!({"level":"group","entity_id":"551","page_key":"fixed:home",
+            json!({"level":"group","entity_id":"551","page_key":"fixed:catalog",
                     "checked_url":page,"same_destination":true}),
         ),
         None,
