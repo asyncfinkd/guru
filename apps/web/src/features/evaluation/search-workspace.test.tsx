@@ -99,7 +99,7 @@ it('distinguishes confirmed zero Product Gallery impressions from missing slot e
     time_zone: 'Europe/Moscow',
   };
   const tool = { loaded: true, imports: [], totals: [] };
-  client.setQueryData(evaluationDataQuery('project', null).queryKey, {
+  const data = {
     tools: [
       {
         ...tool,
@@ -123,7 +123,11 @@ it('distinguishes confirmed zero Product Gallery impressions from missing slot e
         observations: [{ ...observation, campaign: 'Другая площадка' }],
       },
     ],
-  } as EvaluationDataView);
+  } satisfies Pick<EvaluationDataView, 'tools'>;
+  client.setQueryData(
+    evaluationDataQuery('project', null).queryKey,
+    data as unknown as EvaluationDataView,
+  );
 
   render(
     <QueryClientProvider client={client}>
