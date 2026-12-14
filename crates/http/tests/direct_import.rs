@@ -878,7 +878,10 @@ async fn product_tracking_reads_only_linked_campaigns_from_the_bound_account(poo
         discovery.body["view"]["resource"]["campaigns"],
         json!(["7200", "72057594037927937"])
     );
+    // The Gate 2 check keeps its short per-project cooldown between reads.
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
     let refreshed = call(&app, "GET", &path(product), c, None).await;
+    assert_eq!(refreshed.status, StatusCode::OK, "{:?}", refreshed.body);
     assert_eq!(
         refreshed.body["campaigns"].as_array().unwrap().len(),
         2,
