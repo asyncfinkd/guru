@@ -4,7 +4,6 @@ import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Card } from '../../components/ui';
 import { CompanyFoundationPanel } from '../starting-point/company-foundation';
 import {
   blockAnchor,
@@ -30,6 +29,7 @@ import { AUDIENCE_ANCHOR, TargetAudienceBlock } from './target-audience';
 import { targetAudienceQuery } from './target-audience-model';
 import { UnitEconomicsBlock } from './unit-economics';
 import { GateExports } from '../gates/gate-exports';
+import { WorkflowGroup } from '../gates/workflow-group';
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
 export function Gate1Page({
@@ -82,18 +82,22 @@ export function Gate1Page({
             {t('analytics.gate.companyLead')}
           </p>
         </div>
-        <div className='flex flex-col gap-2'>
-          <CompanyFoundationPanel projectId={projectId} />
-          <DemandBlock
-            projectId={projectId}
-            onUnrated={() => setUnratedRequest((request) => request + 1)}
-          />
-          <CompanyComparisonBlock
-            projectId={projectId}
-            unratedRequest={unratedRequest}
-          />
-          <AudienceBlock projectId={projectId} />
-          <AuditBlock projectId={projectId} />
+        <div className='flex min-w-0 flex-col gap-4'>
+          <WorkflowGroup title={t('gates.workflow.demand')} scope='company'>
+            <CompanyFoundationPanel projectId={projectId} />
+            <DemandBlock
+              projectId={projectId}
+              onUnrated={() => setUnratedRequest((request) => request + 1)}
+            />
+            <CompanyComparisonBlock
+              projectId={projectId}
+              unratedRequest={unratedRequest}
+            />
+            <AudienceBlock projectId={projectId} />
+          </WorkflowGroup>
+          <WorkflowGroup title={t('gates.workflow.audit')} scope='company'>
+            <AuditBlock projectId={projectId} />
+          </WorkflowGroup>
         </div>
       </section>
       <section>
@@ -112,44 +116,46 @@ export function Gate1Page({
         >
           {(selected) =>
             selected && (
-              <div className='mt-2 flex flex-col gap-2'>
-                <ProductFoundationPanel
-                  key={selected.id}
-                  projectId={projectId}
-                  productId={selected.id}
-                />
-                <ServicePageBlock
-                  key={`service-${selected.id}`}
-                  projectId={projectId}
-                  productId={selected.id}
-                  name={selected.name}
-                />
-                <ProductCardBlock
-                  key={`card-${selected.id}`}
-                  projectId={projectId}
-                  productId={selected.id}
-                  name={selected.name}
-                />
-                <ProductDemandBlock
-                  key={`demand-${selected.id}`}
-                  projectId={projectId}
-                  productId={selected.id}
-                />
-                <ProductComparisonBlock
-                  key={`comparison-${selected.id}`}
-                  projectId={projectId}
-                  productId={selected.id}
-                />
+              <div
+                className='mt-2 flex min-w-0 flex-col gap-4'
+                key={selected.id}
+              >
+                <WorkflowGroup
+                  title={t('gates.workflow.demand')}
+                  scope='product'
+                >
+                  <ProductFoundationPanel
+                    projectId={projectId}
+                    productId={selected.id}
+                  />
+                  <ProductDemandBlock
+                    projectId={projectId}
+                    productId={selected.id}
+                  />
+                  <ProductComparisonBlock
+                    projectId={projectId}
+                    productId={selected.id}
+                  />
+                </WorkflowGroup>
+                <WorkflowGroup
+                  title={t('gates.workflow.audit')}
+                  scope='product'
+                >
+                  <ServicePageBlock
+                    projectId={projectId}
+                    productId={selected.id}
+                    name={selected.name}
+                  />
+                  <ProductCardBlock
+                    projectId={projectId}
+                    productId={selected.id}
+                    name={selected.name}
+                  />
+                </WorkflowGroup>
                 <UnitEconomicsBlock
-                  key={`unit-${selected.id}`}
                   projectId={projectId}
                   productId={selected.id}
                 />
-                <Card className='px-6 py-6'>
-                  <p className='text-sm text-ink-muted'>
-                    {t('analytics.gate.notBuilt')}
-                  </p>
-                </Card>
               </div>
             )
           }

@@ -5,6 +5,7 @@ import {
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useParams } from '@tanstack/react-router';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -52,52 +53,50 @@ export function ProjectLayout() {
     <ProjectDisclosureScope userId={me.data?.id} projectId={projectId}>
       <div className='flex min-h-screen flex-col'>
         <AppHeader />
-        <div className='flex flex-1'>
+        <div className='flex min-w-0 flex-1 flex-col lg:flex-row'>
           <DisclosureScope name='sidebar'>
-            <aside className='w-72 shrink-0 border-r border-line bg-surface'>
-              <div className='sticky top-0 max-h-screen overflow-y-auto px-4 py-6'>
-                <Link
-                  to='/'
-                  className='mb-4 block px-2 text-xs text-ink-muted hover:text-ink'
-                >
-                  ← {t('projects.back')}
-                </Link>
-                <p className='mb-4 truncate px-2 text-lg font-semibold'>
-                  {project.data?.name ?? ' '}
-                </p>
-                <QuickTask projectId={projectId} />
-                <Link
-                  to='/projects/$projectId/passport'
-                  params={{ projectId }}
-                  className='mb-6 block rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink'
-                  activeProps={{
-                    className: 'bg-brand-soft !text-brand font-medium',
-                    'aria-current': 'page',
-                  }}
-                >
-                  {t('startingPoint.passport.nav')}
-                </Link>
-                {SHOW_NAVIGATOR && <NavigatorPanel projectId={projectId} />}
-                <p className='mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase'>
-                  {t('gates.navTitle')}
-                </p>
-                <nav aria-label={t('gates.navTitle')}>
-                  <ul className='flex flex-col gap-0.5'>
-                    {navGates.map((g) => (
-                      <GateLink
-                        key={g.slug}
-                        gate={g}
-                        projectId={projectId}
-                        list={sidebar.data?.find((x) => x.slug === g.slug)}
-                        product={productSidebar}
-                      />
-                    ))}
-                  </ul>
-                </nav>
-              </div>
-            </aside>
+            <ProjectNavigationFrame>
+              <Link
+                to='/'
+                className='mb-4 block px-2 text-xs text-ink-muted hover:text-ink'
+              >
+                ← {t('projects.back')}
+              </Link>
+              <p className='mb-4 truncate px-2 text-lg font-semibold'>
+                {project.data?.name ?? ' '}
+              </p>
+              <QuickTask projectId={projectId} />
+              <Link
+                to='/projects/$projectId/passport'
+                params={{ projectId }}
+                className='mb-6 block rounded-lg px-2 py-2 text-sm text-ink-muted hover:bg-canvas hover:text-ink'
+                activeProps={{
+                  className: 'bg-brand-soft !text-brand font-medium',
+                  'aria-current': 'page',
+                }}
+              >
+                {t('startingPoint.passport.nav')}
+              </Link>
+              {SHOW_NAVIGATOR && <NavigatorPanel projectId={projectId} />}
+              <p className='mb-2 px-2 text-xs font-medium tracking-wide text-ink-faint uppercase'>
+                {t('gates.navTitle')}
+              </p>
+              <nav aria-label={t('gates.navTitle')}>
+                <ul className='flex flex-col gap-0.5'>
+                  {navGates.map((g) => (
+                    <GateLink
+                      key={g.slug}
+                      gate={g}
+                      projectId={projectId}
+                      list={sidebar.data?.find((x) => x.slug === g.slug)}
+                      product={productSidebar}
+                    />
+                  ))}
+                </ul>
+              </nav>
+            </ProjectNavigationFrame>
           </DisclosureScope>
-          <main className='min-w-0 flex-1 px-10 py-8'>
+          <main className='min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8'>
             {project.isError ? (
               <Alert>{errorMessage(project.error, t('errors.notFound'))}</Alert>
             ) : (
@@ -109,6 +108,32 @@ export function ProjectLayout() {
         </div>
       </div>
     </ProjectDisclosureScope>
+  );
+}
+
+function ProjectNavigationFrame({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <aside className='min-w-0 shrink-0 border-b border-line bg-surface lg:w-72 lg:border-r lg:border-b-0'>
+      <button
+        type='button'
+        className='flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium lg:hidden'
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        {t('gates.navTitle')}
+        <span aria-hidden='true'>{open ? '−' : '+'}</span>
+      </button>
+      <div
+        id={id}
+        className={`${open ? 'block' : 'hidden'} max-h-[50svh] overflow-y-auto px-4 py-4 lg:sticky lg:top-0 lg:block lg:max-h-screen lg:py-6`}
+      >
+        {children}
+      </div>
+    </aside>
   );
 }
 

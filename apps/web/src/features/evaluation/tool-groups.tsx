@@ -15,6 +15,7 @@ import {
 } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { ActiveCard } from './active-card';
+import { WorkflowGroup } from '../gates/workflow-group';
 import { reportFactHash } from './active-tool';
 import type { AnalysisData } from './analysis-blocks';
 import { type GuidePlace, type GuideScope, toolPurpose } from './export-guide';
@@ -50,8 +51,13 @@ export function ToolGroups({
   ctx: Ctx;
   catalog: EvaluationCatalog;
 }) {
+  const { t } = useTranslation();
+  if (catalog.groups.length === 0 && catalog.separate.length === 0) return null;
   return (
-    <div className='flex flex-col gap-2'>
+    <WorkflowGroup
+      title={t('gates.workflow.sourceResults')}
+      scope={ctx.scope.kind}
+    >
       {catalog.groups.map((group) => (
         <PlatformGroup
           key={group.platform}
@@ -69,11 +75,10 @@ export function ToolGroups({
           place={{ platform: 'yandex', category: null }}
         />
       ))}
-    </div>
+    </WorkflowGroup>
   );
 }
 
-/** «Google · Компания», …; «Яндекс» keeps its plain name in both scopes, as on live. */
 function PlatformGroup({
   ctx,
   group,
@@ -92,9 +97,7 @@ function PlatformGroup({
       data-evaluation-platform={group.platform}
     >
       <summary className='cursor-pointer px-5 py-4 text-sm font-medium'>
-        {group.platform === 'yandex'
-          ? platform
-          : t(`${k}.groupTitle.${ctx.scope.kind}`, { platform })}
+        {t(`${k}.groupTitle.${ctx.scope.kind}`, { platform })}
       </summary>
       <div className='flex flex-col gap-4 border-t border-line px-5 py-4'>
         {group.categories.map((c) => {

@@ -1,3 +1,4 @@
+import { reportFactHash } from './active-tool';
 import { ApprovedComparisons } from './approved-comparison';
 import type {
   EvalImportPreview,
@@ -173,6 +174,7 @@ export function SearchWorkspace({
         </div>
       </RememberedDetails>
       <RememberedDetails
+        id={reportFactHash('yandex_search', productId, 'finance')}
         preference='evaluation-search:finance'
         className={disclosure}
       >

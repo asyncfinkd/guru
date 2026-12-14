@@ -38,6 +38,7 @@ import {
 } from './skeletons';
 import { StatusPill } from './status-pill';
 import { GateExports } from '../gates/gate-exports';
+import { WorkflowGroup } from '../gates/workflow-group';
 
 function Block({
   id,
@@ -140,6 +141,27 @@ function SectionHeader({ title, lead }: { title: string; lead: string }) {
   );
 }
 
+const COMPANY_BLOCKS = {
+  'basic-info': BasicInfo,
+  'project-goal': ProjectGoalBlock,
+  'brand-purpose': BrandPurposeBlock,
+  segmentation: SegmentationBlock,
+  positioning: PositioningBlock,
+  usp: UspBlock,
+  offer: OffersBlock,
+  'keyword-foundation': KeywordFoundationBlock,
+  'marketing-system': MarketingSystemBlock,
+};
+
+const COMPANY_GROUPS = [
+  { title: 'baseline', keys: ['basic-info', 'project-goal', 'brand-purpose'] },
+  {
+    title: 'audienceOffer',
+    keys: ['segmentation', 'positioning', 'usp', 'offer', 'keyword-foundation'],
+  },
+  { title: 'infrastructure', keys: ['marketing-system'] },
+];
+
 function CompanySection({
   projectId,
   status,
@@ -154,43 +176,38 @@ function CompanySection({
         title={t('startingPoint.gate.company')}
         lead={t('startingPoint.gate.companyLead')}
       />
-      <div className='flex flex-col gap-2'>
-        <CompanyFoundationPanel projectId={projectId} />
-        {status.blocks
-          .filter((b) => b.scope === 'company')
-          .map((b) => (
-            <Block
-              key={b.key}
-              id={blockAnchor(b.key)}
-              storageKey={`${projectId}:starting-point:${b.key}`}
-              title={t(`startingPoint.blocks.${b.key}`)}
-              status={b.status}
-            >
-              {b.key === 'basic-info' ? (
-                <BasicInfo projectId={projectId} />
-              ) : b.key === 'project-goal' ? (
-                <ProjectGoalBlock projectId={projectId} />
-              ) : b.key === 'brand-purpose' ? (
-                <BrandPurposeBlock projectId={projectId} />
-              ) : b.key === 'segmentation' ? (
-                <SegmentationBlock projectId={projectId} />
-              ) : b.key === 'positioning' ? (
-                <PositioningBlock projectId={projectId} />
-              ) : b.key === 'usp' ? (
-                <UspBlock projectId={projectId} />
-              ) : b.key === 'offer' ? (
-                <OffersBlock projectId={projectId} />
-              ) : b.key === 'keyword-foundation' ? (
-                <KeywordFoundationBlock projectId={projectId} />
-              ) : b.key === 'marketing-system' ? (
-                <MarketingSystemBlock projectId={projectId} />
-              ) : (
-                <p className='text-sm text-ink-muted'>
-                  {t('startingPoint.gate.notBuilt')}
-                </p>
-              )}
-            </Block>
-          ))}
+      <div className='flex min-w-0 flex-col gap-4'>
+        {COMPANY_GROUPS.map(({ title, keys }) => (
+          <WorkflowGroup
+            key={title}
+            title={t(`gates.workflow.${title}`)}
+            scope='company'
+          >
+            {title === 'audienceOffer' && (
+              <CompanyFoundationPanel projectId={projectId} />
+            )}
+            {status.blocks
+              .filter(
+                (block) =>
+                  block.scope === 'company' && keys.includes(block.key),
+              )
+              .map((block) => {
+                const Content =
+                  COMPANY_BLOCKS[block.key as keyof typeof COMPANY_BLOCKS];
+                return (
+                  <Block
+                    key={block.key}
+                    id={blockAnchor(block.key)}
+                    storageKey={`${projectId}:starting-point:${block.key}`}
+                    title={t(`startingPoint.blocks.${block.key}`)}
+                    status={block.status}
+                  >
+                    <Content projectId={projectId} />
+                  </Block>
+                );
+              })}
+          </WorkflowGroup>
+        ))}
       </div>
     </section>
   );
@@ -269,22 +286,8 @@ function ProductSection({
         }}
       >
         {(selected, products) => (
-          <>
-            {selected && (
-              <div className='mt-2 flex flex-col gap-2'>
-                <ProductGoalSection
-                  key={`goal-${selected.id}`}
-                  projectId={projectId}
-                  productId={selected.id}
-                />
-                <ProductFoundationPanel
-                  key={`foundation-${selected.id}`}
-                  projectId={projectId}
-                  productId={selected.id}
-                />
-              </div>
-            )}
-            <div className='mt-2'>
+          <div className='mt-2 flex min-w-0 flex-col gap-4'>
+            <WorkflowGroup title={t('gates.workflow.baseline')} scope='product'>
               <Block
                 id={blockAnchor('product')}
                 storageKey={`${projectId}:starting-point:product`}
@@ -301,8 +304,27 @@ function ProductSection({
                   </p>
                 )}
               </Block>
-            </div>
-          </>
+              {selected && (
+                <ProductGoalSection
+                  key={selected.id}
+                  projectId={projectId}
+                  productId={selected.id}
+                />
+              )}
+            </WorkflowGroup>
+            {selected && (
+              <WorkflowGroup
+                title={t('gates.workflow.audienceOffer')}
+                scope='product'
+              >
+                <ProductFoundationPanel
+                  key={selected.id}
+                  projectId={projectId}
+                  productId={selected.id}
+                />
+              </WorkflowGroup>
+            )}
+          </div>
         )}
       </ProductPicker>
     </section>
