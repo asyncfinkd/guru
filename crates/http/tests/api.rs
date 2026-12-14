@@ -16970,9 +16970,41 @@ async fn forecasting_locks_company_and_product_campaigns_before_launch(pool: PgP
 
     let company = format!("{root}/forecast/campaign-locks");
     let product_route = format!("{company}?product_id={product}");
-    for (route, plan, id, wrong_campaign, url, clicks) in [
+    let company_report = format!("{root}/report");
+    let product_report = format!("{root}/report?product={product}");
+    let assert_report = async |path: &str, lock: &Value| {
+        let report = call(&app, "GET", path, c, None, None).await;
+        assert_eq!(report.status, StatusCode::OK, "{:?}", report.body);
+        let frozen: Vec<_> = report.body["campaign_comparisons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["forecast_id"] != Value::Null)
+            .collect();
+        assert_eq!(frozen.len(), 1, "{:?}", report.body);
+        let row = frozen[0];
+        let snapshot = &lock["snapshot"];
+        assert_eq!(row["forecast_id"], lock["id"]);
+        assert_eq!(row["forecast_at"], lock["locked_at"]);
+        assert_eq!(row["forecast_plan_id"], snapshot["plan_id"]);
+        assert_eq!(row["scope"], snapshot["scope"]);
+        assert_eq!(row["period"], snapshot["period"]);
+        assert_eq!(row["goal"]["schedule"], snapshot["goal"]["schedule"]);
+        let metrics = row["metrics"].as_array().unwrap();
+        for value in snapshot["values"].as_array().unwrap() {
+            let actual = metrics
+                .iter()
+                .find(|row| row["metric"] == value["metric"])
+                .unwrap();
+            assert_eq!(actual["forecast"], value["value"]);
+            assert_eq!(actual["forecast_unit"], value["unit"]);
+        }
+    };
+    let mut frozen_reports = Vec::new();
+    for (route, report_route, plan, id, wrong_campaign, url, clicks) in [
         (
             &company,
+            &company_report,
             company_plan,
             &company_campaign,
             &product_campaign,
@@ -16981,6 +17013,7 @@ async fn forecasting_locks_company_and_product_campaigns_before_launch(pool: PgP
         ),
         (
             &product_route,
+            &product_report,
             product_plan,
             &product_campaign,
             &company_campaign,
@@ -17029,6 +17062,8 @@ async fn forecasting_locks_company_and_product_campaigns_before_launch(pool: PgP
         assert_eq!(retry.body, first.body);
         let view = call(&app, "GET", route, c, None, None).await;
         assert_eq!(view.body["locks"], json!([first.body]));
+        assert_report(report_route, &first.body).await;
+        frozen_reports.push((report_route, first.body));
     }
 
     let saved = call(&app, "GET", &product_route, c, None, None).await;
@@ -17094,6 +17129,9 @@ async fn forecasting_locks_company_and_product_campaigns_before_launch(pool: PgP
     )
     .await;
     assert_eq!(product_learning.body["locks"], json!([]));
+    for (report_route, lock) in frozen_reports {
+        assert_report(report_route, &lock).await;
+    }
 }
 
 /// #57: link the same eligible version in both gates without comparing another placement or all-goals conversions.
