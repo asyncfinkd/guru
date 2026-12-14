@@ -132,6 +132,37 @@ pub async fn direct_for_product(
     .await
 }
 
+/// Campaign context explicitly confirmed for the current company page.
+pub async fn direct_for_company_page(
+    pool: &PgPool,
+    project: Uuid,
+    page_key: &str,
+    page_url: &str,
+) -> Result<Vec<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "select c.account_id, c.external_id
+           from evaluation_campaigns c
+          where c.project_id = $1 and c.family = 'yandex_direct'
+            and exists (
+                select 1 from (
+                    select distinct on (placement, entity_kind, entity_id) product_id, page_key, page_url
+                      from evaluation_campaign_landings
+                     where campaign_id = c.id
+                       and (effective_from is null or effective_from <= (now() at time zone 'Europe/Moscow')::date)
+                     order by placement, entity_kind, entity_id, confirmed_at desc, id desc
+                ) current_page
+                where current_page.product_id is null and current_page.page_key = $2
+                  and current_page.page_url = $3
+            )
+          order by c.external_id, c.account_id",
+    )
+    .bind(project)
+    .bind(page_key)
+    .bind(page_url)
+    .fetch_all(pool)
+    .await
+}
+
 pub struct Confirm<'a> {
     pub placement: &'a str,
     pub entity_kind: &'a str,

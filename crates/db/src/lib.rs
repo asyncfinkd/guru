@@ -5,6 +5,7 @@ pub mod brand;
 pub mod calendar;
 pub mod catalog;
 pub mod company_launch;
+pub mod company_page_traffic;
 pub mod company_rsya;
 pub mod company_search;
 pub mod comparison;

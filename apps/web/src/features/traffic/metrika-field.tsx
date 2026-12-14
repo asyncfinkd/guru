@@ -9,7 +9,10 @@ import { useTranslation } from 'react-i18next';
 
 import { api, errorMessage } from '../../lib/api';
 import { MetrikaControlView } from './metrika-control-view';
-import { trafficReadinessQuery } from './traffic-query';
+import {
+  companyPageTrafficQuery,
+  trafficReadinessQuery,
+} from './traffic-query';
 
 const k = 'traffic.metrikaField';
 
@@ -46,8 +49,13 @@ export function MetrikaField({
           body: next,
         }),
       ),
-    onSuccess: (next) =>
-      qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next),
+    onSuccess: (next) => {
+      qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next);
+      if (field === 'counter_id')
+        void qc.invalidateQueries({
+          queryKey: companyPageTrafficQuery(projectId).queryKey,
+        });
+    },
   });
   const [draft, setDraft] = useState<string | null>(null);
   const label = t(`${k}.${field}`);

@@ -2817,6 +2817,14 @@ economics.
 
 ## Gate 2 · Готовность к трафику (Traffic readiness)
 
+Company pages have separate advertising readiness evidence. Gate 2 uses the same
+URL and UTM request and redirect rules as the product check. A verified company
+control view is reused only for the same page and counter. A manual conversion
+confirmation records the current page, counter and goal. The cabinet-level steps
+have their own progress and remain the source of access readiness. Gate 3 reads
+the same checks for the selected launch page. Direct settings are compared only
+for campaigns confirmed for that company page.
+
 For «Яндекс Бизнес», initial Gate 2 readiness counts the organization's listing,
 access, completed details and correct site link. «Ответьте на отзывы» remains
 available with its saved history but is excluded from readiness counts and

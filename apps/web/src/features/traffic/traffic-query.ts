@@ -14,6 +14,20 @@ export const trafficReadinessQuery = (projectId: string) =>
       ),
   });
 
+export const companyPageTrafficQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: [
+      ...trafficReadinessQuery(projectId).queryKey,
+      'company-page-traffic',
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/projects/{id}/traffic-readiness/company-direct-pages', {
+          params: { path: { id: projectId } },
+        }),
+      ),
+  });
+
 /** A step's Markdown «Как сделать», fetched when the guide opens; it only changes with a deploy. */
 export const stepGuideQuery = (serviceId: string, stepId: string) =>
   queryOptions({

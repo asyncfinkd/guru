@@ -3,6 +3,7 @@ pub mod auth;
 pub mod brand;
 pub mod calendar;
 pub mod company_launch;
+pub(crate) mod company_page_traffic;
 pub mod company_paid_plan;
 pub mod company_rsya;
 pub mod company_search;

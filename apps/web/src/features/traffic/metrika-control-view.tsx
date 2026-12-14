@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { api, errorMessage } from '../../lib/api';
+import { companyPageTrafficQuery } from './traffic-query';
 
 const endpoint = '/api/projects/{id}/traffic-readiness/metrika/control-view';
 const k = 'traffic.metrikaControlView';
@@ -25,7 +26,12 @@ export function MetrikaControlView({
   const act = useMutation({
     mutationFn: (body: Schemas['MetrikaControlInput']) =>
       unwrap(api.POST(endpoint, { params, body })),
-    onSuccess: (next) => cache.setQueryData(queryKey, next),
+    onSuccess: (next) => {
+      cache.setQueryData(queryKey, next);
+      void cache.invalidateQueries({
+        queryKey: companyPageTrafficQuery(projectId).queryKey,
+      });
+    },
     onError: () => cache.invalidateQueries({ queryKey }),
   });
   if (query.isPending || query.isFetching)
