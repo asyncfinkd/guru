@@ -123,11 +123,26 @@ async fn model(
             duration: PeriodLength::parse(&r.duration),
             change: r.change,
             custom: r.custom,
+            plan_version_id: r.plan_version_id,
         })
         .unwrap_or_default();
-    let timing = forecast::timing(&settings, today);
-    let (fields, product_goal) = scope_goal(state, user, pid, product).await?;
-    let goal = forecast::goal(fields.as_ref(), &timing, today);
+    let ((fields, product_goal), evaluation, disabled) = tokio::try_join!(
+        scope_goal(state, user, pid, product),
+        async { Ok::<_, ApiError>(guru_db::evaluation::load(pool, user.id, pid).await?) },
+        super::marketing::disabled_for_project(state, user, pid),
+    )?;
+    let prepared = super::forecast_plan_context::prepare(
+        state,
+        user,
+        pid,
+        product,
+        &evaluation,
+        &disabled,
+        &settings,
+    )
+    .await?;
+    let goal = prepared.goal(fields.as_ref(), today);
+    let timing = prepared.timing;
     let blog = guru_db::implementation_blog::list(pool, user.id, pid).await?;
     let field = |id: Uuid, key: &str| {
         blog.fields
@@ -160,10 +175,6 @@ async fn model(
         .is_some_and(|end| end < today);
     let before = match super::forecast_baseline::period(&timing) {
         Some(period) => {
-            let (evaluation, disabled) = tokio::try_join!(
-                async { Ok::<_, ApiError>(guru_db::evaluation::load(pool, user.id, pid).await?) },
-                super::marketing::disabled_for_project(state, user, pid),
-            )?;
             super::forecast_baseline::load(
                 state,
                 user,
@@ -181,7 +192,7 @@ async fn model(
     let (recommendations, missing, after) = match product {
         Some(p) => {
             let goal_budget = forecast::product_budget(&goal, product_goal.as_ref(), &timing);
-            let budget = goal_budget.is_some();
+            let budget = prepared.budget.is_some();
             let stages = product_funnel(state, user, pid, p).await?;
             // A budget correction needs the signed plan budget and, for an active period,
             // the spend over completed days. Baseline spend belongs to a different period.

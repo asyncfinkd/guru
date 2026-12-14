@@ -31,6 +31,7 @@ pub mod forecasting_aladdin;
 pub mod forecasting_baseline;
 pub mod forecasting_funnel;
 pub mod forecasting_learning;
+pub mod forecasting_pace;
 pub mod forecasting_product;
 pub mod foundation;
 pub mod gate;

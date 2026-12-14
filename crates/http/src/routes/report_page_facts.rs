@@ -21,6 +21,13 @@ use super::evaluation_landings::{self as landings, EvalLandingPage, Sources};
 
 type Metrics = BTreeMap<ReportFactMetric, Decimal>;
 
+#[derive(Clone, Copy)]
+pub(super) enum SampleWindow {
+    Report,
+    Exact(ReportFactPeriod),
+    PaidProgress,
+}
+
 pub(super) async fn load(
     state: &AppState,
     user: &CurrentUser,
@@ -30,7 +37,16 @@ pub(super) async fn load(
 ) -> ApiResult<Vec<ReportPageFact>> {
     let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
     Ok(page_dynamics(
-        samples(state, user, project, product, &data, disabled, None).await?,
+        samples(
+            state,
+            user,
+            project,
+            product,
+            &data,
+            disabled,
+            SampleWindow::Report,
+        )
+        .await?,
     ))
 }
 
@@ -41,7 +57,7 @@ pub(super) async fn samples(
     product: Option<Uuid>,
     data: &EvaluationData,
     disabled: &BTreeSet<String>,
-    exact_period: Option<ReportFactPeriod>,
+    window: SampleWindow,
 ) -> ApiResult<Vec<FactSample>> {
     if data.imports.is_empty() {
         return Ok(Vec::new());
@@ -52,16 +68,21 @@ pub(super) async fn samples(
         .filter(|page| page.product_id == product)
         .map(|page| (page.key.clone(), page))
         .collect();
+    let exact_period = match window {
+        SampleWindow::Exact(period) => Some(period),
+        SampleWindow::Report | SampleWindow::PaidProgress => None,
+    };
+    let paid_progress = matches!(window, SampleWindow::PaidProgress);
     let (direct, metrika, webmaster, business) = tokio::try_join!(
-        direct_samples(state, project, data, &pages, disabled),
+        direct_samples(state, project, data, &pages, disabled, paid_progress),
         async {
-            if !evaluation_tools::visible(Tool::YandexMetrika, disabled) {
+            if paid_progress || !evaluation_tools::visible(Tool::YandexMetrika, disabled) {
                 return Ok(Vec::new());
             }
             evaluation_data::metrika_landings(state, user, project, product, data, true).await
         },
         async {
-            if !evaluation_tools::visible(Tool::YandexOrganic, disabled) {
+            if paid_progress || !evaluation_tools::visible(Tool::YandexOrganic, disabled) {
                 return Ok(Vec::new());
             }
             evaluation_data::webmaster_landings(
@@ -128,6 +149,7 @@ async fn direct_samples(
     data: &EvaluationData,
     pages: &BTreeMap<String, EvalLandingPage>,
     disabled: &BTreeSet<String>,
+    paid_progress: bool,
 ) -> ApiResult<Vec<FactSample>> {
     let mut samples = Vec::new();
     for (key, tool) in [
@@ -164,9 +186,10 @@ async fn direct_samples(
                 };
                 let (_, evidence) = super::evaluation_import::stored_meta(&report.import.meta.0);
                 if !result.complete_scope
-                    || evidence
-                        .direct_requested_end
-                        .is_some_and(|end| end != result.period_end)
+                    || (!paid_progress
+                        && evidence
+                            .direct_requested_end
+                            .is_some_and(|end| end != result.period_end))
                 {
                     continue;
                 }

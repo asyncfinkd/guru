@@ -27,6 +27,7 @@ pub mod export;
 pub mod forecast_aladdin;
 mod forecast_baseline;
 pub mod forecast_learning;
+mod forecast_plan_context;
 pub mod forecasting;
 pub mod foundation;
 pub mod gates;

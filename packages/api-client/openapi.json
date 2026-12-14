@@ -27366,7 +27366,8 @@
           "settings",
           "timing",
           "goal",
-          "inputs"
+          "inputs",
+          "plan_context"
         ],
         "properties": {
           "goal": {
@@ -27374,6 +27375,9 @@
           },
           "inputs": {
             "$ref": "#/components/schemas/ForecastInputs"
+          },
+          "plan_context": {
+            "$ref": "#/components/schemas/ForecastPlanContext"
           },
           "settings": {
             "$ref": "#/components/schemas/ForecastPeriodSettings"
@@ -37223,6 +37227,39 @@
           "comparable"
         ]
       },
+      "ForecastBudgetPace": {
+        "type": "object",
+        "required": [
+          "spent",
+          "remaining"
+        ],
+        "properties": {
+          "measured_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "per_remaining_result": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projected_shortfall": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remaining": {
+            "type": "string"
+          },
+          "spent": {
+            "type": "string"
+          }
+        }
+      },
       "ForecastCalendar": {
         "type": "object",
         "description": "«Календарь: запланировано N, выполнено M.» for the forecast period.",
@@ -37238,6 +37275,91 @@
           "planned": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ForecastCampaignBinding": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "external_id",
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ForecastCampaignPlan": {
+        "type": "object",
+        "required": [
+          "version",
+          "approved_at",
+          "page_key",
+          "page_name",
+          "page_url",
+          "tool",
+          "period",
+          "currency",
+          "vat"
+        ],
+        "properties": {
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "campaign": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastCampaignBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "page_name": {
+            "type": "string"
+          },
+          "page_url": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "vat": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -37307,6 +37429,58 @@
           "target",
           "deadline"
         ]
+      },
+      "ForecastGoalSchedule": {
+        "type": "object",
+        "required": [
+          "version",
+          "metric",
+          "mode",
+          "period",
+          "minimum",
+          "total",
+          "intervals"
+        ],
+        "properties": {
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "intervals": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "metric": {
+            "$ref": "#/components/schemas/ProductGoalMetric"
+          },
+          "minimum": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ProductGoalMode"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "total": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "ForecastInputs": {
         "type": "object",
@@ -37379,6 +37553,84 @@
           }
         }
       },
+      "ForecastIntervalProgress": {
+        "type": "object",
+        "required": [
+          "index",
+          "period",
+          "minimum",
+          "completed_days",
+          "days_left",
+          "status"
+        ],
+        "properties": {
+          "actual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "complete_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "completed_days": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "current_daily": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "days_left": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "index": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "minimum": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "remaining": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required_daily": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ForecastIntervalStatus"
+          }
+        }
+      },
+      "ForecastIntervalStatus": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "awaiting_evidence",
+          "in_progress",
+          "achieved",
+          "missed"
+        ]
+      },
       "ForecastPeriodInput": {
         "type": "object",
         "required": [
@@ -37399,7 +37651,8 @@
         "enum": [
           "change",
           "duration",
-          "custom"
+          "custom",
+          "plan"
         ]
       },
       "ForecastPeriodSettings": {
@@ -37428,6 +37681,111 @@
                 "type": "null"
               }
             ]
+          },
+          "plan_version_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ForecastPeriodSource": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "product_goal",
+          "approved_plan",
+          "none"
+        ]
+      },
+      "ForecastPlanContext": {
+        "type": "object",
+        "required": [
+          "period_source",
+          "plans",
+          "selection_unavailable",
+          "plan_period_matches",
+          "progress"
+        ],
+        "properties": {
+          "active_plan_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "budget_pace": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastBudgetPace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goal_schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastGoalSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period_source": {
+            "$ref": "#/components/schemas/ForecastPeriodSource"
+          },
+          "plan_budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan_period_matches": {
+            "type": "boolean"
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastCampaignPlan"
+            }
+          },
+          "progress": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastIntervalProgress"
+            }
+          },
+          "progress_issue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastProgressIssue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projected_result": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selection_unavailable": {
+            "type": "boolean"
+          },
+          "spend_complete_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -37451,6 +37809,15 @@
             }
           }
         }
+      },
+      "ForecastProgressIssue": {
+        "type": "string",
+        "enum": [
+          "goal_period_mismatch",
+          "confirm_campaign_scope",
+          "campaign_unlinked",
+          "missing_facts"
+        ]
       },
       "ForecastRegistryCampaign": {
         "type": "object",

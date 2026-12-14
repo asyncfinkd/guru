@@ -410,6 +410,7 @@ mod tests {
                 change: change.into(),
                 duration: duration.and_then(PeriodLength::parse),
                 custom: String::new(),
+                plan_version_id: None,
             },
             today,
         )
