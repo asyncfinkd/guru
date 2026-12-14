@@ -296,7 +296,8 @@ mod tests {
                 costs: BusinessCosts::default(),
             }],
         };
-        let calculate = |lead| metrics(std::iter::once(lead), Some(Decimal::from(30)));
+        let calculate =
+            |lead: &BusinessLead| metrics(std::iter::once(lead), Some(Decimal::from(30)));
         let pending = calculate(&lead);
         assert_eq!(pending.qualified_cpl, Some(Decimal::from(30)));
         assert_eq!(pending.paid_order_cost, None);
