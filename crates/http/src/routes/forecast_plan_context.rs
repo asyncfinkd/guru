@@ -67,6 +67,7 @@ pub enum ForecastPeriodSource {
 #[serde(rename_all = "snake_case")]
 pub enum ForecastProgressIssue {
     GoalPeriodMismatch,
+    NoApprovedPlan,
     ConfirmCampaignScope,
     CampaignUnlinked,
     MissingFacts,
@@ -464,7 +465,9 @@ fn add_progress(
                     progress(index, interval, goal.minimum, today, fact)
                 })
                 .collect();
-            view.progress_issue = if !explicit {
+            view.progress_issue = if !view.plans.iter().any(|plan| plan.period == goal.period) {
+                Some(ForecastProgressIssue::NoApprovedPlan)
+            } else if !explicit {
                 Some(ForecastProgressIssue::ConfirmCampaignScope)
             } else if !matching_plan {
                 Some(ForecastProgressIssue::CampaignUnlinked)
@@ -477,8 +480,19 @@ fn add_progress(
             } else {
                 None
             };
-            if matching_plan && goal.intervals == 1 {
-                remaining = view.progress.first().and_then(|row| row.remaining);
+            if matching_plan {
+                remaining = view
+                    .progress
+                    .last()
+                    .filter(|row| row.index == goal.intervals)
+                    .and_then(|row| row.remaining)
+                    .filter(|_| {
+                        (0..goal.intervals.saturating_sub(1)).all(|index| {
+                            goal.interval(index)
+                                .and_then(|interval| business(interval, metric))
+                                .is_some_and(|actual| actual >= goal.minimum)
+                        })
+                    });
             }
         }
     }
@@ -602,6 +616,133 @@ mod tests {
 
     use guru_domain::forecasting_baseline::ForecastBaselineStatus;
     use guru_domain::report_page_facts::{FactBasis, ReportFactScope};
+
+    #[test]
+    fn gate5_final_week_budget_shortfall_requires_earlier_weekly_minimums() {
+        let day = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        let window = |start, end| ReportFactPeriod {
+            start: day(start),
+            end: day(end),
+        };
+        let period = window(1, 14);
+        let today = day(11);
+        let checked_at = DateTime::from_timestamp(0, 0).unwrap();
+        let campaign_id = Uuid::from_u128(71);
+        let plan = ForecastCampaignPlan {
+            version: Uuid::new_v4(),
+            approved_at: checked_at,
+            page_key: "product:goat".into(),
+            page_name: "Коза".into(),
+            page_url: "https://shop.example/koza".into(),
+            tool: Tool::YandexSearch,
+            period,
+            budget: Some(3700.into()),
+            currency: "RUB".into(),
+            vat: "без НДС".into(),
+            campaign: Some(ForecastCampaignBinding {
+                id: campaign_id,
+                name: "Коза".into(),
+                external_id: "45".into(),
+                account: "shop".into(),
+            }),
+            time_zone: "Europe/Moscow".into(),
+            coverage: "Тип площадки = Поиск".into(),
+        };
+        let sample = |report, period: ReportFactPeriod, source, metric, value: i64| FactSample {
+            scope: ReportFactScope {
+                product_id: Some(Uuid::from_u128(1)),
+                page_key: plan.page_key.clone(),
+                page_name: plan.page_name.clone(),
+                page_url: plan.page_url.clone(),
+                source,
+                tool: plan.tool,
+                source_id: campaign_id.to_string(),
+                account: Some("shop".into()),
+                campaign_id: Some("45".into()),
+            },
+            report_id: Some(Uuid::from_u128(report)),
+            period,
+            complete_through: period.end,
+            checked_at,
+            source_detail: "Gate 4".into(),
+            currency: plan.currency.clone(),
+            basis: Some(FactBasis {
+                time_zone: plan.time_zone.clone(),
+                currency: plan.currency.clone(),
+                vat: plan.vat.clone(),
+                coverage: plan.coverage.clone(),
+                ..FactBasis::default()
+            }),
+            metrics: BTreeMap::from([(metric, value.into())]),
+        };
+        for (first_week, expected) in [(10, Some(Decimal::from(300))), (9, None)] {
+            let samples: Vec<_> = [
+                (1, window(1, 7), 2000, first_week),
+                (2, window(8, 10), 800, 4),
+                (3, window(1, 10), 2800, first_week + 4),
+            ]
+            .into_iter()
+            .flat_map(|(id, period, spend, count)| {
+                [
+                    sample(
+                        id,
+                        period,
+                        ReportFactSource::Direct,
+                        FactMetric::AdSpend,
+                        spend,
+                    ),
+                    sample(
+                        id,
+                        period,
+                        ReportFactSource::Business,
+                        FactMetric::QualifiedLeads,
+                        count,
+                    ),
+                ]
+            })
+            .collect();
+            let mut view = ForecastPlanContext {
+                period_source: ForecastPeriodSource::ApprovedPlan,
+                goal_schedule: Some(ForecastGoalSchedule {
+                    version: 1,
+                    metric: product_goal::Metric::Leads,
+                    mode: product_goal::Mode::Weekly,
+                    period,
+                    minimum: 10.into(),
+                    total: 20.into(),
+                    interval_days: Some(7),
+                    intervals: 2,
+                    budget: None,
+                }),
+                plans: vec![plan.clone()],
+                active_plan_version: Some(plan.version),
+                selection_unavailable: false,
+                plan_period_matches: true,
+                plan_budget: plan.budget,
+                progress: Vec::new(),
+                progress_issue: None,
+                budget_pace: None,
+                spend_complete_through: None,
+                projected_result: None,
+            };
+            add_progress(
+                &mut view,
+                true,
+                Some(period),
+                Some(&plan),
+                plan.budget,
+                &samples.iter().collect::<Vec<_>>(),
+                today,
+            );
+            assert_eq!(view.progress[1].remaining, Some(6.into()));
+            let pace = view.budget_pace.unwrap();
+            assert_eq!(pace.remaining, Decimal::from(900));
+            assert_eq!(pace.projected_shortfall, expected);
+            if expected.is_some() {
+                assert_eq!(pace.measured_cost, Some(200.into()));
+            }
+        }
+    }
 
     #[test]
     fn gate5_baseline_never_borrows_the_other_placement_of_the_same_campaign() {

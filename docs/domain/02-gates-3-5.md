@@ -2524,15 +2524,18 @@ A weekly goal retains its saved version and minimum for each seven-day interval.
 Each interval uses only completed days with confirmed outcomes for the selected
 campaign. For a minimum of 10 and 4 qualified leads after 4 completed days, the
 remaining 6 leads over 3 days require 2 per day. The observed pace is 1 per day.
-An open interval remains in progress even while below the minimum.
+An open interval remains in progress even while below the minimum. If the goal
+period has no suitable approved campaign plan, Gate 5 explains the missing plan
+and links to that scope's campaign plans in Gate 3.
 
 The selected plan's remaining budget equals its signed limit minus measured
 spend for the same scope, complete dates, currency, VAT and reporting basis. A
-negative balance remains visible. If 900 ₽ and 6 results remain in the one
-interval covered by the plan, the available budget per remaining result is 150
-₽. This figure describes pacing. The economic limit continues to come from the
-saved goal or business economics. A whole-plan budget is kept intact when it
-covers multiple weekly intervals.
+negative balance remains visible. Pacing against the remaining minimum applies
+to a single interval or the final weekly interval after all earlier minima are
+confirmed. With 900 ₽ for 6 remaining results, the available budget per result
+is 150 ₽. At a confirmed cost of 200 ₽ per result, the projected shortfall is
+300 ₽. The economic limit continues to come from the saved goal or business
+economics. A whole-plan budget is kept intact across weekly intervals.
 
 ### Прогноз · Продукт/Услуга (live 2.3.526)
 
